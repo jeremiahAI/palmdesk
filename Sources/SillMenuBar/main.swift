@@ -28,7 +28,9 @@ if CommandLine.arguments.contains("--virtual-display-selftest") {
 }
 
 let app = NSApplication.shared
-// The bundle says LSUIElement; the bare .build/release/SillMenuBar has no Info.plist to say it.
+// The bundle says LSUIElement; the bare .build/release/SillMenuBar has no Info.plist to say it. The
+// Dock icon comes once the launch has started (AppDelegate.finishLaunching, AppPresence), unless
+// Settings › General's Show in Dock is off.
 app.setActivationPolicy(.accessory)
 // NSApplication.delegate is weak: a global keeps the delegate alive for the process.
 let delegate = MainActor.assumeIsolated { AppDelegate() }

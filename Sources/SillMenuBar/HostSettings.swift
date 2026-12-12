@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SillHostCore
+import SillViewerKit
 
 /// The app's settings: the host's knobs (`config`) and a few facts the UI remembers, all in
 /// UserDefaults (the bundle's domain, me.saffer.sill.mac; the bare SillMenuBar binary's is
@@ -158,6 +159,19 @@ final class HostSettings {
     }
     @ObservationIgnored var onPairingWindowSharingChange: (@MainActor () -> Void)?
 
+    /// "Show in Dock" (Settings › General): on by default, Sill is a full app, with a Dock icon and the
+    /// Connect window at launch (AppPresence); off, the menu bar app it was, for a Mac that only hosts.
+    /// `-showInDock 0` turns it off for one run without saving.
+    var showInDock: Bool {
+        didSet {
+            guard showInDock != oldValue else { return }
+            defaults.set(showInDock, forKey: AppPresence.showInDockKey)
+            print("Show in Dock: \(showInDock ? "on" : "off").")
+            onShowInDockChange?(showInDock)
+        }
+    }
+    @ObservationIgnored var onShowInDockChange: (@MainActor (Bool) -> Void)?
+
     /// Under Darken this Mac's screen (Settings › Devices; docs/privacy-mode-plan.md, part 2): only while a device is
     /// away from home (on by default) or whenever one is connected. Kept while darkening is off, so turning it on again
     /// keeps the choice; while it is on, a change is the host's at once (`config.darkenScreen`, DarkenPolicy.scope).
@@ -311,6 +325,7 @@ final class HostSettings {
         remoteAddressName = defaults.string(forKey: Key.remoteAddressName) ?? ""
         updateCheck = defaults.bool(forKey: Key.updateCheck)
         showPairingWindowToScreenSharing = defaults.bool(forKey: Key.showPairingWindowToScreenSharing)
+        showInDock = AppPresence.showsInDock(saved: defaults.object(forKey: AppPresence.showInDockKey))
         settingsTab = defaults.string(forKey: Key.settingsTab).flatMap(SettingsTab.init(rawValue:)) ?? .general
         permissionsOnboardingDismissed = defaults.bool(forKey: Key.permissionsOnboardingDismissed)
         askedScreenRecording = defaults.bool(forKey: Key.askedScreenRecording)

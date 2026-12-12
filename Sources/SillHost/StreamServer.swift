@@ -1749,6 +1749,13 @@ final class StreamServer {
         }
     }
 
+    /// The loss parity is sized from: the device's raw packet loss, or on generation 3 the host's own
+    /// count if higher (the device never counts a frame it saw nothing of, most deltas of a desktop).
+    private func parityLoss(_ client: Client) -> Double? {
+        guard client.transport.generation3, let host = client.quicRate?.hostLossPercent, host > 0 else { return client.videoLoss }
+        return max(client.videoLoss ?? 0, host)
+    }
+
     private func publishRate() {
         let now = ProcessInfo.processInfo.systemUptime
         for client in clients.values where client.transport.generation2 && !client.evicted {
@@ -1773,6 +1780,9 @@ final class StreamServer {
 
     private func sweep() {
         publishRate()
+        for client in clients.values where client.transport.generation3 && !client.evicted {
+            Stats.shared.add("rate.hostLossPm", Int((client.quicRate?.hostLossPercent ?? 0) * 10))
+        }
         judgeEncoder()
         let now = Date().timeIntervalSince1970
         let uptime = ProcessInfo.processInfo.systemUptime
@@ -2952,7 +2962,7 @@ final class StreamServer {
                 let unit = QUICVideoPacketizer.unit(token: client.quicVideo.frame, ref: ref, messages: messages)
                 guard quic.datagramReady, !isKeyframe || lastParameterSets != nil,
                       let packets = QUICVideoPacketizer.packetize(unit: unit, epoch: client.quicVideo.epoch,
-                        frame: client.quicVideo.frame, keyframe: isKeyframe, loss: client.videoLoss,
+                        frame: client.quicVideo.frame, keyframe: isKeyframe, loss: parityLoss(client),
                         sent: UInt32(truncatingIfNeeded: DispatchTime.now().uptimeNanoseconds / 1000),
                         recovery: recoveryUnit) else {
                     client.needsKeyframe = true; client.keyframeWanted = true; client.lostDelta = false
@@ -3073,10 +3083,12 @@ final class StreamServer {
                 })
             }
             if let firstSent {
+                let parityCount = datagrams.filter { $0[$0.startIndex + 1] & 4 != 0 }.count
                 ensureRate(client)
                 let previousTarget = client.quicRate?.target
                 client.quicRate?.remember(epoch: client.quicVideo.epoch, frame: client.quicVideo.frame,
-                    first: firstSent, last: lastSent, packets: datagrams.count, now: ProcessInfo.processInfo.systemUptime)
+                    first: firstSent, last: lastSent, packets: datagrams.count - parityCount, parity: parityCount,
+                    now: ProcessInfo.processInfo.systemUptime)
                 // Active sends enforce the 1 s silence deadline without waiting for sweep alignment.
                 if client.quicRate?.target != previousTarget { publishRate() }
             }

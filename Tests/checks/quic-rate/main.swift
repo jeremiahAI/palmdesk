@@ -464,5 +464,72 @@ stale.setCeiling(3_000_000)
 check(stale.target == 1_000_000 && stale.ceiling == 3_000_000, "setCeiling keeps the learned target")
 stale.setCeiling(500_000)
 check(stale.target == 500_000, "setCeiling clamps the target to a lower ceiling")
+// Host-side loss: whole lost frames the device never counts (it saw no packet of them).
+struct LossFeed {
+    var rate = QUICRate(ceiling: 8_000_000)
+    var seq: UInt16 = 0
+    var done: Set<UInt32> = []
+    var completed: UInt32 = 0
+    var now = 100.0
+    /// Frame `frame` goes out with `sent` data packets (none: withheld) and the device hears `heard`
+    /// of them; one report follows. `complete` defaults to hearing them all.
+    mutating func step(_ frame: UInt32, epoch: UInt16 = 1, sent: Int? = 1, heard: Int? = nil, complete: Bool? = nil,
+                       skipSeq: Bool = false, report: Bool = true) {
+        now += 0.005
+        if let sent { rate.remember(epoch: epoch, frame: frame, first: 1, last: 2, packets: sent, now: now) }
+        let heard = heard ?? sent ?? 0
+        if complete ?? (sent != nil && heard >= sent!) { done.insert(frame); if completed == 0 || Int32(bitPattern: frame &- completed) > 0 { completed = frame } }
+        var bitmap: UInt32 = 0
+        for i in UInt32(0)..<32 where done.contains(completed &- i) { bitmap |= 1 << i }
+        guard report else { return }
+        seq &+= skipSeq ? 2 : 1
+        rate.report(QUICFeedback(seq: seq, epoch: epoch, highest: frame, completed: completed, bitmap: bitmap, nack: .max,
+            lossPermille: 0, entries: heard > 0 ? [.init(frame: frame, first: 1, last: 2, received: UInt16(heard), expected: UInt16(sent ?? 0))] : []),
+            now: now, rtt: 0.04)
+    }
+}
+// Frame 1 never counts: the first report has no sequence before it, so a lost one may have named it.
+do {
+    var a = LossFeed()
+    for f in UInt32(1)...102 { a.step(f, heard: [10, 40, 70].contains(f) ? 0 : nil) }
+    check(near(a.rate.hostLossPercent, 300.0 / 99), "3 whole one-packet frames of 99 lost: ~3 % (\(a.rate.hostLossPercent))")
+    var b = LossFeed()
+    for f in UInt32(1)...102 { b.step(f, sent: f == 50 ? 10 : 1, heard: f == 50 ? 8 : nil) }
+    check(near(b.rate.hostLossPercent, 200.0 / 108), "a partial frame counts its 2 missing packets (\(b.rate.hostLossPercent))")
+    var c = LossFeed()
+    for f in UInt32(1)...102 { c.step(f, heard: f == 50 ? 0 : nil, complete: f == 50 ? true : nil) }
+    check(c.rate.hostLossPercent == 0, "a completed frame never in entries loses nothing (\(c.rate.hostLossPercent))")
+    var d = LossFeed()
+    for f in UInt32(1)...102 { d.step(f, sent: f == 50 ? nil : 1) }
+    check(d.rate.hostLossPercent == 0, "a withheld frame in the gap is not counted (\(d.rate.hostLossPercent))")
+    var e = LossFeed()
+    for f in UInt32(1)...50 { e.step(f) }
+    e.done = []; e.completed = 0
+    // The new epoch's first report passes frames 1–3 (2 lost): the old epoch's report passed none of them.
+    for f in UInt32(1)...3 { e.step(f, epoch: 2, heard: f == 2 ? 0 : nil, report: false) }
+    e.step(4, epoch: 2)
+    check(e.rate.hostLossPercent == 0, "the first report of an epoch settles nothing (\(e.rate.hostLossPercent))")
+    for f in UInt32(5)...50 { e.step(f, epoch: 2, heard: f == 20 ? 0 : nil) }
+    check(near(e.rate.hostLossPercent, 200.0 / 95), "a new epoch: its own frames only (\(e.rate.hostLossPercent))")
+    var w = LossFeed()
+    let base = UInt32.max - 50
+    for i in UInt32(1)...102 { w.step(base &+ i, sent: i == 51 ? nil : 1, heard: i == 10 || i == 60 ? 0 : nil) }
+    check(near(w.rate.hostLossPercent, 200.0 / 98), "frame numbers across the u32 wrap (\(w.rate.hostLossPercent))")
+    // In flight: a lost frame passed by one report is not settled yet; by two, it is.
+    var g = LossFeed()
+    for f in UInt32(1)...20 { g.step(f, heard: f == 20 ? 0 : nil) }
+    g.step(21)
+    check(g.rate.hostLossPercent == 0, "a frame passed by one report is still in flight")
+    g.step(22)
+    check(g.rate.hostLossPercent > 0, "passed by two reports it settles as lost (\(g.rate.hostLossPercent))")
+    // A lost report may have named any unsettled frame: none of them counts.
+    var h = LossFeed()
+    for f in UInt32(1)...102 { h.step(f, heard: f == 50 ? 0 : nil, skipSeq: f == 51) }
+    check(h.rate.hostLossPercent == 0, "a report gap taints the frames it may have named (\(h.rate.hostLossPercent))")
+    // The estimate keeps one second and never moves the target.
+    check(a.rate.target == 8_000_000, "host loss is not congestion")
+    a.rate.tick(now: a.now + 1.1)
+    check(a.rate.hostLossPercent == 0, "settled frames age out after 1 s")
+}
 print("quic-rate: \(checks) checks, \(failures) failures")
 exit(failures == 0 ? 0 : 1)

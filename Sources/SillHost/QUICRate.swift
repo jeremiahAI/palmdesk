@@ -58,9 +58,16 @@ struct QUICRate {
     struct Sent {
         let first: UInt32
         let last: UInt32
+        /// Data packets; `parity` more went with them.
         let packets: Int
+        var parity = 0
         let at: Double
-        var bytes: Int { packets * 1100 }
+        /// Packets of this frame the device's reports said arrived (their entries count parity too).
+        var heard = 0
+        /// A report that may have named it was lost or cut short: its count is not known.
+        var tainted = false
+        var settled = false
+        var bytes: Int { (packets + parity) * 1100 }
     }
     private(set) var sent: [FrameKey: Sent] = [:]
     /// When each frame of the last 10 s went out: the stale rule's measure of a report's age
@@ -90,6 +97,17 @@ struct QUICRate {
         var randomLoss = 0
     }
     private(set) var counts = Counts()
+    /// Frames settled in the last second: packets lost and sent. The device counts only frames it saw
+    /// part of, so a whole lost frame of one packet never reaches its own `videoLoss`.
+    private var settledLoss: [(at: Double, lost: Int, total: Int)] = []
+    /// The previous report's epoch and completed frame: a frame settles once two reports passed it.
+    private var passed: (epoch: UInt16, completed: UInt32)?
+    /// Raw packet loss over the frames settled in the last second, percent (0 with none). For parity
+    /// sizing only: random loss is not congestion, so the controller never reads it.
+    var hostLossPercent: Double {
+        let total = settledLoss.reduce(0) { $0 + $1.total }
+        return total > 0 ? 100 * Double(settledLoss.reduce(0) { $0 + $1.lost }) / Double(total) : 0
+    }
     private var lastRun: FrameKey?
     private var sequence: UInt16?
     private var lastReport: Double?
@@ -150,9 +168,9 @@ struct QUICRate {
         target = self.ceiling
     }
 
-    mutating func remember(epoch: UInt16, frame: UInt32, first: UInt32, last: UInt32, packets: Int, now: Double) {
+    mutating func remember(epoch: UInt16, frame: UInt32, first: UInt32, last: UInt32, packets: Int, parity: Int = 0, now: Double) {
         tick(now: now)
-        sent[FrameKey(epoch: epoch, frame: frame)] = Sent(first: first, last: last, packets: packets, at: now)
+        sent[FrameKey(epoch: epoch, frame: frame)] = Sent(first: first, last: last, packets: packets, parity: parity, at: now)
         sentAt[FrameKey(epoch: epoch, frame: frame)] = now
         if lastVideo == nil || now - lastVideo! > 1 { silenceAnchor = now }
         lastVideo = now
@@ -166,13 +184,42 @@ struct QUICRate {
         sent = sent.filter { now - $0.value.at <= 2 }
         if sentAt.count > 64 { sentAt = sentAt.filter { now - $0.value <= 10 } }
         samples.removeAll { now - $0.at > 0.5 }
+        settledLoss.removeAll { now - $0.at > 1 }
         measureReceived()
+    }
+
+    /// Settles each frame this host sent once a report's completed window has passed it and the
+    /// report before had passed it too (frames go out in order, so a frame behind a completed one has
+    /// arrived or is lost; the extra report gives a reordered packet ~50 ms more).
+    private mutating func settle(_ report: QUICFeedback, now: Double) {
+        defer { passed = report.completed == 0 ? nil : (report.epoch, report.completed) }
+        guard report.completed != 0, let passed, passed.epoch == report.epoch else { return }
+        for i in UInt32(1)..<32 {
+            let frame = report.completed &- i
+            let behind = passed.completed &- frame
+            let key = FrameKey(epoch: report.epoch, frame: frame)
+            guard behind >= 1, behind < 1 << 31, var s = sent[key], !s.settled else { continue }
+            s.settled = true
+            sent[key] = s
+            guard !s.tainted else { continue }
+            let total = s.packets + s.parity
+            let completed = report.bitmap & (1 << i) != 0
+            settledLoss.append((now, s.heard > 0 ? max(0, total - s.heard) : completed ? 0 : total, total))
+        }
     }
 
     /// Returns false for duplicates/reordered reports, including across the u16 wrap.
     @discardableResult
     mutating func report(_ report: QUICFeedback, now: Double, rtt: Double) -> Bool {
         if let sequence, Int16(bitPattern: report.seq &- sequence) <= 0 { return false }
+        // A report lost, or one whose entries were cut to fit (the device drops the oldest), may have
+        // named any frame not yet settled: those frames count for nothing.
+        if sequence.map({ report.seq &- $0 != 1 }) ?? true || report.entries.count >= 66 {
+            for key in sent.keys where !sent[key]!.settled { sent[key]!.tainted = true }
+        }
+        for entry in report.entries {
+            sent[FrameKey(epoch: report.epoch, frame: entry.frame)]?.heard += Int(entry.received)
+        }
         tick(now: now)
         let elapsed = min(0.1, max(0, now - (lastReport ?? now)))
         reportTrendMaximum = 0
@@ -227,6 +274,7 @@ struct QUICRate {
             previous = (key, frame.last, entry.last)
         }
         measureReceived()
+        settle(report, now: now)
         // A report with no usable group holds the last signal back from acting (overuse needs a
         // group), but a normal increase still counts its elapsed time.
         if groups == 0 { signal = .normal }

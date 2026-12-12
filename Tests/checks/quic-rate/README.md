@@ -5,7 +5,8 @@ version 2 vector, its decoded set and bounds; random loss (no cut at 100 ‰ wit
 of 3 sent frames and a rising trend cut, lossy frames no delay groups, a profile C simulation) and the
 additive increase's 0.5 s rtt clamp; steady, growing and
 falling delay; received-rate gating; report loss, duplicates and clock/sequence wraps; silence,
-loss and rate bounds; and the live-bitrate/frame-admission policy, spacing, floors, recovery
+loss and rate bounds; the host's own loss count for parity (whole lost frames, partial frames,
+completed frames never named, withheld frames, frames still in flight, report gaps, epochs, the u32 wrap); and the live-bitrate/frame-admission policy, spacing, floors, recovery
 headroom and restoration. Times and reports are supplied by the check; no clocks, sockets or
 video encoder are opened.
 

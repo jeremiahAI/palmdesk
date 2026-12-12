@@ -151,6 +151,7 @@ private enum ViewerStyle {
                         self.window?.setFrameAutosaveName("SillStream-\(info.macID)")
                     }
                     UserDefaults.standard.set(info.os, forKey: "ViewerPlatform-\(info.macID)")
+                    self.rememberAddress(id: info.macID, name: info.name)
                 }
             }
             if state.pairingHost != nil { self.pairing = true; self.connecting = false }
@@ -178,8 +179,22 @@ private enum ViewerStyle {
         if device.nearbyID != nil {
             client.startBrowsing()
             waitForNearby(device, until: Date().addingTimeInterval(8))
+        } else if let typed = device.address, !client.viewerSavedHosts.contains(where: { $0.id == device.id }) {
+            // A host reached only by address has no saved pairing to dial: its address is dialed again.
+            address = typed
+            guard (try? client.connect(address: typed)) != nil else { connecting = false; pairing = true; return }
         } else { client.connectSaved(device.id) }
         armDeadline()
+    }
+    /// A host this session reached by a typed address, with no pairing saved here, stays as a row.
+    private func rememberAddress(id: String, name: String) {
+        guard !address.isEmpty, !client.viewerSavedHosts.contains(where: { $0.id == id }) else { return }
+        let defaults = UserDefaults.standard
+        let hosts = ViewerDevices.decodeAddressHosts(defaults.string(forKey: ViewerDevices.addressHostsKey) ?? "")
+        let saved = Set(client.viewerSavedHosts.map(\.id))
+        let next = ViewerDevices.remembering(AddressHost(id: id, name: name, address: address, lastConnected: Date()),
+                                             in: hosts, savedIDs: saved)
+        defaults.set(ViewerDevices.encodeAddressHosts(next), forKey: ViewerDevices.addressHostsKey)
     }
     private func armDeadline() {
         deadline?.invalidate()
@@ -214,13 +229,19 @@ private struct DevicesView: View {
     @ObservedObject var client: SillClient
     let connect: (ViewerDevice?, ViewerSession?) -> Void
     @State private var addressSession: ViewerSession?
+    @AppStorage(ViewerDevices.addressHostsKey) private var addressHosts = ""
     private var devices: [ViewerDevice] {
         // A nearby row's OS comes from the host's TXT record (`os`); an older host and a saved
         // row fall back to the OS the host gave when last connected. Never guessed from the name.
         ViewerDevices.merge(nearby: client.state.hosts.map {
             ViewerDevice(id: $0.savedID ?? $0.id, name: $0.name, nearbyID: $0.route == "remote" ? nil : $0.id,
                          platform: $0.os ?? UserDefaults.standard.string(forKey: "ViewerPlatform-\($0.savedID ?? $0.id)"))
-        }, saved: client.viewerSavedHosts.map {
+        }, saved: ViewerDevices.decodeAddressHosts(addressHosts).filter { host in
+            !client.viewerSavedHosts.contains { $0.id == host.id }   // a pairing since: the saved row wins
+        }.map {
+            ViewerDevice(id: $0.id, name: $0.name, lastConnected: $0.lastConnected,
+                         platform: UserDefaults.standard.string(forKey: "ViewerPlatform-\($0.id)"), address: $0.address)
+        } + client.viewerSavedHosts.map {
             ViewerDevice(id: $0.id, name: $0.name, lastConnected: $0.lastConnected,
                          platform: UserDefaults.standard.string(forKey: "ViewerPlatform-\($0.id)"))
         }, ownID: SillClient.localHost.id, allowSelf: SillClient.allowSelf)
@@ -279,6 +300,9 @@ private struct DeviceTile: View {
     @FocusState private var focused: Bool
     private var stateLine: String {
         if device.nearbyID != nil { return "Nearby" }
+        if device.address != nil, let date = device.lastConnected {
+            return "By address · last connected \(date.formatted(.relative(presentation: .named)))"
+        }
         if let date = device.lastConnected { return "Remote · last connected \(date.formatted(.relative(presentation: .named)))" }
         return "Saved"
     }

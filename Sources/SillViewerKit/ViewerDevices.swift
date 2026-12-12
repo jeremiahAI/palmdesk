@@ -6,6 +6,18 @@ struct ViewerDevice: Identifiable, Equatable {
     var nearbyID: String?
     var lastConnected: Date?
     var platform: String?
+    /// The address a host reached only by address was last dialed at: it has no saved pairing on
+    /// this Mac (it trusted this Mac's key without one), so its row dials that address again.
+    var address: String?
+}
+
+/// A host this viewer reached by a typed address without a pairing saved here. The core saves a host
+/// only after a pairing (`SavedMac`); this viewer-only list keeps such a host as a row too.
+struct AddressHost: Codable, Equatable {
+    var id: String
+    var name: String
+    var address: String
+    var lastConnected: Date
 }
 
 enum ViewerDevices {
@@ -42,6 +54,19 @@ enum ViewerDevices {
         let status = status.lowercased()
         return status.contains("failed") || status.contains("disconnected") || status.contains("refused")
     }
+    static let addressHostsKey = "ViewerAddressHosts"
+    static let addressHostsLimit = 20
+    static func decodeAddressHosts(_ raw: String) -> [AddressHost] {
+        (try? JSONDecoder().decode([AddressHost].self, from: Data(raw.utf8))) ?? []
+    }
+    static func encodeAddressHosts(_ hosts: [AddressHost]) -> String {
+        (try? JSONEncoder().encode(hosts)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+    /// The newest first, one per host ID; a paired host is the core's to keep, so it is left out.
+    static func remembering(_ host: AddressHost, in hosts: [AddressHost], savedIDs: Set<String>) -> [AddressHost] {
+        let others = hosts.filter { $0.id != host.id && !savedIDs.contains($0.id) }
+        return Array(([host] + others).prefix(addressHostsLimit))
+    }
     static func merge(nearby: [ViewerDevice], saved: [ViewerDevice], ownID: String?, allowSelf: Bool) -> [ViewerDevice] {
         var devices: [String: ViewerDevice] = [:]
         for device in saved + nearby where allowSelf || ownID == nil || device.id != ownID {
@@ -50,6 +75,7 @@ enum ViewerDevices {
                 merged.lastConnected = merged.lastConnected ?? old.lastConnected
                 merged.platform = merged.platform ?? old.platform
                 merged.nearbyID = merged.nearbyID ?? old.nearbyID
+                merged.address = merged.address ?? old.address
             }
             devices[device.id] = merged
         }

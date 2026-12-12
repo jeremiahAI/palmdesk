@@ -133,6 +133,8 @@ private enum ViewerStyle {
     /// The client's status when this attempt began: a failure line left over from the last
     /// attempt must not end the new one.
     private var attemptStatus: String?
+    /// The host `rememberAddress` last ran for; cleared by each new attempt.
+    private var rememberedID: String?
     var name: String { device?.name ?? (address.isEmpty ? "New connection" : address) }
     init(device: ViewerDevice?) {
         let client = SillClient()
@@ -169,6 +171,7 @@ private enum ViewerStyle {
         renderID = UUID()
         connecting = true
         attemptStatus = client.state.status
+        rememberedID = nil
         guard let device else {
             // An address connection reconnects to the address it used; only a first one asks.
             if !address.isEmpty, (try? client.connect(address: address)) != nil { armDeadline(); return }
@@ -187,7 +190,10 @@ private enum ViewerStyle {
         armDeadline()
     }
     /// A host this session reached by a typed address, with no pairing saved here, stays as a row.
+    /// Once per connection: the state sink fires with every stats update.
     private func rememberAddress(id: String, name: String) {
+        guard rememberedID != id else { return }
+        rememberedID = id
         guard !address.isEmpty, !client.viewerSavedHosts.contains(where: { $0.id == id }) else { return }
         let defaults = UserDefaults.standard
         let hosts = ViewerDevices.decodeAddressHosts(defaults.string(forKey: ViewerDevices.addressHostsKey) ?? "")

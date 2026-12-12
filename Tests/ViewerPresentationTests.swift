@@ -22,6 +22,28 @@ final class ViewerPresentationTests: XCTestCase {
         XCTAssertEqual(device?.lastConnected, date)
         XCTAssertEqual(device?.platform, "windows")
     }
+    func testAddressHostsRememberNewestOncePerHostAndLeavePairedOnes() {
+        let t = Date(timeIntervalSince1970: 1_000)
+        let pc = AddressHost(id: "pc", name: "PC", address: "100.64.0.9", lastConnected: t)
+        let paired = AddressHost(id: "paired", name: "Mac", address: "100.64.0.8", lastConnected: t)
+        let again = AddressHost(id: "pc", name: "PC", address: "pc.example:7455", lastConnected: t.addingTimeInterval(60))
+        let list = ViewerDevices.remembering(again, in: [pc, paired], savedIDs: ["paired"])
+        XCTAssertEqual(list, [again])
+        let many = (0..<30).map { AddressHost(id: "h\($0)", name: "H", address: "a", lastConnected: t) }
+        XCTAssertEqual(ViewerDevices.remembering(pc, in: many, savedIDs: []).count, ViewerDevices.addressHostsLimit)
+        XCTAssertEqual(ViewerDevices.remembering(pc, in: many, savedIDs: []).first, pc)
+        XCTAssertEqual(ViewerDevices.decodeAddressHosts(ViewerDevices.encodeAddressHosts([pc, paired])), [pc, paired])
+        XCTAssertEqual(ViewerDevices.decodeAddressHosts(""), [])
+        XCTAssertEqual(ViewerDevices.decodeAddressHosts("not json"), [])
+    }
+    func testAddressRowKeepsItsAddressWhenSeenNearby() {
+        let row = ViewerDevice(id: "pc", name: "PC", platform: "windows", address: "100.64.0.9")
+        let nearby = ViewerDevice(id: "pc", name: "PC", nearbyID: "service")
+        let merged = ViewerDevices.merge(nearby: [nearby], saved: [row], ownID: nil, allowSelf: false)
+        XCTAssertEqual(merged.first?.address, "100.64.0.9")
+        XCTAssertEqual(merged.first?.nearbyID, "service")
+        XCTAssertEqual(ViewerDevices.symbol(platform: merged.first?.platform), "pc")
+    }
     func testRTTThresholds() {
         XCTAssertEqual(ConnectionQuality(rtt: nil), .unknown)
         XCTAssertEqual(ConnectionQuality(rtt: -1), .unknown)

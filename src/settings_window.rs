@@ -1,0 +1,169 @@
+//! Settings, built from this host's live state. Every row reads and writes the
+//! host directly, so a change applies at once and reaches connected devices.
+use crate::session::Host;
+use sill_core::payloads::ChangeSettings;
+use sill_viewer::design::{FRAME_RATES, QUALITIES, SCALES, nearest};
+use sill_viewer::gui::settings::{Page, Row};
+use std::sync::Arc;
+
+/// Settings pages, in pane order.
+pub const GENERAL: usize = 0;
+
+/// Opens Settings on its own thread; an open window comes forward instead.
+pub fn open(host: Arc<Host>, start: usize) {
+    std::thread::spawn(move || {
+        if let Err(e) = sill_viewer::gui::settings::show(pages(&host), start) {
+            tracing::error!("settings window: {e:#}");
+        }
+    });
+}
+
+fn pages(host: &Arc<Host>) -> Vec<Page> {
+    let settings = host.desired.lock().unwrap().settings.clone();
+    let directory = host.identity.lock().unwrap().directory.clone();
+    let app = crate::launch::AppSettings::load(&directory);
+    let (available, _, note) = host.virtual_status();
+    let paired = host.identity.lock().unwrap().devices.len();
+    let change = |host: &Arc<Host>, make: fn(&mut ChangeSettings, usize)| {
+        let host = host.clone();
+        Box::new(move |value: usize| {
+            let mut change = ChangeSettings::default();
+            make(&mut change, value);
+            host.change_settings_here(change)
+        }) as Box<dyn Fn(usize) -> anyhow::Result<()>>
+    };
+    let toggle = |host: &Arc<Host>, make: fn(&mut ChangeSettings, bool)| {
+        let host = host.clone();
+        Box::new(move |value: bool| {
+            let mut change = ChangeSettings::default();
+            make(&mut change, value);
+            host.change_settings_here(change)
+        }) as Box<dyn Fn(bool) -> anyhow::Result<()>>
+    };
+    let rates: Vec<f64> = FRAME_RATES.iter().map(|r| f64::from(*r)).collect();
+    let bitrates: Vec<f64> = QUALITIES.iter().map(|q| f64::from(q.1)).collect();
+    let scales: Vec<f64> = SCALES.iter().map(|s| s.1).collect();
+    vec![
+        Page {
+            title: "General",
+            glyph: "\u{e713}",
+            rows: vec![Row::Toggle {
+                title: "Open the Sill window when you sign in",
+                caption: "Off: Sill starts in the tray".into(),
+                value: !app.start_minimized,
+                enabled: true,
+                change: Box::new(move |open| {
+                    let mut app = crate::launch::AppSettings::load(&directory);
+                    app.start_minimized = !open;
+                    app.save(&directory)
+                }),
+            }],
+        },
+        Page {
+            title: "Streaming",
+            glyph: "\u{e714}",
+            rows: vec![
+                Row::Choice {
+                    title: "Frame rate",
+                    caption: "Frames per second".into(),
+                    options: vec!["30", "60", "120"],
+                    selected: nearest(&rates, f64::from(settings.max_fps)),
+                    change: change(host, |c, i| c.max_fps = Some(FRAME_RATES[i])),
+                },
+                Row::Choice {
+                    title: "Quality",
+                    caption: "Up to 8, 15 or 40 Mbps per stream".into(),
+                    options: QUALITIES.iter().map(|q| q.0).collect(),
+                    selected: nearest(&bitrates, f64::from(settings.bitrate)),
+                    change: change(host, |c, i| c.bitrate = Some(QUALITIES[i].1)),
+                },
+                Row::Choice {
+                    title: "Resolution",
+                    caption: "Share of this display's pixels to send".into(),
+                    options: SCALES.iter().map(|s| s.0).collect(),
+                    selected: nearest(&scales, settings.capture_scale),
+                    change: change(host, |c, i| c.capture_scale = Some(SCALES[i].1)),
+                },
+                Row::Toggle {
+                    title: "Prioritize speed",
+                    caption: "Lower latency, softer detail".into(),
+                    value: settings.prioritize_speed,
+                    enabled: true,
+                    change: toggle(host, |c, on| c.prioritize_speed = Some(on)),
+                },
+                Row::Toggle {
+                    title: "Send audio",
+                    caption: "Play this PC's sound on the device".into(),
+                    value: settings.send_audio,
+                    enabled: true,
+                    change: toggle(host, |c, on| c.send_audio = Some(on)),
+                },
+            ],
+        },
+        Page {
+            title: "Displays",
+            glyph: "\u{e7f4}",
+            rows: vec![
+                Row::Toggle {
+                    title: "Virtual display",
+                    caption: "Stream a display that only your devices see".into(),
+                    value: settings.virtual_display,
+                    enabled: available,
+                    change: toggle(host, |c, on| c.virtual_display = Some(on)),
+                },
+                Row::Status {
+                    title: "Display driver",
+                    caption: note.unwrap_or_else(|| "Installed".into()),
+                    ok: available,
+                },
+            ],
+        },
+        Page {
+            title: "Privacy & Security",
+            glyph: "\u{e72e}",
+            rows: vec![
+                Row::Status {
+                    title: "Paired devices",
+                    caption: match paired {
+                        0 => "No device can connect yet".into(),
+                        1 => "1 device can connect to this PC".into(),
+                        n => format!("{n} devices can connect to this PC"),
+                    },
+                    ok: true,
+                },
+                Row::Action {
+                    title: "Pair a device",
+                    caption: "Show a code for your Mac or phone".into(),
+                    button: "Pair…",
+                    confirm: None,
+                    run: {
+                        let host = host.clone();
+                        Box::new(move || {
+                            crate::tray::open_pairing(host.clone());
+                            Ok(())
+                        })
+                    },
+                },
+                Row::Action {
+                    title: "Remove all paired devices",
+                    caption: "Each device must pair again to connect".into(),
+                    button: "Remove all…",
+                    confirm: Some(
+                        "Remove every paired device? Connected devices are disconnected, and each must pair again."
+                            .into(),
+                    ),
+                    run: {
+                        let host = host.clone();
+                        Box::new(move || {
+                            let devices = host.identity.lock().unwrap().devices.clone();
+                            for device in devices {
+                                host.remove_device(&device.fingerprint)?;
+                            }
+                            Ok(())
+                        })
+                    },
+                },
+            ],
+        },
+    ]
+}

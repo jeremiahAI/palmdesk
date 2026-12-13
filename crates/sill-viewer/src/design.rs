@@ -102,6 +102,20 @@ pub fn absolute_date(unix: f64) -> String {
     ];
     format!("{day} {} {year}", MONTHS[(month - 1) as usize])
 }
+/// Settings › Streaming presets, as host values.
+pub const FRAME_RATES: [u32; 3] = [30, 60, 120];
+pub const QUALITIES: [(&str, u32); 3] = [("Low", 8_000_000), ("Standard", 15_000_000), ("High", 40_000_000)];
+pub const SCALES: [(&str, f64); 3] = [("Half", 0.5), ("\u{be}", 0.75), ("Full", 1.)];
+/// The preset nearest a host value, so a value set elsewhere still shows a choice.
+pub fn nearest(values: &[f64], value: f64) -> usize {
+    (0..values.len())
+        .min_by(|a, b| {
+            (values[*a] - value)
+                .abs()
+                .total_cmp(&(values[*b] - value).abs())
+        })
+        .unwrap_or(0)
+}
 /// The pairing dialog's countdown: its text, and whether time is short.
 pub fn countdown(remaining_secs: u64) -> (String, bool) {
     let s = remaining_secs.min(5999);
@@ -252,6 +266,7 @@ pub enum LocalShortcut {
     Add,
     Close,
     Page(Page),
+    Settings,
 }
 pub fn local_shortcut(
     captured: bool,
@@ -269,6 +284,7 @@ pub fn local_shortcut(
         (0x31..=0x33, true, false) if !stream => {
             Some(LocalShortcut::Page(Page::ALL[(vk - 0x31) as usize]))
         }
+        (0xbc, true, false) if !stream => Some(LocalShortcut::Settings),
         (0x57, true, false) | (0x73, false, true) => Some(LocalShortcut::Close),
         _ => None,
     }
@@ -334,6 +350,16 @@ mod tests {
         assert_eq!(shell(1600., true, false).pane, 280.);
     }
     #[test]
+    fn settings_presets_pick_the_nearest() {
+        let rates: Vec<f64> = FRAME_RATES.iter().map(|r| *r as f64).collect();
+        assert_eq!(nearest(&rates, 60.), 1);
+        assert_eq!(nearest(&rates, 100.), 2);
+        let bitrates: Vec<f64> = QUALITIES.iter().map(|q| q.1 as f64).collect();
+        assert_eq!(nearest(&bitrates, 15_000_000.), 1);
+        assert_eq!(nearest(&bitrates, 1_000_000.), 0);
+        assert_eq!(nearest(&[], 1.), 0);
+    }
+    #[test]
     fn pairing_countdown_and_code() {
         assert_eq!(countdown(300), ("5:00".into(), false));
         assert_eq!(countdown(60), ("1:00".into(), false));
@@ -349,6 +375,10 @@ mod tests {
             Some(LocalShortcut::Page(Page::ThisPc))
         );
         assert_eq!(local_shortcut(false, true, 0x32, true, false), None);
+        assert_eq!(
+            local_shortcut(false, false, 0xbc, true, false),
+            Some(LocalShortcut::Settings)
+        );
         assert_eq!(ease_out(0.), 0.);
         assert_eq!(ease_out(2.), 1.);
         assert!(ease_out(0.5) > 0.5);

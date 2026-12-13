@@ -52,6 +52,8 @@ pub mod pointer;
 #[cfg(windows)]
 pub mod text_focus;
 #[cfg(windows)]
+pub mod settings_window;
+#[cfg(windows)]
 pub mod tray;
 #[cfg(windows)]
 pub mod uia;

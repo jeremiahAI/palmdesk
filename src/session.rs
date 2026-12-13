@@ -505,6 +505,19 @@ impl Host {
             self.bitrate.lock().unwrap().reset();
         }
     }
+    /// A change made in Settings on this PC: applied, saved, and sent to connected devices.
+    pub fn change_settings_here(&self, change: ChangeSettings) -> Result<()> {
+        self.apply_settings(&change);
+        self.persist_settings()?;
+        if let Ok(message) = self.settings_message(None) {
+            self.publish("settings", message);
+        }
+        Ok(())
+    }
+    /// Virtual Display: (available, on now, note).
+    pub fn virtual_status(&self) -> (bool, bool, Option<String>) {
+        self.virtual_status.lock().unwrap().clone()
+    }
     pub fn persist_settings(&self) -> Result<()> {
         let _write = self.settings_write.lock().unwrap();
         let settings = self.desired.lock().unwrap().settings.clone();

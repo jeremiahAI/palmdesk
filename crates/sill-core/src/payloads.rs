@@ -170,7 +170,7 @@ impl Default for Settings {
         }
     }
 }
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeSettings {
     pub token: u64,

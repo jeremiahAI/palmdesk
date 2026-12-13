@@ -5,6 +5,7 @@ mod effects;
 mod hook;
 pub mod pairing;
 mod render;
+pub mod settings;
 mod shell;
 mod ui;
 
@@ -93,6 +94,7 @@ const TILE_BASE: usize = 10000;
 const DIALOG_OK: usize = 300;
 const DIALOG_CANCEL: usize = 301;
 const DETAILS_CLOSE: usize = 120;
+const OPEN_SETTINGS: usize = 121;
 /// Pane pages, by `Page::ALL` index.
 const PAGE_BASE: usize = 130;
 
@@ -399,6 +401,7 @@ struct App {
     /// Pane selection bar's top, in pixels; negative until first placed.
     bar: f64,
     pane_hover: Option<crate::design::Page>,
+    settings_hover: bool,
     tracking: bool,
     /// Per-tile entrance progress; starts below zero to stagger.
     appear: Vec<f64>,
@@ -2109,6 +2112,7 @@ impl App {
                 }
             }
             DETAILS_CLOSE => self.deselect()?,
+            OPEN_SETTINGS => shell::open_settings()?,
             id if (PAGE_BASE..PAGE_BASE + crate::design::Page::ALL.len()).contains(&id) => {
                 self.show_page(crate::design::Page::ALL[id - PAGE_BASE])?;
             }
@@ -4025,6 +4029,7 @@ fn run_window(
         details_anim: 1.,
         bar: -1.,
         pane_hover: None,
+        settings_hover: false,
         tracking: false,
         appear: vec![],
         seen: Default::default(),
@@ -4183,6 +4188,7 @@ fn run_window(
                         match shortcut {
                             crate::design::LocalShortcut::Connect => invoke(app, CONNECT_WINDOW),
                             crate::design::LocalShortcut::Add => invoke(app, MANUAL),
+                            crate::design::LocalShortcut::Settings => invoke(app, OPEN_SETTINGS),
                             crate::design::LocalShortcut::Page(page) => {
                                 if let Some(i) =
                                     crate::design::Page::ALL.iter().position(|p| *p == page)

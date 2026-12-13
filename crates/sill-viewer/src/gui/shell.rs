@@ -41,6 +41,20 @@ impl App {
             })
             .collect()
     }
+    /// The pane's footer item: Settings, which opens in the host's own window.
+    fn settings_item(&self, r: &RECT) -> RECT {
+        let d = |n| self.theme.d(n);
+        let (pane, _, _) = self.frame_widths(r.right);
+        ui::rect(d(8.), r.bottom - d(56.), pane - d(16.), d(40.))
+    }
+    fn settings_at(&self, x: i32, y: i32) -> bool {
+        let mut r = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut r);
+        }
+        let i = self.settings_item(&r);
+        x >= i.left && x < i.right && y >= i.top && y < i.bottom
+    }
     fn page_at(&self, x: i32, y: i32) -> Option<Page> {
         let mut r = RECT::default();
         unsafe {
@@ -67,10 +81,12 @@ impl App {
     pub(super) fn pane_mouse(&mut self, msg: u32, l: LPARAM) -> Result<()> {
         let (x, y) = (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
         let hit = self.page_at(x, y);
+        let gear = self.settings_at(x, y);
         match msg {
             WM_MOUSEMOVE => {
-                if hit != self.pane_hover {
+                if hit != self.pane_hover || gear != self.settings_hover {
                     self.pane_hover = hit;
+                    self.settings_hover = gear;
                     self.invalidate_pane();
                 }
                 if !self.tracking {
@@ -86,6 +102,8 @@ impl App {
             WM_LBUTTONUP => {
                 if let Some(page) = hit {
                     self.show_page(page)?;
+                } else if gear {
+                    open_settings()?;
                 }
             }
             _ => {}
@@ -94,7 +112,7 @@ impl App {
     }
     pub(super) fn pane_leave(&mut self) {
         self.tracking = false;
-        if self.pane_hover.take().is_some() {
+        if self.pane_hover.take().is_some() | std::mem::take(&mut self.settings_hover) {
             self.invalidate_pane();
         }
     }
@@ -290,6 +308,29 @@ impl App {
                 );
             }
         }
+        let item = self.settings_item(&r);
+        if self.settings_hover {
+            let fill = ui::mix(bg, p.text, 0.07);
+            ui::rounded(dc, item, d(6.), 0, fill, fill);
+        }
+        let ink = ui::mix(bg, p.text, 0.82);
+        let icon = if rail {
+            item
+        } else {
+            ui::rect(item.left + d(10.), item.top, d(24.), item.bottom - item.top)
+        };
+        t.icon(dc, "\u{e713}", icon, 16., ink);
+        if !rail {
+            t.text(
+                dc,
+                "Settings",
+                ui::rect(item.left + d(44.), item.top, item.right - item.left - d(52.), item.bottom - item.top),
+                14.,
+                400,
+                ink,
+                DT_SINGLELINE | DT_VCENTER,
+            );
+        }
         if self.bar >= 0. {
             let bar = ui::rect(d(8.), self.bar as i32, d(3.), d(16.));
             ui::rounded(dc, bar, d(2.), 0, p.accent, p.accent);
@@ -453,6 +494,20 @@ impl App {
             DT_CENTER | DT_SINGLELINE,
         );
     }
+}
+/// Settings live in the host, which owns every value; ask its tray to open them.
+pub(super) fn open_settings() -> Result<()> {
+    unsafe {
+        let tray = FindWindowExW(Some(HWND_MESSAGE), None, w!("SillTray"), PCWSTR::null())
+            .ok()
+            .filter(|h| !h.is_invalid())
+            .context("Sill isn't hosting on this PC, so there are no settings to change")?;
+        let message = RegisterWindowMessageW(w!("SillOpenSettings"));
+        // Its foreground right passes to the host, so Settings comes to the front.
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        PostMessageW(Some(tray), message, WPARAM(0), LPARAM(0))?;
+    }
+    Ok(())
 }
 pub(super) fn presence_mark(presence: Presence, p: &ui::Palette) -> (&'static str, COLORREF) {
     match presence {

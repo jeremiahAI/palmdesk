@@ -70,6 +70,8 @@ struct TrayContext {
     host: Arc<Host>,
     icon: NOTIFYICONDATAW,
     restart: u32,
+    /// Posted by the Sill window (Ctrl+, and its Settings item).
+    open_settings: u32,
     show_icon: bool,
     state: Option<TrayState>,
     tip: String,
@@ -167,6 +169,10 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
             }
             return true;
         }
+        if m == context.open_settings {
+            crate::settings_window::open(context.host.clone(), w.0);
+            return true;
+        }
         if m == CALLBACK && l.0 as u32 == WM_LBUTTONUP {
             if let Err(e) = open_connect() {
                 tracing::warn!("open Sill: {e:#}");
@@ -237,44 +243,7 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
                 )?;
             }
             append(menu, MF_SEPARATOR, 0, "")?;
-            let devices = host.identity.lock().unwrap().devices.clone();
-            if !devices.is_empty() {
-                let paired = CreatePopupMenu()?;
-                let attach = (|| -> Result<()> {
-                    for (i, device) in devices.iter().take(512).enumerate() {
-                        let child = CreatePopupMenu()?;
-                        if let Err(e) = append(child, MF_STRING, 100 + i, "Remove").and_then(|_| {
-                            append(
-                                paired,
-                                MF_POPUP,
-                                child.0 as usize,
-                                &device.name.replace('&', "&&"),
-                            )
-                        }) {
-                            let _ = DestroyMenu(child);
-                            return Err(e);
-                        }
-                    }
-                    append(menu, MF_POPUP, paired.0 as usize, "Paired devices")
-                })();
-                if let Err(e) = attach {
-                    let _ = DestroyMenu(paired);
-                    return Err(e);
-                }
-            }
-            let directory = host.identity.lock().unwrap().directory.clone();
-            let mut app = crate::launch::AppSettings::load(&directory);
-            // Read by the login start (`run --login`): tray only, or Sill too.
-            append(
-                menu,
-                if app.start_minimized {
-                    MF_STRING | MF_CHECKED
-                } else {
-                    MF_STRING
-                },
-                5,
-                "Start minimized to tray",
-            )?;
+            append(menu, MF_STRING, 5, "Settings…")?;
             append(menu, MF_STRING, 2, "Open log folder")?;
             append(menu, MF_SEPARATOR, 0, "")?;
             append(menu, MF_STRING, 3, "Quit Sill")?;
@@ -294,15 +263,34 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
             let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
             match selected {
                 4 => open_connect()?,
-                5 => {
-                    app.start_minimized = !app.start_minimized;
-                    app.save(&directory)?;
-                    tracing::info!(start_minimized = app.start_minimized, "app setting changed");
+                5 => crate::settings_window::open(host.clone(), crate::settings_window::GENERAL),
+                1 => open_pairing(host.clone()),
+                2 => {
+                    let path = host.identity.lock().unwrap().directory.clone();
+                    let path = crate::apps::wide(&path.to_string_lossy());
+                    ShellExecuteW(
+                        None,
+                        w!("open"),
+                        PCWSTR(path.as_ptr()),
+                        None,
+                        None,
+                        SW_SHOWNORMAL,
+                    );
                 }
-                1 => {
-                    // The dialog runs its own loop off the icon's event thread,
-                    // keeping Quit/Remove responsive.
-                    let host = host.clone();
+                3 => {
+                    host.request_shutdown();
+                }
+                _ => {}
+            }
+            Ok(())
+        })();
+        let _ = DestroyMenu(menu);
+        result
+    }
+}
+/// "Pair a device", on its own thread; an open dialog comes forward instead.
+pub fn open_pairing(host: Arc<Host>) {
+
                     std::thread::spawn(move || {
                         let opener = host.clone();
                         // Devices before this window opened; one more means it paired.
@@ -332,32 +320,6 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
                             tracing::error!("pairing window: {e:#}");
                         }
                     });
-                }
-                2 => {
-                    let path = host.identity.lock().unwrap().directory.clone();
-                    let path = crate::apps::wide(&path.to_string_lossy());
-                    ShellExecuteW(
-                        None,
-                        w!("open"),
-                        PCWSTR(path.as_ptr()),
-                        None,
-                        None,
-                        SW_SHOWNORMAL,
-                    );
-                }
-                3 => {
-                    host.request_shutdown();
-                }
-                n if n >= 100 && n - 100 < devices.len() => {
-                    host.remove_device(&devices[n - 100].fingerprint)?;
-                }
-                _ => {}
-            }
-            Ok(())
-        })();
-        let _ = DestroyMenu(menu);
-        result
-    }
 }
 pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
@@ -393,14 +355,17 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
                 }
             }
             let restart = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+            let open_settings = unsafe { RegisterWindowMessageW(w!("SillOpenSettings")) };
             unsafe {
                 ChangeWindowMessageFilterEx(hwnd, restart, MSGFLT_ALLOW, None)?;
+                ChangeWindowMessageFilterEx(hwnd, open_settings, MSGFLT_ALLOW, None)?;
             }
             CONTEXT.with(|c| {
                 *c.borrow_mut() = Some(TrayContext {
                     host: host.clone(),
                     icon,
                     restart,
+                    open_settings,
                     show_icon,
                     state: Some(TrayState::Idle),
                     tip,

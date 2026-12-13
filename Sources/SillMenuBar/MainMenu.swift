@@ -1,6 +1,6 @@
 import AppKit
 
-/// The app menu shown while viewer windows are open. An accessory app (LSUIElement) has no menu bar,
+/// The app menu, shown whenever Sill has a Dock icon (AppPresence). An accessory app (Show in Dock off) has no menu bar,
 /// but AppKit still routes key equivalents through the main menu, so without this ⌘C, ⌘A, ⌘F,
 /// ⌘W and ⌘Q would do nothing in the Settings and Log windows.
 enum MainMenu {

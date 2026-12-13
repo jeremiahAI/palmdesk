@@ -189,7 +189,10 @@ enum DebugHooks {
                     var requirePairing: Bool?
                     var updateCheck: Bool?
                     var pairingSharing: Bool?
+                    var showInDock: Bool?
                     for change in changes {
+                        // Show in Dock is the app's alone (AppPresence), like the update check.
+                        if change.hasPrefix("showInDock=") { showInDock = ["1", "true", "yes", "on"].contains(change.dropFirst(11).lowercased()); continue }
                         apply(change, to: &config, addressName: &addressName, requirePairing: &requirePairing, updateCheck: &updateCheck,
                               pairingSharing: &pairingSharing)
                     }
@@ -198,6 +201,7 @@ enum DebugHooks {
                     if let addressName { model.settings.remoteAddressName = addressName }
                     if let updateCheck { model.settings.updateCheck = updateCheck }
                     if let pairingSharing { model.settings.showPairingWindowToScreenSharing = pairingSharing }
+                    if let showInDock { model.settings.showInDock = showInDock }
                     // Through the identity store first, as the Devices pane's switch goes.
                     if let requirePairing { model.setRequirePairing(requirePairing) }
                 }

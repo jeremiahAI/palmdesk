@@ -114,6 +114,10 @@ private struct GeneralPane: View {
                 if let error = model.loginItem.error {
                     Text(error).font(.callout).foregroundStyle(.red)
                 }
+                Toggle("Show in Dock", isOn: $settings.showInDock)
+                Footnote(settings.showInDock
+                         ? "Opening Sill shows Connect. A launch at login only starts hosting."
+                         : "Sill lives in the menu bar; the Dock icon shows only while a Connect or viewer window is open.")
             }
             Section {
                 LabeledContent("Running from") {

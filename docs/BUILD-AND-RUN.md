@@ -704,6 +704,17 @@ moved there first), and the stats count `in.pinchPhase` and `in.pinchTimeout`; `
 `-SillLive 1` against such a host only (not yet run: it needs a live simulator). Photos: `Scripts/harness-photos/pinch-duo.cases` and `pinch-ipad.cases`.
 
 
+## Dock and launch (Sill.app)
+
+```
+SILL_TEST_LOGIN_LAUNCH=1 Test.app/Contents/MacOS/Sill      # TEST ONLY: the launch counts as a login launch: hosting, no Connect window
+.build/release/SillMenuBar -showInDock 0                # Show in Dock off for one run: the menu bar app, no Dock icon at launch
+```
+
+A launch shows Connect unless it was at login (the Apple event's `keyAELaunchedAsLogInItem`), an update's new
+copy, or Show in Dock is off (AppPresence; docs/steps/2026-12-12-full-app.md). `open` passes no environment to an
+app it launches: run the bundle's executable directly for `SILL_TEST_LOGIN_LAUNCH`.
+
 ## Shared viewer core
 
 `SillClientCore` is a SwiftPM library for macOS 14 and iOS 17. It owns discovery, pairing, identity,

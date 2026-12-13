@@ -28,6 +28,9 @@ private enum ViewerStyle {
     private var devicesWindow: NSWindow?
     private var streams: [NSWindow: ViewerSession] = [:]
     private let browser: SillClient
+    /// Sill.app's Show in Dock: on, the Dock icon stays when the last viewer window closes; off, it goes
+    /// with it (the menu bar app). A change applies at once. Off for any other user of this type.
+    public var keepsDockIcon = false { didSet { applyActivationPolicy() } }
     public init(localHostID: String? = nil, recognitionKey: Data? = nil) {
         if let localHostID { SillClient.viewerHostIdentity = (localHostID, recognitionKey) }
         browser = SillClient()
@@ -100,7 +103,12 @@ private enum ViewerStyle {
         guard let window = notification.object as? NSWindow else { return }
         streams.removeValue(forKey: window)?.disconnect()
         if window === devicesWindow { devicesWindow = nil }
-        if streams.isEmpty && devicesWindow == nil { NSApp.setActivationPolicy(.accessory) }
+        applyActivationPolicy()
+    }
+    private func applyActivationPolicy() {
+        let dock = AppPresence.wantsDockIcon(showInDock: keepsDockIcon, viewerWindowsOpen: !streams.isEmpty || devicesWindow != nil)
+        let policy: NSApplication.ActivationPolicy = dock ? .regular : .accessory
+        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
     }
     public func toggleExactKeys() { active?.exact.toggle() }
     public func toggleCaptureKeyboard() { active?.capture.toggle() }

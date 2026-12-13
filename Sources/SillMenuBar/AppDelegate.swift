@@ -21,14 +21,31 @@ import SillViewerKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let model = AppModel()
-    private lazy var viewer = ViewerWindows(localHostID: model.remote?.identity?.macID,
-                                            recognitionKey: model.remote?.identity?.recognitionKey)
+    /// Made at first use, once the host has its identity (AppModel.start's first main-actor turn).
+    private lazy var viewer: ViewerWindows = {
+        let viewer = ViewerWindows(localHostID: model.remote?.identity?.macID,
+                                   recognitionKey: model.remote?.identity?.recognitionKey)
+        viewer.keepsDockIcon = model.settings.showInDock
+        viewerMade = true
+        return viewer
+    }()
+    private var viewerMade = false
     private var statusItem: StatusItemController?
     private var settingsWindow: SettingsWindowController?
     private var logWindow: LogWindowController?
     private var pairingWindow: PairDeviceWindowController?
     private var cableNotice: CableNoticeWindowController?
     private var terminating = false
+    /// How this launch began, read in applicationWillFinishLaunching while its Apple event is current.
+    private var loginLaunch = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        loginLaunch = AppPresence.isLoginLaunch(eventID: event?.eventID,
+                                                launchedAs: event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue,
+                                                environment: ProcessInfo.processInfo.environment)
+        if loginLaunch { print("Launched at login: hosting, no Connect window.") }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugHooks.renderPreviewsIfAsked(model: model)      // exits when asked
@@ -39,20 +56,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // which quits once this one has finished launching (docs/one-click-update-plan.md T20). Nothing
         // starts until it has (no status item, no host, no keychain), and this one quits if it hasn't
         // within 30 s. Every later Sill keeps this wait: the version updating to it counts on it.
-        if AppUpdater.waitForOtherSill(then: { [weak self] in self?.finishLaunching() }) { return }
-        finishLaunching()
+        if AppUpdater.waitForOtherSill(then: { [weak self] in self?.finishLaunching(followsAnotherSill: true) }) { return }
+        finishLaunching(followsAnotherSill: false)
     }
 
     /// Everything a launch starts, once no other Sill of this account is running.
-    private func finishLaunching() {
+    private func finishLaunching(followsAnotherSill: Bool) {
+        // A full app (Dock icon, ⌘-Tab) unless Settings › General's Show in Dock is off; the bundle's
+        // LSUIElement keeps the Dock empty until here, so the copy an update starts never shows a second icon.
+        // Not through `viewer`, which must wait for the host's identity.
+        if model.settings.showInDock { NSApp.setActivationPolicy(.regular) }
+        // Through the viewer once it exists (it counts its own windows); before that, straight to NSApp.
+        model.settings.onShowInDockChange = { [weak self] on in
+            guard let self else { return }
+            if viewerMade { viewer.keepsDockIcon = on } else { NSApp.setActivationPolicy(on ? .regular : .accessory) }
+        }
         let item = StatusItemController(model: model)        // "Starting…" until the host is up
         statusItem = item
         model.onPresentation = { [weak item] p in item?.show(p) }
         model.showSettings = { [weak self] tab in self?.showSettings(tab: tab) }
         model.settingsWindowForTests = { [weak self] in self?.settingsWindow }
         model.showDevices = { [weak self] in self?.viewer.showDevices() }
-        // For UI tests and screenshots: a menu bar item can't be clicked from a script.
-        if CommandLine.arguments.contains("--show-devices") { DispatchQueue.main.async { [weak self] in self?.viewer.showDevices() } }
+        // Launching Sill shows Connect, as Chrome Remote Desktop does; a login launch, an update's new copy and the
+        // menu bar app (Show in Dock off) only host. `--show-devices` always does, for UI tests and screenshots.
+        if AppPresence.launchShowsConnect(showInDock: model.settings.showInDock, loginLaunch: loginLaunch,
+                                          followsAnotherSill: followsAnotherSill, arguments: CommandLine.arguments) {
+            DispatchQueue.main.async { [weak self] in self?.viewer.showDevices() }
+        }
         model.showLog = { [weak self] in self?.showLog() }
         // An offer can come from a device's request (its ask at the home door, or kind 21), and the
         // cable notice from a device pairing over the cable, each on a main-actor hop: showing a
@@ -79,12 +109,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DebugHooks.schedule(model: model)
     }
 
-    /// Opening Sill.app again (Finder, Spotlight, `open`) shows Settings: the way back when the
-    /// menu bar has no room for the status item.
+    /// Opening Sill.app again (its Dock icon, Finder, Spotlight, `open`) shows Connect; with Show in
+    /// Dock off, Settings: the way back when the menu bar has no room for the status item.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showSettings(tab: nil)
+        switch AppPresence.reopen(showInDock: model.settings.showInDock) {
+        case .connect: viewer.showDevices()
+        case .settings: showSettings(tab: nil)
+        }
         return false
     }
+
+    /// Closing the last window never quits: Sill keeps hosting from the menu bar.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 

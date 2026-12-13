@@ -388,9 +388,19 @@ struct PairedDeviceRow: View {
     @State private var text = ""
     @FocusState private var focused: Bool
 
+    /// Its icon and colour from its model ("iPad14,1", "iPhone16,2") or name: a Windows PC or an Android
+    /// device pairs too, and must not show as an iPhone. Tints match the Devices tiles.
+    private var kind: (symbol: String, tint: Color) {
+        let model = device.model?.lowercased() ?? "", name = device.name.lowercased()
+        if model.hasPrefix("ipad") || name.contains("ipad") { return ("ipad", .pink) }
+        if model.hasPrefix("iphone") || name.contains("iphone") { return ("iphone", .pink) }
+        if model.contains("windows") || name.contains("windows") { return ("pc", .teal) }
+        return ("candybarphone", .gray)
+    }
+
     var body: some View {
         HStack(spacing: 12) {
-            TintedSymbol("iphone", tint: .pink, size: 26)
+            TintedSymbol(kind.symbol, tint: kind.tint, size: 26)
             VStack(alignment: .leading, spacing: 2) {
             if editing {
                 TextField("Name", text: $text)

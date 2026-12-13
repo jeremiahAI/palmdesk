@@ -71,7 +71,7 @@ private struct HostingHero: View {
                     if let subtitle = presentation.subtitle {
                         Text(subtitle)
                             .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)   // wraps whole: it names this Mac
                     }
                 }
                 Spacer(minLength: 0)

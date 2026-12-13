@@ -26,8 +26,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let viewer = ViewerWindows(localHostID: model.remote?.identity?.macID,
                                    recognitionKey: model.remote?.identity?.recognitionKey)
         viewer.keepsDockIcon = model.settings.showInDock
+        viewerMade = true
         return viewer
     }()
+    private var viewerMade = false
     private var statusItem: StatusItemController?
     private var settingsWindow: SettingsWindowController?
     private var logWindow: LogWindowController?
@@ -64,7 +66,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // LSUIElement keeps the Dock empty until here, so the copy an update starts never shows a second icon.
         // Not through `viewer`, which must wait for the host's identity.
         if model.settings.showInDock { NSApp.setActivationPolicy(.regular) }
-        model.settings.onShowInDockChange = { [weak self] in self?.viewer.keepsDockIcon = $0 }
+        // Through the viewer once it exists (it counts its own windows); before that, straight to NSApp.
+        model.settings.onShowInDockChange = { [weak self] on in
+            guard let self else { return }
+            if viewerMade { viewer.keepsDockIcon = on } else { NSApp.setActivationPolicy(on ? .regular : .accessory) }
+        }
         let item = StatusItemController(model: model)        // "Starting…" until the host is up
         statusItem = item
         model.onPresentation = { [weak item] p in item?.show(p) }

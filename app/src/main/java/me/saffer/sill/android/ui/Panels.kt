@@ -149,7 +149,7 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
                     Text(a.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (q.isNotEmpty() && windows.isEmpty() && apps.isEmpty()) item {
+            if (q.isNotEmpty() && !hit("Desktop") && windows.isEmpty() && apps.isEmpty()) item {
                 Text("Nothing matches \u201c$q\u201d", fontSize = 14.sp, color = SillColors.secondaryText,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
             }

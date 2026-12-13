@@ -1,1 +1,4 @@
 1 24 "app.manifest"
+1 ICON "assets/sill.ico"
+2 ICON "assets/sill-streaming.ico"
+3 ICON "assets/sill-attention.ico"

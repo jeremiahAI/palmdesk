@@ -1274,7 +1274,7 @@ impl App {
             .host
             .as_ref()
             .map(|h| h.name.as_str())
-            .unwrap_or("Connect");
+            .unwrap_or("Sill");
         let title = if self.show_stats && self.host.is_some() {
             format!(
                 "{} — {:.1} fps — {} — decode {:.2}/{:.2} ms p50/p95 — keyboard {}",
@@ -3861,7 +3861,7 @@ fn run_window(
             } else {
                 w!("SillConnect")
             },
-            w!("Connect"),
+            w!("Sill"),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -4058,6 +4058,9 @@ fn register_classes() -> Result<()> {
             lpszClassName: w!("SillViewer"),
             lpfnWndProc: Some(wndproc),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
+            // Icon 1 in the host executable's app.rc; the stock icon when absent.
+            hIcon: LoadIconW(Some(instance.into()), PCWSTR(1 as *const u16))
+                .or_else(|_| LoadIconW(None, IDI_APPLICATION))?,
             hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0),
             ..Default::default()
         };

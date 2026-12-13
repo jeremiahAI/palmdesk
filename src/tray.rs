@@ -71,6 +71,81 @@ struct TrayContext {
     icon: NOTIFYICONDATAW,
     restart: u32,
     show_icon: bool,
+    state: Option<TrayState>,
+    tip: String,
+}
+/// What the notification-area icon shows. Attention outranks streaming: it
+/// needs the user, while a stream only needs to be noticed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrayState {
+    Idle,
+    Streaming,
+    Attention,
+}
+impl TrayState {
+    pub fn of(streaming: bool, attention: bool) -> Self {
+        match (streaming, attention) {
+            (_, true) => Self::Attention,
+            (true, false) => Self::Streaming,
+            (false, false) => Self::Idle,
+        }
+    }
+    /// Icon resource id in app.rc.
+    fn resource(self) -> u16 {
+        match self {
+            Self::Idle => 1,
+            Self::Streaming => 2,
+            Self::Attention => 3,
+        }
+    }
+}
+fn load_icon(state: TrayState) -> HICON {
+    use windows::Win32::{System::LibraryLoader::GetModuleHandleW, UI::Controls::*};
+    unsafe {
+        GetModuleHandleW(None)
+            .ok()
+            .and_then(|module| {
+                LoadIconMetric(
+                    Some(module.into()),
+                    PCWSTR(state.resource() as usize as *const u16),
+                    LIM_SMALL,
+                )
+                .ok()
+            })
+            .or_else(|| LoadIconW(None, IDI_APPLICATION).ok())
+            .unwrap_or_default()
+    }
+}
+fn set_tip(icon: &mut NOTIFYICONDATAW, text: &str) {
+    icon.szTip = [0; 128];
+    let tip: Vec<u16> = text.encode_utf16().take(icon.szTip.len() - 1).collect();
+    icon.szTip[..tip.len()].copy_from_slice(&tip);
+}
+/// Keeps the icon and its tooltip in step with the host, once a second.
+fn refresh(context: &mut TrayContext) {
+    let host = &context.host;
+    let state = TrayState::of(
+        !host.connected.lock().unwrap().is_empty(),
+        host.virtual_display_missing(),
+    );
+    let tip = format!("Sill — {}", status(host));
+    if context.state == Some(state) && context.tip == tip {
+        return;
+    }
+    if context.state != Some(state) {
+        let old = std::mem::replace(&mut context.icon.hIcon, load_icon(state));
+        unsafe {
+            let _ = DestroyIcon(old);
+        }
+        context.state = Some(state);
+    }
+    set_tip(&mut context.icon, &tip);
+    context.tip = tip;
+    if context.show_icon {
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &context.icon);
+        }
+    }
 }
 thread_local! { static CONTEXT: std::cell::RefCell<Option<TrayContext>> = const {std::cell::RefCell::new(None)}; }
 unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -92,7 +167,13 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
             }
             return true;
         }
-        if m == CALLBACK && [WM_RBUTTONUP, WM_LBUTTONUP, WM_CONTEXTMENU].contains(&(l.0 as u32)) {
+        if m == CALLBACK && l.0 as u32 == WM_LBUTTONUP {
+            if let Err(e) = open_connect() {
+                tracing::warn!("open Sill: {e:#}");
+            }
+            return true;
+        }
+        if m == CALLBACK && [WM_RBUTTONUP, WM_CONTEXTMENU].contains(&(l.0 as u32)) {
             if let Err(e) = menu(h, &context.host) {
                 tracing::warn!("tray menu: {e:#}");
             }
@@ -123,7 +204,7 @@ fn status(host: &Host) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     if connected.is_empty() {
-        return "Sill — waiting for a device".into();
+        return "Waiting for a device".into();
     }
     let source = host.desired.lock().unwrap().source;
     let title = match source {
@@ -136,7 +217,7 @@ fn status(host: &Host) -> String {
         StreamSource::Desktop {} => "Desktop".into(),
         StreamSource::None {} => "No stream".into(),
     };
-    format!("{connected} — {title}")
+    format!("Streaming {title} to {connected}")
 }
 fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
     unsafe {
@@ -144,30 +225,46 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
         let result = (|| -> Result<()> {
             append(menu, MF_STRING | MF_DISABLED, 0, &status(host))?;
             append(menu, MF_SEPARATOR, 0, "")?;
-            append(menu, MF_STRING, 4, "Connect to a Device…")?;
-            append(menu, MF_STRING, 1, "Pair new device…")?;
+            append(menu, MF_STRING, 4, "Open Sill")?;
+            SetMenuDefaultItem(menu, 4, 0)?;
+            append(menu, MF_STRING, 1, "Pair a Device…")?;
+            if host.virtual_display_missing() {
+                append(
+                    menu,
+                    MF_STRING | MF_DISABLED,
+                    0,
+                    "Virtual Display unavailable",
+                )?;
+            }
+            append(menu, MF_SEPARATOR, 0, "")?;
             let devices = host.identity.lock().unwrap().devices.clone();
-            for (i, device) in devices.iter().take(512).enumerate() {
-                let child = CreatePopupMenu()?;
+            if !devices.is_empty() {
+                let paired = CreatePopupMenu()?;
                 let attach = (|| -> Result<()> {
-                    append(child, MF_STRING, 100 + i, "Remove")?;
-                    append(
-                        menu,
-                        MF_POPUP,
-                        child.0 as usize,
-                        &device.name.replace('&', "&&"),
-                    )?;
-                    Ok(())
+                    for (i, device) in devices.iter().take(512).enumerate() {
+                        let child = CreatePopupMenu()?;
+                        if let Err(e) = append(child, MF_STRING, 100 + i, "Remove").and_then(|_| {
+                            append(
+                                paired,
+                                MF_POPUP,
+                                child.0 as usize,
+                                &device.name.replace('&', "&&"),
+                            )
+                        }) {
+                            let _ = DestroyMenu(child);
+                            return Err(e);
+                        }
+                    }
+                    append(menu, MF_POPUP, paired.0 as usize, "Paired devices")
                 })();
                 if let Err(e) = attach {
-                    let _ = DestroyMenu(child);
+                    let _ = DestroyMenu(paired);
                     return Err(e);
                 }
             }
-            append(menu, MF_SEPARATOR, 0, "")?;
             let directory = host.identity.lock().unwrap().directory.clone();
             let mut app = crate::launch::AppSettings::load(&directory);
-            // Read by the login start (`run --login`): tray only, or Connect too.
+            // Read by the login start (`run --login`): tray only, or Sill too.
             append(
                 menu,
                 if app.start_minimized {
@@ -179,7 +276,8 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
                 "Start minimized to tray",
             )?;
             append(menu, MF_STRING, 2, "Open log folder")?;
-            append(menu, MF_STRING, 3, "Quit")?;
+            append(menu, MF_SEPARATOR, 0, "")?;
+            append(menu, MF_STRING, 3, "Quit Sill")?;
             let mut point = POINT::default();
             GetCursorPos(&mut point)?;
             let _ = SetForegroundWindow(hwnd);
@@ -210,7 +308,7 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
                             MessageBoxW(
                                 None,
                                 PCWSTR(text.as_ptr()),
-                                w!("Pair Sill device"),
+                                w!("Pair a Device"),
                                 MB_OK | MB_SETFOREGROUND,
                             );
                         }
@@ -265,11 +363,9 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
                 uCallbackMessage: CALLBACK,
                 ..Default::default()
             };
-            unsafe {
-                icon.hIcon = LoadIconW(None, IDI_APPLICATION)?;
-            }
-            let tip: Vec<u16> = "Sill for Windows".encode_utf16().collect();
-            icon.szTip[..tip.len()].copy_from_slice(&tip);
+            icon.hIcon = load_icon(TrayState::Idle);
+            let tip = "Sill — Waiting for a device".to_string();
+            set_tip(&mut icon, &tip);
             if show_icon {
                 unsafe {
                     ensure!(
@@ -288,10 +384,21 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
                     icon,
                     restart,
                     show_icon,
+                    state: Some(TrayState::Idle),
+                    tip,
                 })
             });
+            let mut tick = 0u32;
             tracing::info!("tray started");
             while !host.shutdown.load(Ordering::Acquire) {
+                tick = tick.wrapping_add(1);
+                if tick % 50 == 1 {
+                    CONTEXT.with(|c| {
+                        if let Some(context) = c.borrow_mut().as_mut() {
+                            refresh(context);
+                        }
+                    });
+                }
                 let mut message = MSG::default();
                 unsafe {
                     while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
@@ -302,10 +409,11 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
                 std::thread::sleep(Duration::from_millis(20));
             }
             unsafe {
-                CONTEXT.with(|c| {
-                    c.borrow_mut().take();
-                });
+                let icon = CONTEXT
+                    .with(|c| c.borrow_mut().take())
+                    .map_or(icon, |context| context.icon);
                 let _ = Shell_NotifyIconW(NIM_DELETE, &icon);
+                let _ = DestroyIcon(icon.hIcon);
                 let _ = DestroyWindow(hwnd);
             }
             Ok(())
@@ -319,7 +427,19 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
     })
 }
 
-/// Brings Connect forward, or runs the same executable as an isolated viewer
+#[cfg(test)]
+mod tests {
+    use super::TrayState;
+    #[test]
+    fn attention_outranks_streaming() {
+        assert_eq!(TrayState::of(false, false), TrayState::Idle);
+        assert_eq!(TrayState::of(true, false), TrayState::Streaming);
+        assert_eq!(TrayState::of(true, true), TrayState::Attention);
+        assert_eq!(TrayState::of(false, true), TrayState::Attention);
+    }
+}
+
+/// Brings Sill forward, or runs the same executable as an isolated viewer
 /// process. Normal hosts inherit their current user's token; an elevated host
 /// refuses to launch a viewer.
 pub fn open_connect() -> Result<()> {

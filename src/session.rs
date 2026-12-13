@@ -685,6 +685,11 @@ impl Host {
             self.publish("settings", message);
         }
     }
+    /// True when the user turned Virtual Display on but this PC cannot provide it.
+    pub fn virtual_display_missing(&self) -> bool {
+        self.desired.lock().unwrap().settings.virtual_display
+            && !self.virtual_status.lock().unwrap().0
+    }
     pub fn set_virtual_status(&self, available: bool, on: bool, note: Option<String>) {
         let status = (available, on, note);
         let mut old = self.virtual_status.lock().unwrap();

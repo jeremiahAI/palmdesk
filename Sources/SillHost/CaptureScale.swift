@@ -249,3 +249,19 @@ enum InputLanding {
         v.isNaN ? 0 : min(max(v, 0), 1)
     }
 }
+
+/// The size to ask an app that kept `took` when asked for `asked`, a device's panel (its minimum on at
+/// least one side: Claude's desktop app stayed 1987 pt wide for a 384×798 phone panel and streamed as a
+/// strip, 2026-12-13): `asked`'s shape scaled up until it covers `took`, then held to `limit`, the
+/// virtual display's ceiling (the shape gives way there, never the app's minimum). Nil when the app took
+/// the size asked or the result would be the size it already has. Pure (Tests/checks/capture-scale).
+enum PanelShape {
+    static func fit(asked: CGSize, took: CGSize, limit: CGSize) -> CGSize? {
+        guard asked.width > 0, asked.height > 0, took.width > 0, took.height > 0 else { return nil }
+        guard took.width > asked.width + 2 || took.height > asked.height + 2 else { return nil }
+        let k = max(took.width / asked.width, took.height / asked.height)
+        let size = CGSize(width: min(max((asked.width * k).rounded(.up), took.width), limit.width),
+                          height: min(max((asked.height * k).rounded(.up), took.height), limit.height))
+        return abs(size.width - took.width) <= 2 && abs(size.height - took.height) <= 2 ? nil : size
+    }
+}

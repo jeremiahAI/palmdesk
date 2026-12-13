@@ -550,5 +550,32 @@ for _ in 0..<20_000 {
 }
 check(heldWrong == 0, "20,000 sizes: held only past 4096, then 4094…4096 on the longer side, even, at least 2, the shorter within 2 pixels of its shape's (\(heldWrong) not)")
 
+// PanelShape.fit: an app that keeps a wider (or taller) minimum is asked the device's shape at a size it takes.
+let cap = CGSize(width: 4096, height: 4096 - 24)
+func fitted(_ aw: CGFloat, _ ah: CGFloat, took tw: CGFloat, _ th: CGFloat) -> CGSize? {
+    PanelShape.fit(asked: CGSize(width: aw, height: ah), took: CGSize(width: tw, height: th), limit: cap)
+}
+check(fitted(384, 798, took: 1987, 798) == CGSize(width: 1987, height: 4072),
+      "Claude kept 1987 pt for a 384×798 phone: asked 1987 wide and as tall as the display allows (4130 wanted)")
+check(fitted(368, 230, took: 1987, 400).map { abs($0.width / $0.height - 368.0 / 230) < 0.01 } == true,
+      "a 368×230 panel whose app kept 1987×400 is asked 368×230's shape (\(String(describing: fitted(368, 230, took: 1987, 400))))")
+check(fitted(1000, 800, took: 1000, 800) == nil, "an app that took the size asked is left alone")
+check(fitted(1000, 800, took: 1001, 799) == nil, "a point of rounding is not a minimum")
+check(fitted(400, 800, took: 500, 1000) == nil, "an app that kept a larger size of the same shape is left alone")
+check(fitted(800, 400, took: 600, 900).map { $0.width >= 600 && $0.height >= 900 && abs($0.width / $0.height - 2) < 0.01 } == true,
+      "a taller minimum on a landscape panel: covers it, at the panel's shape")
+var shapeWrong = 0
+for _ in 0..<20_000 {
+    let aw = CGFloat(100 + next() % 3000), ah = CGFloat(100 + next() % 3000)
+    let tw = CGFloat(100 + next() % 3900), th = CGFloat(100 + next() % 3900)
+    guard let f = fitted(aw, ah, took: tw, th) else { continue }
+    let covers = f.width >= tw - 0.5 && f.height >= th - 0.5
+    let held = f.width <= cap.width && f.height <= cap.height
+    let atCap = f.width == cap.width || f.height == cap.height
+    let shape = abs(f.width / f.height - aw / ah) / (aw / ah) < 0.01
+    if !covers || !held || !(shape || atCap) { shapeWrong += 1 }
+}
+check(shapeWrong == 0, "20,000 panels and minimums: the size asked covers the app's, stays within the display, and keeps the panel's shape unless held at the ceiling (\(shapeWrong) not)")
+
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

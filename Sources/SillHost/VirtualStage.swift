@@ -109,6 +109,10 @@ final class VirtualStage {
     /// The size the window actually took on the display, and the size that was asked for.
     private(set) var placedSize: CGSize?
     private var askedSize: CGSize?
+    /// The last window an app would not let shrink to the device's shape, the size the device asked
+    /// for it, and the device-shaped size the window took instead (`PanelShape.fit`). A restart for the
+    /// same window and the same request asks the shaped size straight away, with no clamped move first.
+    private var shaped: (windowID: CGWindowID, asked: CGSize, size: CGSize)?
     /// The rectangle that size was asked as (global points): fitted into the display's usable
     /// area, which the Dock changes while the request stays the same. See `prepare` step (6).
     private var askedDest: CGRect?
@@ -297,6 +301,8 @@ final class VirtualStage {
     /// the window's frame as it is found. Only a window not already staged takes it.
     func prepare(window: SCWindow, wanted: CGSize, envelope: CGSize, captureScale: CGFloat, refreshHz: Int = 60,
                  home: CGRect? = nil) async throws -> Prepared {
+        let requested = wanted
+        var wanted = wanted
         self.refreshHz = refreshHz
         // (1) A run-level decision already made.
         if let why = disabledReason { throw Failure.disabled(why) }
@@ -388,11 +394,16 @@ final class VirtualStage {
             guard WindowSizer.liveBounds(of: p.windowID) != nil else { releaseWindow(); throw Failure.windowMissing }
         }
 
-        // (6) Place the window; grow the display once if the app enforces a larger minimum.
+        // (6) Place the window; grow the display once if the app enforces a larger minimum. An app
+        // that keeps a larger minimum on one side (Claude's desktop app stayed 1987 pt wide for a
+        // 384×798 phone panel, 2026-12-13) is asked once more for the device's shape at a size it
+        // will take, so the window fills the device instead of streaming as a letterboxed strip.
+        if let s = shaped, s.windowID == p.windowID, Self.sameSize(s.asked, requested) { wanted = s.size }
         var live = CGRect.zero
         var displayBounds = CGRect.zero
         var dest = CGRect.zero
-        for attempt in 0..<2 {
+        var grown = false, reshaped = wanted != requested
+        for attempt in 0..<3 {
             guard let d = display else { releaseWindow(); throw Failure.neverOnline }
             displayBounds = CGDisplayBounds(d.displayID)
             let usable = Self.usableArea(of: d.displayID) ?? displayBounds.divided(atDistance: menuInset, from: .minYEdge).remainder
@@ -462,8 +473,30 @@ final class VirtualStage {
                 print("Moved \(p.appName) — \(p.title) from \(before.map(Self.fmt) ?? "(unlisted)") to \(Self.fmt(live)) in \(Self.ms(since: t0)) ms (asked \(Self.fmt(dest)))"
                       + (settled ? "" : "; not settled by the deadline"))
             }
+            if !reshaped, let size = PanelShape.fit(asked: wanted, took: live.size,
+                                                      limit: CGSize(width: VirtualDisplaySize.maxSide,
+                                                                    height: VirtualDisplaySize.maxSide - menuInset)) {
+                reshaped = true
+                print("\(p.appName) keeps \(ViewportBounds.whole(live.size)) pt (asked \(ViewportBounds.whole(wanted))); asking \(ViewportBounds.whole(size)) to keep the device's shape.")
+                wanted = size
+                shaped = (p.windowID, requested, size)
+                if size.width > usable.width + 2 || size.height > usable.height + 2 {
+                    grown = true
+                    do {
+                        try await ensureDisplay(atLeast: size)
+                    } catch {
+                        releaseWindow()
+                        throw error
+                    }
+                    placement = p
+                    EmergencySnapshot.set((p.element, p.originalFrame))
+                    catalog.stagedWindowID = p.windowID
+                }
+                continue
+            }
             let oversized = live.width > usable.width + 2 || live.height > usable.height + 2
-            if oversized, attempt == 0 {
+            if oversized, !grown, attempt < 2 {
+                grown = true
                 // The app took a bigger size than asked (its minimum). Grow the display to it once;
                 // the window lands on a real display for a moment while the display is recreated.
                 print("\(p.appName) insists on \(ViewportBounds.whole(live.size)) pt (asked \(ViewportBounds.whole(wanted))); growing the virtual display.")
@@ -491,7 +524,7 @@ final class VirtualStage {
 
         // (7) Record the sizes and the rectangle asked, and hand over.
         placedSize = live.size
-        askedSize = wanted
+        askedSize = requested
         askedDest = dest
         var crop = live.intersection(displayBounds).offsetBy(dx: -displayBounds.minX, dy: -displayBounds.minY)
         // Trim to whole, even output pixels so ScreenCaptureKit never resamples a fractional crop.

@@ -56,6 +56,7 @@ pub async fn run(args: Vec<String>) -> Result<()> {
         {
             logging()?;
             return if command == "gui" {
+                sill_viewer::gui::this_pc::provide(sill_windows::settings_window::this_pc);
                 sill_viewer::gui::run(sill_viewer::gui::Options::parse(flags)?)
             } else {
                 sill_viewer::gui::drive::run(flags)

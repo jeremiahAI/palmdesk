@@ -170,7 +170,11 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
             return true;
         }
         if m == context.open_settings {
-            crate::settings_window::open(context.host.clone(), w.0);
+            if w.0 == sill_viewer::design::OPEN_PAIRING {
+                open_pairing(context.host.clone());
+            } else {
+                crate::settings_window::open(context.host.clone(), w.0);
+            }
             return true;
         }
         if m == CALLBACK && l.0 as u32 == WM_LBUTTONUP {

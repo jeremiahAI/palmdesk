@@ -167,3 +167,17 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
         },
     ]
 }
+
+/// This PC's facts for the Sill window, read in the viewer process.
+pub fn this_pc() -> sill_viewer::gui::this_pc::Status {
+    use sill_viewer::gui::this_pc::{Check, Status};
+    Status {
+        name: std::env::var("COMPUTERNAME").unwrap_or_default(),
+        addresses: crate::host_addresses(),
+        checks: crate::install::readiness()
+            .into_iter()
+            .map(|(title, detail, ok)| Check { title, detail, ok })
+            .collect(),
+        folder: crate::identity::default_directory().ok(),
+    }
+}

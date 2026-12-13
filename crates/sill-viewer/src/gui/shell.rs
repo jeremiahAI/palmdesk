@@ -71,6 +71,10 @@ impl App {
         }
         self.page = page;
         self.page_anim = 0.;
+        self.page_hover = None;
+        if page != Page::Devices {
+            self.refresh_pc();
+        }
         self.layout()?;
         unsafe {
             let _ = InvalidateRect(Some(self.hwnd), None, false);
@@ -82,12 +86,21 @@ impl App {
         let (x, y) = (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
         let hit = self.page_at(x, y);
         let gear = self.settings_at(x, y);
+        let target = (self.page != Page::Devices)
+            .then(|| self.page_target_at(x, y))
+            .flatten();
         match msg {
             WM_MOUSEMOVE => {
                 if hit != self.pane_hover || gear != self.settings_hover {
                     self.pane_hover = hit;
                     self.settings_hover = gear;
                     self.invalidate_pane();
+                }
+                if target != self.page_hover {
+                    self.page_hover = target;
+                    unsafe {
+                        let _ = InvalidateRect(Some(self.hwnd), None, false);
+                    }
                 }
                 if !self.tracking {
                     let mut track = TRACKMOUSEEVENT {
@@ -104,6 +117,8 @@ impl App {
                     self.show_page(page)?;
                 } else if gear {
                     open_settings()?;
+                } else if let Some(target) = target {
+                    self.page_click(target)?;
                 }
             }
             _ => {}
@@ -112,7 +127,10 @@ impl App {
     }
     pub(super) fn pane_leave(&mut self) {
         self.tracking = false;
-        if self.pane_hover.take().is_some() | std::mem::take(&mut self.settings_hover) {
+        if self.pane_hover.take().is_some()
+            | std::mem::take(&mut self.settings_hover)
+            | self.page_hover.take().is_some()
+        {
             self.invalidate_pane();
         }
     }
@@ -153,6 +171,11 @@ impl App {
             }
             if old != self.bar {
                 self.invalidate_pane();
+            }
+        }
+        if self.page != Page::Devices && self.page_tick() {
+            unsafe {
+                let _ = InvalidateRect(Some(self.hwnd), None, false);
             }
         }
         let mut relayout = false;
@@ -456,52 +479,11 @@ impl App {
             );
         }
     }
-    /// This PC and Activity: a heading, then the page's own content.
-    pub(super) fn paint_page(&self, dc: HDC, r: RECT) {
-        let t = &self.theme;
-        let p = t.palette;
-        let d = |n| t.d(n);
-        let (left, right) = self.content(&r);
-        let rise = ((1. - ease_out(self.page_anim)) * d(12.) as f64) as i32;
-        let reveal = ease_out(self.page_anim);
-        t.text(
-            dc,
-            self.page.title(),
-            ui::rect(left + d(32.), d(24.) + rise, right - left - d(64.), d(36.)),
-            26.,
-            700,
-            ui::mix(p.bg, p.text, reveal),
-            DT_SINGLELINE | DT_END_ELLIPSIS,
-        );
-        let y = (r.bottom / 2 - d(54.)).max(d(120.)) + rise;
-        t.icon(
-            dc,
-            self.page.glyph(),
-            ui::rect(left, y, right - left, d(54.)),
-            44.,
-            ui::mix(p.bg, p.muted, reveal),
-        );
-        t.text(
-            dc,
-            match self.page {
-                Page::ThisPc => "Hosting status appears here",
-                _ => "Connections and pairing appear here",
-            },
-            ui::rect(left, y + d(66.), right - left, d(26.)),
-            15.,
-            600,
-            ui::mix(p.bg, p.text, reveal),
-            DT_CENTER | DT_SINGLELINE,
-        );
-    }
 }
 /// Settings live in the host, which owns every value; ask its tray to open them.
 pub(super) fn open_settings() -> Result<()> {
     unsafe {
-        let tray = FindWindowExW(Some(HWND_MESSAGE), None, w!("SillTray"), PCWSTR::null())
-            .ok()
-            .filter(|h| !h.is_invalid())
-            .context("Sill isn't hosting on this PC, so there are no settings to change")?;
+        let tray = super::this_pc::tray().context("Sill isn't hosting on this PC, so there are no settings to change")?;
         let message = RegisterWindowMessageW(w!("SillOpenSettings"));
         // Its foreground right passes to the host, so Settings comes to the front.
         let _ = AllowSetForegroundWindow(ASFW_ANY);

@@ -601,7 +601,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
     unsafe { DefWindowProcW(hwnd, msg, w, l) }
 }
 
-fn copy(hwnd: HWND, text: &str) -> Result<()> {
+pub(super) fn copy(hwnd: HWND, text: &str) -> Result<()> {
     let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
     unsafe {
         OpenClipboard(Some(hwnd))?;

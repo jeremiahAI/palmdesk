@@ -102,6 +102,8 @@ pub fn absolute_date(unix: f64) -> String {
     ];
     format!("{day} {} {year}", MONTHS[(month - 1) as usize])
 }
+/// wParam of the tray's `SillOpenSettings` message that opens Pair a device instead.
+pub const OPEN_PAIRING: usize = 100;
 /// Settings › Streaming presets, as host values.
 pub const FRAME_RATES: [u32; 3] = [30, 60, 120];
 pub const QUALITIES: [(&str, u32); 3] = [("Low", 8_000_000), ("Standard", 15_000_000), ("High", 40_000_000)];

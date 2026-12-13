@@ -7,6 +7,7 @@ pub mod pairing;
 mod render;
 pub mod settings;
 mod shell;
+pub mod this_pc;
 mod ui;
 
 use crate::{
@@ -402,6 +403,13 @@ struct App {
     bar: f64,
     pane_hover: Option<crate::design::Page>,
     settings_hover: bool,
+    /// This PC and Activity: host facts, hover, copy feedback, filter chip.
+    pc: Option<this_pc::Status>,
+    hosting: bool,
+    page_hover: Option<this_pc::Target>,
+    copied: Option<(usize, Instant)>,
+    chip: usize,
+    chip_x: f64,
     tracking: bool,
     /// Per-tile entrance progress; starts below zero to stagger.
     appear: Vec<f64>,
@@ -4030,6 +4038,12 @@ fn run_window(
         bar: -1.,
         pane_hover: None,
         settings_hover: false,
+        pc: None,
+        hosting: false,
+        page_hover: None,
+        copied: None,
+        chip: 0,
+        chip_x: 0.,
         tracking: false,
         appear: vec![],
         seen: Default::default(),

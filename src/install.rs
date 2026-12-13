@@ -223,6 +223,63 @@ mod platform {
     const REG_NAME: PCWSTR = w!("SillWindows");
     const SAS_KEY: PCWSTR = w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System");
     const SAS_VALUE: PCWSTR = w!("SoftwareSASGeneration");
+    /// What the installer set up, as (title, detail, ok), for This PC's checklist.
+    /// Each check only reads; none needs elevation.
+    pub fn readiness() -> Vec<(&'static str, &'static str, bool)> {
+        use windows::Win32::System::Registry::*;
+        let service = unsafe {
+            OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT).is_ok_and(|manager| {
+                let manager = Sc(manager);
+                OpenServiceW(manager.0, w!("SillWindowsService"), SERVICE_QUERY_STATUS)
+                    .map(Sc)
+                    .is_ok()
+            })
+        };
+        let firewall = (|| -> Result<bool> {
+            use windows::Win32::{NetworkManagement::WindowsFirewall::*, System::Com::*};
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+                let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER)?;
+                Ok(policy.Rules()?.Item(&windows::core::BSTR::from("SillWindows")).is_ok())
+            }
+        })()
+        .unwrap_or(false);
+        let logon = unsafe {
+            let mut size = 0u32;
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                RUN_KEY,
+                REG_NAME,
+                RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+                None,
+                None,
+                Some(&mut size),
+            ) == ERROR_SUCCESS
+        };
+        let sas = matches!(software_sas_policy(), Ok(Some(1 | 3)));
+        vec![
+            (
+                "Sill service",
+                if service { "Works at the sign-in screen and with UAC" } else { "Install Sill as Administrator to add it" },
+                service,
+            ),
+            (
+                "Firewall",
+                if firewall { "Devices can reach port 7455" } else { "Devices on the network may be blocked" },
+                firewall,
+            ),
+            (
+                "Starts when you sign in",
+                if logon { "Sill is ready after a restart" } else { "Start Sill yourself after a restart" },
+                logon,
+            ),
+            (
+                "Ctrl+Alt+Del from devices",
+                if sas { "Devices can open the security screen" } else { "Only this PC's keyboard can" },
+                sas,
+            ),
+        ]
+    }
     pub fn software_sas_policy() -> Result<Option<u32>> {
         use windows::Win32::System::Registry::*;
         let mut value = 0u32;

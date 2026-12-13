@@ -103,12 +103,22 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
             return@PanelFrame
         }
+        // One search, above both lists (as the iOS drawer has it): it filters the open windows by title or app
+        // and All apps by name, so a long Open now list no longer hides the field.
+        val q = query.trim()
+        fun hit(text: String) = q.isEmpty() || text.contains(q, ignoreCase = true)
+        val windows = client.windows.filter { hit(it.title) || hit(it.appName) }
+        val apps = client.apps.filter { hit(it.name) }
+        if (client.windows.isNotEmpty() || client.apps.isNotEmpty()) {
+            OutlinedTextField(query, { query = it }, placeholder = { Text("Search windows and apps") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp))
+        }
         LazyColumn(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             if (client.offConsoleView) item {
                 Text(LockedMac.VIEW_PANEL_LINE, fontSize = 13.sp, color = SillColors.secondaryText,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
             }
-            item {
+            if (hit("Desktop")) item {
                 Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Desktop); onDone() }.padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.DesktopMac, null, Modifier.size(28.dp), tint = SillColors.accent)
@@ -117,8 +127,8 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
                     if (client.active == StreamSource.Desktop) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
                 }
             }
-            if (client.windows.isNotEmpty()) item { Header("Open now") }
-            items(client.windows, key = { "w${it.id}" }) { w ->
+            if (windows.isNotEmpty()) item { Header("Open now") }
+            items(windows, key = { "w${it.id}" }) { w ->
                 Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Window(w.id)); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(client, w.bundleID)
@@ -130,21 +140,18 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
                     if ((client.active as? StreamSource.Window)?.id == w.id) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
                 }
             }
-            if (client.apps.isNotEmpty()) {
-                item { Header("All apps") }
-                item {
-                    OutlinedTextField(query, { query = it }, placeholder = { Text("Search") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp))
+            if (apps.isNotEmpty()) item { Header("All apps") }
+            items(apps, key = { "a${it.bundleID}" }) { a ->
+                Row(Modifier.fillMaxWidth().clickable { client.launch(a); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(client, a.bundleID)
+                    Spacer(Modifier.size(14.dp))
+                    Text(a.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                val shown = client.apps.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-                items(shown, key = { "a${it.bundleID}" }) { a ->
-                    Row(Modifier.fillMaxWidth().clickable { client.launch(a); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(client, a.bundleID)
-                        Spacer(Modifier.size(14.dp))
-                        Text(a.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+            }
+            if (q.isNotEmpty() && !hit("Desktop") && windows.isEmpty() && apps.isEmpty()) item {
+                Text("Nothing matches \u201c$q\u201d", fontSize = 14.sp, color = SillColors.secondaryText,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
             }
         }
     }

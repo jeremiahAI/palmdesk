@@ -135,10 +135,12 @@ final class StreamServer {
         var videoLoss: Double?
         var quicRate: QUICRate?
         /// Video datagram bytes sent since the last rate publish (~1 s), parity apart: parity rides on
-        /// top of the encoder's bytes, so the encoder gets the rate target times the data share.
-        var videoDataBytes = 0
+        /// top of the encoder's bytes, so the encoder gets the rate target less the parity rate. When
+        /// the encoder runs below the target (small frames, where one parity packet doubles a frame),
+        /// that leaves it unconstrained; at the target it equals target times the data share.
         var videoParityBytes = 0
-        var videoDataShare = 1.0
+        var videoParityBps = 0.0
+        var videoBytesSince: Double?
         var quicRecovery = QUICRecovery()
         var rateRTT = 0.1
         var keyframesInFlight: [(seq: Int, bytes: Int)] = []
@@ -1762,20 +1764,23 @@ final class StreamServer {
             ensureRate(client)
             client.quicRate?.tick(now: now)
             Self.addRateCounts(client.quicRate?.takeCounts())
-            let sent = client.videoDataBytes + client.videoParityBytes
-            if sent > 0 { client.videoDataShare = Double(client.videoDataBytes) / Double(sent) }
-            client.videoDataBytes = 0; client.videoParityBytes = 0
+            if let since = client.videoBytesSince, now - since >= 0.2 {
+                client.videoParityBps = Double(client.videoParityBytes * 8) / (now - since)
+                client.videoParityBytes = 0; client.videoBytesSince = now
+            } else if client.videoBytesSince == nil { client.videoBytesSince = now }
         }
         let rated = rateCeiling == nil ? [] : clients.values.filter { $0.transport.generation2 && !$0.evicted && $0.quicRate != nil }
         let lowestClient = rated.min { $0.quicRate!.target < $1.quicRate!.target }
         let lowest = lowestClient?.quicRate
-        let lowestShare = lowestClient?.videoDataShare ?? 1
+        let parityBps = lowestClient?.videoParityBps ?? 0
         Stats.shared.gauge("rate.targetKbps", lowest.map { Int($0.target / 1000) })
         Stats.shared.gauge("rate.recvKbps", lowest.map { Int($0.received / 1000) })
         Stats.shared.gauge("rate.trendMs", lowest == nil ? nil : 0)
         Stats.shared.gauge("rate.overuse", lowest == nil ? nil : 0)
         Stats.shared.gauge("rate.reports", lowest == nil ? nil : 0)
-        rateConsumer?(lowest.map { $0.target * lowestShare })
+        Stats.shared.gauge("rate.parityKbps", lowest == nil ? nil : Int(parityBps / 1000))
+        // Never below half the target: past that the parity itself is what needs cutting.
+        rateConsumer?(lowest.map { max(0.5 * $0.target, $0.target - parityBps) })
     }
 
     private func sweep() {
@@ -2985,7 +2990,6 @@ final class StreamServer {
                 Stats.shared.add("quic.videoParity", parityPackets.count)
                 let parityBytes = parityPackets.reduce(0) { $0 + $1.count }
                 client.videoParityBytes += parityBytes
-                client.videoDataBytes += packets.reduce(0) { $0 + $1.count } - parityBytes
             }
         }
         let wireBytes = datagrams?.reduce(0) { $0 + $1.count } ?? data.count

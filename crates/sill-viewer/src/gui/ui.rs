@@ -19,8 +19,23 @@ pub struct Palette {
     pub ok: COLORREF,
     pub warn: COLORREF,
     pub error: COLORREF,
+    pub dark: bool,
 }
+/// Device identity colours: one per device, stable by id. Cool and pink hues
+/// only: warm ones turn brown when tinted into a dark card. Light mode
+/// deepens them for contrast on white.
+pub const HUES: [u32; 8] = [
+    0x7aa2ff, 0x4fd1b5, 0xb08cff, 0xf27aa8, 0x8fd16a, 0x5cc8f0, 0xe58bff, 0x8f8cff,
+];
 impl Palette {
+    pub fn hue(&self, slot: usize) -> COLORREF {
+        let c = rgb(HUES[slot % HUES.len()]);
+        if self.dark {
+            c
+        } else {
+            mix(c, COLORREF(0), 0.3)
+        }
+    }
     pub fn new(dark: bool) -> Self {
         let values = if dark {
             [
@@ -49,6 +64,7 @@ impl Palette {
             ok,
             warn,
             error,
+            dark,
         };
         if !dark {
             unsafe {

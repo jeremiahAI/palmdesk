@@ -4,6 +4,7 @@ pub mod drive;
 mod effects;
 mod hook;
 mod render;
+mod shell;
 mod ui;
 
 use crate::{
@@ -90,6 +91,9 @@ const SS_RIGHT: u32 = 2;
 const TILE_BASE: usize = 10000;
 const DIALOG_OK: usize = 300;
 const DIALOG_CANCEL: usize = 301;
+const DETAILS_CLOSE: usize = 120;
+/// Pane pages, by `Page::ALL` index.
+const PAGE_BASE: usize = 130;
 
 unsafe fn smsg(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if msg == WM_SETFONT {
@@ -388,6 +392,18 @@ struct App {
     hover: Vec<f64>,
     scroll: i32,
     empty: HWND,
+    page: crate::design::Page,
+    page_anim: f64,
+    details_anim: f64,
+    /// Pane selection bar's top, in pixels; negative until first placed.
+    bar: f64,
+    pane_hover: Option<crate::design::Page>,
+    tracking: bool,
+    /// Per-tile entrance progress; starts below zero to stagger.
+    appear: Vec<f64>,
+    seen: std::collections::HashSet<String>,
+    brand: HICON,
+    details_close: HWND,
     looking_until: Instant,
     was_looking: bool,
     toolbar_seen: Instant,
@@ -532,6 +548,10 @@ impl App {
             self.send(Command::Input(e));
         }
     }
+    fn selected_index(&self) -> Option<usize> {
+        let index = unsafe { smsg(self.list, LB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
+        (index >= 0).then_some(index as usize)
+    }
     fn selected(&self) -> Option<&Row> {
         let i = unsafe { smsg(self.list, LB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
         self.rows.get(i as usize)
@@ -585,8 +605,8 @@ impl App {
         )?;
         self.manual = self.child(w!("BUTTON"), "Add device", WS_TABSTOP, MANUAL)?;
         self.child(w!("BUTTON"), "Connect", WS_TABSTOP, CONNECT)?;
-        self.child(w!("BUTTON"), "Forget", WS_TABSTOP, REMOVE)?;
-        self.child(w!("BUTTON"), "Shortcuts / Exact", WS_TABSTOP, HOST_KEYS)?;
+        self.child(w!("BUTTON"), "Unpair…", WS_TABSTOP, REMOVE)?;
+        self.child(w!("BUTTON"), "Switch keyboard mode", WS_TABSTOP, HOST_KEYS)?;
         self.status = self.child(
             w!("STATIC"),
             "Looking for devices on this network…",
@@ -641,7 +661,21 @@ impl App {
         };
         let length = self.children.len();
         self.empty = self.child(w!("BUTTON"), "Add device", WS_TABSTOP, MANUAL)?;
+        self.details_close =
+            self.child(w!("BUTTON"), "Close details", WS_TABSTOP, DETAILS_CLOSE)?;
         self.children.truncate(length);
+        self.brand = unsafe {
+            LoadImageW(
+                Some(GetModuleHandleW(None)?.into()),
+                PCWSTR(1 as *const u16),
+                IMAGE_ICON,
+                self.theme.d(24.),
+                self.theme.d(24.),
+                LR_DEFAULTCOLOR,
+            )
+            .map(|h| HICON(h.0))
+            .unwrap_or_default()
+        };
         self.layout()?;
         self.store_busy(true);
         self.refresh()?;
@@ -677,62 +711,49 @@ impl App {
         }
         if !self.is_stream && self.children.len() >= 7 {
             let d = |n| self.theme.d(n);
+            let (left, right) = self.content(&r);
+            let width = right - left;
+            let devices = self.page == crate::design::Page::Devices;
+            let shown = |on: bool| if on { SW_SHOW } else { SW_HIDE };
             unsafe {
-                effects::move_window(
-                    self.manual,
-                    r.right - d(148.),
-                    d(26.),
-                    d(120.),
-                    d(32.),
-                    true,
-                )?;
+                effects::move_window(self.manual, right - d(160.), d(26.), d(128.), d(36.), true)?;
                 // One accent action per view: the header's when devices exist,
                 // the empty state's otherwise.
-                let _ = effects::show(
-                    self.manual,
-                    if self.rows.is_empty() {
-                        SW_HIDE
-                    } else {
-                        SW_SHOW
-                    },
-                );
-                effects::move_window(self.status, d(28.), d(62.), r.right - d(56.), d(22.), true)?;
+                let _ = effects::show(self.manual, shown(devices && !self.rows.is_empty()));
+                effects::move_window(
+                    self.status,
+                    left + d(32.),
+                    d(64.),
+                    width - d(64.),
+                    d(22.),
+                    true,
+                )?;
+                let _ = effects::show(self.status, shown(devices));
                 effects::move_window(
                     self.grid,
-                    0,
+                    left,
                     d(100.),
-                    r.right,
+                    width,
                     (r.bottom - d(100.)).max(1),
                     true,
                 )?;
                 effects::move_window(
                     self.empty,
-                    (r.right - d(132.)) / 2,
+                    left + (width - d(132.)) / 2,
                     ((r.bottom / 2 - d(54.)).max(d(108.)) + d(108.)).min(r.bottom - d(44.)),
                     d(132.),
-                    d(32.),
+                    d(36.),
                     true,
                 )?;
                 let _ = effects::show(
                     self.empty,
-                    if self.rows.is_empty() && !self.looking() {
-                        SW_SHOW
-                    } else {
-                        SW_HIDE
-                    },
+                    shown(devices && self.rows.is_empty() && !self.looking()),
                 );
-                let _ = effects::show(
-                    self.grid,
-                    if self.rows.is_empty() {
-                        SW_HIDE
-                    } else {
-                        SW_SHOW
-                    },
-                );
-                let content = if self.rows.is_empty() {
+                let _ = effects::show(self.grid, shown(devices && !self.rows.is_empty()));
+                let content = if self.rows.is_empty() || !devices {
                     0
                 } else {
-                    crate::design::tile_rect(self.rows.len() - 1, r.right, self.theme.dpi, 0).y
+                    crate::design::tile_rect(self.rows.len() - 1, width, self.theme.dpi, 0).y
                         + d(168.)
                 };
                 self.scroll = self.scroll.clamp(0, (content - r.bottom).max(0));
@@ -752,11 +773,12 @@ impl App {
                     return self.layout();
                 }
                 for (i, h) in self.tiles.iter().enumerate() {
-                    let t = crate::design::tile_rect(i, r.right, self.theme.dpi, self.scroll);
+                    let t = crate::design::tile_rect(i, width, self.theme.dpi, self.scroll);
                     effects::move_window(*h, t.x, t.y - d(100.), t.width, t.height, true)?;
                 }
                 let _ = InvalidateRect(Some(self.hwnd), None, true);
             }
+            self.layout_details()?;
         }
         if self.is_stream {
             self.layout_toolbar(
@@ -867,6 +889,21 @@ impl App {
             }
         }
         self.hover = vec![0.; self.rows.len()];
+        // Only devices this window has not shown before animate in, staggered 30 ms apart.
+        let mut fresh = 0;
+        self.appear = self
+            .rows
+            .iter()
+            .map(|row| {
+                let key = row.id.clone().unwrap_or_else(|| row.name.clone());
+                if self.seen.insert(key) {
+                    fresh += 1;
+                    -0.15 * (fresh - 1).min(8) as f64
+                } else {
+                    1.
+                }
+            })
+            .collect();
         for (i, row) in self.rows.iter().enumerate() {
             let label = format!("{}, {}", row.name, presence_of(row, &self.saved).label());
             let tile = unsafe {
@@ -2063,8 +2100,16 @@ impl App {
         }
         match id {
             id if id >= TILE_BASE && id < TILE_BASE + self.tiles.len() => {
-                self.select_tile(id - TILE_BASE, false)?;
-                self.connect_selected()?;
+                let index = id - TILE_BASE;
+                let again = self.selected_index() == Some(index);
+                self.select_tile(index, false)?;
+                if again || !self.docks_details() {
+                    self.connect_selected()?;
+                }
+            }
+            DETAILS_CLOSE => self.deselect()?,
+            id if (PAGE_BASE..PAGE_BASE + crate::design::Page::ALL.len()).contains(&id) => {
+                self.show_page(crate::design::Page::ALL[id - PAGE_BASE])?;
             }
             CONNECT_WINDOW => {
                 let hwnd = self.hwnd;
@@ -2114,10 +2159,23 @@ impl App {
             CONNECT => self.connect_selected()?,
             LIST if notification == LBN_DBLCLK as usize => self.connect_selected()?,
             REMOVE => {
-                let id = self
+                let (id, name) = self
                     .selected()
-                    .and_then(|r| r.id.clone())
+                    .and_then(|r| Some((r.id.clone()?, r.name.clone())))
                     .context("Select a saved host")?;
+                let text =
+                    format!("Unpair {name}? You will need to pair again before connecting to it.");
+                let answer = unsafe {
+                    MessageBoxW(
+                        Some(self.hwnd),
+                        PCWSTR(wide(&text).as_ptr()),
+                        w!("Unpair device"),
+                        MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
+                    )
+                };
+                if answer != IDOK {
+                    return Ok(());
+                }
                 self.store_busy(true);
                 self.store_writing = true;
                 let store = self.store();
@@ -2657,6 +2715,9 @@ impl App {
     }
 
     fn mouse(&mut self, msg: u32, w: WPARAM, l: LPARAM) -> Result<()> {
+        if !self.is_stream {
+            return self.pane_mouse(msg, l);
+        }
         if self.commands.is_none() {
             return Ok(());
         }
@@ -2759,7 +2820,28 @@ impl App {
         // Middle/X buttons have no representation in the existing host protocol.
         Ok(())
     }
-    fn paint(&self, dc: HDC) -> Result<()> {
+    fn paint(&self, target: HDC) -> Result<()> {
+        // Draw off-screen and copy once, so animation frames never flicker.
+        let mut r = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut r);
+        }
+        if self.is_stream || r.right <= 0 || r.bottom <= 0 {
+            return self.paint_into(target);
+        }
+        unsafe {
+            let dc = CreateCompatibleDC(Some(target));
+            let bitmap = CreateCompatibleBitmap(target, r.right, r.bottom);
+            let previous = SelectObject(dc, bitmap.into());
+            let result = self.paint_into(dc);
+            let _ = BitBlt(target, 0, 0, r.right, r.bottom, Some(dc), 0, 0, SRCCOPY);
+            SelectObject(dc, previous);
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(dc);
+            result
+        }
+    }
+    fn paint_into(&self, dc: HDC) -> Result<()> {
         unsafe {
             let mut r = RECT::default();
             let _ = GetClientRect(self.hwnd, &mut r);
@@ -2768,11 +2850,18 @@ impl App {
             let d = |n| t.d(n);
             ui::fill(dc, r, if self.is_stream { COLORREF(0) } else { p.bg });
             if !self.is_stream {
+                self.paint_pane(dc, r);
+                if self.page != crate::design::Page::Devices {
+                    self.paint_page(dc, r);
+                    return Ok(());
+                }
+                let (left, right) = self.content(&r);
+                self.paint_details(dc, r);
                 t.text(
                     dc,
                     "Devices",
-                    ui::rect(d(28.), d(24.), r.right - d(176.), d(32.)),
-                    22.,
+                    ui::rect(left + d(32.), d(24.), right - left - d(200.), d(36.)),
+                    26.,
                     700,
                     p.text,
                     DT_SINGLELINE | DT_END_ELLIPSIS,
@@ -2781,8 +2870,8 @@ impl App {
                     // Placeholder tiles in the grid's own geometry, so nothing jumps
                     // when the first device arrives.
                     for i in 0..3 {
-                        let tile = crate::design::tile_rect(i, r.right, t.dpi, 0);
-                        let tile = ui::rect(tile.x, tile.y, tile.width, tile.height);
+                        let tile = crate::design::tile_rect(i, right - left, t.dpi, 0);
+                        let tile = ui::rect(left + tile.x, tile.y, tile.width, tile.height);
                         ui::rounded(dc, tile, d(12.), d(1.), p.card, p.stroke);
                         let band = ui::rect(
                             tile.left + 1,
@@ -2808,14 +2897,14 @@ impl App {
                     t.icon(
                         dc,
                         "\u{e975}",
-                        ui::rect(0, y, r.right, d(54.)),
+                        ui::rect(left, y, right - left, d(54.)),
                         44.,
                         p.muted,
                     );
                     t.text(
                         dc,
                         "No devices yet",
-                        ui::rect(0, y + d(66.), r.right, d(26.)),
+                        ui::rect(left, y + d(66.), right - left, d(26.)),
                         17.,
                         600,
                         p.text,
@@ -2857,93 +2946,110 @@ impl App {
             let Some(row) = self.rows.get(i) else {
                 return;
             };
+            // Entrance: fade up from the background and rise 10 px.
+            let enter = crate::design::ease_out(self.appear.get(i).copied().unwrap_or(1.));
+            if enter <= 0. {
+                return;
+            }
+            let fade = |c| ui::mix(p.bg, c, enter);
+            let rise = ((1. - enter) * d(10.) as f64) as i32;
+            let r = RECT {
+                top: r.top + rise,
+                bottom: r.bottom + rise,
+                ..r
+            };
             let amount = self.hover.get(i).copied().unwrap_or(0.);
             let focus = draw.itemState.0 & ODS_FOCUS.0 != 0;
             let amount = if focus { 1. } else { amount };
+            let chosen = self.selected_index() == Some(i);
+            let hue = self.hue(row);
+            let stroke = if chosen {
+                p.accent
+            } else {
+                ui::mix(p.stroke, hue, 0.6 * amount)
+            };
             ui::rounded(
                 dc,
                 r,
                 d(12.),
-                d(1.),
-                ui::mix(p.card, p.accent, 0.12 * amount),
-                ui::mix(p.stroke, p.accent, 0.55 * amount),
+                if chosen { d(2.) } else { d(1.) },
+                fade(ui::mix(p.card, hue, 0.06 * amount)),
+                fade(stroke),
             );
             unsafe {
                 let saved = SaveDC(dc);
+                let inset = if chosen { 2 } else { 1 };
                 let clip = CreateRoundRectRgn(
-                    r.left + 1,
-                    r.top + 1,
-                    r.right - 1,
-                    r.bottom - 1,
+                    r.left + inset,
+                    r.top + inset,
+                    r.right - inset,
+                    r.bottom - inset,
                     d(24.),
                     d(24.),
                 );
                 SelectClipRgn(dc, Some(clip));
+                let tint = if t.dark { 0.3 } else { 0.16 };
                 ui::fill(
                     dc,
-                    ui::rect(r.left + 1, r.top + 1, r.right - r.left - 2, d(96.) - 1),
-                    ui::mix(p.band, p.accent, 0.12 * amount),
+                    ui::rect(r.left, r.top, r.right - r.left, d(96.)),
+                    fade(ui::mix(p.card, hue, tint + 0.08 * amount)),
                 );
                 let _ = RestoreDC(dc, saved);
                 let _ = DeleteObject(clip.into());
             }
             let host = self.saved.iter().find(|h| Some(&h.id) == row.id.as_ref());
+            let lift = (amount * d(3.) as f64) as i32;
             t.icon(
                 dc,
                 ui::glyph(crate::design::platform(
                     host.and_then(|h| h.platform_hint()),
                     &row.name,
                 )),
-                ui::rect(r.left, r.top, r.right - r.left, d(96.)),
-                30.,
-                ui::mix(p.card, p.text, 0.85),
+                ui::rect(r.left, r.top - lift, r.right - r.left, d(96.)),
+                32.,
+                fade(hue),
             );
             t.text(
                 dc,
                 &row.name,
                 ui::rect(
-                    r.left + d(12.),
+                    r.left + d(14.),
                     r.top + d(108.),
-                    r.right - r.left - d(24.),
+                    r.right - r.left - d(28.),
                     d(20.),
                 ),
                 14.,
-                500,
-                p.text,
+                600,
+                fade(p.text),
                 DT_SINGLELINE | DT_END_ELLIPSIS,
             );
             let presence = presence_of(row, &self.saved);
-            use crate::design::Presence;
-            let (dot, color) = match presence {
-                Presence::Nearby => ("\u{25cf}", p.ok),
-                Presence::NeedsPairing => ("\u{25cf}", p.warn),
-                Presence::Offline(_) => ("\u{25cb}", p.muted),
-            };
+            let (dot, color) = shell::presence_mark(presence, &p);
             t.text(
                 dc,
                 dot,
-                ui::rect(r.left + d(12.), r.top + d(134.), d(10.), d(14.)),
+                ui::rect(r.left + d(14.), r.top + d(134.), d(10.), d(14.)),
                 8.,
                 400,
-                color,
+                fade(color),
                 DT_SINGLELINE | DT_VCENTER,
             );
             t.text(
                 dc,
                 &presence.label(),
                 ui::rect(
-                    r.left + d(24.),
+                    r.left + d(26.),
                     r.top + d(132.),
-                    r.right - r.left - d(36.),
+                    r.right - r.left - d(38.),
                     d(18.),
                 ),
                 12.,
                 400,
-                if presence == Presence::NeedsPairing {
+                fade(if presence == crate::design::Presence::NeedsPairing {
                     p.warn
                 } else {
                     p.muted
-                },
+                }),
                 DT_SINGLELINE | DT_END_ELLIPSIS,
             );
             return;
@@ -3033,13 +3139,44 @@ impl App {
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 ),
             }
+        } else if id == DETAILS_CLOSE {
+            let hot = draw.itemState.0 & (ODS_SELECTED.0 | ODS_FOCUS.0) != 0;
+            ui::fill(dc, r, p.card);
+            if hot {
+                ui::rounded(
+                    dc,
+                    r,
+                    d(6.),
+                    0,
+                    ui::mix(p.card, p.text, 0.1),
+                    ui::mix(p.card, p.text, 0.1),
+                );
+            }
+            t.icon(dc, "\u{e711}", r, 12., p.text);
         } else {
-            ui::fill(dc, r, if self.is_stream { COLORREF(0) } else { p.bg });
+            // The details pane sits on the card colour; Connect leads there,
+            // and Add device steps back while a device is selected.
+            let details = matches!(id, CONNECT | REMOVE | HOST_KEYS);
+            let chosen = self.selected_index().is_some() && self.docks_details();
+            ui::fill(
+                dc,
+                r,
+                if self.is_stream {
+                    COLORREF(0)
+                } else if details {
+                    p.card
+                } else {
+                    p.bg
+                },
+            );
             ui::button(
                 t,
                 draw,
                 &text(draw.hwndItem),
-                id == RECONNECT || draw.hwndItem == self.empty || draw.hwndItem == self.manual,
+                id == RECONNECT
+                    || id == CONNECT
+                    || draw.hwndItem == self.empty
+                    || (draw.hwndItem == self.manual && !chosen),
                 false,
                 None,
             );
@@ -3100,19 +3237,64 @@ impl App {
         unsafe {
             GetClientRect(self.hwnd, &mut r)?;
         }
-        let tile = crate::design::tile_rect(index, r.right, self.theme.dpi, self.scroll);
+        let had = self.selected_index();
+        let (left, right) = self.content(&r);
+        let tile = crate::design::tile_rect(index, right - left, self.theme.dpi, self.scroll);
         if tile.y < self.theme.d(100.) {
             self.scroll -= (self.theme.d(100.) - tile.y).max(0);
         } else if tile.y + tile.height > r.bottom - self.theme.d(12.) {
             self.scroll += tile.y + tile.height - r.bottom + self.theme.d(12.);
         }
+        if had.is_none() {
+            // The details pane slides in on first selection.
+            self.details_anim = 0.;
+            unsafe {
+                let _ = InvalidateRect(Some(self.manual), None, false);
+            }
+        }
         self.layout()?;
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+            for h in [had.and_then(|i| self.tiles.get(i)), self.tiles.get(index)]
+                .into_iter()
+                .flatten()
+            {
+                let _ = InvalidateRect(Some(*h), None, false);
+            }
+        }
         if focus {
             unsafe {
                 let _ = effects::focus(Some(self.tiles[index]));
             }
         }
         Ok(())
+    }
+    /// Clears the selection; the details pane closes and the grid takes the width back.
+    fn deselect(&mut self) -> Result<()> {
+        let Some(had) = self.selected_index() else {
+            return Ok(());
+        };
+        unsafe {
+            smsg(self.list, LB_SETCURSEL, WPARAM(usize::MAX), LPARAM(0));
+            let _ = InvalidateRect(Some(self.manual), None, false);
+        }
+        self.layout()?;
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+            if let Some(h) = self.tiles.get(had) {
+                let _ = InvalidateRect(Some(*h), None, false);
+            }
+        }
+        Ok(())
+    }
+    /// With room for details, one click selects and a second click connects.
+    fn docks_details(&self) -> bool {
+        let mut r = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut r);
+        }
+        let dips = r.right as f64 * 96. / self.theme.dpi.max(1) as f64;
+        crate::design::shell(dips, true, false).details > 0.
     }
     fn dispatch(&mut self, msg: u32, w: WPARAM, l: LPARAM) -> Result<Option<LRESULT>> {
         match msg {
@@ -3251,6 +3433,9 @@ impl App {
                         let _ = InvalidateRect(Some(self.hwnd), None, true);
                     }
                 }
+                if !self.is_stream {
+                    self.shell_tick()?;
+                }
                 let mut point = POINT::default();
                 unsafe {
                     let _ = GetCursorPos(&mut point);
@@ -3283,11 +3468,12 @@ impl App {
                     unsafe {
                         GetClientRect(self.hwnd, &mut r)?;
                     }
+                    let (left, right) = self.content(&r);
                     for (i, h) in self.tiles.iter().enumerate() {
                         let tile =
-                            crate::design::tile_rect(i, r.right, self.theme.dpi, self.scroll);
-                        let hot = point.x >= tile.x
-                            && point.x < tile.x + tile.width
+                            crate::design::tile_rect(i, right - left, self.theme.dpi, self.scroll);
+                        let hot = point.x >= left + tile.x
+                            && point.x < left + tile.x + tile.width
                             && point.y >= tile.y.max(self.theme.d(100.))
                             && point.y < tile.y + tile.height;
                         let goal = if hot { 1. } else { 0. };
@@ -3480,6 +3666,7 @@ impl App {
             WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP
             | WM_MBUTTONDOWN | WM_MBUTTONUP | WM_XBUTTONDOWN | WM_XBUTTONUP | WM_MOUSEWHEEL
             | WM_MOUSEHWHEEL => self.mouse(msg, w, l)?,
+            WM_MOUSELEAVE => self.pane_leave(),
             WM_SETCURSOR => {
                 let mut p = POINT::default();
                 unsafe {
@@ -3832,6 +4019,16 @@ fn run_window(
         hover: vec![],
         scroll: 0,
         empty: HWND::default(),
+        page: crate::design::Page::Devices,
+        page_anim: 1.,
+        details_anim: 1.,
+        bar: -1.,
+        pane_hover: None,
+        tracking: false,
+        appear: vec![],
+        seen: Default::default(),
+        brand: HICON::default(),
+        details_close: HWND::default(),
         looking_until: Instant::now() + LOOKING,
         was_looking: true,
         toolbar_seen: Instant::now(),
@@ -3915,8 +4112,8 @@ fn run_window(
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
-            (if initial.is_some() { 1100 } else { 640 }) * GetDpiForSystem() as i32 / 96,
-            (if initial.is_some() { 720 } else { 460 }) * GetDpiForSystem() as i32 / 96,
+            (if initial.is_some() { 1100 } else { 1040 }) * GetDpiForSystem() as i32 / 96,
+            (if initial.is_some() { 720 } else { 660 }) * GetDpiForSystem() as i32 / 96,
             None,
             None,
             Some(instance.into()),
@@ -3985,6 +4182,13 @@ fn run_window(
                         match shortcut {
                             crate::design::LocalShortcut::Connect => invoke(app, CONNECT_WINDOW),
                             crate::design::LocalShortcut::Add => invoke(app, MANUAL),
+                            crate::design::LocalShortcut::Page(page) => {
+                                if let Some(i) =
+                                    crate::design::Page::ALL.iter().position(|p| *p == page)
+                                {
+                                    invoke(app, PAGE_BASE + i);
+                                }
+                            }
                             crate::design::LocalShortcut::Close => {
                                 if dialog.is_some() {
                                     invoke(app, DIALOG_CANCEL);
@@ -4035,9 +4239,12 @@ fn run_window(
                     continue;
                 }
                 if let Some(index) = current {
-                    let width = a.settings.lock().map(|s| s.size[0]).unwrap_or(640);
-                    let columns =
-                        crate::design::grid_columns(width as f64 * 96. / a.theme.dpi as f64);
+                    let mut client = RECT::default();
+                    let _ = GetClientRect(a.hwnd, &mut client);
+                    let (left, right) = a.content(&client);
+                    let columns = crate::design::grid_columns(
+                        (right - left) as f64 * 96. / a.theme.dpi as f64,
+                    );
                     let next = match msg.wParam.0 as u16 {
                         0x25 => Some(index.saturating_sub(1)),
                         0x27 => Some((index + 1).min(a.tiles.len() - 1)),
@@ -4061,7 +4268,20 @@ fn run_window(
                         if msg.lParam.0 & (1 << 30) != 0 {
                             continue;
                         }
-                        invoke(app, TILE_BASE + index);
+                        let selected = app.borrow_mut().select_tile(index, false);
+                        effects::flush();
+                        if selected.is_ok() {
+                            invoke(app, CONNECT);
+                        }
+                        continue;
+                    }
+                    if msg.wParam.0 == VK_ESCAPE.0 as usize && a.docks_details() {
+                        let result = a.deselect();
+                        drop(a);
+                        effects::flush();
+                        if let Err(e) = result {
+                            error(hwnd, &format!("{e:#}"));
+                        }
                         continue;
                     }
                 }

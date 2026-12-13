@@ -23,6 +23,97 @@ pub fn tile_rect(index: usize, width: i32, dpi: u32, scroll: i32) -> Rect {
         height: px(156., dpi),
     }
 }
+/// The main window's sections, in pane order. Names match the Mac app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Devices,
+    ThisPc,
+    Activity,
+}
+impl Page {
+    pub const ALL: [Page; 3] = [Page::Devices, Page::ThisPc, Page::Activity];
+    pub fn title(self) -> &'static str {
+        match self {
+            Page::Devices => "Devices",
+            Page::ThisPc => "This PC",
+            Page::Activity => "Activity",
+        }
+    }
+    /// Segoe Fluent Icons code point.
+    pub fn glyph(self) -> &'static str {
+        match self {
+            Page::Devices => "\u{e772}",
+            Page::ThisPc => "\u{e977}",
+            Page::Activity => "\u{e81c}",
+        }
+    }
+}
+/// Widths, in DIPs, of the navigation pane and the device details pane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shell {
+    pub pane: f64,
+    /// Narrow windows collapse the pane to an icon rail.
+    pub rail: bool,
+    pub details: f64,
+}
+pub fn shell(width: f64, selected: bool, stream: bool) -> Shell {
+    if stream {
+        return Shell {
+            pane: 0.,
+            rail: false,
+            details: 0.,
+        };
+    }
+    let rail = width < 760.;
+    let pane = if rail {
+        56.
+    } else if width >= 1400. {
+        280.
+    } else {
+        240.
+    };
+    // Details dock only when the grid keeps room for two tiles beside them.
+    let details = if selected && width - pane - 320. >= 420. {
+        320.
+    } else {
+        0.
+    };
+    Shell {
+        pane,
+        rail,
+        details,
+    }
+}
+/// "13 Dec 2026" (UTC) for a Unix time, as a tooltip or details value.
+pub fn absolute_date(unix: f64) -> String {
+    // Howard Hinnant's civil_from_days.
+    let z = (unix / 86400.).floor() as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    format!("{day} {} {year}", MONTHS[(month - 1) as usize])
+}
+/// Cubic ease-out over 0..=1; values outside clamp.
+pub fn ease_out(t: f64) -> f64 {
+    let t = t.clamp(0., 1.);
+    1. - (1. - t).powi(3)
+}
+/// A stable colour slot for a device, so it keeps its colour across launches.
+pub fn device_hue(key: &str, slots: usize) -> usize {
+    let hash = key.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x100000001b3)
+    });
+    (hash % slots.max(1) as u64) as usize
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RttColor {
     Unknown,
@@ -147,6 +238,7 @@ pub enum LocalShortcut {
     Connect,
     Add,
     Close,
+    Page(Page),
 }
 pub fn local_shortcut(
     captured: bool,
@@ -161,6 +253,9 @@ pub fn local_shortcut(
     match (vk, ctrl, alt) {
         (0x4b, true, false) => Some(LocalShortcut::Connect),
         (0x4e, true, false) if !stream => Some(LocalShortcut::Add),
+        (0x31..=0x33, true, false) if !stream => {
+            Some(LocalShortcut::Page(Page::ALL[(vk - 0x31) as usize]))
+        }
         (0x57, true, false) | (0x73, false, true) => Some(LocalShortcut::Close),
         _ => None,
     }
@@ -213,6 +308,33 @@ mod tests {
         ] {
             assert_eq!(rtt_color(Some(ms)), color);
         }
+    }
+    #[test]
+    fn shell_collapses_and_docks_details_by_width() {
+        assert_eq!(shell(1200., true, true).pane, 0.);
+        let narrow = shell(700., true, false);
+        assert!(narrow.rail && narrow.pane == 56. && narrow.details == 0.);
+        let default = shell(960., false, false);
+        assert!(!default.rail && default.pane == 240. && default.details == 0.);
+        assert_eq!(shell(960., true, false).details, 0.);
+        assert_eq!(shell(1000., true, false).details, 320.);
+        assert_eq!(shell(1600., true, false).pane, 280.);
+    }
+    #[test]
+    fn pages_ease_and_hues() {
+        assert_eq!(
+            local_shortcut(false, false, 0x32, true, false),
+            Some(LocalShortcut::Page(Page::ThisPc))
+        );
+        assert_eq!(local_shortcut(false, true, 0x32, true, false), None);
+        assert_eq!(ease_out(0.), 0.);
+        assert_eq!(ease_out(2.), 1.);
+        assert!(ease_out(0.5) > 0.5);
+        assert_eq!(device_hue("MacBook Pro", 8), device_hue("MacBook Pro", 8));
+        assert!(device_hue("x", 8) < 8);
+        assert_eq!(absolute_date(0.), "1 Jan 1970");
+        assert_eq!(absolute_date(1_797_120_000.), "13 Dec 2026");
+        assert_eq!(absolute_date(951_782_400.), "29 Feb 2000");
     }
     #[test]
     fn host_state_copy() {

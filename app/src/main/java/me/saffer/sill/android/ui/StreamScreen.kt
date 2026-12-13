@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -181,11 +182,11 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         if (keyboardWanted || imeVisible) { keyboardWanted = false; s.hide() } else { overlay = Overlay.NONE; keyboardWanted = true; s.show() }
     }
     // The Mac's focus moved into a text field, or out of one (kind 64; each one counts, a click in a field
-    // sends the same focus again). Never while a panel is open: it holds the keyboard.
+    // sends the same focus again), in full screen too. Never while a panel is open: it holds the keyboard.
     LaunchedEffect(client.textFocusCount) {
         val focus = client.macTextFocus ?: return@LaunchedEffect
         val s = sink ?: return@LaunchedEffect
-        if (fullScreen || !client.autoKeyboard || overlay != Overlay.NONE) return@LaunchedEffect
+        if (!client.autoKeyboard || overlay != Overlay.NONE) return@LaunchedEffect
         val up = keyboardWanted || imeVisible
         if (focus.editable && !up) { keyboardWanted = true; keyboardByFocus = true; s.show() }
         else if (!focus.editable && up && keyboardByFocus) { keyboardWanted = false; keyboardByFocus = false; s.hide() }
@@ -246,12 +247,14 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         )
         when {
             fullScreen -> StreamPicture(client,
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)
+                // The keyboard up in full screen: the picture keeps the room above it, as sideways.
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).then(if (imeVisible) Modifier.imePadding() else Modifier)
                     .semantics {
                         contentDescription = "${client.macName}’s picture. Sill’s controls are hidden."
                         onClick("Show Controls") { onFullScreen(false); true }
                     },
-                onTouched = { false }, chipShown = false, zoom = zoom, composing = null)
+                reportSize = !imeVisible || (client.fitAboveKeyboard && client.active is StreamSource.Window),
+                onTouched = closePanel, chipShown = false, zoom = zoom, composing = sink?.composingText)
             !portrait -> Column(Modifier.fillMaxSize()) {
                 LandscapeBar(bar)
                 StreamPicture(
@@ -317,9 +320,20 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             }
         }
 
+        // Full screen's controls handle, under any panel it opened.
+        if (fullScreen && client.controlsHandle) ControlsHandle(
+            spot = client.controlsHandleSpot, onSpot = client::changeControlsHandleSpot,
+            keyboardUp = keyboardWanted || imeVisible, zoomScale = zoom.zoom.scale,
+            onKeyboard = { toggleKeyboard() }, onApps = { open(Overlay.APPS) }, onZoomReset = { zoom.reset() },
+            onExit = { onFullScreen(false) }, onSettings = { open(Overlay.SETTINGS) },
+        )
+
         // Panels over the stream: sideways under the bar; a phone upright under the picture, so a
-        // change shows in it; a tablet upright under the picture's half. A tap outside closes.
+        // change shows in it; a tablet upright under the picture's half; in full screen from the top,
+        // clear of the status bar's room. A tap outside closes.
+        val statusTop = with(density) { WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp() }
         val panelTop = when {
+            fullScreen -> statusTop
             !portrait -> 56.dp
             larger -> 0.dp
             !wide -> maxWidth / 1.6f + 8.dp

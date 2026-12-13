@@ -352,7 +352,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                 else "Three fingers on the trackpad or over the stream. While a window streams, a gesture shows the Desktop first, and the opposite gesture closes what one opened. ${client.macName} does these with its own keyboard shortcuts: one turned off in its Keyboard settings does nothing.")
             Group("Keyboard")
             Toggle("Show Keyboard in Text Fields", client.autoKeyboard) { client.changeAutoKeyboard(it) }
-            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, and goes away when you click elsewhere. Needs Sill for Mac with text focus; some apps don’t say where their text fields are.")
+            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs Sill for Mac with text focus; some apps don’t say where their text fields are.")
             Toggle("Fit Window Above Keyboard", client.fitAboveKeyboard) { client.changeFitAboveKeyboard(it) }
             Note("Held sideways with the keyboard up, ${client.macName}’s window fits the room above it, so text keeps its size.")
             Group("Diagnostics")
@@ -402,6 +402,8 @@ private fun FullScreenRows(client: SillClient, onFullScreen: () -> Unit) {
     Note("Hides Sill’s controls, so only the picture shows. Swipe in from the left edge to bring them back.")
     Toggle("Shake to Show Controls", client.shakeShowsControls) { client.changeShakeShowsControls(it) }
     Note("Shaking your ${deviceWord(androidx.compose.ui.platform.LocalContext.current)} brings the controls back too.")
+    Toggle("Show Controls Handle in Full Screen", client.controlsHandle) { client.changeControlsHandle(it) }
+    Note("A small handle on the edge of the picture. Tap it for the keyboard, Apps, zoom, Settings and leaving full screen; drag it to any edge.")
 }
 
 @Composable

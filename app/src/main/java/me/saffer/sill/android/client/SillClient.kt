@@ -153,6 +153,15 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     private val prefs = app.getSharedPreferences("sill", Context.MODE_PRIVATE)
     var shakeShowsControls by mutableStateOf(prefs.getBoolean("shakeToShowControls", true)); private set
     fun changeShakeShowsControls(on: Boolean) { noteAction(); shakeShowsControls = on; prefs.edit().putBoolean("shakeToShowControls", on).apply() }
+    /** Show Controls Handle in Full Screen: on unless turned off. */
+    var controlsHandle by mutableStateOf(prefs.getBoolean("controlsHandle", true)); private set
+    fun changeControlsHandle(on: Boolean) { noteAction(); controlsHandle = on; prefs.edit().putBoolean("controlsHandle", on).apply() }
+    /** Where this device keeps the handle: its edge and how far along it (ControlsHandlePolicy). */
+    var controlsHandleSpot by mutableStateOf(me.saffer.sill.android.ui.ControlsHandlePolicy.decode(prefs.getString("controlsHandleSpot", null))); private set
+    fun changeControlsHandleSpot(spot: me.saffer.sill.android.ui.ControlsHandlePolicy.Spot) {
+        noteAction(); controlsHandleSpot = spot
+        prefs.edit().putString("controlsHandleSpot", me.saffer.sill.android.ui.ControlsHandlePolicy.encode(spot)).apply()
+    }
     var gesturesEnabled by mutableStateOf(prefs.getBoolean("trackpadGestures", true)); private set
     var showHud by mutableStateOf(prefs.getBoolean("hud", false)); private set
     fun setGestures(on: Boolean) { gesturesEnabled = on; prefs.edit().putBoolean("trackpadGestures", on).apply() }

@@ -18,6 +18,17 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 type LiveLink = session::Prepared;
+/// How long a fresh Devices window shows placeholder tiles before it calls the list empty.
+const LOOKING: Duration = Duration::from_secs(4);
+fn presence_of(row: &Row, saved: &[SavedHost]) -> crate::design::Presence {
+    let host = saved.iter().find(|h| Some(&h.id) == row.id.as_ref());
+    crate::design::presence(
+        row.nearby,
+        host.is_none() && row.door == discovery::Door::PairingRequired,
+        host.and_then(|h| h.last_connected),
+        sill_core::wire::now(),
+    )
+}
 use sill_core::payloads::{CursorShape, InputEvent, PointerAction, StreamSource};
 use std::{
     cell::RefCell,
@@ -377,6 +388,8 @@ struct App {
     hover: Vec<f64>,
     scroll: i32,
     empty: HWND,
+    looking_until: Instant,
+    was_looking: bool,
     toolbar_seen: Instant,
     toolbar_visible: bool,
     fullscreen_restore: Option<RECT>,
@@ -570,7 +583,7 @@ impl App {
             WINDOW_STYLE(LBS_NOTIFY as u32) | WS_VSCROLL | WS_BORDER | WS_TABSTOP,
             LIST,
         )?;
-        self.manual = self.child(w!("BUTTON"), "＋ Add by Address…", WS_TABSTOP, MANUAL)?;
+        self.manual = self.child(w!("BUTTON"), "Add device", WS_TABSTOP, MANUAL)?;
         self.child(w!("BUTTON"), "Connect", WS_TABSTOP, CONNECT)?;
         self.child(w!("BUTTON"), "Forget", WS_TABSTOP, REMOVE)?;
         self.child(w!("BUTTON"), "Shortcuts / Exact", WS_TABSTOP, HOST_KEYS)?;
@@ -580,7 +593,7 @@ impl App {
             WINDOW_STYLE(0),
             0,
         )?;
-        self.child(w!("STATIC"), "Connect to a device", WINDOW_STYLE(0), 0)?;
+        self.child(w!("STATIC"), "Devices", WINDOW_STYLE(0), 0)?;
         unsafe {
             SetTimer(Some(self.hwnd), 1, 25, None);
         }
@@ -627,7 +640,7 @@ impl App {
             )?
         };
         let length = self.children.len();
-        self.empty = self.child(w!("BUTTON"), "Add by Address…", WS_TABSTOP, MANUAL)?;
+        self.empty = self.child(w!("BUTTON"), "Add device", WS_TABSTOP, MANUAL)?;
         self.children.truncate(length);
         self.layout()?;
         self.store_busy(true);
@@ -667,12 +680,22 @@ impl App {
             unsafe {
                 effects::move_window(
                     self.manual,
-                    r.right - d(202.),
-                    d(28.),
-                    d(174.),
+                    r.right - d(148.),
+                    d(26.),
+                    d(120.),
                     d(32.),
                     true,
                 )?;
+                // One accent action per view: the header's when devices exist,
+                // the empty state's otherwise.
+                let _ = effects::show(
+                    self.manual,
+                    if self.rows.is_empty() {
+                        SW_HIDE
+                    } else {
+                        SW_SHOW
+                    },
+                );
                 effects::move_window(self.status, d(28.), d(62.), r.right - d(56.), d(22.), true)?;
                 effects::move_window(
                     self.grid,
@@ -684,15 +707,15 @@ impl App {
                 )?;
                 effects::move_window(
                     self.empty,
-                    (r.right - d(156.)) / 2,
-                    (r.bottom / 2 + d(118.)).min(r.bottom - d(44.)),
-                    d(156.),
+                    (r.right - d(132.)) / 2,
+                    ((r.bottom / 2 - d(54.)).max(d(108.)) + d(108.)).min(r.bottom - d(44.)),
+                    d(132.),
                     d(32.),
                     true,
                 )?;
                 let _ = effects::show(
                     self.empty,
-                    if self.rows.is_empty() {
+                    if self.rows.is_empty() && !self.looking() {
                         SW_SHOW
                     } else {
                         SW_HIDE
@@ -752,6 +775,9 @@ impl App {
         self.resize_at = Some(Instant::now());
         Ok(())
     }
+    fn looking(&self) -> bool {
+        self.rows.is_empty() && Instant::now() < self.looking_until
+    }
     fn refresh(&mut self) -> Result<()> {
         self.refresh_id += 1;
         let id = self.refresh_id;
@@ -793,14 +819,7 @@ impl App {
                 .find(|h| Some(&h.id) == r.id.as_ref())
                 .map(|h| h.key_mode)
                 .unwrap_or_default();
-            let state = crate::design::state_line(
-                r.nearby,
-                saved
-                    .iter()
-                    .find(|h| Some(&h.id) == r.id.as_ref())
-                    .and_then(|h| h.last_connected),
-                sill_core::wire::now(),
-            );
+            let state = presence_of(r, &saved).label();
             let label = format!(
                 "{}  ·  {:?}  ·  {}  ·  {}  ·  {}",
                 r.name,
@@ -835,7 +854,8 @@ impl App {
         set_text(
             self.status,
             &match self.rows.len() {
-                0 => "Looking for devices on this network…".into(),
+                0 if self.looking() => "Looking for devices on this network…".into(),
+                0 => String::new(),
                 1 => "1 device".into(),
                 n => format!("{n} devices"),
             },
@@ -848,15 +868,7 @@ impl App {
         }
         self.hover = vec![0.; self.rows.len()];
         for (i, row) in self.rows.iter().enumerate() {
-            let state = crate::design::state_line(
-                row.nearby,
-                self.saved
-                    .iter()
-                    .find(|h| Some(&h.id) == row.id.as_ref())
-                    .and_then(|h| h.last_connected),
-                sill_core::wire::now(),
-            );
-            let label = format!("{}, {}", row.name, state);
+            let label = format!("{}, {}", row.name, presence_of(row, &self.saved).label());
             let tile = unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -2758,21 +2770,47 @@ impl App {
             if !self.is_stream {
                 t.text(
                     dc,
-                    "Connect to a device",
-                    ui::rect(d(28.), d(24.), r.right - d(240.), d(32.)),
+                    "Devices",
+                    ui::rect(d(28.), d(24.), r.right - d(176.), d(32.)),
                     22.,
                     700,
                     p.text,
                     DT_SINGLELINE | DT_END_ELLIPSIS,
                 );
-                if self.rows.is_empty() {
+                if self.looking() {
+                    // Placeholder tiles in the grid's own geometry, so nothing jumps
+                    // when the first device arrives.
+                    for i in 0..3 {
+                        let tile = crate::design::tile_rect(i, r.right, t.dpi, 0);
+                        let tile = ui::rect(tile.x, tile.y, tile.width, tile.height);
+                        ui::rounded(dc, tile, d(12.), d(1.), p.card, p.stroke);
+                        let band = ui::rect(
+                            tile.left + 1,
+                            tile.top + 1,
+                            tile.right - tile.left - 2,
+                            d(95.),
+                        );
+                        ui::fill(dc, band, p.band);
+                        for (y, w) in [(108., 0.55), (134., 0.35)] {
+                            let width = ((tile.right - tile.left - d(24.)) as f64 * w) as i32;
+                            ui::rounded(
+                                dc,
+                                ui::rect(tile.left + d(12.), tile.top + d(y), width, d(12.)),
+                                d(4.),
+                                0,
+                                p.band,
+                                p.band,
+                            );
+                        }
+                    }
+                } else if self.rows.is_empty() {
                     let y = (r.bottom / 2 - d(54.)).max(d(108.));
                     t.icon(
                         dc,
                         "\u{e975}",
                         ui::rect(0, y, r.right, d(54.)),
                         44.,
-                        p.accent,
+                        p.muted,
                     );
                     t.text(
                         dc,
@@ -2783,7 +2821,6 @@ impl App {
                         p.text,
                         DT_CENTER | DT_SINGLELINE,
                     );
-                    t.text(dc,"Devices running Sill on this network show up here. To reach one over Tailscale or the internet, add it by address.",ui::rect((r.right-d(380.))/2,y+d(102.),d(380.),d(54.)),13.,400,p.muted,DT_CENTER|DT_WORDBREAK);
                 }
             } else if self.frame == [0, 0] {
                 let y = (r.bottom - d(180.)) / 2;
@@ -2875,37 +2912,38 @@ impl App {
                 p.text,
                 DT_SINGLELINE | DT_END_ELLIPSIS,
             );
-            let state = crate::design::state_line(
-                row.nearby,
-                host.and_then(|h| h.last_connected),
-                sill_core::wire::now(),
-            );
-            let x = if row.nearby {
-                t.text(
-                    dc,
-                    "●",
-                    ui::rect(r.left + d(12.), r.top + d(134.), d(10.), d(14.)),
-                    7.,
-                    400,
-                    ui::rgb(0x64cd89),
-                    DT_SINGLELINE | DT_VCENTER,
-                );
-                d(22.)
-            } else {
-                d(12.)
+            let presence = presence_of(row, &self.saved);
+            use crate::design::Presence;
+            let (dot, color) = match presence {
+                Presence::Nearby => ("\u{25cf}", p.ok),
+                Presence::NeedsPairing => ("\u{25cf}", p.warn),
+                Presence::Offline(_) => ("\u{25cb}", p.muted),
             };
             t.text(
                 dc,
-                if row.nearby { "Nearby" } else { &state },
+                dot,
+                ui::rect(r.left + d(12.), r.top + d(134.), d(10.), d(14.)),
+                8.,
+                400,
+                color,
+                DT_SINGLELINE | DT_VCENTER,
+            );
+            t.text(
+                dc,
+                &presence.label(),
                 ui::rect(
-                    r.left + x,
+                    r.left + d(24.),
                     r.top + d(132.),
-                    r.right - r.left - x - d(12.),
+                    r.right - r.left - d(36.),
                     d(18.),
                 ),
                 12.,
                 400,
-                p.muted,
+                if presence == Presence::NeedsPairing {
+                    p.warn
+                } else {
+                    p.muted
+                },
                 DT_SINGLELINE | DT_END_ELLIPSIS,
             );
             return;
@@ -2953,9 +2991,9 @@ impl App {
                     use crate::design::RttColor::*;
                     let color = match crate::design::rtt_color(self.stats["rtt_ms"].as_f64()) {
                         Unknown => p.muted,
-                        Green => ui::rgb(0x64cd89),
-                        Amber => ui::rgb(0xe6b95c),
-                        Red => ui::rgb(0xf07178),
+                        Green => p.ok,
+                        Amber => p.warn,
+                        Red => p.error,
                     };
                     t.text(
                         dc,
@@ -3001,7 +3039,7 @@ impl App {
                 t,
                 draw,
                 &text(draw.hwndItem),
-                id == RECONNECT || draw.hwndItem == self.empty,
+                id == RECONNECT || draw.hwndItem == self.empty || draw.hwndItem == self.manual,
                 false,
                 None,
             );
@@ -3203,6 +3241,16 @@ impl App {
                     return Ok(Some(LRESULT(0)));
                 }
                 self.drain()?;
+                if !self.is_stream && self.was_looking != self.looking() {
+                    self.was_looking = self.looking();
+                    if self.rows.is_empty() {
+                        set_text(self.status, "");
+                    }
+                    self.layout()?;
+                    unsafe {
+                        let _ = InvalidateRect(Some(self.hwnd), None, true);
+                    }
+                }
                 let mut point = POINT::default();
                 unsafe {
                     let _ = GetCursorPos(&mut point);
@@ -3784,6 +3832,8 @@ fn run_window(
         hover: vec![],
         scroll: 0,
         empty: HWND::default(),
+        looking_until: Instant::now() + LOOKING,
+        was_looking: true,
         toolbar_seen: Instant::now(),
         toolbar_visible: false,
         fullscreen_restore: None,

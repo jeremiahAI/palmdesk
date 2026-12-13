@@ -288,7 +288,7 @@ errors go to stderr with a nonzero exit status.
 
 ## Interactive app
 
-The tray's **Connect to a Device…** entry (above **Pair new device…**) launches
+Left-clicking the tray icon, or the tray menu's default **Open Sill** entry, launches
 `<same executable> view` without a console in the signed-in user's unelevated
 session, with null standard handles and handle inheritance disabled. An elevated host refuses to launch a viewer and asks the user to start Sill normally. Direct elevated viewer launches are refused too. The host's Devices / paired-device list still means devices allowed to
 control this PC. Viewer crashes are confined to the child process.
@@ -297,10 +297,10 @@ control this PC. Viewer crashes are confined to the child process.
 
 **Connect** merges saved hosts with persistent Bonjour discovery. It starts at
 640×460, has a 520×380 minimum, and remembers its frame in a new
-`connect-frame-v1.json`. The plain native list shows Nearby / Saved / Remote
+`connect-frame-v1.json`. The plain native list shows Nearby / Needs pairing / Offline
 states and each host's key mode; select and Connect, double-click, or Return.
 **Forget** removes only that saved host. **Shortcuts / Exact** changes its saved
-key mode. **Add by Address…** / Ctrl+N opens **Add a device**, with Address and an
+key mode. **Add device** / Ctrl+N opens **Add a device**, with Address and an
 optional Pairing code. Empty code resolves the live Bonjour snapshot first. An unknown route may perform TLS only to learn the peer SPKI; it proceeds only if that key already belongs to a saved host, retaining that record's metadata and appending the new route. Unknown keys require a pairing code before Hello, streaming or input. Twelve digits pair; a `sill:` link
 uses its pinned `qr` proof and saves all keepable link endpoints. Pairing-required responses keep the sheet open, focus
 the code, and display the first-time pairing message. The entire attempt has a
@@ -500,15 +500,15 @@ Manual PC verification after a successful native gate:
 1. In a normal PowerShell, enter `%USERPROFILE%\Code\sill-windows-viewer`.
    Quit the current host through its tray menu before starting
    `.\target\release\sill-windows.exe run` (both use TCP 7455).
-2. Click **Connect to a Device…** twice. Check that one **Connect** window opens
-   and is focused the second time. Check that **Pair new device…** and the
+2. Click **Open Sill** twice. Check that one **Sill** window opens
+   and is focused the second time. Check that **Pair a Device…** and the
    host's incoming-device entries are unchanged.
-3. Check the previously paired hosts, names, Nearby / Saved states, **Forget**,
+3. Check the previously paired hosts, names, Nearby / Offline states, **Forget**,
    and per-host **Shortcuts / Exact**. Confirm the new viewer directory has the
    copied identity/hosts and the legacy folders still exist. This PC is hidden;
    `.\target\release\sill-windows.exe view --dev-self` exposes it, including
    when an existing Connect window receives that request.
-4. Use **Add by Address…** / Ctrl+N: try an empty address, an invalid code, a
+4. Use **Add device** / Ctrl+N: try an empty address, an invalid code, a
    saved address with an empty code, a valid 12-digit code and a `sill:` link.
    Check grouping, Return, Escape, disabled Connect while busy, timeout copy,
    and that a pairing-required host keeps the dialog open with code focus.

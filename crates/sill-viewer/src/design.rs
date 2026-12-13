@@ -38,18 +38,38 @@ pub fn rtt_color(ms: Option<f64>) -> RttColor {
         _ => RttColor::Red,
     }
 }
-pub fn state_line(nearby: bool, last_connected: Option<f64>, now: f64) -> String {
-    if nearby {
-        return "● Nearby".into();
+/// Where a device stands, as the Devices grid shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    Nearby,
+    NeedsPairing,
+    /// Not seen on this network; days since the last connection, if any.
+    Offline(Option<u64>),
+}
+pub fn presence(
+    nearby: bool,
+    needs_pairing: bool,
+    last_connected: Option<f64>,
+    now: f64,
+) -> Presence {
+    match (nearby, needs_pairing) {
+        (true, true) => Presence::NeedsPairing,
+        (true, false) => Presence::Nearby,
+        (false, _) => {
+            Presence::Offline(last_connected.map(|when| ((now - when).max(0.) / 86400.) as u64))
+        }
     }
-    let Some(when) = last_connected else {
-        return "Saved".into();
-    };
-    let days = ((now - when).max(0.) / 86400.) as u64;
-    match days {
-        0 => "Remote · last connected today".into(),
-        1 => "Remote · last connected 1 day ago".into(),
-        n => format!("Remote · last connected {n} days ago"),
+}
+impl Presence {
+    pub fn label(self) -> String {
+        match self {
+            Self::Nearby => "Nearby".into(),
+            Self::NeedsPairing => "Needs pairing".into(),
+            Self::Offline(None) => "Offline".into(),
+            Self::Offline(Some(0)) => "Offline · today".into(),
+            Self::Offline(Some(1)) => "Offline · yesterday".into(),
+            Self::Offline(Some(n)) => format!("Offline · {n} days ago"),
+        }
     }
 }
 pub fn toolbar_visible(
@@ -196,19 +216,15 @@ mod tests {
     }
     #[test]
     fn host_state_copy() {
-        assert_eq!(state_line(true, None, 0.), "● Nearby");
-        assert_eq!(state_line(false, None, 0.), "Saved");
+        let line = |nearby, pairing, last, now| presence(nearby, pairing, last, now).label();
+        assert_eq!(line(true, false, None, 0.), "Nearby");
+        assert_eq!(line(true, true, Some(0.), 0.), "Needs pairing");
+        assert_eq!(line(false, true, None, 0.), "Offline");
+        assert_eq!(line(false, false, Some(100.), 0.), "Offline · today");
+        assert_eq!(line(false, false, Some(0.), 86400.), "Offline · yesterday");
         assert_eq!(
-            state_line(false, Some(100.), 0.),
-            "Remote · last connected today"
-        );
-        assert_eq!(
-            state_line(false, Some(0.), 86400.),
-            "Remote · last connected 1 day ago"
-        );
-        assert_eq!(
-            state_line(false, Some(0.), 172800.),
-            "Remote · last connected 2 days ago"
+            line(false, false, Some(0.), 172800.),
+            "Offline · 2 days ago"
         );
     }
     #[test]

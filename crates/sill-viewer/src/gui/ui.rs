@@ -15,6 +15,10 @@ pub struct Palette {
     pub text: COLORREF,
     pub muted: COLORREF,
     pub accent: COLORREF,
+    /// Status: reachable, needs the user, failed. Used only for state, never decoration.
+    pub ok: COLORREF,
+    pub warn: COLORREF,
+    pub error: COLORREF,
 }
 impl Palette {
     pub fn new(dark: bool) -> Self {
@@ -28,6 +32,12 @@ impl Palette {
             ]
         };
         let [bg, card, stroke, band, text, muted, accent] = values.map(rgb);
+        let [ok, warn, error] = if dark {
+            [0x64cd89, 0xe6b95c, 0xf07178]
+        } else {
+            [0x0f7b0f, 0x9d5d00, 0xc42b1c]
+        }
+        .map(rgb);
         let mut palette = Self {
             bg,
             card,
@@ -36,6 +46,9 @@ impl Palette {
             text,
             muted,
             accent,
+            ok,
+            warn,
+            error,
         };
         if !dark {
             unsafe {

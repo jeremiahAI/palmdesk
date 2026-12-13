@@ -178,9 +178,14 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
             return true;
         }
         if m == CALLBACK && l.0 as u32 == WM_LBUTTONUP {
-            if let Err(e) = open_connect() {
-                tracing::warn!("open Sill: {e:#}");
-            }
+            let id = NOTIFYICONIDENTIFIER {
+                cbSize: std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32,
+                hWnd: h,
+                uID: 1,
+                ..Default::default()
+            };
+            let anchor = unsafe { Shell_NotifyIconGetRect(&id) }.ok();
+            open_flyout(context.host.clone(), anchor);
             return true;
         }
         if m == CALLBACK && [WM_RBUTTONUP, WM_CONTEXTMENU].contains(&(l.0 as u32)) {
@@ -291,6 +296,44 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
         let _ = DestroyMenu(menu);
         result
     }
+}
+/// The left-click flyout, on its own thread.
+fn open_flyout(host: Arc<Host>, anchor: Option<RECT>) {
+    std::thread::spawn(move || {
+        use sill_viewer::gui::flyout::{Content, Device, show};
+        let connected: Vec<String> = host.connected.lock().unwrap().values().cloned().collect();
+        let devices = host
+            .identity
+            .lock()
+            .unwrap()
+            .devices
+            .iter()
+            .map(|d| Device {
+                connected: connected.contains(&d.name),
+                name: d.name.clone(),
+            })
+            .collect();
+        let (pair, settings) = (host.clone(), host.clone());
+        let content = Content {
+            title: if connected.is_empty() { "Hosting" } else { "Streaming" },
+            status: status(&host),
+            streaming: !connected.is_empty(),
+            devices,
+            anchor,
+            pair: Box::new(move || open_pairing(pair.clone())),
+            open: Box::new(|| {
+                if let Err(e) = open_connect() {
+                    tracing::warn!("open Sill: {e:#}");
+                }
+            }),
+            settings: Box::new(move || {
+                crate::settings_window::open(settings.clone(), crate::settings_window::GENERAL)
+            }),
+        };
+        if let Err(e) = show(content) {
+            tracing::warn!("tray flyout: {e:#}");
+        }
+    });
 }
 /// "Pair a device", on its own thread; an open dialog comes forward instead.
 pub fn open_pairing(host: Arc<Host>) {

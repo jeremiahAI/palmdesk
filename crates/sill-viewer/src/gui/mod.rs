@@ -2,6 +2,7 @@
 mod cursor;
 pub mod drive;
 mod effects;
+pub mod flyout;
 mod hook;
 pub mod pairing;
 mod render;

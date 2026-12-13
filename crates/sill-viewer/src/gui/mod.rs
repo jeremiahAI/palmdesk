@@ -3,6 +3,7 @@ mod cursor;
 pub mod drive;
 mod effects;
 mod hook;
+pub mod pairing;
 mod render;
 mod shell;
 mod ui;

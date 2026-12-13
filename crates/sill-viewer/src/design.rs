@@ -102,6 +102,19 @@ pub fn absolute_date(unix: f64) -> String {
     ];
     format!("{day} {} {year}", MONTHS[(month - 1) as usize])
 }
+/// The pairing dialog's countdown: its text, and whether time is short.
+pub fn countdown(remaining_secs: u64) -> (String, bool) {
+    let s = remaining_secs.min(5999);
+    (format!("{}:{:02}", s / 60, s % 60), s < 60)
+}
+/// "123456789012" as "1234 5678 9012"; other lengths pass through.
+pub fn group_code(code: &str) -> String {
+    if code.len() == 12 && code.is_ascii() {
+        format!("{} {} {}", &code[..4], &code[4..8], &code[8..])
+    } else {
+        code.into()
+    }
+}
 /// Cubic ease-out over 0..=1; values outside clamp.
 pub fn ease_out(t: f64) -> f64 {
     let t = t.clamp(0., 1.);
@@ -319,6 +332,15 @@ mod tests {
         assert_eq!(shell(960., true, false).details, 0.);
         assert_eq!(shell(1000., true, false).details, 320.);
         assert_eq!(shell(1600., true, false).pane, 280.);
+    }
+    #[test]
+    fn pairing_countdown_and_code() {
+        assert_eq!(countdown(300), ("5:00".into(), false));
+        assert_eq!(countdown(60), ("1:00".into(), false));
+        assert_eq!(countdown(59), ("0:59".into(), true));
+        assert_eq!(countdown(0), ("0:00".into(), true));
+        assert_eq!(group_code("123456789012"), "1234 5678 9012");
+        assert_eq!(group_code("1234"), "1234");
     }
     #[test]
     fn pages_ease_and_hues() {

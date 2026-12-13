@@ -300,19 +300,37 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
                     tracing::info!(start_minimized = app.start_minimized, "app setting changed");
                 }
                 1 => {
-                    // Show codes off the icon's event thread, keeping Quit/Remove responsive.
+                    // The dialog runs its own loop off the icon's event thread,
+                    // keeping Quit/Remove responsive.
                     let host = host.clone();
-                    std::thread::spawn(move || match host.open_pairing(&crate::host_addresses()) {
-                        Ok(text) => {
-                            let text = crate::apps::wide(&text);
-                            MessageBoxW(
-                                None,
-                                PCWSTR(text.as_ptr()),
-                                w!("Pair a Device"),
-                                MB_OK | MB_SETFOREGROUND,
-                            );
+                    std::thread::spawn(move || {
+                        let opener = host.clone();
+                        // Devices before this window opened; one more means it paired.
+                        let baseline = std::rc::Rc::new(std::cell::Cell::new(0));
+                        let seen = baseline.clone();
+                        let counted = host.clone();
+                        let result = sill_viewer::gui::pairing::show(
+                            move || {
+                                baseline.set(opener.identity.lock().unwrap().devices.len());
+                                let open = opener.open_pairing_window(&crate::host_addresses())?;
+                                Ok(sill_viewer::gui::pairing::Pairing {
+                                    code: open.code,
+                                    address: open.address,
+                                    link: open.link,
+                                    expires: std::time::Instant::now()
+                                        + std::time::Duration::from_secs(300),
+                                })
+                            },
+                            move || {
+                                let devices = &counted.identity.lock().unwrap().devices;
+                                (devices.len() > seen.get())
+                                    .then(|| devices.last().map(|d| d.name.clone()))
+                                    .flatten()
+                            },
+                        );
+                        if let Err(e) = result {
+                            tracing::error!("pairing window: {e:#}");
                         }
-                        Err(e) => tracing::error!("pairing window: {e:#}"),
                     });
                 }
                 2 => {

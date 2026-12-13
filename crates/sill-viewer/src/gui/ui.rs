@@ -241,6 +241,23 @@ impl Theme {
             let _ = DeleteObject(f.into());
         }
     }
+    /// Codes and addresses: Consolas, with extra space between characters.
+    pub fn mono(&self, dc: HDC, s: &str, r: RECT, size: f64, color: COLORREF, spacing: i32) {
+        unsafe {
+            let old = SetTextCharacterExtra(dc, spacing);
+            self.draw_face(
+                dc,
+                s,
+                r,
+                size,
+                600,
+                color,
+                DT_SINGLELINE | DT_VCENTER,
+                "Consolas",
+            );
+            SetTextCharacterExtra(dc, old);
+        }
+    }
     pub fn icon(&self, dc: HDC, s: &str, r: RECT, size: f64, color: COLORREF) {
         self.draw_face(
             dc,

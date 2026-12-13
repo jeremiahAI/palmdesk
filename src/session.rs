@@ -962,24 +962,42 @@ impl Host {
         Some(msg)
     }
     pub fn open_pairing(&self, addresses: &[String]) -> Result<String> {
-        let fingerprint = self.identity.lock().unwrap().fingerprint;
-        let w = PairingWindow::new(&fingerprint);
-        let code = format!("{} {} {}", &w.code[..4], &w.code[4..8], &w.code[8..]);
+        let open = self.open_pairing_window(addresses)?;
         let text = format!(
-            "Pairing open for 5 minutes\nCode: {code}\nAddress: {}:7455\n{}\n",
-            crate::stage2::address_literal(
-                addresses
-                    .first()
-                    .map(String::as_str)
-                    .unwrap_or("unavailable")
-            ),
-            w.link(&fingerprint, &self.name, addresses)
+            "Pairing open for 5 minutes\nCode: {}\nAddress: {}\n{}\n",
+            sill_viewer::design::group_code(&open.code),
+            open.address,
+            open.link
         );
-        *self.pairing.lock().unwrap() = Some(w);
         println!("{text}");
-        tracing::info!("pairing window opened");
         Ok(text)
     }
+    /// Opens a five-minute pairing window and returns what a person needs to pair.
+    pub fn open_pairing_window(&self, addresses: &[String]) -> Result<OpenPairing> {
+        let fingerprint = self.identity.lock().unwrap().fingerprint;
+        let w = PairingWindow::new(&fingerprint);
+        let open = OpenPairing {
+            code: w.code.clone(),
+            address: format!(
+                "{}:7455",
+                crate::stage2::address_literal(
+                    addresses
+                        .first()
+                        .map(String::as_str)
+                        .unwrap_or("unavailable")
+                )
+            ),
+            link: w.link(&fingerprint, &self.name, addresses),
+        };
+        *self.pairing.lock().unwrap() = Some(w);
+        tracing::info!("pairing window opened");
+        Ok(open)
+    }
+}
+pub struct OpenPairing {
+    pub code: String,
+    pub address: String,
+    pub link: String,
 }
 pub async fn listen(host: Arc<Host>) -> Result<()> {
     let config = tls::config(&host.identity.lock().unwrap())?;

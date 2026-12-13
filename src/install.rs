@@ -70,6 +70,12 @@ fn aside_name(
     }
     unreachable!("exhausted aside names")
 }
+/// The Start-menu shortcut's file name, in all users' Programs folder.
+pub const START_MENU_LINK: &str = "Sill.lnk";
+/// The Run value: the login start, which honours "Start minimized to tray".
+pub fn logon_command(exe: &std::path::Path) -> String {
+    format!("\"{}\" run --login", exe.display())
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     RequireElevation,
@@ -83,12 +89,14 @@ pub enum Step {
     ConfigureSas,
     Firewall,
     Logon,
+    StartMenu,
     StartService,
     RemoveDevice,
     RemoveDriver,
     RemoveService,
     RemoveFirewall,
     RemoveLogon,
+    RemoveStartMenu,
     RestoreSas,
     RemoveFiles,
     PurgeIdentity,
@@ -106,6 +114,7 @@ pub fn plan(uninstall: bool, purge: bool) -> Vec<Step> {
             RemoveService,
             RemoveFirewall,
             RemoveLogon,
+            RemoveStartMenu,
             RestoreSas,
             RemoveFiles,
         ];
@@ -126,6 +135,7 @@ pub fn plan(uninstall: bool, purge: bool) -> Vec<Step> {
             ConfigureSas,
             Firewall,
             Logon,
+            StartMenu,
             StartService,
         ]
     }
@@ -894,6 +904,50 @@ mod platform {
         }
         Ok(())
     }
+    /// All users' Start menu › Sill: the exe with no arguments, which opens Connect
+    /// (starting the host when none runs; crate::launch). Its console starts
+    /// minimized and is let go at once. `None` removes it; a missing one is fine.
+    fn start_menu_shortcut(exe: Option<&Path>) -> Result<()> {
+        use windows::Win32::{
+            System::Com::*,
+            UI::{Shell::*, WindowsAndMessaging::SW_SHOWMINNOACTIVE},
+        };
+        use windows::core::{HSTRING, Interface};
+        let folder = unsafe {
+            let path = SHGetKnownFolderPath(&FOLDERID_CommonPrograms, KF_FLAG_DEFAULT, None)?;
+            let folder = PathBuf::from(path.to_string()?);
+            CoTaskMemFree(Some(path.0 as *const _));
+            folder
+        };
+        let link = folder.join(super::START_MENU_LINK);
+        let Some(exe) = exe else {
+            return match fs::remove_file(&link) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+                _ => Ok(()),
+            };
+        };
+        unsafe {
+            let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let result = (|| -> Result<()> {
+                let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+                shell.SetPath(&HSTRING::from(exe.as_os_str()))?;
+                shell.SetArguments(&HSTRING::new())?;
+                if let Some(dir) = exe.parent() {
+                    shell.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
+                }
+                shell.SetDescription(&HSTRING::from("Connect to a device, and host this PC"))?;
+                shell.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
+                shell.SetShowCmd(SW_SHOWMINNOACTIVE)?;
+                let file: IPersistFile = shell.cast()?;
+                file.Save(&HSTRING::from(link.as_os_str()), true)?;
+                Ok(())
+            })();
+            if com.is_ok() {
+                CoUninitialize();
+            }
+            result
+        }
+    }
     pub fn execute(uninstall: bool, purge: bool) -> Result<()> {
         elevated()?; // before creating a file or opening the SCM for writes
         let root = root()?;
@@ -969,11 +1023,8 @@ mod platform {
                     ConfigureService => configure_service(&manager, &exe)?,
                     ConfigureSas => configure_sas(false)?,
                     Firewall => firewall(&exe)?,
-                    Logon => vdd::registry_string(
-                        RUN_KEY,
-                        REG_NAME,
-                        Some(&format!("\"{}\" run", exe.display())),
-                    )?,
+                    Logon => vdd::registry_string(RUN_KEY, REG_NAME, Some(&logon_command(&exe)))?,
+                    StartMenu => start_menu_shortcut(Some(&exe))?,
                     StartService => {
                         let _ = fs::remove_file(root.join("stop.request"));
                         let service = existing(&manager)?.context("service was not created")?;
@@ -1032,6 +1083,7 @@ mod platform {
                     }
                     RemoveFirewall => remove_rule()?,
                     RemoveLogon => vdd::registry_string(RUN_KEY, REG_NAME, None)?,
+                    RemoveStartMenu => start_menu_shortcut(None)?,
                     RestoreSas => configure_sas(true)?,
                     RemoveFiles => {
                         vdd::registry_string(
@@ -1224,6 +1276,15 @@ mod tests {
                 < p.iter().position(|s| *s == DisableDisplay)
         );
         assert_eq!(p.last(), Some(&StartService));
+        assert!(p.iter().position(|s| *s == Logon) < p.iter().position(|s| *s == StartMenu));
+        assert!(plan(true, false).contains(&RemoveStartMenu));
+        assert!(!p.contains(&RemoveStartMenu));
+        assert_eq!(
+            logon_command(std::path::Path::new(
+                "C:\\Program Files\\SillWindows\\sill-windows.exe"
+            )),
+            "\"C:\\Program Files\\SillWindows\\sill-windows.exe\" run --login"
+        );
         let p = plan(true, false);
         assert_eq!(p.last(), Some(&RemoveFiles));
         assert!(!p.contains(&PurgeIdentity));

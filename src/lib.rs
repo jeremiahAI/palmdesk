@@ -13,6 +13,7 @@ pub mod identity;
 #[cfg(windows)]
 pub mod input;
 pub mod input_policy;
+pub mod launch;
 pub mod media_clock;
 pub mod session;
 #[cfg(windows)]

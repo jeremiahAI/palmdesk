@@ -165,6 +165,19 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
                 }
             }
             append(menu, MF_SEPARATOR, 0, "")?;
+            let directory = host.identity.lock().unwrap().directory.clone();
+            let mut app = crate::launch::AppSettings::load(&directory);
+            // Read by the login start (`run --login`): tray only, or Connect too.
+            append(
+                menu,
+                if app.start_minimized {
+                    MF_STRING | MF_CHECKED
+                } else {
+                    MF_STRING
+                },
+                5,
+                "Start minimized to tray",
+            )?;
             append(menu, MF_STRING, 2, "Open log folder")?;
             append(menu, MF_STRING, 3, "Quit")?;
             let mut point = POINT::default();
@@ -182,7 +195,12 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
             .0 as usize;
             let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
             match selected {
-                4 => launch_viewer()?,
+                4 => open_connect()?,
+                5 => {
+                    app.start_minimized = !app.start_minimized;
+                    app.save(&directory)?;
+                    tracing::info!(start_minimized = app.start_minimized, "app setting changed");
+                }
                 1 => {
                     // Show codes off the icon's event thread, keeping Quit/Remove responsive.
                     let host = host.clone();
@@ -301,9 +319,10 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
     })
 }
 
-/// Run the same executable in an isolated viewer process. Normal hosts inherit
-/// their current user's token; an elevated host refuses to launch a viewer.
-fn launch_viewer() -> Result<()> {
+/// Brings Connect forward, or runs the same executable as an isolated viewer
+/// process. Normal hosts inherit their current user's token; an elevated host
+/// refuses to launch a viewer.
+pub fn open_connect() -> Result<()> {
     if sill_viewer::instance::focus() {
         return Ok(());
     }

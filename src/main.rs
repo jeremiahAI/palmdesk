@@ -76,7 +76,7 @@ async fn main() -> Result<()> {
     }
     if args.first().is_some_and(|a| a == "--help" || a == "-h") {
         println!(
-            "sill-windows [run [--pair] [--no-tray] | pair | devices | revoke <name-or-fingerprint-prefix> | install [--from-msi] | uninstall [--purge] | view [--host addr|name|id] [--source ...] [--fullscreen] [--stats-file path] [--dev-self] | viewer test|drive|list|pair ... | --selftest-protocol]"
+            "sill-windows [(no arguments: host and Connect) | run [--pair] [--no-tray] [--login] | pair | devices | revoke <name-or-fingerprint-prefix> | install [--from-msi] | uninstall [--purge] | view [--host addr|name|id] [--source ...] [--fullscreen] [--stats-file path] [--dev-self] | viewer test|drive|list|pair ... | --selftest-protocol]"
         );
         return Ok(());
     }
@@ -112,12 +112,30 @@ async fn main() -> Result<()> {
         _ => {}
     }
     let directory = identity::default_directory()?;
-    logging(&directory)?;
-    let mut id = identity::load(&directory)?;
     let command = args
         .first()
         .filter(|a| !a.starts_with("--"))
         .map_or("run", String::as_str);
+    // An app launch (Start menu, Explorer, the login start): sill_windows::launch.
+    #[cfg(windows)]
+    let mut open_connect = false;
+    #[cfg(windows)]
+    let _host_mutex = {
+        use sill_windows::launch::{self, Launch};
+        if launch::frees_console(&args, launch::console_processes()) {
+            launch::free_console();
+        }
+        let (mutex, running) = launch::host_mutex()?;
+        match launch::decide(&args, running, &launch::AppSettings::load(&directory)) {
+            Launch::FocusConnect => return sill_windows::tray::open_connect(),
+            Launch::Exit => return Ok(()),
+            Launch::Host { open_connect: open } => open_connect = open,
+            Launch::Command => {}
+        }
+        matches!(command, "run" | "pair").then_some(mutex)
+    };
+    logging(&directory)?;
+    let mut id = identity::load(&directory)?;
     match command {
         "devices" => {
             if id.devices.is_empty() {
@@ -214,6 +232,9 @@ async fn main() -> Result<()> {
                     host.clone(),
                     !args.iter().any(|a| a == "--no-tray"),
                 ));
+                if open_connect && let Err(e) = sill_windows::tray::open_connect() {
+                    tracing::warn!("Connect: {e:#}");
+                }
                 workers
             };
             let result = session::listen(host.clone()).await;

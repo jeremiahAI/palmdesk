@@ -3,7 +3,7 @@
 /// Sill shows once macOS has asked). Sill needs it for the Apps list's look at external drives (#370:
 /// the second look, when a device connects) and for a files folder on one (#391). macOS asks by itself,
 /// with Packaging/Info.plist's NSRemovableVolumesUsageDescription, the first time Sill reads such a
-/// drive; Sill never asks. What Settings › Permissions shows of it (AGENT-RULES rule 16, Noah,
+/// drive; Sill never asks. What Sill › This Mac shows of it (AGENT-RULES rule 16, Noah,
 /// 2026-11-29: every permission has its row), and the files section's warning while it is refused.
 /// Pure (values in, words out), so Tests/checks/permission-rows lists every state; the live answer is
 /// RemovableVolumesAccess's, which never prompts.
@@ -41,7 +41,7 @@ enum RemovableVolumesPermission {
         }
     }
 
-    // Settings › Permissions, the row in the form of Screen Recording's and Accessibility's
+    // Sill › This Mac, the row in the form of Screen Recording's and Accessibility's
     static let title = "Removable Volumes"
     static let explanation = "Lets Sill show the apps on your external drives on your iPhone or iPad, and save files from devices to a folder on one. macOS asks the first time Sill needs it."
     static let allowed = "Allowed"
@@ -63,5 +63,5 @@ enum RemovableVolumesPermission {
         guard access == .denied, onAnotherDisk(folderPath) else { return nil }
         return filesRefused
     }
-    static let filesRefused = "If this folder is on an external drive, Sill can’t save files there. Allow Removable Volumes in Settings › Permissions."
+    static let filesRefused = "If this folder is on an external drive, Sill can’t save files there. Allow Removable Volumes in Sill › This Mac."
 }

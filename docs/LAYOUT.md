@@ -687,10 +687,13 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   wherever it runs from, or the bare binary, the one test host; pure but for its reader,
   `Tests/checks/test-host`),
   `HostSettings` (UserDefaults; the presets are StreamProtocol's
-  `QualityPreset`), `StatusItemController` (+ `MenuBuilder`), `StatusText`
+  `QualityPreset`), `StatusItemController` (+ `MenuBuilder`: the slim status menu, the one-window step), `StatusText`
   (all status copy; the Virtual Desktop's card row and menu subtitle from VirtualDesktopWords), `StatusCard`,
-  `StatusGlyph`, `SettingsWindow` (its height capped to the screen, issue #59; the fourth tab "Displays", raw
-  value `virtualDisplay`) + `SettingsPanes` (Displays' `VirtualDesktopSection`: the switch, Open apps on the Virtual
+  `StatusGlyph`, `MainWindow` (the one main window, docs/steps/2026-12-13-one-window.md: an NSSplitViewController with
+  a sidebar of Devices, This Mac and Activity and the hosting pill; `MainSection`, `PaneHeader`), `ThisMac` (This
+  Mac: the hosting hero, Connected now, the readiness checklist that was Settings › Permissions, and `InfoButton`,
+  the ⓘ popover), `SettingsWindow` (its height capped to the screen, issue #59; four tabs: General, Streaming,
+  "Displays" (raw value `virtualDisplay`) and Privacy & Security (raw value `devices`)) + `SettingsPanes` (Displays' `VirtualDesktopSection`: the switch, Open apps on the Virtual
   Desktop, Keep it after no device shows it (5 or 30 seconds, 2026-11-29; greyed while off), Resolution and
   Refresh Rate from VirtualDesktopSize's choices, Resolution's Custom… (part B, 2026-11-25: a width and a height in
   pixels, Retina, a rate of 24 to 120 Hz, refused with VirtualDesktopBudget's sentence over the largest budget among
@@ -698,21 +701,20 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   guard; HostSettings keeps the known devices, `knownDevices`, under `virtualDesktopDevices`),
   `SettingsWindowFit` (how tall Settings may be on its screen and where it
   goes; pure, `Tests/checks/settings-window`), `Permissions` (Screen Recording, Accessibility, the clipboard's
-  answer, System Audio Recording and Removable Volumes, read on demand), `RemovableVolumesPermission` (Removable Volumes' row in Settings ›
-  Permissions in each of macOS's answers, and the files section's warning while it is refused; pure,
+  answer, System Audio Recording and Removable Volumes, read on demand), `RemovableVolumesPermission` (Removable Volumes' row in This Mac's
+  checklist in each of macOS's answers, and the files section's warning while it is refused; pure,
   `Tests/checks/permission-rows`) + `RemovableVolumesAccess` (its reader: TCC.framework's preflight, which never
   prompts; `unknown` where it is not found), `LoginItem`,
-  `LogWindow`, `MainMenu` (key
-  equivalents), `DebugHooks`, `AppLog` (its print shadow), `DevicesPane`
-  (Settings › Devices: Require pairing, Show the pairing window to screen
-  sharing, Darken this Mac's screen with its two switches, Accessibility's
-  warning, Hide the pointer too and Stay dark after the last device leaves, Lock
-  this Mac when the last device leaves with its two switches, the
-  paired devices, Remove and rename), `RemoteAccessPane`
-  (Settings › Remote Access), `PairDeviceWindow` (the QR code and the typed
+  `LogPane` (the main window's Activity: the log), `MainMenu` (the menu bar: Sill, File, Edit, View, Stream,
+  Hosting, Window, Help; its dynamic submenus filled by AppDelegate), `DebugHooks`, `AppLog` (its print shadow),
+  `PrivacyPane` (Settings › Privacy & Security: Require pairing, Allow connections from the internet, Show the
+  pairing window to screen sharing, the off-console view, Darken this Mac's screen with its switches, Lock this Mac
+  when the last device leaves with its switches; and `PairedDevicesSection`, the paired devices under the main
+  window's Devices, Remove and rename), `RemoteAccessPane` (This Mac's reachability card, `ReachabilitySections`,
+  and Privacy & Security's `InternetSection`), `PairDeviceWindow` (the QR code and the typed
   code; the window a device's ask opens, and the cable notice),
   `PairingWindowSharing` (whether screen sharing shows that window: hidden
-  unless Settings › Devices' switch is on, whoever opened it, and the
+  unless Settings › Privacy & Security's switch is on, whoever opened it, and the
   window's `NSWindow.SharingType` for each, `.none` or `.readOnly`; issue #108;
   pure, `Tests/checks/pairing-sharing`), `PairingWindowAddress` (the address that window gives to type:
   Tailscale's name and IPv4 first, another VPN's IP only under this network's

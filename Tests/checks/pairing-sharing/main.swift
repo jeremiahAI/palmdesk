@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 // Checks PairingWindowSharing (Sources/SillMenuBar, issue #108): whether screen sharing (Screen
-// Sharing, Apple Remote Desktop, VNC apps) shows the pairing window. Settings › Devices' "Show the
+// Sharing, Apple Remote Desktop, VNC apps) shows the pairing window. Settings › Privacy & Security' "Show the
 // pairing window to screen sharing" decides it alone: hidden while off, as before the switch; shown
 // while on, whoever opened the window, the Mac's user from the menu or a pane, or a device by asking
 // (a Mac used only through Screen Sharing pairs through the window a device's tap opens). Then what
@@ -72,8 +72,8 @@ check("shown → NSWindow.SharingType.readOnly (AppKit's default: shown as any w
 let onLine = PairingWindowSharing.line(on: true)
 let offLine = PairingWindowSharing.line(on: false)
 check("the line when it turns on",
-      onLine, "Pairing window: shown to screen sharing (Settings › Devices); anyone who can see this Mac’s screen remotely can read its code.")
-check("the line when it turns off", offLine, "Pairing window: hidden from screen sharing (Settings › Devices).")
+      onLine, "Pairing window: shown to screen sharing (Settings › Privacy & Security); anyone who can see this Mac’s screen remotely can read its code.")
+check("the line when it turns off", offLine, "Pairing window: hidden from screen sharing (Settings › Privacy & Security).")
 check("the two lines differ", onLine == offLine, false)
 check("neither line carries a digit (never a code)",
       (onLine + offLine).contains(where: { $0.isNumber }), false)

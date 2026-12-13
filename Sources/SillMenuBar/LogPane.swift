@@ -1,12 +1,12 @@
 import AppKit
 import SillHostCore
 
-/// The Log window: what the host printed, for an app whose stdout goes nowhere. The last 5,000
-/// lines from HostLog's ring, then new ones as they come (HostLog wakes it at most every 100 ms,
-/// and only while the window is open). Selectable, ⌘F finds, ⌘C copies. The same lines are in
-/// ~/Library/Logs/Sill/Sill.log for `tail -F`.
+/// The main window's Activity section: what the host printed, for an app whose stdout goes nowhere (the Log window
+/// until the one-window design, 2026-12-13). The last 5,000 lines from HostLog's ring, then new ones as they come
+/// (HostLog wakes it at most every 100 ms, and only while the section shows). Selectable, ⌘F finds, ⌘C copies. The
+/// same lines are in ~/Library/Logs/Sill/Sill.log for `tail -F`.
 @MainActor
-final class LogWindowController: NSWindowController, NSWindowDelegate {
+final class LogPaneView: NSView {
     private static let keepLines = 5_000
     private let settings: HostSettings
     private let textView: NSTextView
@@ -30,15 +30,7 @@ final class LogWindowController: NSWindowController, NSWindowDelegate {
         scrollView = NSTextView.scrollableTextView()
         textView = scrollView.documentView as! NSTextView   // scrollableTextView() always makes one
         statsBox = NSButton(checkboxWithTitle: "Show per-second stats", target: nil, action: nil)
-
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 520),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
-        window.title = "Sill Log"
-        window.isReleasedWhenClosed = false
-        window.collectionBehavior.insert(.moveToActiveSpace)
-        window.minSize = NSSize(width: 480, height: 240)
-        super.init(window: window)
-        window.delegate = self
+        super.init(frame: NSRect(x: 0, y: 0, width: 700, height: 480))
 
         textView.isEditable = false
         textView.isSelectable = true
@@ -46,7 +38,9 @@ final class LogWindowController: NSWindowController, NSWindowDelegate {
         textView.font = font
         textView.usesFindBar = true
         textView.isIncrementalSearchingEnabled = true
-        textView.textContainerInset = NSSize(width: 6, height: 6)
+        textView.textContainerInset = NSSize(width: 14, height: 8)
+        textView.drawsBackground = false
+        scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
 
         statsBox.target = self
@@ -59,45 +53,49 @@ final class LogWindowController: NSWindowController, NSWindowDelegate {
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let bar = NSStackView(views: [statsBox, spacer, clear, reveal])
         bar.orientation = .horizontal
-        bar.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 10, right: 12)
+        bar.edgeInsets = NSEdgeInsets(top: 8, left: 16, bottom: 10, right: 16)
+        let line = NSBox()
+        line.boxType = .separator
 
-        let content = NSView()
-        for v in [scrollView, bar] as [NSView] {
+        for v in [scrollView, line, bar] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(v)
+            addSubview(v)
         }
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: content.topAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            bar.topAnchor.constraint(equalTo: scrollView.bottomAnchor),
-            bar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            bar.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            scrollView.topAnchor.constraint(equalTo: topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            line.topAnchor.constraint(equalTo: scrollView.bottomAnchor),
+            line.leadingAnchor.constraint(equalTo: leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: trailingAnchor),
+            bar.topAnchor.constraint(equalTo: line.bottomAnchor),
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            bar.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        window.contentView = content
-        // Centred the first time; after that where the user left it.
-        if !window.setFrameUsingName("SillLog") { window.center() }
-        window.setFrameAutosaveName("SillLog")
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
-    /// Opens the window in front with everything kept so far, then follows new lines.
-    func show() {
-        guard let window else { return }
+    /// Everything kept so far, then new lines as they come, while the section shows.
+    func startFollowing() {
         reload()
         HostLog.shared.onAppend = { [weak self] in
             // HostLog calls this on the main queue, which in the app is the main thread.
             MainActor.assumeIsolated { self?.appendNew() }
         }
-        WindowPlacement.bringForward(window)
-        window.makeFirstResponder(textView)
+        window?.makeFirstResponder(textView)
     }
 
-    func windowWillClose(_ notification: Notification) {
-        HostLog.shared.onAppend = nil    // nobody reading: HostLog stops waking the main queue
+    /// Nobody reading: HostLog stops waking the main queue.
+    func stopFollowing() {
+        HostLog.shared.onAppend = nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { startFollowing() } else { stopFollowing() }
     }
 
     // MARK: Lines

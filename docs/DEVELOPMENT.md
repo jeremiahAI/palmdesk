@@ -86,12 +86,12 @@ Sill lives in the menu bar: no Dock icon, no window at launch. The menu shows
 whether it is visible on the network, each connected device with its frame
 rate, frame age, round trip and how it is connected ("Wired", "Wi-Fi" or
 "Direct"; from away, "through Tailscale" or "over the internet"), and what is
-streaming; it holds the
-virtual display, frame rate, quality and resolution controls, Direct Wireless
-Connection, Remote Access… and Pair iPhone or iPad… (see Pairing at home and
-Remote access below), Launch at Login, Permissions, Show Log… and Settings…
-(⌘,). Settings › Devices lists the paired devices, with Require pairing and
-Show the pairing window to screen sharing.
+streaming; it holds Connect To, the quality, frame rate and resolution
+controls, Send Audio, Open Sill (⌘0) and Settings… (⌘,). Sill's window has
+Devices (other computers to connect to, and the iPhones and iPads paired with
+this Mac), This Mac (hosting, readiness and Remote Access; see Pairing at home
+and Remote access below) and Activity (the log). Settings › Privacy & Security
+has Require pairing and Show the pairing window to screen sharing.
 Changes apply at once; a change to a streaming setting restarts the current
 stream for a moment. Opening Sill.app while it runs (Finder,
 Spotlight) shows Settings, which is also where Quit Sill is when the menu bar
@@ -132,7 +132,7 @@ me.saffer.sill.mac virtualDisplay` and open it again. The command-line host
 keeps it off unless it runs with `--virtual-display`.
 
 The log: `tail -F ~/Library/Logs/Sill/Sill.log` (`-F`, not `-f`: at 10 MB the
-file moves to Sill.1.log and a new one starts), or Show Log… in the menu.
+file moves to Sill.1.log and a new one starts), or Activity in Sill's window.
 Settings: `defaults read me.saffer.sill.mac`.
 
 Updates: once a day (and when you click Check Now in Settings › General),

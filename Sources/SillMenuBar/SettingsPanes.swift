@@ -24,23 +24,21 @@ struct SettingsPane: View {
             switch tab {
             case .general: GeneralPane(model: model, settings: model.settings, previewUpdates: previewUpdates,
                                        previewClipboardAccess: previewClipboardAccess, previewFirewall: previewFirewall)
-            case .devices: LiveDevicesPane(model: model, settings: model.settings)
             case .streaming: StreamingPane(model: model, settings: model.settings)
             case .virtualDisplay: VirtualDisplayPane(model: model, settings: model.settings, previewStatus: previewStatus)
-            case .permissions: PermissionsPane(model: model)
-            case .remoteAccess: LiveRemoteAccessPane(model: model, settings: model.settings)
+            case .privacy: LivePrivacyPane(model: model, settings: model.settings)
             }
         }
         .formStyle(.grouped)
         .frame(width: 520)
         // Permissions and the login item change behind Sill's back, in System Settings. Re-read
         // them once a second, only while this tab is on screen, and when Sill becomes active; an
-        // idle Sill with Settings closed wakes for nothing. The Devices and Remote Access panes
-        // follow the host's status, which is pushed, so they poll nothing.
+        // idle Sill with Settings closed wakes for nothing. Privacy & Security follows the host's
+        // status, which is pushed, so it polls nothing.
         .task(id: model.visibleSettingsTab == tab) {
             // General on screen: whether the macOS firewall blocks Sill, asked again (FirewallCheck).
             if model.visibleSettingsTab == tab, tab == .general { model.coordinator?.checkFirewall() }
-            guard model.visibleSettingsTab == tab, tab != .streaming, tab != .devices, tab != .remoteAccess else { return }
+            guard model.visibleSettingsTab == tab, tab != .streaming, tab != .privacy else { return }
             while !Task.isCancelled {
                 model.permissions.refresh()
                 model.loginItem.refresh()
@@ -59,16 +57,29 @@ struct SettingsPane: View {
     }
 }
 
-/// Footer text the way System Settings sets it: small, secondary, from the leading edge.
+/// Footer text the way System Settings sets it: small, secondary, from the leading edge. One caption per control (the
+/// one-window step's copy cut): a long footnote shows its first sentence, and the whole of it behind ⓘ.
 struct Footnote: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        let caption = Self.caption(text)
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(caption)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+            if caption != text {
+                InfoButton(text).font(.footnote)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The first sentence of a footnote longer than 110 characters; a shorter one whole.
+    static func caption(_ text: String) -> String {
+        guard text.count > 110, let end = text.range(of: ". ") else { return text }
+        return String(text[..<end.lowerBound]) + "."
     }
 }
 
@@ -116,7 +127,7 @@ private struct GeneralPane: View {
                 }
                 Toggle("Show in Dock", isOn: $settings.showInDock)
                 Footnote(settings.showInDock
-                         ? "Opening Sill shows Connect. A launch at login only starts hosting."
+                         ? "Opening Sill shows its window. A launch at login only starts hosting."
                          : "Sill lives in the menu bar; the Dock icon shows only while a Connect or viewer window is open.")
             }
             Section {
@@ -188,7 +199,7 @@ private struct GeneralPane: View {
             }
             Section {
                 HStack {
-                    Button("Show Log…") { model.showLog?() }
+                    Button("Show Activity") { model.showLog?() }
                     Button("Reveal Log File") {
                         if let url = HostLog.shared.fileURL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     }
@@ -919,74 +930,7 @@ private extension Result {
     var ok: Bool { if case .success = self { return true } else { return false } }
 }
 
-// MARK: Permissions
-
-private struct PermissionsPane: View {
-    let model: AppModel
-
-    var body: some View {
-        let permissions = model.permissions
-        let network = model.coordinator?.status.snapshot.network
-        Form {
-            Section {
-                PermissionRow(title: "Screen Recording", allowed: permissions.screenRecording,
-                              // Not "on this network": a device connected over Direct Wireless shares none.
-                              explanation: "Lets Sill capture the windows you pick on your iPhone or iPad, and their sound when Send Audio is on. Nothing is recorded or saved; frames and sound go straight to your devices.",
-                              button: model.settings.askedScreenRecording ? "Open System Settings…" : "Allow…") {
-                    permissions.requestScreenRecording()
-                }
-                PermissionRow(title: "Accessibility", allowed: permissions.accessibility,
-                              explanation: "Lets your iPhone or iPad click, scroll and type on this Mac, and lets Sill move and size the window it streams, and move windows off the Virtual Desktop and back.",
-                              button: model.settings.askedAccessibility ? "Open System Settings…" : "Allow…") {
-                    permissions.requestAccessibility()
-                }
-                // Run 9 of PR #400 (AGENT-RULES rule 16): Silence this Mac's speakers too's, where it is offered (14.2 on).
-                if DarkenPolicy.Speakers.offered(permissions.systemAudio) {
-                    PermissionRow(title: DarkenPolicy.Speakers.rowTitle, allowed: DarkenPolicy.Speakers.rowAllowed(permissions.systemAudio),
-                                  explanation: DarkenPolicy.Speakers.rowExplanation,
-                                  button: DarkenPolicy.Speakers.rowButton(permissions.systemAudio)) {
-                        permissions.requestSystemAudio()
-                    }
-                }
-                // AGENT-RULES rule 16: Removable Volumes, for the Apps list's external drives (#370) and a files folder on one (#391).
-                RemovableVolumesRow(access: permissions.removableVolumes) {
-                    permissions.openPrivacyPane(RemovableVolumesPermission.anchor)
-                }
-            } footer: {
-                Footnote("Access belongs to Sill itself. Access you gave Terminal for the SillHost command-line tool doesn’t carry over.")
-            }
-            if permissions.relaunchSuggested, !permissions.screenRecording {
-                Section {
-                    LabeledContent("Screen Recording starts working once Sill opens again.") {
-                        Button(permissions.canRelaunch ? "Relaunch Sill" : "Quit Sill") { permissions.relaunch() }
-                    }
-                }
-            }
-            if Self.networkNeedsHelp(network) {
-                Section {
-                    LabeledContent {
-                        Button("Open Local Network…") { permissions.openPrivacyPane("Privacy_LocalNetwork") }
-                    } label: {
-                        Text("Local Network")
-                        Text("If your iPhone or iPad can’t find this Mac, allow Sill in Privacy & Security › Local Network.")
-                    }
-                }
-            }
-            if permissions.allGranted {
-                Section {
-                    Label("You’re all set. Open Sill on your iPhone or iPad.", systemImage: "checkmark.seal.fill")
-                }
-            }
-        }
-    }
-
-    private static func networkNeedsHelp(_ network: HostStatusSnapshot.Network?) -> Bool {
-        switch network {
-        case .waiting, .failed: return true
-        default: return false
-        }
-    }
-}
+// MARK: Permission rows (This Mac › Readiness)
 
 /// One permission's row (Settings › Permissions; DebugHooks draws System Audio Recording's in each state).
 struct PermissionRow: View {
@@ -1009,8 +953,10 @@ struct PermissionRow: View {
                 }
             }
         } label: {
-            Text(title)
-            Text(explanation)
+            HStack(spacing: 4) {
+                Text(title)
+                InfoButton(explanation)
+            }
         }
     }
 }
@@ -1041,8 +987,10 @@ struct RemovableVolumesRow: View {
                     .foregroundStyle(.secondary)
             }
         } label: {
-            Text(RemovableVolumesPermission.title)
-            Text(RemovableVolumesPermission.explanation)
+            HStack(spacing: 4) {
+                Text(RemovableVolumesPermission.title)
+                InfoButton(RemovableVolumesPermission.explanation)
+            }
         }
     }
 }

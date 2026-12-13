@@ -1,10 +1,11 @@
 import AppKit
+import SwiftUI
 import SillHostCore
 import SillViewerKit
 
 /// Sill.app: the Mac host as a menu bar app. The same StreamCoordinator as the CLI, under the
-/// AppKit loop the virtual display needs, with a status item for what it is doing, Settings for
-/// the knobs, and a Log window for what the CLI would have printed.
+/// AppKit loop the virtual display needs, with a status item for what it is doing, one main window
+/// (Devices, This Mac, and Activity for what the CLI would have printed) and Settings for the knobs.
 ///
 /// THE MODAL-LOOP RULE. Never start a nested modal loop from `Task { @MainActor }`, an async
 /// continuation or a `DispatchQueue.main` block: NSMenu.popUp, NSAlert.runModal, NSApp.runModal,
@@ -19,20 +20,23 @@ import SillViewerKit
 /// runs NSApplication and its main queue is the main thread. The host core may not: the CLI's
 /// dispatchMain drains the main queue on a worker thread, where that call traps.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     let model = AppModel()
     /// Made at first use, once the host has its identity (AppModel.start's first main-actor turn).
     private lazy var viewer: ViewerWindows = {
         let viewer = ViewerWindows(localHostID: model.remote?.identity?.macID,
                                    recognitionKey: model.remote?.identity?.recognitionKey)
         viewer.keepsDockIcon = model.settings.showInDock
+        // Devices is the main window's section: the viewer's showDevices() opens it there.
+        viewer.presentsDevices = { [weak self] in self?.showMainWindow(section: .devices) }
+        viewer.mainWindowOpen = mainWindow?.isShowing ?? false
         viewerMade = true
         return viewer
     }()
     private var viewerMade = false
     private var statusItem: StatusItemController?
     private var settingsWindow: SettingsWindowController?
-    private var logWindow: LogWindowController?
+    private var mainWindow: MainWindowController?
     private var pairingWindow: PairDeviceWindowController?
     private var cableNotice: CableNoticeWindowController?
     private var terminating = false
@@ -44,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         loginLaunch = AppPresence.isLoginLaunch(eventID: event?.eventID,
                                                 launchedAs: event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue,
                                                 environment: ProcessInfo.processInfo.environment)
-        if loginLaunch { print("Launched at login: hosting, no Connect window.") }
+        if loginLaunch { print("Launched at login: hosting, no window.") }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -69,19 +73,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Through the viewer once it exists (it counts its own windows); before that, straight to NSApp.
         model.settings.onShowInDockChange = { [weak self] on in
             guard let self else { return }
-            if viewerMade { viewer.keepsDockIcon = on } else { NSApp.setActivationPolicy(on ? .regular : .accessory) }
+            // The main window open keeps the icon too, as the viewer's own windows do.
+            if viewerMade { viewer.keepsDockIcon = on }
+            else { NSApp.setActivationPolicy(on || mainWindow?.isShowing == true ? .regular : .accessory) }
         }
         let item = StatusItemController(model: model)        // "Starting…" until the host is up
         statusItem = item
         model.onPresentation = { [weak item] p in item?.show(p) }
         model.showSettings = { [weak self] tab in self?.showSettings(tab: tab) }
         model.settingsWindowForTests = { [weak self] in self?.settingsWindow }
-        model.showDevices = { [weak self] in self?.viewer.showDevices() }
+        model.showDevices = { [weak self] in self?.showMainWindow(section: .devices) }
+        model.showSection = { [weak self] section in self?.showMainWindow(section: section) }
+        model.connectTargets = { [weak self] in
+            guard let self, self.viewerMade else { return [] }
+            return self.viewer.knownDevices.map { ConnectTarget(id: $0.id, name: $0.name) }
+        }
+        model.connectTo = { [weak self] id in self?.viewerNow.connect(id: id) }
         // Launching Sill shows Connect, as Chrome Remote Desktop does; a login launch, an update's new copy and the
         // menu bar app (Show in Dock off) only host. `--show-devices` always does, for UI tests and screenshots.
         if AppPresence.launchShowsConnect(showInDock: model.settings.showInDock, loginLaunch: loginLaunch,
                                           followsAnotherSill: followsAnotherSill, arguments: CommandLine.arguments) {
-            DispatchQueue.main.async { [weak self] in self?.viewer.showDevices() }
+            DispatchQueue.main.async { [weak self] in self?.showMainWindow(section: .devices) }
         }
         model.showLog = { [weak self] in self?.showLog() }
         // An offer can come from a device's request (its ask at the home door, or kind 21), and the
@@ -113,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Dock off, Settings: the way back when the menu bar has no room for the status item.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         switch AppPresence.reopen(showInDock: model.settings.showInDock) {
-        case .connect: viewer.showDevices()
+        case .connect: showMainWindow(section: nil)
         case .settings: showSettings(tab: nil)
         }
         return false
@@ -184,23 +196,123 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return .terminateLater
     }
 
-    @objc func showDevices(_ sender: Any?) { viewer.showDevices() }
+    /// The viewer, made now if it wasn't (it asks the keychain for its identity: never before the host has one).
+    private var viewerNow: ViewerWindows { viewer }
+
+    // MARK: Main menu actions (MainMenu)
+
+    @objc func showMainWindow(_ sender: Any?) { showMainWindow(section: nil) }
+    @objc func showSection(_ sender: NSMenuItem) { showMainWindow(section: MainSection(rawValue: sender.tag)) }
+    @objc func showDevicesAsIcons(_ sender: Any?) { viewerNow.devicesState.asList = false }
+    @objc func showDevicesAsList(_ sender: Any?) { viewerNow.devicesState.asList = true }
+    @objc func toggleInspector(_ sender: Any?) { viewerNow.devicesState.inspector.toggle() }
+    @objc func newConnection(_ sender: Any?) {
+        showMainWindow(section: .devices)
+        viewerNow.newConnection()
+    }
+    @objc func connectSelected(_ sender: Any?) { viewerNow.connectSelected() }
+    @objc func pairDevice(_ sender: Any?) { model.pairDevice() }
+    @objc func checkForUpdates(_ sender: Any?) {
+        model.updates.checkNow()
+        showSettings(tab: .general)
+    }
+    @objc func toggleRemoteAccess(_ sender: Any?) { model.settings.config.remoteAccess.toggle() }
+    @objc func toggleSendAudio(_ sender: Any?) { model.settings.config.sendAudio.toggle() }
+    @objc func toggleDirectWireless(_ sender: Any?) { model.settings.config.directWireless.toggle() }
+    @objc func showPrivacySettings(_ sender: Any?) { showSettings(tab: .privacy) }
+    @objc func openHelp(_ sender: Any?) {
+        if let url = URL(string: "https://github.com/Saffsanity/sill#readme") { NSWorkspace.shared.open(url) }
+    }
     @objc func toggleExactKeys(_ sender: Any?) { viewer.toggleExactKeys() }
     @objc func toggleCaptureKeyboard(_ sender: Any?) { viewer.toggleCaptureKeyboard() }
-    @objc func viewerFullScreen(_ sender: Any?) { viewer.toggleFullScreen() }
     @objc func disconnectViewer(_ sender: Any?) { viewer.disconnect() }
     @objc func viewerZoomIn(_ sender: Any?) { viewer.zoomIn() }
     @objc func viewerZoomOut(_ sender: Any?) { viewer.zoomOut() }
     @objc func viewerZoomToFit(_ sender: Any?) { viewer.zoomToFit() }
+    @objc func selectSource(_ sender: NSMenuItem) { viewer.selectSource(sender.tag) }
+    @objc func copyAddress(_ sender: NSMenuItem) {
+        guard let address = sender.representedObject as? String else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(address, forType: .string)
+    }
+    @objc func connectTo(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        viewerNow.connect(id: id)
+    }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        // Stream items only with a stream window key; nothing here makes the viewer.
+        let stream = viewerMade && viewer.hasActiveStream
+        let onDevices = mainWindow?.isShowing == true && mainWindow?.nav.section == .devices
         switch item.action {
-        case #selector(toggleExactKeys(_:)): item.state = viewer.exactKeys ? .on : .off; return viewer.hasActiveStream
-        case #selector(toggleCaptureKeyboard(_:)): item.state = viewer.capturesKeyboard ? .on : .off; return viewer.hasActiveStream
-        case #selector(viewerFullScreen(_:)), #selector(disconnectViewer(_:)), #selector(viewerZoomIn(_:)): return viewer.hasActiveStream
-        case #selector(viewerZoomOut(_:)), #selector(viewerZoomToFit(_:)): return viewer.hasActiveStream && viewer.zoomed
+        case #selector(toggleExactKeys(_:)): item.state = stream && viewer.exactKeys ? .on : .off; return stream
+        case #selector(toggleCaptureKeyboard(_:)): item.state = stream && viewer.capturesKeyboard ? .on : .off; return stream
+        case #selector(disconnectViewer(_:)), #selector(viewerZoomIn(_:)): return stream
+        case #selector(viewerZoomOut(_:)), #selector(viewerZoomToFit(_:)): return stream && viewer.zoomed
+        case #selector(showSection(_:)):
+            item.state = mainWindow?.isShowing == true && mainWindow?.nav.section.rawValue == item.tag ? .on : .off
+            return true
+        case #selector(showDevicesAsIcons(_:)):
+            item.state = viewerMade && !viewer.devicesState.asList ? .on : .off; return onDevices
+        case #selector(showDevicesAsList(_:)):
+            item.state = viewerMade && viewer.devicesState.asList ? .on : .off; return onDevices
+        case #selector(toggleInspector(_:)):
+            item.title = viewerMade && viewer.devicesState.inspector ? "Hide Inspector" : "Show Inspector"; return onDevices
+        case #selector(connectSelected(_:)): return onDevices && viewerMade && viewer.hasSelection
+        case #selector(pairDevice(_:)): return model.presentation.canPair
+        case #selector(toggleRemoteAccess(_:)): item.state = model.settings.config.remoteAccess ? .on : .off; return true
+        case #selector(toggleSendAudio(_:)): item.state = model.settings.config.sendAudio ? .on : .off; return true
+        case #selector(toggleDirectWireless(_:)): item.state = model.settings.config.directWireless ? .on : .off; return true
         default: return true
         }
+    }
+
+    // MARK: NSMenuDelegate: the main menu's dynamic submenus (MainMenu.Dynamic)
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard let id = menu.identifier?.rawValue, id.hasPrefix("sill.dynamic."),
+              let raw = Int(id.dropFirst("sill.dynamic.".count)), let kind = MainMenu.Dynamic(rawValue: raw) else { return }
+        menu.removeAllItems()
+        switch kind {
+        case .source:
+            let sources = viewerMade && viewer.hasActiveStream ? viewer.sources : []
+            for (index, title) in sources.enumerated() {
+                let item = NSMenuItem(title: title, action: #selector(selectSource(_:)), keyEquivalent: "")
+                item.tag = index
+                item.target = self
+                menu.addItem(item)
+            }
+            if sources.isEmpty { menu.addItem(Self.placeholder("No Stream")) }
+        case .copyAddress:
+            let remote = model.coordinator?.status.snapshot.remote ?? RemoteStatus()
+            let rows = model.settings.config.remoteAccess ? RemoteAccessPane.addressRows(remote.addresses) : []
+            for row in rows {
+                let item = NSMenuItem(title: "\(row.label): \(row.primary)", action: #selector(copyAddress(_:)), keyEquivalent: "")
+                item.representedObject = row.primary
+                item.target = self
+                menu.addItem(item)
+            }
+            if rows.isEmpty { menu.addItem(Self.placeholder(model.settings.config.remoteAccess ? "No Addresses" : "Remote Access Is Off")) }
+        case .connectTo:
+            let devices = viewerMade ? viewer.knownDevices : []
+            for device in devices {
+                let item = NSMenuItem(title: device.name, action: #selector(connectTo(_:)), keyEquivalent: "")
+                item.representedObject = device.id
+                item.target = self
+                menu.addItem(item)
+            }
+            if !devices.isEmpty { menu.addItem(.separator()) }
+            let show = NSMenuItem(title: "Show Devices", action: #selector(showSection(_:)), keyEquivalent: "")
+            show.tag = MainSection.devices.rawValue
+            show.target = self
+            menu.addItem(show)
+        }
+    }
+
+    private static func placeholder(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
     }
 
     // MARK: Windows
@@ -216,10 +328,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         controller.show(tab: tab)
     }
 
-    func showLog() {
-        let controller = logWindow ?? LogWindowController(settings: model.settings)
-        logWindow = controller
-        controller.show()
+    func showLog() { showMainWindow(section: .activity) }
+
+    /// The one main window: made once, on `section` (nil: the one it was on). Devices makes the viewer, and with it
+    /// its identity, only once it shows (MainWindowController).
+    func showMainWindow(section: MainSection?) {
+        let controller = mainWindow ?? makeMainWindow()
+        controller.show(section)
+    }
+
+    private func makeMainWindow() -> MainWindowController {
+        let controller = MainWindowController(model: model) { [weak self] in
+            guard let self else { return AnyView(EmptyView()) }
+            let model = self.model
+            return self.viewerNow.devicesView(below: AnyView(LivePairedDevices(model: model)))
+        }
+        controller.onVisibilityChange = { [weak self] showing in
+            guard let self else { return }
+            if self.viewerMade { self.viewer.mainWindowOpen = showing }
+            // Closed by the user while a permission is still missing: later launches (a login item) stop opening
+            // it and only mark the status item.
+            if !showing {
+                self.model.permissions.refresh()
+                if !self.model.permissions.allGranted { self.model.settings.permissionsOnboardingDismissed = true }
+            }
+            // With no viewer, the Dock icon follows the main window by itself (Show in Dock off: an accessory app).
+            if !self.viewerMade, !self.model.settings.showInDock {
+                NSApp.setActivationPolicy(showing ? .regular : .accessory)
+            }
+        }
+        mainWindow = controller
+        return controller
     }
 
     /// The one pairing window: made once, shown with each offer (the same code while it is open).

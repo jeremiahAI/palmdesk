@@ -139,7 +139,8 @@ off Bonjour; the port is in the "Status: Test Pattern Mode" line),
 menu.txt; no permission needed), and for the Settings window's height
 `-SillSettingsAfter '<s> <tab>|close|report|end|height=<points>[; …]'` (opens it,
 then prints its frame, the pane's whole height and how much shows),
-`-SillTestScreenHeight <points>` and `-SillSettingsShot <dir>`
+`-SillTestScreenHeight <points>` and `-SillSettingsShot <dir>`; for screenshots of the main window
+`-SillShowMainAfter '<s> devices|thisMac|activity|settings:<tab>[; …]'` and `-SillAppearance light|dark`
 (docs/DEVELOPMENT.md, Test arguments for the bare app). The update check, in the bare binary (which
 has no version and never checks without these) and the app: `-SillUpdateFeed
 http://127.0.0.1:P/latest` (a feed on this Mac only: 127.0.0.1, ::1 or
@@ -707,7 +708,7 @@ moved there first), and the stats count `in.pinchPhase` and `in.pinchTimeout`; `
 ## Dock and launch (Sill.app)
 
 ```
-SILL_TEST_LOGIN_LAUNCH=1 Test.app/Contents/MacOS/Sill      # TEST ONLY: the launch counts as a login launch: hosting, no Connect window
+SILL_TEST_LOGIN_LAUNCH=1 Test.app/Contents/MacOS/Sill      # TEST ONLY: the launch counts as a login launch: hosting, no window
 .build/release/SillMenuBar -showInDock 0                # Show in Dock off for one run: the menu bar app, no Dock icon at launch
 ```
 

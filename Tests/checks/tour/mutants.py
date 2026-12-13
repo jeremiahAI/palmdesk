@@ -202,7 +202,7 @@ MUTANTS = [
     ("Send Files where the session cannot send", "if room > 0, f.files {", "if room > 0 {"),
     ("Send Files past five", "if room > 0, f.files {", "if f.files {"),
     ("Start Recording not by its button's name", 'static let startRecordingTitle = "Start Recording"', 'static let startRecordingTitle = "Record"'),
-    ("Sill for Mac's Devices tab misnamed", 'static let macDevicesTab = "Devices"', 'static let macDevicesTab = "Device"'),
+    ("Sill for Mac's Privacy & Security tab misnamed", 'static let macDevicesTab = "Privacy & Security"', 'static let macDevicesTab = "Privacy"'),
 ]
 # Larger Picture only while a window streams (Noah, 2026-10-15): the rule is PhonePortraitLayout's
 # (compiled into this check), and the tour's targets, words and places follow it. Each of these

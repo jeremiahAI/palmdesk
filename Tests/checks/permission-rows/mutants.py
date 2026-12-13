@@ -45,7 +45,7 @@ MUTANTS = [
     ("warns while not asked too", "guard access == .denied, onAnotherDisk(folderPath) else { return nil }",
      "guard access == .denied || access == .notAsked, onAnotherDisk(folderPath) else { return nil }"),
     ("never warns", "        return filesRefused\n", "        return nil\n"),
-    ("the warning names no row", "Allow Removable Volumes in Settings › Permissions.", "Allow it in System Settings."),
+    ("the warning names no row", "Allow Removable Volumes in Sill › This Mac.", "Allow it in System Settings."),
 ]
 caught = 0
 for name, old, new in MUTANTS:

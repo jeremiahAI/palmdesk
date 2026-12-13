@@ -2,22 +2,28 @@ import AppKit
 import SwiftUI
 import SillHostCore
 import StreamProtocol
+import SillViewerKit
 
-/// Settings › Devices, live: Require pairing, which the model keeps in the identity store beside
+/// Settings › Privacy & Security, live (the old Settings › Devices, with the internet switch from the old Remote
+/// Access; the paired devices moved to the main window's Devices): Require pairing, which the model keeps in the identity store beside
 /// the trust list (never in UserDefaults), the pairing window's switch for screen sharing (in
 /// UserDefaults, HostSettings), Darken this Mac's screen with its rows and Accessibility's
 /// warning (the model's permissions), Lock this Mac when the last device leaves with its warning from
 /// the host's status, and the paired devices from the host's status (pushed, so nothing polls), with
 /// the model's actions. Opening the pane looks again at whether this Mac has a display to type its
 /// password at (the lock's warning).
-struct LiveDevicesPane: View {
+struct LivePrivacyPane: View {
     let model: AppModel
     @Bindable var settings: HostSettings
 
     var body: some View {
-        DevicesPane(status: model.coordinator?.status.snapshot.remote ?? RemoteStatus(),
+        PrivacyPane(status: model.coordinator?.status.snapshot.remote ?? RemoteStatus(),
                     requirePairing: Binding(get: { settings.config.requirePairing }, set: { model.setRequirePairing($0) }),
                     showPairingWindowToScreenSharing: $settings.showPairingWindowToScreenSharing,
+                    internetAccess: $settings.config.internetAccess,
+                    remoteAccess: settings.config.remoteAccess,
+                    port: settings.config.remotePort,
+                    addressName: settings.remoteAddressName,
                     offConsoleView: $settings.config.offConsoleView,
                     lockAfterSession: $settings.config.lockAfterSession,
                     lockSleepsDisplay: $settings.config.lockSleepsDisplay,
@@ -41,32 +47,32 @@ struct LiveDevicesPane: View {
                     requirePairingProblem: model.requirePairingProblem,
                     privacyLock: model.coordinator?.status.snapshot.privacyLock ?? PrivacyLockStatus(),
                     accessibility: model.permissions.accessibility,
-                    actions: DevicesPane.Actions(pair: { model.pairDevice() },
-                                                 remove: { model.removeDevice($0) },
-                                                 rename: { model.renameDevice($0, to: $1) }))
+                    actions: PrivacyPane.Actions(setAddressName: { settings.remoteAddressName = $0 }))
             .onAppear { model.coordinator?.lookAtDisplaysForLock() }
     }
 }
 
-/// The Devices pane (docs/home-pairing-plan.md §6.1): Require pairing; Show the pairing window to
+/// The Privacy & Security pane (docs/home-pairing-plan.md §6.1): Require pairing; Allow connections from the
+/// internet (docs/remote-access-plan.md §6.1, shown while Remote Access is on); Show the pairing window to
 /// screen sharing (issue #108, PairingWindowSharing); Show this account while another user is on the
 /// screen (docs/off-console-plan.md); Darken this Mac's screen (docs/privacy-mode-plan.md, part 2);
-/// Lock this Mac when the last device leaves (part 1); and the devices paired with this Mac at home and
-/// from afar (one trust list), each with how it paired and how it last connected, Remove, rename and
-/// Pair iPhone or iPad…. Values in, actions out, so the previews can draw every state. Errors show
-/// inline, never in alerts.
-struct DevicesPane: View {
+/// and Lock this Mac when the last device leaves (part 1). One caption per control, the rest behind ⓘ; the two
+/// switches that let others in (the internet, the pairing window to screen sharing) say what they do and ask
+/// first. Values in, actions out, so the previews can draw every state. Errors show inline, never in alerts.
+struct PrivacyPane: View {
     struct Actions {
-        var pair: () -> Void = {}
-        /// Nil when the device was removed; otherwise why it is still paired.
-        var remove: (String) -> String? = { _ in nil }
-        var rename: (String, String) -> Void = { _, _ in }
+        var setAddressName: (String) -> Void = { _ in }
     }
 
     let status: RemoteStatus
     @Binding var requirePairing: Bool
     /// Screen Sharing and other remote desktop apps show the pairing window (off by default).
     @Binding var showPairingWindowToScreenSharing: Bool
+    /// Allow connections from the internet (HostConfig.internetAccess), only while Remote Access is on.
+    @Binding var internetAccess: Bool
+    var remoteAccess = false
+    var port = 0
+    var addressName = ""
     /// Show this account while another user is on the screen (HostConfig.offConsoleView; docs/off-console-plan.md).
     @Binding var offConsoleView: Bool
     /// Lock this Mac when the last device leaves (HostConfig.lockAfterSession; docs/privacy-mode-plan.md, part 1), and
@@ -105,12 +111,8 @@ struct DevicesPane: View {
     /// section says so while keys lock.
     var accessibility = true
     let actions: Actions
-    /// "Last connected 2 minutes ago" counts from here (fixed in the previews).
-    var now: Date?
 
-    @State private var removedName: String?
-    /// A Remove the keychain did not keep: the device's name and why.
-    @State private var removeProblem: (name: String, reason: String)?
+    @State private var confirmingScreenSharing = false
 
     /// Why devices can't connect at all: the identity (the key, the trust list) could not be used,
     /// so the home door has no listener. Nil when it works.
@@ -123,8 +125,18 @@ struct DevicesPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Require pairing", isOn: $requirePairing)
-                    .disabled(unavailable != nil)
+                LabeledContent {
+                    Toggle("Require pairing", isOn: $requirePairing)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .disabled(unavailable != nil)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Require pairing")
+                        InfoButton("Each iPhone or iPad pairs once: over the USB cable by itself, or on Wi\u{2011}Fi with a code this Mac shows when the device asks. Everything devices send and receive is encrypted.")
+                    }
+                    Text("Only devices you pair can connect.")
+                }
                 if let problem = unavailable {
                     Warning("Devices can’t connect: Sill couldn’t use its key in your keychain (\(withoutFullStop(problem))). Quit Sill and open it again, and choose Always Allow if the keychain asks.")
                 } else if let p = requirePairingProblem {
@@ -133,10 +145,10 @@ struct DevicesPane: View {
                             ? "Pairing is required until Sill quits: Sill couldn’t update the keychain (\(reason)). Try again."
                             : "Pairing is still required: Sill couldn’t update the keychain (\(reason)). Try again.")
                 }
+            } header: {
+                Text("Who can connect")
             } footer: {
-                if requirePairing {
-                    Footnote("Each iPhone or iPad pairs once: over the USB cable by itself, or on Wi\u{2011}Fi with a code this Mac shows when the device asks. Everything devices send and receive is encrypted.")
-                } else {
+                if !requirePairing {
                     Label("Any device on your network (or nearby, with Direct Wireless Connection on) and any app on this Mac can see and control it without pairing. Connections are still encrypted.",
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
@@ -145,22 +157,63 @@ struct DevicesPane: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if remoteAccess {
+                InternetSection(status: status, internetAccess: $internetAccess, port: port, addressName: addressName,
+                                setAddressName: actions.setAddressName)
+            }
             Section {
-                Toggle("Show the pairing window to screen sharing", isOn: $showPairingWindowToScreenSharing)
-            } footer: {
-                Footnote("Turn this on to pair while you use this Mac through Screen Sharing or another remote desktop app, as you would a Mac without a display. While it’s on, anyone who can see this Mac’s screen remotely can read the code. Devices streaming this Mac never show the window.")
+                LabeledContent {
+                    Toggle("Show the pairing window to screen sharing", isOn: Binding(
+                        get: { showPairingWindowToScreenSharing },
+                        set: { if $0 { confirmingScreenSharing = true } else { showPairingWindowToScreenSharing = false } }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Show the pairing window to screen sharing")
+                        InfoButton("Turn this on to pair while you use this Mac through Screen Sharing or another remote desktop app, as you would a Mac without a display. Devices streaming this Mac never show the window.")
+                    }
+                    Text("Anyone who can see this Mac’s screen remotely can read the code.")
+                }
+                .confirmationDialog("Show the pairing window to screen sharing?", isPresented: $confirmingScreenSharing) {
+                    Button("Show") { showPairingWindowToScreenSharing = true }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("While it’s on, anyone who can see this Mac’s screen through Screen Sharing or another remote desktop app can read the pairing code.")
+                }
             }
             // The off-console view (docs/off-console-plan.md, issue #316): at once, no restart; the Mac's alone.
             Section {
-                Toggle("Show this account while another user is on the screen", isOn: $offConsoleView)
-            } footer: {
-                Footnote("For a Mac you reach only through Sill. While another user, or the login window, is on this Mac’s screen, devices see this account’s own desktop and windows instead of nothing: not what the screen shows, and nothing they tap or type reaches this account until it’s back on the screen.")
+                LabeledContent {
+                    Toggle("Show this account while another user is on the screen", isOn: $offConsoleView)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Show this account while another user is on the screen")
+                        InfoButton("For a Mac you reach only through Sill. While another user, or the login window, is on this Mac’s screen, devices see this account’s own desktop and windows instead of nothing: not what the screen shows, and nothing they tap or type reaches this account until it’s back on the screen.")
+                    }
+                }
+            } header: {
+                Text("This Mac’s screen")
             }
             // Darken this Mac's screen (docs/privacy-mode-plan.md, part 2; #133, #323): at once, no restart; the Mac's
             // alone. While it is on, its two switches (the plan's open decisions 2 and 3) and Accessibility's warning, the
             // pointer's switch (open decision 14) and the wait after the last device leaves (Noah, 2026-11-24).
             Section {
-                Toggle(DarkenPolicy.Words.toggle, isOn: $darkenScreen)
+                LabeledContent {
+                    Toggle(DarkenPolicy.Words.toggle, isOn: $darkenScreen)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(DarkenPolicy.Words.toggle)
+                        InfoButton(darkenScreen ? DarkenPolicy.Words.footnoteOn(onlyAway: darkenOnlyAway, keysLock: darkenKeysLock,
+                                                                                wait: darkenWait.seconds, lock: lockAfterSession,
+                                                                                drops: darkenCoversDrops)
+                                                : DarkenPolicy.Words.footnoteOff)
+                    }
+                }
                 if darkenScreen {
                     Toggle(DarkenPolicy.Words.awayToggle, isOn: $darkenOnlyAway)
                     Toggle(DarkenPolicy.Words.keysToggle, isOn: $darkenKeysLock)
@@ -184,17 +237,24 @@ struct DevicesPane: View {
                         Toggle(DarkenPolicy.Words.dropsToggle, isOn: $darkenCoversDrops)
                     }
                 }
-            } footer: {
-                Footnote(darkenScreen ? DarkenPolicy.Words.footnoteOn(onlyAway: darkenOnlyAway, keysLock: darkenKeysLock,
-                                                                      wait: darkenWait.seconds, lock: lockAfterSession,
-                                                                      drops: darkenCoversDrops)
-                                      : DarkenPolicy.Words.footnoteOff)
             }
             // Lock this Mac when the last device leaves (docs/privacy-mode-plan.md, part 1; #283, #275): at once, no
             // restart; the Mac's alone. While it is on, its two switches (#275's display; the plan's open decision 5's
             // scope) and its warning, from the host's status.
             Section {
-                Toggle(PrivacyPolicy.Words.toggle, isOn: $lockAfterSession)
+                LabeledContent {
+                    Toggle(PrivacyPolicy.Words.toggle, isOn: $lockAfterSession)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(PrivacyPolicy.Words.toggle)
+                        InfoButton(lockAfterSession ? PrivacyPolicy.Words.footnoteOn(lockWait.seconds, drop: PrivacyPolicy.grace, sleeps: lockSleepsDisplay,
+                                                                                     onlyAway: lockOnlyAfterAway,
+                                                                                     unlockHere: darkenScreen && lockNotAfterUnlockHere)
+                                                    : PrivacyPolicy.Words.footnoteOff)
+                    }
+                }
                 if lockAfterSession {
                     Toggle(PrivacyPolicy.Words.sleepToggle, isOn: $lockSleepsDisplay)
                     Toggle(PrivacyPolicy.Words.awayToggle, isOn: $lockOnlyAfterAway)
@@ -212,20 +272,61 @@ struct DevicesPane: View {
                         Warning(warning)
                     }
                 }
-            } footer: {
-                Footnote(lockAfterSession ? PrivacyPolicy.Words.footnoteOn(lockWait.seconds, drop: PrivacyPolicy.grace, sleeps: lockSleepsDisplay,
-                                                                           onlyAway: lockOnlyAfterAway,
-                                                                           unlockHere: darkenScreen && lockNotAfterUnlockHere)
-                                          : PrivacyPolicy.Words.footnoteOff)
             }
-            pairedDevices
         }
     }
+}
 
-    private var pairedDevices: some View {
-        Section {
+/// The paired devices, live, under the main window's Devices: the host's status (pushed, so nothing polls) and the
+/// model's actions.
+struct LivePairedDevices: View {
+    let model: AppModel
+
+    var body: some View {
+        PairedDevicesSection(status: model.coordinator?.status.snapshot.remote ?? RemoteStatus(),
+                             actions: PairedDevicesSection.Actions(pair: { model.pairDevice() },
+                                                                   remove: { model.removeDevice($0) },
+                                                                   rename: { model.renameDevice($0, to: $1) }))
+    }
+}
+
+/// The devices paired with this Mac at home and from afar (one trust list), each with how it paired and how it last
+/// connected, Remove, rename and Pair iPhone or iPad… (the old Settings › Devices' list), under the main window's
+/// Devices. Values in, actions out. Errors show inline, never in alerts.
+struct PairedDevicesSection: View {
+    struct Actions {
+        var pair: () -> Void = {}
+        /// Nil when the device was removed; otherwise why it is still paired.
+        var remove: (String) -> String? = { _ in nil }
+        var rename: (String, String) -> Void = { _, _ in }
+    }
+
+    let status: RemoteStatus
+    let actions: Actions
+    /// "Last connected 2 minutes ago" counts from here (fixed in the previews).
+    var now: Date?
+
+    @State private var removedName: String?
+    /// A Remove the keychain did not keep: the device's name and why.
+    @State private var removeProblem: (name: String, reason: String)?
+
+    private var unavailable: String? {
+        if let problem = status.identityProblem { return problem }
+        if case .unavailable(let why) = status.homeDoor { return why }
+        return nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 4) {
+                Text("Paired with this Mac").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                InfoButton("A paired device can see and control this Mac on your network, nearby, and from afar while Remote Access is on. If one is lost, remove it here.")
+                Spacer()
+                Button("Pair iPhone or iPad…") { actions.pair() }
+                    .disabled(unavailable != nil)
+            }
             if let removedName {
-                Text("\(removedName) can no longer connect. To use it again, pair it again.")
+                Text("\(removedName) can no longer connect. To use it again, pair it again.").foregroundStyle(.secondary)
             }
             if let removeProblem {
                 Warning("\(removeProblem.name) is still paired: Sill couldn’t update the keychain (\(withoutFullStop(removeProblem.reason))). Try again.")
@@ -234,29 +335,42 @@ struct DevicesPane: View {
                 // The trust list lives with the key: unread, not empty.
                 Text("Your paired devices show here once Sill can use its key again.").foregroundStyle(.secondary)
             } else if status.paired.isEmpty {
-                Text("No paired devices yet.").foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Image(systemName: "iphone.gen3.radiowaves.left.and.right")
+                        .font(.system(size: 22))
+                        .foregroundStyle(Color.pink.opacity(0.7))
+                    Text("No paired iPhone or iPad yet.").foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14).frame(height: 56)
+                .background {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .foregroundStyle(.separator)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(status.paired.enumerated()), id: \.element.id) { index, device in
+                        if index > 0 { Divider().padding(.leading, 44) }
+                        PairedDeviceRow(device: device, now: now,
+                                        remove: {
+                                            // Said only once the keychain kept it: otherwise the device
+                                            // would be trusted again at the next launch.
+                                            if let reason = actions.remove(device.id) {
+                                                removedName = nil
+                                                removeProblem = (device.name, reason)
+                                            } else {
+                                                removedName = device.name
+                                                removeProblem = nil
+                                            }
+                                        },
+                                        rename: { actions.rename(device.id, $0) })
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                    }
+                }
+                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
             }
-            ForEach(status.paired) { device in
-                PairedDeviceRow(device: device, now: now,
-                                remove: {
-                                    // Said only once the keychain kept it: otherwise the device
-                                    // would be trusted again at the next launch.
-                                    if let reason = actions.remove(device.id) {
-                                        removedName = nil
-                                        removeProblem = (device.name, reason)
-                                    } else {
-                                        removedName = device.name
-                                        removeProblem = nil
-                                    }
-                                },
-                                rename: { actions.rename(device.id, $0) })
-            }
-            Button("Pair iPhone or iPad…") { actions.pair() }
-                .disabled(unavailable != nil)
-        } header: {
-            Text("Paired Devices")
-        } footer: {
-            Footnote("A paired device can see and control this Mac on your network, nearby, and from afar while Remote Access is on. If one is lost, remove it here.")
         }
     }
 }
@@ -275,9 +389,9 @@ struct PairedDeviceRow: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        LabeledContent {
-            Button("Remove", action: remove)
-        } label: {
+        HStack(spacing: 12) {
+            TintedSymbol("iphone", tint: .pink, size: 26)
+            VStack(alignment: .leading, spacing: 2) {
             if editing {
                 TextField("Name", text: $text)
                     .focused($focused)
@@ -292,6 +406,11 @@ struct PairedDeviceRow: View {
                     .accessibilityAction(named: "Rename") { startEditing() }
             }
             Text(Self.detail(device, now: now ?? Date()))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Button("Remove", action: remove)
         }
     }
 

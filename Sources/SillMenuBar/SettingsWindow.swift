@@ -6,27 +6,25 @@ import SillHostCore
 /// windows' Virtual Display, the Virtual Desktop, a Mac with no screen), keeps its raw value `virtualDisplay`, so a tab
 /// saved before opens it.
 enum SettingsTab: String, CaseIterable {
-    case general, devices, streaming, virtualDisplay, permissions, remoteAccess
+    /// Preferences only (the one-window step): Permissions became This Mac's readiness checklist and Remote Access its
+    /// reachability card. Privacy & Security keeps the old Devices tab's raw value, so a saved tab still opens it.
+    case general, streaming, virtualDisplay, privacy = "devices"
 
     var title: String {
         switch self {
         case .general: "General"
-        case .devices: "Devices"
         case .streaming: "Streaming"
         case .virtualDisplay: "Displays"
-        case .permissions: "Permissions"
-        case .remoteAccess: "Remote Access"
+        case .privacy: "Privacy & Security"
         }
     }
 
     var symbol: String {
         switch self {
         case .general: "gearshape"
-        case .devices: "ipad.and.iphone"
         case .streaming: "play.rectangle"
         case .virtualDisplay: "display"
-        case .permissions: "lock.shield"
-        case .remoteAccess: "globe"
+        case .privacy: "hand.raised"
         }
     }
 }
@@ -95,14 +93,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         refit()
         model.visibleSettingsTab = tabs.current
         model.settings.settingsTab = tabs.current
-    }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        // Closed by the user while a permission is still missing: later launches (a login item)
-        // stop opening it and only mark the status item.
-        model.permissions.refresh()
-        if !model.permissions.allGranted { model.settings.permissionsOnboardingDismissed = true }
-        return true
     }
 
     func windowWillClose(_ notification: Notification) {

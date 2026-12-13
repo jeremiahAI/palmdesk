@@ -1094,7 +1094,7 @@ let W4offVO = "Hold to Lock Modifiers, in Settings, lets Command, Option, Contro
 let W5icon = "App Icon, in Settings, changes Sill’s icon on this iPad."
 let W6rec = "Start Recording, in Settings, records the picture to Files › Sill Recordings."
 let W7files = "Send Files and Send Photos, in Settings, send them to Mac mini."
-let W8dark = "Darken Mac mini’s screen while you use it: Sill on Mac mini, Settings › Devices."
+let W8dark = "Darken Mac mini’s screen while you use it: Sill on Mac mini, Settings › Privacy & Security."
 func onIPhone(_ s: String) -> String { s.replacingOccurrences(of: "this iPad", with: "this iPhone").replacingOccurrences(of: "your iPad", with: "your iPhone") }
 
 // The names are the screens' own: each switch's title as Settings writes it, Full Screen's words as its row and
@@ -1323,7 +1323,7 @@ check(texts(words(.whatsNew, L, features: with(newPadOn) { $0.trackpadMode = nil
       "no Touch Mode and no App Icon: Start Recording and Send Files")
 check(texts(words(.whatsNew, P, mac: "Studio", features: with(newPadOn) { $0.virtualDesktop = false })).first == "Virtual Desktop, in Settings, makes this iPad another screen for Studio.",
       "the Mac's name in What's New")
-check(texts(words(.whatsNew, L, mac: "", features: newPadOn)).last == "Darken your Mac’s screen while you use it: Sill on your Mac, Settings › Devices.", "…and its fallback")
+check(texts(words(.whatsNew, L, mac: "", features: newPadOn)).last == "Darken your Mac’s screen while you use it: Sill on your Mac, Settings › Privacy & Security.", "…and its fallback")
 // Every combination of what What's New follows, in every layout, on both devices, with and without VoiceOver.
 func expectedNew(_ f: TourFeatures, voiceOver: Bool) -> [String] {
     var rows: [String]
@@ -1376,7 +1376,7 @@ check(source("iOSClient/RecordingPolicy.swift").contains("static let start = \"\
       && source("iOSClient/RecordingPolicy.swift").contains("static let folder = \"\(TourPolicy.recordingsFolder)\""), "Start Recording and its folder as RecordingPolicy words them")
 check(source("iOSClient/FilesCopy+Device.swift").contains("\"Send Files to \\(mac)…\"") && source("iOSClient/FilesCopy+Device.swift").contains("\"Send Photos to \\(mac)…\""),
       "Send Files and Send Photos as their buttons begin")
-check(source("Sources/SillMenuBar/SettingsWindow.swift").contains("case .devices: \"\(TourPolicy.macDevicesTab)\""), "Sill for Mac's Devices tab as its window names it")
+check(source("Sources/SillMenuBar/SettingsWindow.swift").contains("case .privacy: \"\(TourPolicy.macDevicesTab)\""), "Sill for Mac's Privacy & Security tab as its window names it")
 check(source("Sources/SillHost/DarkenPolicy.swift").contains("static let toggle = \"Darken this Mac’s screen\""), "darkening's switch begins with Darken")
 
 // The budget: one idea a card, at most four rows a basic and five on What's New, no row over 20 words, and these
@@ -1395,7 +1395,8 @@ check(basicsRun(L, device: "iPad", features: iPadOn).map(\.rows.count) == [4, 3,
 check(wordCount(basicsRun(L, device: "iPad", features: iPadOn)) == 134 && wordCount(basicsRun(P, device: "iPad", features: iPadOn)) == 170
       && wordCount(basicsRun(F, device: "iPhone", features: iPhoneOn)) == 176 && wordCount(basicsRun(L, device: "iPhone", features: iPhoneOn)) == 128,
       "the basics' words: \(wordCount(basicsRun(L, device: "iPad", features: iPadOn))) on an iPad on its side, \(wordCount(basicsRun(P, device: "iPad", features: iPadOn))) upright, \(wordCount(basicsRun(F, device: "iPhone", features: iPhoneOn))) on an iPhone upright, \(wordCount(basicsRun(L, device: "iPhone", features: iPhoneOn))) on its side")
-check(wordCount([words(.whatsNew, L, features: newPadOn)]) == 80 && wordCount([words(.whatsNew, F, device: "iPhone", features: newOn)]) == 80,
+// 82 since the one-window step (2026-12-13): the Mac tab Darken names is "Privacy & Security", not "Devices".
+check(wordCount([words(.whatsNew, L, features: newPadOn)]) == 82 && wordCount([words(.whatsNew, F, device: "iPhone", features: newOn)]) == 82,
       "What's New's words: \(wordCount([words(.whatsNew, L, features: newPadOn)])) on an iPad, \(wordCount([words(.whatsNew, F, device: "iPhone", features: newOn)])) on an iPhone")
 var mostRows = 0, mostNew = 0, mostWords = 0
 // The screens a device has: an iPad on its side and upright (the halves); an iPhone on its side and upright (with

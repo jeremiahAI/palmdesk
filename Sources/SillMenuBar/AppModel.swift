@@ -57,6 +57,11 @@ final class AppModel {
     @ObservationIgnored var showSettings: ((SettingsTab?) -> Void)?
     @ObservationIgnored var showDevices: (() -> Void)?
     @ObservationIgnored var showLog: (() -> Void)?
+    /// The main window on one section (nil: the one it was on): This Mac for what Permissions and Remote Access showed.
+    @ObservationIgnored var showSection: ((MainSection?) -> Void)?
+    /// The status menu's Connect To ▸: the viewer's devices, and connecting to one by id.
+    @ObservationIgnored var connectTargets: (() -> [ConnectTarget])?
+    @ObservationIgnored var connectTo: ((String) -> Void)?
     /// Shows the pairing window with this offer (or brings it forward with the same code).
     @ObservationIgnored var showPairing: ((RemoteAccess.PairingOffer) -> Void)?
     /// The pairing window, if it shows a code, brought forward and key; false when it shows none.
@@ -288,7 +293,7 @@ final class AppModel {
         let defaults = UserDefaults.standard
         guard defaults.object(forKey: "requirePairing") != nil else { return stored }
         if Self.bundled {
-            print("requirePairing ignored: Sill.app keeps Require pairing with its paired devices, never in its defaults or arguments; change it in Settings › Devices.")
+            print("requirePairing ignored: Sill.app keeps Require pairing with its paired devices, never in its defaults or arguments; change it in Settings › Privacy & Security.")
             return stored
         }
         let wanted = defaults.bool(forKey: "requirePairing")
@@ -297,7 +302,7 @@ final class AppModel {
         return wanted
     }
 
-    /// Settings › Devices' Require pairing (and the bare binary's -SillSetAfter): saved with the
+    /// Settings › Privacy & Security' Require pairing (and the bare binary's -SillSetAfter): saved with the
     /// trust list first, then applied through `settings.config`, the one path to the host (the TXT
     /// record's `p`, and a goodbye to every unpaired device when it turns on). Turning it off takes
     /// effect only once saved: a save that fails leaves it on, with the keychain line in the pane.
@@ -482,11 +487,11 @@ final class AppModel {
         }
     }
 
-    /// First launch, or any launch until the user closes Settings on it: when a permission is
-    /// missing, Settings opens on Permissions. The test pattern needs none.
+    /// First launch, or any launch until the user closes the main window on it: when a permission is
+    /// missing, the main window opens on This Mac, whose checklist has the buttons. The test pattern needs none.
     private func onboardIfNeeded() {
         permissions.refresh()
         guard !synthetic, !permissions.allGranted, !settings.permissionsOnboardingDismissed else { return }
-        showSettings?(.permissions)
+        showSection?(.thisMac)
     }
 }

@@ -83,7 +83,7 @@ M = [
     ("Sill's own events known by the process alone", F, "userData == eventTag || sourcePID == ownPID", "sourcePID == ownPID"),
     ("a person's hardware counted Sill's", F, "userData == eventTag || sourcePID == ownPID", "userData == eventTag || sourcePID == ownPID || sourcePID == 0"),
     ("any tag counted Sill's", F, "userData == eventTag || sourcePID == ownPID", "userData != 0 || sourcePID == ownPID"),
-    # Settings › Devices: the two switches as the scope.
+    # Settings › Privacy & Security: the two switches as the scope.
     ("on whatever the switch says", F, "        guard on else { return .off }\n", ""),
     ("only away the wrong way round", F, "return onlyAway ? .away : .any", "return onlyAway ? .any : .away"),
     # Rule 13: the screens.

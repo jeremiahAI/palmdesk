@@ -168,7 +168,7 @@ check(!D.ownEvent(userData: 0, sourcePID: 777, ownPID: 500), "another app's post
 check(!D.ownEvent(userData: 0x1234, sourcePID: 0, ownPID: 500) && !D.ownEvent(userData: D.eventTag &+ 1, sourcePID: 0, ownPID: 500),
       "another tag is not Sill's")
 
-// MARK: - Settings › Devices: the two switches as the scope
+// MARK: - Settings › Privacy & Security: the two switches as the scope
 
 same(D.scope(on: false, onlyAway: true), .off, "off, only away remembered: off")
 same(D.scope(on: false, onlyAway: false), .off, "off, whenever remembered: off")
@@ -1455,7 +1455,7 @@ do {
     same(all.map { SP.warning($0) != nil }, [false, true, true, false, false], "the switch's warning while Sill may not silence them")
     same(SP.toggle, "Silence this Mac’s speakers too", "the switch's words")
     same(SP.rowTitle, "System Audio Recording", "the row's name, macOS's own")
-    check(SP.warning(.denied)?.contains("Settings › Permissions") == true, "the warning points to its row")
+    check(SP.warning(.denied)?.contains("Sill › This Mac") == true, "the warning points to its row")
     check(SP.rowExplanation.contains("Nothing is recorded or saved."), "the row says nothing is kept")
     same(SP.silencing, "Privacy: this Mac’s speakers are silent while its screen is dark.", "the silence's line")
     same(SP.playing, "Privacy: this Mac’s speakers play again.", "and its end")
@@ -1747,7 +1747,7 @@ do {
     same(W.dryWatchdog, "Privacy (dry run): Sill’s main thread hasn’t answered for 10 s while this Mac’s screen was dark; would quit Sill and open it again; nothing quits.",
          "the watchdog's dry run (anything but Sill.app itself)")
     check(W.dryWatchdog.hasPrefix("Privacy (dry run): "), "it begins as every dry run's line")
-    // Settings › Devices
+    // Settings › Privacy & Security
     same(W.toggle, "Darken this Mac’s screen", "the switch")
     same(W.awayToggle, "Only while a device is away from home", "the scope's switch under it")
     same(W.keysToggle, "A key or click on this Mac locks it", "the keys' switch under it")
@@ -1765,7 +1765,7 @@ do {
          "This Mac’s displays turn black while an iPhone or iPad uses it from away from home (through a VPN or over the internet), so people near it see nothing. They come back 5 seconds after the last one leaves, or, when this Mac locks then, once its lock screen shows. While a device is connected, a key or click on this Mac locks it; unlock it here with your password or Touch ID and its displays stay lit until every device has left.",
          "the footnote with Lock this Mac when the last device leaves on: the black holds for its lock")
     check(W.footnoteOn(onlyAway: true, keysLock: false, wait: 1).contains("They come back 1 second after"), "the footnote says the wait it has")
-    same(W.accessibilityWarning, "Sill needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Settings › Permissions.",
+    same(W.accessibilityWarning, "Sill needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Sill › This Mac.",
          "the warning without Accessibility")
     let settings = [W.toggle, W.awayToggle, W.keysToggle, W.pointerToggle, W.waitPicker, W.footnoteOff, W.footnoteOn(onlyAway: true, keysLock: true),
                     W.footnoteOn(onlyAway: false, keysLock: false), W.footnoteOn(onlyAway: true, keysLock: true, lock: true), W.accessibilityWarning]

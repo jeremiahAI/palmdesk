@@ -125,7 +125,7 @@ enum DebugHooks {
 
     /// The timed hooks, which Sill.app itself ignores.
     static let timedHooks = ["SillSetAfter", "SillPairAfter", "SillCancelPairingAfter", "SillUnpairAfter",
-                             "SillCableNoticeAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter"]
+                             "SillCableNoticeAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter", "SillShowMainAfter", "SillAppearance"]
     /// The Settings window's test arguments (issue #59), which Sill.app itself ignores too.
     static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot"]
 
@@ -174,6 +174,30 @@ enum DebugHooks {
                 print("-\(name) ignored: Sill.app itself takes no test hook (use the bare SillMenuBar binary).")
             }
             return
+        }
+        // -SillAppearance light|dark: the app's appearance whatever the system's, for screenshots.
+        if let look = defaults.string(forKey: "SillAppearance") {
+            NSApp.appearance = NSAppearance(named: look.lowercased() == "light" ? .aqua : .darkAqua)
+        }
+        // -SillShowMainAfter '<s> devices|thisMac|activity|settings:<tab>[; …]': the main window on a section, or Settings on
+        // a tab, for screenshots (the one-window step).
+        if let spec = defaults.string(forKey: "SillShowMainAfter") {
+            for step in spec.split(separator: ";") {
+                let parts = step.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1)
+                guard parts.count == 2, let delay = Double(parts[0]) else {
+                    print("SillShowMainAfter: can’t read “\(step)”; expected '<seconds> <section>'")
+                    continue
+                }
+                let what = String(parts[1])
+                after(delay) {
+                    print("SillShowMainAfter \(parts[0]) s: \(what)")
+                    if what.hasPrefix("settings:") {
+                        model.showSettings?(SettingsTab(rawValue: String(what.dropFirst("settings:".count))))
+                    } else if let section = MainSection.allCases.first(where: { "\($0)" == what }) {
+                        model.showSection?(section)
+                    }
+                }
+            }
         }
         if let spec = defaults.string(forKey: "SillSetAfter") {
             for step in spec.split(separator: ";") {
@@ -425,12 +449,12 @@ enum DebugHooks {
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let appearances: [(String, NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)]
 
-        // The Devices and Remote Access panes are drawn in each of their states below instead of
+        // Privacy & Security, the paired devices and This Mac's reachability are drawn in each of their states below instead of
         // live (the model has no host here, so they would only ever show "off" and nothing paired).
         // General's update section is fixed at "Not checked yet.", whatever an earlier run stored;
         // its states are drawn alone below.
         let neverChecked = updatePaneSamples()[0].pane
-        for tab in SettingsTab.allCases where tab != .remoteAccess && tab != .devices {
+        for tab in SettingsTab.allCases where tab != .privacy {
             for (name, appearance) in appearances {
                 render(SettingsPane(tab: tab, model: model, previewUpdates: neverChecked, previewClipboardAccess: .allowed)
                         .background(Color(nsColor: .windowBackgroundColor)),
@@ -438,8 +462,10 @@ enum DebugHooks {
             }
         }
         for sample in devicesPaneSamples() {
-            let pane = DevicesPane(status: sample.status, requirePairing: .constant(sample.requirePairing),
+            let pane = PrivacyPane(status: sample.status, requirePairing: .constant(sample.requirePairing),
                                    showPairingWindowToScreenSharing: .constant(sample.showPairingWindowToScreenSharing),
+                                   internetAccess: .constant(sample.status.internetAccess),
+                                   remoteAccess: sample.status.remoteAccess, port: 7455, addressName: sample.status.addressName,
                                    offConsoleView: .constant(sample.offConsoleView),
                                    lockAfterSession: .constant(sample.lockAfterSession),
                                    lockSleepsDisplay: .constant(sample.lockSleepsDisplay),
@@ -457,12 +483,15 @@ enum DebugHooks {
                                    systemAudio: sample.systemAudio,
                                    requirePairingProblem: nil, privacyLock: sample.privacyLock,
                                    accessibility: sample.accessibility,
-                                   actions: DevicesPane.Actions(), now: previewNow)
+                                   actions: PrivacyPane.Actions())
                 .formStyle(.grouped)
                 .frame(width: 520)
                 .background(Color(nsColor: .windowBackgroundColor))
             for (name, appearance) in appearances {
-                render(pane, appearance: appearance, to: out.appendingPathComponent("pane-devices-\(sample.name)-\(name).png"))
+                render(pane, appearance: appearance, to: out.appendingPathComponent("pane-privacy-\(sample.name)-\(name).png"))
+                render(PairedDevicesSection(status: sample.status, actions: PairedDevicesSection.Actions(), now: previewNow)
+                        .padding(24).frame(width: 640).background(Color(nsColor: .windowBackgroundColor)),
+                       appearance: appearance, to: out.appendingPathComponent("paired-\(sample.name)-\(name).png"))
             }
         }
         // Run 9 of PR #400 (AGENT-RULES rule 16): System Audio Recording's row in each state it shows
@@ -603,9 +632,13 @@ enum DebugHooks {
                    to: out.appendingPathComponent("pane-update-now-\(sample.name)-light-larger.png"))
         }
         for sample in remotePaneSamples() {
-            let pane = RemoteAccessPane(status: sample.status, remoteAccess: .constant(sample.status.remoteAccess),
-                                        internetAccess: .constant(sample.status.internetAccess), port: 7455,
-                                        addressName: sample.status.addressName, actions: RemoteAccessPane.Actions())
+            let pane = Form {
+                ReachabilitySections(status: sample.status, remoteAccess: .constant(sample.status.remoteAccess), port: 7455)
+                if sample.status.remoteAccess {
+                    InternetSection(status: sample.status, internetAccess: .constant(sample.status.internetAccess), port: 7455,
+                                    addressName: sample.status.addressName)
+                }
+            }
                 .formStyle(.grouped)
                 .frame(width: 520)
                 .background(Color(nsColor: .windowBackgroundColor))
@@ -631,7 +664,6 @@ enum DebugHooks {
         }
 
         var menuText = ""
-        let login = LoginState(available: true, on: false, needsApproval: false, error: nil)
         for sample in samples() {
             let p = StatusText.present(snapshot: sample.snapshot, permissions: sample.permissions,
                                        startupError: sample.startupError, hasCoordinator: true, now: previewNow,
@@ -644,7 +676,7 @@ enum DebugHooks {
             config.virtualDisplay = sample.snapshot.virtualDisplayOn     // the checkmarks match the sample
             config.sendAudio = sample.snapshot.audio != nil
             config.virtualDesktop = sample.snapshot.sillDisplay?.virtualDesktop == true
-            let entries = MenuBuilder.entries(presentation: p, config: config, login: login, permissions: sample.permissions)
+            let entries = MenuBuilder.entries(presentation: p, config: config)
             menuText += "=== \(sample.name) (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
             menuText += MenuBuilder.dump(entries, card: p) + "\n"
         }
@@ -660,7 +692,7 @@ enum DebugHooks {
         // A newer release found (0.4 against 0.3): the idle menu with its item; the glyph stays.
         if let idle = samples().first(where: { $0.name == "idle" }) {
             let p = StatusText.present(snapshot: idle.snapshot, permissions: idle.permissions, startupError: nil, hasCoordinator: true)
-            let entries = MenuBuilder.entries(presentation: p, config: model.settings.config, login: login, permissions: idle.permissions,
+            let entries = MenuBuilder.entries(presentation: p, config: model.settings.config,
                                               update: (offer: previewOffer, running: SillVersion("0.3.0")!))
             menuText += "=== update-available (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
             menuText += MenuBuilder.dump(entries, card: p) + "\n"
@@ -672,7 +704,7 @@ enum DebugHooks {
                 ("update-now-waiting", MenuBuilder.UpdateMenuState(phase: .waiting, available: true)),
             ]
             for (label, install) in installStates {
-                let entries = MenuBuilder.entries(presentation: p, config: model.settings.config, login: login, permissions: idle.permissions,
+                let entries = MenuBuilder.entries(presentation: p, config: model.settings.config,
                                                   update: (offer: previewOffer, running: SillVersion("0.3.0")!), install: install)
                 menuText += "=== \(label) (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
                 menuText += MenuBuilder.dump(entries, card: p) + "\n"

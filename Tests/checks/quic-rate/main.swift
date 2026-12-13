@@ -451,6 +451,8 @@ check(keyed.fps == 60, "a keyframe in the window does not drop fps (\(keyed.fps)
 var threshDown = QUICRate(ceiling: 2_000_000)
 feed(&threshDown, i: 1, now: 0, sent: 0, arrival: 0)
 feed(&threshDown, i: 2, now: 0.01, sent: 10_000, arrival: 10_000)
+// A group's delta is taken when the next frame closes it (libwebrtc's InterArrival).
+feed(&threshDown, i: 3, now: 0.02, sent: 20_000, arrival: 20_000)
 check(near(threshDown.threshold, 12.5 + 10 * 0.039 * (0 - 12.5), 0.001), "k_down = 0.039 when |m| < gamma")
 
 var threshUp = QUICRate(ceiling: 2_000_000)
@@ -458,6 +460,7 @@ var threshUp = QUICRate(ceiling: 2_000_000)
 for i in 1...8 { feed(&threshUp, i: i, now: Double(i - 1) * 0.05, sent: Int64(i - 1) * 50_000, arrival: Int64(i - 1) * 50_000) }
 check(near(threshUp.threshold, 6.0, 0.001), "threshold clamps to 6 ms floor")
 feed(&threshUp, i: 9, now: 0.55, sent: 360_000, arrival: 2_000_000)
+feed(&threshUp, i: 10, now: 0.6, sent: 410_000, arrival: 2_050_000)
 let expectedUp = 6.0 + 100 * 0.0087 * (abs(threshUp.trend) - 6.0)
 check(abs(threshUp.trend) > 6.0 && abs(threshUp.trend) <= 21.0 && near(threshUp.threshold, expectedUp, 0.001),
       "k_up = 0.0087 with dt capped at 100 ms")
@@ -595,6 +598,69 @@ do {
     check(a.rate.target == 8_000_000, "host loss is not congestion")
     a.rate.tick(now: a.now + 1.1)
     check(a.rate.hostLossPercent == 0, "settled frames age out after 1 s")
+}
+// Arrival bursts (libwebrtc InterArrival::BelongsToBurst). Frames sent every 16 ms that the device
+// hands over in clumps (three at once, then the 48 ms they took to send) are one group each clump: no queue, no trend.
+func clumped(queue: Int64, seconds: Double = 10, clump: Int = 3, gapMs: Int64 = 48) -> (rate: QUICRate, overuse: Int, maxTrend: Double) {
+    var rate = QUICRate(ceiling: 8_000_000)
+    var overuse = 0, maxTrend = 0.0, seq: UInt16 = 0
+    var arrival: Int64 = 3_000_000, i = 0
+    var pending: [QUICFeedback.Entry] = []
+    var reportAt = 0.0
+    while Double(i) * 0.016 < seconds {
+        i += 1
+        let sentUs = Int64(i) * 16_000, now = 800 + Double(i) * 0.016
+        rate.remember(epoch: 1, frame: UInt32(i), first: wire(sentUs - 500), last: wire(sentUs), packets: 3, now: now)
+        if i % clump == 1 { arrival += gapMs * 1000 }
+        let a = arrival + Int64((i - 1) % clump) * 500 + Int64(i) * queue * 1000 // 0.5 ms apart in a clump
+        pending.append(.init(frame: UInt32(i), first: wire(a - 300), last: wire(a), received: 3, expected: 3))
+        if now - reportAt >= 0.05 {
+            seq &+= 1
+            rate.report(QUICFeedback(seq: seq, epoch: 1, highest: UInt32(i), completed: UInt32(i), bitmap: .max, nack: .max,
+                                     lossPermille: 0, entries: pending), now: now, rtt: 0.04)
+            pending = []; reportAt = now
+            overuse += rate.takeCounts().cutOveruse
+            maxTrend = max(maxTrend, abs(rate.trend))
+        }
+    }
+    return (rate, overuse, maxTrend)
+}
+let flatClumps = clumped(queue: 0)
+check(flatClumps.overuse == 0 && flatClumps.rate.signal != .overuse, "clumped arrivals with no queue: no overuse in 10 s (\(flatClumps.overuse))")
+check(flatClumps.maxTrend < 1, "clumped arrivals with no queue: the trend stays near 0 (max \(flatClumps.maxTrend))")
+let queuedClumps = clumped(queue: 2)
+check(queuedClumps.overuse > 0, "clumped arrivals over a queue growing 2 ms a frame: overuse (\(queuedClumps.overuse))")
+// Only a burst joins a group: a frame more than 5 ms after the group's last (here 10 ms, sent 16 ms
+// apart), or one later than it was sent after it (4 ms apart, sent 1.5 ms apart), starts its own.
+// Frame 3 closes group 2, whose delta is the first point and moves the threshold off 12.5.
+func thirdFrameThreshold(sendStepUs: Int64, arrivalStepUs: Int64) -> Double {
+    var rate = QUICRate(ceiling: 8_000_000)
+    for i in 1...3 {
+        let sentUs = 1_000_000 + Int64(i) * sendStepUs, arrivalUs = 7_000_000 + Int64(i) * arrivalStepUs
+        rate.remember(epoch: 1, frame: UInt32(i), first: wire(sentUs), last: wire(sentUs), packets: 1, now: 950 + Double(i) * 0.016)
+        rate.report(feedback(UInt16(i), frame: UInt32(i), first: wire(arrivalUs), last: wire(arrivalUs), packets: 1),
+                    now: 950 + Double(i) * 0.016, rtt: 0.04)
+    }
+    return rate.threshold
+}
+check(thirdFrameThreshold(sendStepUs: 16_000, arrivalStepUs: 10_000) < 12.5, "frames 10 ms apart are separate groups")
+check(thirdFrameThreshold(sendStepUs: 1_500, arrivalStepUs: 4_000) < 12.5, "frames arriving later than sent apart are separate groups")
+check(thirdFrameThreshold(sendStepUs: 16_000, arrivalStepUs: 4_000) == 12.5, "frames 4 ms apart, sent 16 ms apart, are one burst")
+check(thirdFrameThreshold(sendStepUs: 800, arrivalStepUs: 8_000) == 12.5, "frames sent within 1 ms are one group")
+// One burst is at most 100 ms from its first arrival: frames sent 16 ms apart arriving 4 ms apart make
+// groups of 26 frames (100 ms), not one group that never closes. Frames 1–26 close as the baseline at
+// frame 27, 27–52 at frame 53 make the first point (which moves the threshold); a never-closing
+// group would leave it at 12.5.
+do {
+    var long = QUICRate(ceiling: 8_000_000)
+    for i in 1...60 {
+        let sentUs = Int64(i) * 16_000, arrivalUs = 5_000_000 + Int64(i) * 4_000, now = 900 + Double(i) * 0.016
+        long.remember(epoch: 1, frame: UInt32(i), first: wire(sentUs - 500), last: wire(sentUs), packets: 3, now: now)
+        long.report(feedback(UInt16(i), frame: UInt32(i), first: wire(arrivalUs - 300), last: wire(arrivalUs), packets: 3),
+                    now: now, rtt: 0.04)
+        if i == 52 { check(long.threshold == 12.5, "a burst up to 100 ms is one group: no point yet (\(long.threshold))") }
+    }
+    check(long.threshold < 12.5, "a burst longer than 100 ms is split (\(long.threshold))")
 }
 print("quic-rate: \(checks) checks, \(failures) failures")
 exit(failures == 0 ? 0 : 1)

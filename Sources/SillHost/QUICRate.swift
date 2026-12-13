@@ -117,7 +117,19 @@ struct QUICRate {
     private var decreasedAt: Double?
     private var lossAt: Double?
     private var staleAt: Double?
-    private var previous: (key: FrameKey, sent: UInt32, arrival: UInt32)?
+    /// An arrival group (libwebrtc's InterArrival): whole frames the path delivered as one burst.
+    /// `key` is its newest frame; sends are the host's wire stamps, arrivals the device's.
+    private struct ArrivalGroup {
+        var key: FrameKey
+        let firstSend: UInt32
+        var lastSend: UInt32
+        let firstArrival: UInt32
+        var lastArrival: UInt32
+        var packets: Int
+    }
+    /// The group still open (later frames may join its burst) and the last one completed.
+    private var openGroup: ArrivalGroup?
+    private var completedGroup: ArrivalGroup?
     private var arrivalTime = 0.0
     private var accumulated = 0.0
     private var smoothed = 0.0
@@ -237,43 +249,63 @@ struct QUICRate {
             // A frame that lost a packet has a wrong last arrival (its tail may be the packet lost):
             // random loss must not read as a delay trend. Only whole frames are groups.
             guard entry.expected > 0, entry.received >= entry.expected else { continue }
-            if let p = previous, p.key.epoch == key.epoch {
-                guard key.frame >= p.key.frame else { continue }
-                let dt = Self.milliseconds(entry.last, p.arrival)
-                guard dt > 0 else { continue }
-                accumulated += dt - Self.milliseconds(frame.last, p.sent)
-                smoothed = 0.9 * smoothed + 0.1 * accumulated
-                arrivalTime += dt
-                points.append((arrivalTime, smoothed))
-                if points.count > 20 { points.removeFirst() }
-                let count = Double(points.count)
-                let x = points.reduce(0) { $0 + $1.x } / count
-                let y = points.reduce(0) { $0 + $1.y } / count
-                let denominator = points.reduce(0) { $0 + ($1.x - x) * ($1.x - x) }
-                trend = denominator > 0 && points.count >= Self.trendPoints ? points.reduce(0) { $0 + ($1.x - x) * ($1.y - y) } / denominator * 20 * 4 : 0
-                reportTrendMaximum = max(reportTrendMaximum, abs(trend))
-                if Self.trace { FileHandle.standardError.write(Data(String(format: "RT %.3f f%u n%d dt%.1f sd%.1f acc%.1f sm%.1f tr%.1f th%.1f\n", now, key.frame, frame.packets + frame.parity, dt, Self.milliseconds(frame.last, p.sent), accumulated, smoothed, trend, threshold).utf8)) }
-                if trend > threshold {
-                    if overSince == nil { overSince = arrivalTime }
-                    overGroups += 1
-                    signal = overGroups >= 2 && arrivalTime - overSince! >= 10 ? .overuse : .normal
-                } else {
-                    overSince = nil; overGroups = 0
-                    signal = trend < -threshold ? .underuse : .normal
-                }
-                let magnitude = abs(trend)
-                if magnitude <= threshold + 15 {
-                    threshold += min(dt, 100) * (magnitude < threshold ? 0.039 : 0.0087) * (magnitude - threshold)
-                    threshold = min(600, max(6, threshold))
-                }
-                groups += 1
-            } else {
+            let started = ArrivalGroup(key: key, firstSend: frame.last, lastSend: frame.last, firstArrival: entry.last,
+                                       lastArrival: entry.last, packets: frame.packets + frame.parity)
+            guard var open = openGroup, open.key.epoch == key.epoch else {
                 // A new epoch or expired baseline starts a fresh trend, never a clock jump.
                 accumulated = 0; smoothed = 0; arrivalTime = 0; trend = 0; threshold = 12.5
                 points = [(0, 0)]; overSince = nil; overGroups = 0; signal = .normal
+                openGroup = started; completedGroup = nil
                 groups += 1
+                continue
             }
-            previous = (key, frame.last, entry.last)
+            guard key.frame >= open.key.frame else { continue }
+            let arrivalDelta = Self.milliseconds(entry.last, open.lastArrival)
+            guard arrivalDelta >= 0 else { continue }
+            // The tablet hands frames over in clumps (0 ms apart, then a 50–125 ms gap): a frame that
+            // arrives within 5 ms of the group's last, sooner than it was sent after it, and within
+            // 100 ms of the group's first, is the same burst, not delay going up and down. Frames
+            // sent within 1 ms of the group's first are one group too.
+            let propagation = arrivalDelta - Self.milliseconds(frame.last, open.lastSend)
+            if Self.milliseconds(frame.last, open.firstSend) <= 1
+                || (arrivalDelta <= 5 && propagation < 0 && Self.milliseconds(entry.last, open.firstArrival) <= 100) {
+                open.key = key; open.lastSend = frame.last; open.lastArrival = entry.last
+                open.packets += frame.packets + frame.parity
+                openGroup = open
+                continue
+            }
+            // This frame closes the open group: its delta against the last completed one is a point.
+            defer { completedGroup = open; openGroup = started }
+            guard let p = completedGroup else { groups += 1; continue }
+            let dt = Self.milliseconds(open.lastArrival, p.lastArrival)
+            guard dt > 0 else { continue }
+            let sendDelta = Self.milliseconds(open.lastSend, p.lastSend)
+            accumulated += dt - sendDelta
+            smoothed = 0.9 * smoothed + 0.1 * accumulated
+            arrivalTime += dt
+            points.append((arrivalTime, smoothed))
+            if points.count > 20 { points.removeFirst() }
+            let count = Double(points.count)
+            let x = points.reduce(0) { $0 + $1.x } / count
+            let y = points.reduce(0) { $0 + $1.y } / count
+            let denominator = points.reduce(0) { $0 + ($1.x - x) * ($1.x - x) }
+            trend = denominator > 0 && points.count >= Self.trendPoints ? points.reduce(0) { $0 + ($1.x - x) * ($1.y - y) } / denominator * 20 * 4 : 0
+            reportTrendMaximum = max(reportTrendMaximum, abs(trend))
+            if Self.trace { FileHandle.standardError.write(Data(String(format: "RT %.3f f%u n%d dt%.1f sd%.1f acc%.1f sm%.1f tr%.1f th%.1f\n", now, open.key.frame, open.packets, dt, sendDelta, accumulated, smoothed, trend, threshold).utf8)) }
+            if trend > threshold {
+                if overSince == nil { overSince = arrivalTime }
+                overGroups += 1
+                signal = overGroups >= 2 && arrivalTime - overSince! >= 10 ? .overuse : .normal
+            } else {
+                overSince = nil; overGroups = 0
+                signal = trend < -threshold ? .underuse : .normal
+            }
+            let magnitude = abs(trend)
+            if magnitude <= threshold + 15 {
+                threshold += min(dt, 100) * (magnitude < threshold ? 0.039 : 0.0087) * (magnitude - threshold)
+                threshold = min(600, max(6, threshold))
+            }
+            groups += 1
         }
         measureReceived()
         settle(report, now: now)
@@ -361,7 +393,10 @@ struct QUICRate {
     /// Also called without reports, so a congested feedback path cannot leave the rate unbounded.
     mutating func tick(now: Double) {
         prune(now: now)
-        if let previous, !sent.keys.contains(previous.key) { self.previous = nil }
+        // A group whose newest frame is forgotten (2 s) is an expired baseline: the next frame starts afresh.
+        if [openGroup, completedGroup].contains(where: { $0.map { !sent.keys.contains($0.key) } ?? false }) {
+            openGroup = nil; completedGroup = nil
+        }
         guard let lastVideo, now - lastVideo <= 1,
               let anchor = silenceAnchor, now - anchor >= 1 else { return }
         counts.cutSilence += 1

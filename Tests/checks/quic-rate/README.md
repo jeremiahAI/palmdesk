@@ -6,7 +6,7 @@ of 3 sent frames and a rising trend cut, lossy frames no delay groups, a profile
 additive increase's 0.5 s rtt clamp; steady, growing and
 falling delay; received-rate gating; report loss, duplicates and clock/sequence wraps; silence,
 loss and rate bounds; the host's own loss count for parity (whole lost frames, partial frames,
-completed frames never named, withheld frames, frames still in flight, report gaps, epochs, the u32 wrap); and the live-bitrate/frame-admission policy, spacing, floors, recovery
+completed frames never named, withheld frames, frames still in flight, report gaps, epochs, the u32 wrap); and the live-bitrate/frame-admission policy, spacing, floors, the measured-output frame rungs (frame cost, keyframes excluded), recovery
 headroom and restoration. Times and reports are supplied by the check; no clocks, sockets or
 video encoder are opened.
 

@@ -368,6 +368,51 @@ struct QUICRate {
     }
 }
 
+/// What the encoder actually puts out over the last second (encoded frames out of the VT callback).
+/// Keyframes count as frames but not as cost: a delta's mean size stands in for each, so one IDR
+/// cannot make the picture look too expensive for its frame rate.
+struct EncodedOutputMeter {
+    struct Measure: Equatable {
+        /// Delta cost times frames encoded, in bytes per second.
+        var bytesPerSecond: Double
+        /// Frames encoded per second.
+        var fps: Double
+    }
+    private var frames: [(at: Double, bytes: Int, keyframe: Bool)] = []
+    private var since: Double?
+
+    mutating func reset() { frames = []; since = nil }
+
+    mutating func record(bytes: Int, keyframe: Bool, at now: Double) {
+        if since == nil { since = now }
+        frames.append((now, bytes, keyframe))
+        prune(now: now)
+    }
+
+    /// Every byte out (keyframes included) per second, for the `enc.outKbps` gauge.
+    mutating func bytesPerSecond(now: Double) -> Double? {
+        prune(now: now)
+        guard let since, now - since >= 0.5 else { return nil }
+        return Double(frames.reduce(0) { $0 + $1.bytes }) / min(1, now - since)
+    }
+
+    /// Nil under half a second of data or with no delta frame in the last second.
+    mutating func measure(now: Double) -> Measure? {
+        prune(now: now)
+        guard let since, now - since >= 0.5 else { return nil }
+        let deltas = frames.filter { !$0.keyframe }
+        guard !deltas.isEmpty else { return nil }
+        let cost = Double(deltas.reduce(0) { $0 + $1.bytes }) / Double(deltas.count)
+        let fps = Double(frames.count) / min(1, now - since)
+        return Measure(bytesPerSecond: cost * fps, fps: fps)
+    }
+
+    private mutating func prune(now: Double) {
+        if let keep = frames.firstIndex(where: { now - $0.at <= 1 }) { frames.removeFirst(keep) }
+        else { frames.removeAll() }
+    }
+}
+
 /// The no-restart actuator policy (§6.4), independent of VideoToolbox and its queue.
 struct QUICRateOutput {
     let configuredBitrate: Int
@@ -378,6 +423,7 @@ struct QUICRateOutput {
     private var bitrateAt: Double?
     private var belowSince: Double?
     private var headroomSince: Double?
+    private var overSince: Double?
 
     init(bitrate: Int, fps: Int, width: Int, height: Int) {
         configuredBitrate = bitrate; configuredFPS = fps
@@ -385,10 +431,12 @@ struct QUICRateOutput {
         floor = min(Double(bitrate), 0.02 * Double(width) * Double(height) * Double(fps))
     }
 
-    mutating func update(target: Double?, followsBitrate: Bool, now: Double) {
+    /// `output`: the encoder's measured output (nil while unknown). With it, the frame rate follows
+    /// what a frame really costs; without it, the bitrate floor stands in for that cost.
+    mutating func update(target: Double?, followsBitrate: Bool, now: Double, output: EncodedOutputMeter.Measure? = nil) {
         guard let requested = target else {
             bitrate = configuredBitrate; fps = configuredFPS
-            bitrateAt = nil; belowSince = nil; headroomSince = nil
+            bitrateAt = nil; belowSince = nil; headroomSince = nil; overSince = nil
             return
         }
         let target = min(Double(configuredBitrate), max(0, requested))
@@ -403,6 +451,12 @@ struct QUICRateOutput {
             if belowSince == nil { belowSince = now }
         } else { belowSince = nil }
         let steps = ([configuredFPS] + [120, 60, 30, 20, 15, 10].filter { $0 < configuredFPS })
+        if let output, output.fps > 0 {
+            stepMeasured(cost: output.bytesPerSecond * 8 / output.fps, target: target, steps: steps,
+                         waits: followsBitrate, now: now)
+            return
+        }
+        overSince = nil
         let runningFPS = Double(configuredFPS), runningBitrate = Double(bitrate)
         let allowed = runningFPS * target / runningBitrate
         let need: (Int) -> Double = { step in 0.9 * (Double(step) / runningFPS) * runningBitrate }
@@ -413,6 +467,27 @@ struct QUICRateOutput {
         guard let i = steps.firstIndex(of: fps), i > 0 else { headroomSince = nil; return }
         // Require sustained spare capacity before climbing one rung.
         if target >= need(steps[i - 1]) {
+            if headroomSince == nil { headroomSince = now }
+            if now - headroomSince! >= 2 { fps = steps[i - 1]; headroomSince = nil }
+        } else { headroomSince = nil }
+    }
+
+    /// `cost`: bits per encoded frame. Steps down when a frame rate's cost (with a tenth to spare)
+    /// would exceed the target, to the highest rung that fits; climbs one rung after two seconds
+    /// in which the next rung would cost at most 0.9 of the target.
+    private mutating func stepMeasured(cost: Double, target: Double, steps: [Int], waits: Bool, now: Double) {
+        let fits: (Int) -> Bool = { cost * Double($0) * 1.1 <= target }
+        if fits(fps) { overSince = nil }
+        else {
+            if overSince == nil { overSince = now }
+            if !waits || now - overSince! >= 2 {
+                let wanted = steps.first(where: fits) ?? steps.last!
+                if wanted < fps { fps = wanted; headroomSince = nil }
+                overSince = nil
+            }
+        }
+        guard let i = steps.firstIndex(of: fps), i > 0 else { headroomSince = nil; return }
+        if cost * Double(steps[i - 1]) <= 0.9 * target {
             if headroomSince == nil { headroomSince = now }
             if now - headroomSince! >= 2 { fps = steps[i - 1]; headroomSince = nil }
         } else { headroomSince = nil }

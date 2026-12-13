@@ -70,6 +70,9 @@ final class HEVCEncoder {
     /// Under `lock`: host uptime of the last frame dropped to fit the rate (`enc.rateDrop`, which
     /// includes `enc.budgetDrop`, and `enc.vtDropped`), for QUICRate's app-limited guard.
     private var rateDropAt: Double?
+    /// Under `lock`: the encoder's real output over the last second (`enc.outKbps`), which the
+    /// frame-rate rungs judge instead of the bitrate floor.
+    private var outputMeter = EncodedOutputMeter()
     var lastRateDropAt: Double? { lock.lock(); defer { lock.unlock() }; return rateDropAt }
     private let prioritizeSpeed: Bool
     /// The session frames go into. It changes only in `submit`, on `encodeQueue`, when a new one
@@ -408,7 +411,8 @@ final class HEVCEncoder {
         pendingRateFrame = nil
         rateTimerID += 1
         let timer = rateTimer; rateTimer = nil
-        if !quiet { Stats.shared.gauge("rate.fps", nil) }
+        if !quiet { Stats.shared.gauge("rate.fps", nil); Stats.shared.gauge("enc.outKbps", nil) }
+        outputMeter.reset()
         lock.unlock()
         timer?.cancel()
     }
@@ -419,10 +423,13 @@ final class HEVCEncoder {
         let retired = rateRetired
         let follows = software || mode == .lowLatency
         let target = rateTarget
+        if newSession { outputMeter.reset() }
+        let measured = outputMeter.measure(now: CACurrentMediaTime())
+        let outBytes = outputMeter.bytesPerSecond(now: CACurrentMediaTime())
         lock.unlock()
         guard !retired else { return }
         let oldBitrate = rateOutput.bitrate, oldFPS = rateOutput.fps
-        rateOutput.update(target: target, followsBitrate: follows, now: now)
+        rateOutput.update(target: target, followsBitrate: follows, now: now, output: measured)
         if follows, newSession || oldBitrate != rateOutput.bitrate {
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate,
                                  value: rateOutput.bitrate as CFNumber)
@@ -440,6 +447,7 @@ final class HEVCEncoder {
         if admissionFPS >= fps { lastRateAdmission = nil }
         if !quiet, !rateRetired {
             Stats.shared.gauge("rate.fps", rateTarget == nil ? nil : rateOutput.fps)
+            Stats.shared.gauge("enc.outKbps", rateTarget == nil ? nil : outBytes.map { Int($0 * 8 / 1000) })
         }
         if !rateRetired, !mailbox.dead, pendingRateFrame != nil {
             let flushNow = CACurrentMediaTime()
@@ -723,7 +731,7 @@ final class HEVCEncoder {
             // A session the watchdog gave up on may still cough up late output. Its clients have
             // moved on to a new session (new size, new parameter sets): never forward it.
             let bytes = status == noErr ? sampleBuffer.map { CMSampleBufferGetTotalSampleSize($0) } : nil
-            guard self.frameReturned(id, bytes: bytes) else { return }
+            guard self.frameReturned(id, bytes: bytes, keyframe: sampleBuffer.map(Self.isKeyframe) ?? false) else { return }
             guard status == noErr, let sampleBuffer else {
                 self.bump("enc.error")
                 // Status 0 with FrameDropped: the low-latency rate control skipped it (no error).
@@ -837,13 +845,14 @@ final class HEVCEncoder {
     /// forwarded. A duplicate notice for a frame already back (an error status *and* a handler
     /// call) frees nothing. `bytes`: it came back encoded, this long (nil: refused or dropped).
     @discardableResult
-    private func frameReturned(_ id: Int, bytes: Int?) -> Bool {
+    private func frameReturned(_ id: Int, bytes: Int?, keyframe: Bool = false) -> Bool {
         lock.lock()
         let now = CACurrentMediaTime()
         // The slow state is judged on frames that came back encoded, timed from their hand-over.
         var event: EncoderSlowState.Event?
         if let bytes, !mailbox.dead, let inside = mailbox.inside, inside.id == id, inside.handed {
             event = slowState?.returned(turnaround: now - inside.since, bytes: bytes, at: now)
+            outputMeter.record(bytes: bytes, keyframe: keyframe, at: now)
             if !rateRetired, rateTarget != nil {
                 drainRateBudgetLocked(now: now)
                 rateDebt += Double(bytes)
@@ -941,12 +950,14 @@ final class HEVCEncoder {
         if !quiet { Stats.shared.bump(key) }
     }
 
+    private static func isKeyframe(_ sb: CMSampleBuffer) -> Bool {
+        guard let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[CFString: Any]],
+              let first = arr.first, let notSync = first[kCMSampleAttachmentKey_NotSync] as? Bool else { return true }
+        return !notSync
+    }
+
     private func handle(_ sb: CMSampleBuffer, epoch: UUID, mode: EncoderMode.Mode, refresh: Bool, syntheticToken: Int64?, acknowledged: Int64?, forced: Bool) {
-        var isKey = true
-        if let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[CFString: Any]],
-           let first = arr.first, let notSync = first[kCMSampleAttachmentKey_NotSync] as? Bool {
-            isKey = !notSync
-        }
+        let isKey = Self.isKeyframe(sb)
         var ps: ParameterSets?
         if isKey, let desc = CMSampleBufferGetFormatDescription(sb) {
             ps = Self.parameterSets(from: desc)

@@ -382,6 +382,71 @@ check(climb.fps == 60, "30->60 recovers at target = 0.92 * bitrate")
 climb.update(target: 0.92 * 8_000_000, followsBitrate: false, now: 7.05)
 check(climb.fps == 60, "recovered 60 fps holds at target = 0.92 * bitrate")
 
+// 5b. Measured output: the rungs judge what a frame really costs, not the bitrate floor.
+func metered(bytes: Int, fps: Int, from start: Double = 0, until end: Double, keyframes: Set<Int> = [], into m: inout EncodedOutputMeter) {
+    var i = 0
+    while start + Double(i) / Double(fps) < end {
+        m.record(bytes: keyframes.contains(i) ? 150_000 : bytes, keyframe: keyframes.contains(i), at: start + Double(i) / Double(fps))
+        i += 1
+    }
+}
+var youngMeter = EncodedOutputMeter()
+metered(bytes: 1_300, fps: 60, until: 0.4, into: &youngMeter)
+check(youngMeter.measure(now: 0.4) == nil && youngMeter.bytesPerSecond(now: 0.4) == nil, "no measurement under half a second")
+var desktop = EncodedOutputMeter()
+metered(bytes: 1_300, fps: 60, until: 3, into: &desktop)
+let desk = desktop.measure(now: 3)!
+check(abs(desk.fps - 60) <= 1 && abs(desk.bytesPerSecond - 1_300 * 60) <= 1_300, "meter: 60 fps of 1.3 KB deltas (\(desk))")
+check(desktop.measure(now: 4.1) == nil, "meter: an empty window is no measurement")
+// 1920x1200@60: floor 2.76 Mbps; a 1.75 Mbps target is under it.
+var small = QUICRateOutput(bitrate: 8_000_000, fps: 60, width: 1920, height: 1200)
+var floorOnly = QUICRateOutput(bitrate: 8_000_000, fps: 60, width: 1920, height: 1200)
+for t in stride(from: 0.0, through: 5, by: 0.05) {
+    small.update(target: 1_750_000, followsBitrate: true, now: t, output: desk)
+    floorOnly.update(target: 1_750_000, followsBitrate: true, now: t)
+}
+check(small.fps == 60 && small.bitrate == Int(small.floor), "small frames under the floor keep 60 fps (\(small.fps))")
+check(floorOnly.fps == 30, "no measurement keeps the floor rule: drops to 30 (\(floorOnly.fps))")
+var legacy = QUICRateOutput(bitrate: 8_000_000, fps: 60, width: 1920, height: 1080)
+var nilOutput = QUICRateOutput(bitrate: 8_000_000, fps: 60, width: 1920, height: 1080)
+var same = true
+for (i, target) in [4e6, 3e6, 3e5, 3e5, 3e5, 7.5e6, 7.5e6, 7.5e6, 2e6, 2e6].enumerated() {
+    legacy.update(target: target, followsBitrate: i % 3 != 0, now: Double(i) * 0.7)
+    nilOutput.update(target: target, followsBitrate: i % 3 != 0, now: Double(i) * 0.7, output: nil)
+    same = same && legacy.fps == nilOutput.fps && legacy.bitrate == nilOutput.bitrate
+}
+check(same, "nil output is exactly today's behaviour")
+var bigMeter = EncodedOutputMeter()
+metered(bytes: 8_000, fps: 60, until: 2, into: &bigMeter)
+let big = bigMeter.measure(now: 2)!
+var heavy = QUICRateOutput(bitrate: 8_000_000, fps: 60, width: 1920, height: 1200)
+heavy.update(target: 1_750_000, followsBitrate: true, now: 0, output: big)
+heavy.update(target: 1_750_000, followsBitrate: true, now: 1.99, output: big)
+check(heavy.fps == 60, "large frames over the target wait two seconds in live mode")
+heavy.update(target: 1_750_000, followsBitrate: true, now: 2, output: big)
+check(heavy.fps == 20, "large frames step down to the highest rung that fits (\(heavy.fps))")
+var hard = QUICRateOutput(bitrate: 8_000_000, fps: 60, width: 1920, height: 1200)
+hard.update(target: 1_750_000, followsBitrate: false, now: 0, output: big)
+check(hard.fps == 20, "normal hardware steps down at once (\(hard.fps))")
+var lighter = EncodedOutputMeter()
+metered(bytes: 5_000, fps: 20, until: 2, into: &lighter)
+let light = lighter.measure(now: 2)!
+heavy.update(target: 1_750_000, followsBitrate: true, now: 3, output: light)
+heavy.update(target: 1_750_000, followsBitrate: true, now: 4.99, output: light)
+check(heavy.fps == 20, "climb waits two seconds of headroom")
+heavy.update(target: 1_750_000, followsBitrate: true, now: 5, output: light)
+check(heavy.fps == 30, "climbs one rung after two seconds of headroom (\(heavy.fps))")
+for t in stride(from: 5.05, through: 9, by: 0.05) { heavy.update(target: 1_750_000, followsBitrate: true, now: t, output: light) }
+check(heavy.fps == 30, "no climb to a rung that would not fit 0.9 of the target (\(heavy.fps))")
+var idr = EncodedOutputMeter()
+metered(bytes: 1_300, fps: 60, until: 2, keyframes: [100], into: &idr)
+let withKey = idr.measure(now: 2)!
+check(abs(withKey.bytesPerSecond - 1_300 * 60) <= 1_300 && idr.bytesPerSecond(now: 2)! > 150_000,
+      "a keyframe counts in the output gauge but not in the frame cost (\(withKey))")
+var keyed = QUICRateOutput(bitrate: 8_000_000, fps: 60, width: 1920, height: 1200)
+for t in stride(from: 0.0, through: 3, by: 0.05) { keyed.update(target: 1_750_000, followsBitrate: false, now: t, output: withKey) }
+check(keyed.fps == 60, "a keyframe in the window does not drop fps (\(keyed.fps))")
+
 // 6. Threshold update uses k=0.039 when |m| < gamma, k=0.0087 otherwise, and caps dt at 100 ms.
 var threshDown = QUICRate(ceiling: 2_000_000)
 feed(&threshDown, i: 1, now: 0, sent: 0, arrival: 0)

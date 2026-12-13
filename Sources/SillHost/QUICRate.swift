@@ -83,6 +83,7 @@ struct QUICRate {
     private(set) var trend = 0.0 // ms, scaled slope
     private(set) var reportTrendMaximum = 0.0
     private(set) var threshold = 12.5
+    static let trace = ProcessInfo.processInfo.environment["SILL_TEST_RATE_TRACE"] != nil
     private(set) var signal = Signal.normal
     private(set) var lastOveruse: Double?
     /// Why the target moved or did not, since the last `takeCounts` (the `[1s]` line's `rate.cut*`
@@ -251,6 +252,7 @@ struct QUICRate {
                 let denominator = points.reduce(0) { $0 + ($1.x - x) * ($1.x - x) }
                 trend = denominator > 0 && points.count >= Self.trendPoints ? points.reduce(0) { $0 + ($1.x - x) * ($1.y - y) } / denominator * 20 * 4 : 0
                 reportTrendMaximum = max(reportTrendMaximum, abs(trend))
+                if Self.trace { FileHandle.standardError.write(Data(String(format: "RT %.3f f%u n%d dt%.1f sd%.1f acc%.1f sm%.1f tr%.1f th%.1f\n", now, key.frame, frame.packets + frame.parity, dt, Self.milliseconds(frame.last, p.sent), accumulated, smoothed, trend, threshold).utf8)) }
                 if trend > threshold {
                     if overSince == nil { overSince = arrivalTime }
                     overGroups += 1

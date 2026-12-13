@@ -14,5 +14,10 @@ mutants = [
     ("debounce too short", p, "let delay = 0.120", "let delay = 0.100"),
     ("repeated states sent", p, "guard value != lastSent,", "guard true,"),
     ("candidate does not restart", p, "candidate = value; since = now", "candidate = value; since = 0"),
+    ("I-beam overrides AX", p, "ax ?? TextFocus(editable: pointerIsIBeam)", "pointerIsIBeam ? TextFocus(editable: true) : (ax ?? TextFocus(editable: false))"),
+    ("I-beam ignored", p, "ax ?? TextFocus(editable: pointerIsIBeam)", "ax ?? TextFocus(editable: false)"),
+    ("first read sends none", p, "focus.editable || lastRead", "true"),
+    ("second read silent", p, "focus.editable || lastRead", "focus.editable"),
+    ("asked every time", p, "asked.insert(pid).inserted", "{ asked.insert(pid); return true }()"),
 ]
 sys.exit(0 if module.mutate("text-focus", mutants, sys.argv[1]) else 1)

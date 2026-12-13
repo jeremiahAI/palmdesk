@@ -284,6 +284,144 @@ struct HiddenPictureElement: View {
     }
 }
 
+// MARK: - The controls handle
+
+/// While hidden, a small see-through pill on an edge of the picture (ControlsHandlePolicy; Android's
+/// ControlsHandle.kt, the same design). Drag it to any edge and it snaps there, remembered on this device;
+/// idle 3 s it fades. A tap opens a row of Keyboard, Apps, Zoom, Exit Full Screen and Settings; a tap anywhere
+/// else closes the row. It sits inside `clear` (the home indicator, the sensor housing). The swipe in from the
+/// left edge and the shake still bring the controls back as before.
+struct ControlsHandle: View {
+    let room: CGSize
+    let clear: FullScreenPolicy.Insets
+    let keyboardUp: Bool
+    let zoomScale: CGFloat
+    let keyboard: () -> Void
+    let apps: () -> Void
+    let zoomReset: () -> Void
+    let exit: () -> Void
+    let settings: () -> Void
+
+    @AppStorage(ControlsHandlePolicy.spotKey) private var storedSpot = ""
+    @State private var open = false
+    @State private var drag: CGPoint?
+    @State private var faded = false
+    @State private var touchedAt = Date()
+
+    private static let long: CGFloat = 52, short: CGFloat = 22, touch: CGFloat = 44
+    private static let button: CGFloat = 52, margin: CGFloat = 4, gap: CGFloat = 8
+
+    var body: some View {
+        let spot = ControlsHandlePolicy.decode(storedSpot)
+        let shown = drag.map { ControlsHandlePolicy.snap($0, in: room) } ?? spot
+        let pill = ControlsHandlePolicy.size(shown.edge, long: Self.long, short: Self.short)
+        let target = ControlsHandlePolicy.size(shown.edge, long: Self.long + 8, short: Self.touch)
+        let origin = drag.map { CGPoint(x: $0.x - target.width / 2, y: $0.y - target.height / 2) }
+            ?? ControlsHandlePolicy.place(spot, room: room, handle: target, clear: clear, margin: Self.margin)
+        let frame = CGRect(origin: origin, size: target)
+        let row = CGSize(width: Self.button * 5 + 16 + 16, height: Self.button + 16)
+        let rowOrigin = ControlsHandlePolicy.rowPlace(spot.edge, handle: frame, row: row, room: room, clear: clear, gap: Self.gap)
+        ZStack(alignment: .topLeading) {
+            // A tap anywhere else closes the row, and goes no further.
+            if open {
+                Color.black.opacity(0.001)
+                    .frame(width: room.width, height: room.height)
+                    .onTapGesture { setOpen(false) }
+                    .accessibilityHidden(true)
+            }
+            Capsule()
+                .fill(Palette.bar.opacity(0.7))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                .overlay(grip(side: shown.edge.isSide))
+                .frame(width: pill.width, height: pill.height)
+                .opacity(faded ? ControlsHandlePolicy.fadedOpacity : ControlsHandlePolicy.shownOpacity)
+                .frame(width: target.width, height: target.height)
+                .contentShape(Rectangle())
+                .offset(x: origin.x, y: origin.y)
+                .onTapGesture { setOpen(!open) }
+                .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.space))
+                    .onChanged { value in
+                        if open { open = false }
+                        drag = value.location
+                        touched()
+                    }
+                    .onEnded { value in
+                        storedSpot = ControlsHandlePolicy.encode(ControlsHandlePolicy.snap(value.location, in: room))
+                        withAnimation(.spring(duration: 0.3, bounce: 0.15)) { drag = nil }
+                        touched()
+                    })
+                .accessibilityElement()
+                .accessibilityLabel("Sill’s controls")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { setOpen(!open) }
+            if open && drag == nil {
+                HStack(spacing: 4) {
+                    button(keyboardUp ? "Hide Keyboard" : "Keyboard", short: "Keyboard", symbol: "keyboard", lit: keyboardUp, action: keyboard)
+                    button("Apps", short: "Apps", symbol: "square.grid.2x2", action: apps)
+                    button("Zoom", short: "Zoom", label: ControlsHandlePolicy.zoomLabel(zoomScale), enabled: zoomScale > 1.001,
+                           hint: "Back to 1×", action: zoomReset)
+                    button("Exit Full Screen", short: "Exit", symbol: "arrow.down.right.and.arrow.up.left", action: exit)
+                    button("Settings", short: "Settings", symbol: "slider.horizontal.3", action: settings)
+                }
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.bar.opacity(0.94)))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                .offset(x: rowOrigin.x, y: rowOrigin.y)
+                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+        .frame(width: room.width, height: room.height, alignment: .topLeading)
+        .coordinateSpace(.named(Self.space))
+        .animation(.easeOut(duration: faded ? 0.6 : 0.15), value: faded)
+        .animation(.easeOut(duration: 0.12), value: open)
+        .task(id: touchedAt) {
+            faded = false
+            try? await Task.sleep(for: .seconds(ControlsHandlePolicy.fadeAfter))
+            if !Task.isCancelled { faded = ControlsHandlePolicy.faded(idle: Date().timeIntervalSince(touchedAt), open: open) }
+        }
+        .onChange(of: open) { _, _ in touched() }
+    }
+
+    private static let space = "controlsHandle"
+
+    private func touched() { touchedAt = Date() }
+
+    private func setOpen(_ on: Bool) { open = on; touched() }
+
+    private func grip(side: Bool) -> some View {
+        let dots = ForEach(0..<3, id: \.self) { _ in Circle().fill(Color.white.opacity(0.8)).frame(width: 3, height: 3) }
+        return Group {
+            if side { VStack(spacing: 4) { dots } } else { HStack(spacing: 4) { dots } }
+        }
+    }
+
+    private func button(_ title: String, short: String, symbol: String? = nil, label: String? = nil, lit: Bool = false,
+                        enabled: Bool = true, hint: String? = nil, action: @escaping () -> Void) -> some View {
+        Button {
+            setOpen(false)
+            action()
+        } label: {
+            VStack(spacing: 2) {
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+                } else {
+                    Text(label ?? title).font(.system(size: 15, weight: .semibold))
+                }
+                Text(short).font(.system(size: 9)).foregroundStyle(Palette.barLabel).lineLimit(1)
+            }
+            .foregroundStyle(lit ? Palette.accent : Palette.text)
+            .frame(width: Self.button, height: Self.button)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(lit ? Palette.controlOpen : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+        .accessibilityLabel(title)
+        .accessibilityHint(hint ?? "")
+    }
+}
+
 // MARK: - DEBUG
 
 #if DEBUG

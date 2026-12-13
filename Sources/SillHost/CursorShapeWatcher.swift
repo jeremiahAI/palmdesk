@@ -22,6 +22,9 @@ final class CursorShapeWatcher {
     /// The last blob sent, for a client that just connected, and whether it is a standard cursor.
     private(set) var current: Data?
     private(set) var currentIsStandard = true
+    /// Whether the Mac's pointer is an I-beam now (over text): a tap's text field where Accessibility has
+    /// no answer (TextFocusPolicy.afterTap).
+    private(set) var isIBeam = false
 
     var running = false {
         didSet {
@@ -44,6 +47,7 @@ final class CursorShapeWatcher {
     private func stop() {
         timer?.cancel(); timer = nil
         lastHash = nil
+        isIBeam = false
     }
 
     private func poll() {
@@ -51,6 +55,9 @@ final class CursorShapeWatcher {
         let image = cursor.image
         let hash = Self.fingerprint(of: image, hotspot: cursor.hotSpot)
         guard hash != lastHash else { return }
+        // Before the PNG, which can fail: whether it is an I-beam does not wait for a retry.
+        isIBeam = Self.iBeams.contains(hash)
+            || Self.iBeamShapes.contains { $0.size == image.size && $0.hotSpot == cursor.hotSpot }
         // The representation nearest 2× the point size: what a Retina device draws, without the
         // 5× and 10× assets some system cursors carry.
         let wanted = image.size.width * 2
@@ -83,6 +90,13 @@ final class CursorShapeWatcher {
         }
         return Set(cursors.map { fingerprint(of: $0.image, hotspot: $0.hotSpot) })
     }()
+
+    /// The I-beams, horizontal and vertical: fingerprinted, and by size and hotspot for a system that draws
+    /// its own copy with other pixels.
+    private static let iBeamShapes: [(size: NSSize, hotSpot: NSPoint)] =
+        [NSCursor.iBeam, .iBeamCursorForVerticalLayout].map { ($0.image.size, $0.hotSpot) }
+    private static let iBeams: Set<Int> =
+        Set([NSCursor.iBeam, .iBeamCursorForVerticalLayout].map { fingerprint(of: $0.image, hotspot: $0.hotSpot) })
 
     private static func fingerprint(of image: NSImage, hotspot: NSPoint) -> Int {
         var hasher = Hasher()

@@ -15,6 +15,29 @@ enum TextFocusPolicy {
     }
 
     static func takesTextFocus(_ hello: Hello) -> Bool { (hello.textFocus ?? 0) >= TextFocus.generation }
+
+    /// What a device is told after its tap: Accessibility's answer when it has one (`ax` nil: the app's
+    /// focused element could not be read, or Accessibility is not allowed). With none, the Mac's pointer
+    /// as an I-beam at the tapped point stands for a text field. Never secure: only AX can say that.
+    static func afterTap(ax: TextFocus?, pointerIsIBeam: Bool) -> TextFocus {
+        ax ?? TextFocus(editable: pointerIsIBeam)
+    }
+
+    /// After a tap, focus is read at `firstRead` and, unless that found a field, again at `secondRead`
+    /// (seconds after the tap): a click held while its app comes forward lands up to ~0.4 s late. Only
+    /// the read that settles it is sent, so a field found on the second read never flickers the keyboard.
+    static let firstRead = 0.15
+    static let secondRead = 0.5
+    static func sendsAfterTap(_ focus: TextFocus, lastRead: Bool) -> Bool { focus.editable || lastRead }
+}
+
+/// Chromium and Electron apps (Claude, Slack, VS Code, Notion) build their accessibility tree only
+/// when asked: AXManualAccessibility set on the app, once per process. Never AXEnhancedUserInterface,
+/// which makes window moves animate and lag.
+struct ManualAccessibilityLedger {
+    private var asked: Set<Int32> = []
+    /// Whether to ask `pid` now: true once per process.
+    mutating func shouldAsk(_ pid: Int32) -> Bool { asked.insert(pid).inserted }
 }
 
 /// Monotonic seconds supplied by the caller. A new observation must remain stable for 120 ms.

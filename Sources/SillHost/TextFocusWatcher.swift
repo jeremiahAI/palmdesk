@@ -31,6 +31,8 @@ final class TextFocusWatcher {
     private var settle: DispatchSourceTimer?
     private var debounce = TextFocusDebouncer()
     private var loggedUntrusted = false
+    private var manualAccessibility = ManualAccessibilityLedger()
+    private var tapReads = 0
 
     deinit {
         timer?.cancel()
@@ -92,6 +94,10 @@ final class TextFocusWatcher {
         guard let pid else { return }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
+        if manualAccessibility.shouldAsk(pid) {
+            // Unsupported by every other app, which answers an error and is left as it was.
+            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
         application = app
         observedPID = pid
         var made: AXObserver?
@@ -125,7 +131,7 @@ final class TextFocusWatcher {
             case .window: pid = windowPID == front ? windowPID : nil
             }
             arm(pid)
-            next = readFocus(pid: pid)
+            next = readFocus(pid: pid) ?? TextFocus(editable: false)
         } else {
             disarm()
             if !loggedUntrusted {
@@ -149,10 +155,50 @@ final class TextFocusWatcher {
         }
     }
 
-    private func readFocus(pid: pid_t?) -> TextFocus {
-        guard let pid, let application,
+    /// A device's tap (its left button's release): focus read afresh for it, and handed to `reply` even
+    /// when unchanged, since re-tapping a field the Mac already has focused changes nothing the poll sees
+    /// (StreamServer's `force`). Where Accessibility has no answer, an I-beam under the tap stands in.
+    func readAfterTap(pointerIsIBeam: @escaping () -> Bool, reply: @escaping (TextFocus) -> Void) {
+        guard running else { return }
+        tapReads &+= 1
+        let tap = tapReads
+        func read(at delay: Double, last: Bool) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                // A newer tap's reads replace this one's.
+                guard let self, self.running, tap == self.tapReads else { return }
+                let ax = self.readForTap()
+                let focus = TextFocusPolicy.afterTap(ax: ax, pointerIsIBeam: pointerIsIBeam())
+                if ax == nil { HostLog.shared.append("Text focus: no answer from Accessibility; I-beam \(focus.editable ? "yes" : "no")") }
+                if TextFocusPolicy.sendsAfterTap(focus, lastRead: last) { reply(focus) }
+                else if !last { read(at: TextFocusPolicy.secondRead - TextFocusPolicy.firstRead, last: true) }
+            }
+        }
+        read(at: TextFocusPolicy.firstRead, last: false)
+    }
+
+    /// Focus now, outside the debounce: nil only when the source's app is in front and Accessibility
+    /// gives no answer (not allowed, or no focused element), the one case the I-beam may decide.
+    private func readForTap() -> TextFocus? {
+        guard mayRead() else { return TextFocus(editable: false) }
+        let front = frontmostPID()
+        let pid: pid_t?
+        switch source {
+        case .none: pid = nil
+        case .desktop: pid = front
+        case .window: pid = windowPID == front ? windowPID : nil
+        }
+        guard let pid else { return TextFocus(editable: false) }
+        guard AXIsProcessTrusted() else { return nil }
+        arm(pid)
+        return readFocus(pid: pid)
+    }
+
+    /// The focused element's reading; nil when the app gives no focused element at all.
+    private func readFocus(pid: pid_t?) -> TextFocus? {
+        guard let pid else { return TextFocus(editable: false) }
+        guard let application,
               let raw = attribute(application, kAXFocusedUIElementAttribute),
-              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return TextFocus(editable: false) }
+              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
         let element = unsafeBitCast(raw, to: AXUIElement.self)
         AXUIElementSetMessagingTimeout(element, 0.25)
         // No owner-pid check: the app's own focused element is the source's, and a web field's element

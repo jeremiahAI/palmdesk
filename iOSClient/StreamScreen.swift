@@ -337,6 +337,8 @@ struct StreamScreen: View {
     @AppStorage(StreamScreen.fullScreenHintsKey) private var hintsShown = 0
     /// Shake to Show Controls (Settings › This iPad): on unless turned off (FullScreenPolicy.shakeShows).
     @AppStorage(FullScreenPolicy.shakeKey) private var shakeShowsControls = true
+    /// Show Controls Handle in Full Screen (Settings, beside the shake): on unless turned off (ControlsHandlePolicy).
+    @AppStorage(ControlsHandlePolicy.switchKey) private var controlsHandleOn = true
     /// Pinch (Settings › This iPad, PinchRouting, PR #261): Zoom Picture unless Zoom on ‹Mac› is chosen. Watched to
     /// undo the picture's zoom as fingers' pinch changes hands (`fingersPinch`), and for the tour's pinch row.
     @AppStorage(PinchRouting.zoomOnMacKey) private var pinchZoomsMac = PinchRouting.zoomOnMacDefault
@@ -468,6 +470,18 @@ struct StreamScreen: View {
                         .padding(.trailing, 18)
                         .frame(width: geo.size.width, alignment: .leading)
                         .position(x: geo.size.width / 2, y: room.midY)
+                        .transition(.opacity)
+                }
+                // The controls handle while hidden (ControlsHandle): not during the swipe in, whose preview
+                // brings the controls in anyway. Apps and Settings open as from the bar, and the interface
+                // comes back with them (FullScreenPolicy.mustShow).
+                if hidden, controlsHandleOn, reveal == nil, !settingsOpen, tour == nil, !overlayShown {
+                    ControlsHandle(room: geo.size, clear: insets, keyboardUp: keyboardShown, zoomScale: zoom.zoom.scale,
+                                   keyboard: { overlay.toggleKeyboard() },
+                                   apps: { withAnimation(.easeOut(duration: 0.18)) { drawerOpen = true } },
+                                   zoomReset: { zoom.reset() },
+                                   exit: { showChrome(by: "the controls handle") },
+                                   settings: { openSettings() })
                         .transition(.opacity)
                 }
                 // Files and photos (FileChip, docs/files-plan.md §10): the clipboard chip's place and rules,

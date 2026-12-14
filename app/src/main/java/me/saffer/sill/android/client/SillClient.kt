@@ -23,10 +23,13 @@ import me.saffer.sill.android.crypto.PairLink
 import me.saffer.sill.android.crypto.SafeText
 import me.saffer.sill.android.crypto.Tls
 import me.saffer.sill.android.crypto.DialException
+import me.saffer.sill.android.net.ConnectionList
+import me.saffer.sill.android.net.ConnectionPrefs
 import me.saffer.sill.android.net.DialOrder
 import me.saffer.sill.android.net.Dialer
 import me.saffer.sill.android.net.Endpoint
 import me.saffer.sill.android.net.LinkStats
+import me.saffer.sill.android.net.MacSnapshots
 import me.saffer.sill.android.net.PairOutcome
 import me.saffer.sill.android.net.Pairer
 import me.saffer.sill.android.net.SavedMac
@@ -71,6 +74,9 @@ class CursorSprite(val image: ImageBitmap, val hotX: Float, val hotY: Float, val
 class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Events {
     private val main = Handler(Looper.getMainLooper())
     private val store = SavedMacs(app)
+
+    // Before the connect screen reads them: one record per Mac, whatever an earlier build kept.
+    init { retire(ConnectionList.duplicatesToRetire(store.all())) }
     val decoder = VideoDecoder(this)
 
     sealed class Phase {
@@ -258,6 +264,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 when (outcome) {
                     is PairOutcome.Failed -> pairError = outcome.message
                     is PairOutcome.Paired -> {
+                        retire(ConnectionList.retiredBy(outcome.mac, store.all()))
                         savedMacs = store.all()
                         connect(outcome.mac)
                     }
@@ -341,6 +348,23 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         discovery.serviceType = type
         discovery.endpointOverride = override
         discovery.start()
+    }
+
+    /**
+     * Drops saved records of a Mac whose key was made again (ConnectionList.retiredBy and
+     * duplicatesToRetire): their pictures go, their groups pass to the record kept.
+     */
+    private fun retire(retired: Map<String, String>) {
+        if (retired.isEmpty()) return
+        val prefs = ConnectionPrefs(app)
+        var groups = prefs.groups
+        for ((old, new) in retired) {
+            groups = ConnectionList.carryingGroup(old, new, groups)
+            MacSnapshots.remove(app, old)
+        }
+        prefs.groups = groups
+        store.removeAll(retired.keys)
+        Log.i("SillSaved", "retired ${retired.size} saved record(s) of a Mac paired again under a new key")
     }
 
     fun forget(mac: SavedMac) {
@@ -811,6 +835,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 infoIssuedAt = info.issuedAt,
             )
         }
+        store.byID(info.macID)?.let { retire(ConnectionList.retiredBy(it, store.all())) }
         savedMacs = store.all()
         currentMac = store.byID(info.macID)
     }

@@ -2,6 +2,10 @@ fn main() {
     println!("cargo:rerun-if-changed=app.manifest");
     println!("cargo:rerun-if-changed=app.rc");
     println!("cargo:rerun-if-changed=assets");
+    println!("cargo:rerun-if-env-changed=SILL_BUILD");
+    println!("cargo:rerun-if-env-changed=SILL_UPDATE_TEST_KEY");
+    println!("cargo:rerun-if-env-changed=SILL_UPDATE_TEST_FEED");
+    println!("cargo:rerun-if-env-changed=SILL_UPDATE_TEST_FAIL_START");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         // Only the view child resolves these imports. The host, service, setup
         // and secure helper must start even when the viewer runtime is absent.

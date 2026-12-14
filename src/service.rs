@@ -75,8 +75,34 @@ pub enum Request {
     SendSas,
     /// Windows Firewall's Sill rule follows the installed host's port (Settings › Remote Access).
     Firewall { port: u16 },
+    /// Stage, re-verify, and launch `update-apply` from a downloaded update folder.
+    Update { path: String },
     Status,
     Version,
+}
+/// Strict validation for `Request::Update.path`: Windows absolute drive path, <= 512 chars,
+/// no `..`, no UNC or `\\?\` / `\\.\` prefixes, no control characters.
+pub fn valid_update_path(path: &str) -> bool {
+    if path.is_empty()
+        || path.len() > 512
+        || path.chars().count() > 512
+        || path.bytes().any(|b| b < 0x20 || b == 0x7f)
+    {
+        return false;
+    }
+    if path.starts_with(r"\\") || path.starts_with("//") {
+        return false;
+    }
+    let bytes = path.as_bytes();
+    if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'\\' {
+        return false;
+    }
+    // Reject extra colons (alternate data streams) and any `.` / `..` segments or forward slashes.
+    let rest = &path[3..];
+    if rest.is_empty() || rest.contains(':') || rest.contains('/') {
+        return false;
+    }
+    !rest.split('\\').any(|seg| seg == ".." || seg == ".")
 }
 impl Request {
     pub fn on(mode: Mode) -> Self {
@@ -99,6 +125,7 @@ impl Request {
         let keys: &[&str] = match request {
             Self::DisplayOn { .. } => &["command", "width", "height", "fps"],
             Self::Firewall { .. } => &["command", "port"],
+            Self::Update { .. } => &["command", "path"],
             _ => &["command"],
         };
         ensure!(
@@ -107,6 +134,9 @@ impl Request {
         );
         if let Self::Firewall { port } = request {
             ensure!((1024..=65535).contains(&port), "port 1024..65535 required");
+        }
+        if let Self::Update { ref path } = request {
+            ensure!(valid_update_path(path), "invalid update folder path");
         }
         if let Self::DisplayOn { width, height, fps } = request {
             ensure!(
@@ -258,7 +288,12 @@ mod platform {
         }
     }
     pub async fn exchange(request: &Request) -> Result<Response> {
-        tokio::time::timeout(Duration::from_secs(20), async {
+        let timeout = if matches!(request, Request::Update { .. }) {
+            Duration::from_secs(120)
+        } else {
+            Duration::from_secs(20)
+        };
+        tokio::time::timeout(timeout, async {
             let start = Instant::now();
             let mut pipe =
                 loop {
@@ -277,7 +312,11 @@ mod platform {
                 };
             if matches!(
                 request,
-                Request::SecureOn | Request::SecureOff | Request::SendSas | Request::Firewall { .. }
+                Request::SecureOn
+                    | Request::SecureOff
+                    | Request::SendSas
+                    | Request::Firewall { .. }
+                    | Request::Update { .. }
             ) {
                 crate::secure::verify_broker_server(HANDLE(pipe.as_raw_handle()))?;
             }
@@ -460,6 +499,22 @@ mod platform {
                     tokio::task::spawn_blocking(move || crate::install::set_firewall_port(port)).await??;
                     tracing::info!(port, "firewall rule moved");
                 }
+                Request::Update { path } => {
+                    tokio::task::spawn_blocking(move || crate::update::service_side::handle(&path))
+                        .await??;
+                    tracing::info!("update staged and update-apply started");
+                    return Ok(Response {
+                        ok: true,
+                        version: 1,
+                        enabled: self.mode.is_some(),
+                        device: None,
+                        mode: self.mode,
+                        note: None,
+                        secure_pipe: None,
+                        secure_token: None,
+                        secure_pid: None,
+                    });
+                }
                 Request::Status | Request::Version => {}
             }
             Ok(self.response(None))
@@ -536,7 +591,11 @@ mod platform {
                     let mut session = None;
                     if matches!(
                         request,
-                        Request::SecureOn | Request::SecureOff | Request::SendSas | Request::Firewall { .. }
+                        Request::SecureOn
+                            | Request::SecureOff
+                            | Request::SendSas
+                            | Request::Firewall { .. }
+                            | Request::Update { .. }
                     ) {
                         let (verified_pid, verified_session) = crate::secure::verify_client(
                             HANDLE(server.as_raw_handle()),
@@ -554,7 +613,11 @@ mod platform {
                     if cleanup_pending
                         && !matches!(
                             request,
-                            Request::SecureOn | Request::SecureOff | Request::SendSas | Request::Firewall { .. }
+                            Request::SecureOn
+                                | Request::SecureOff
+                                | Request::SendSas
+                                | Request::Firewall { .. }
+                                | Request::Update { .. }
                         ) =>
                 {
                     broker.response(Some("driver cleanup pending; retry".into()))
@@ -687,10 +750,16 @@ mod tests {
             Request::SecureOff,
             Request::SendSas,
             Request::Firewall { port: 7460 },
+            Request::Update {
+                path: r"C:\Users\alice\AppData\Local\SillWindows\update\12".into(),
+            },
         ] {
             let line = format!("{}\n", serde_json::to_string(&r).unwrap());
             assert_eq!(Request::parse(line.as_bytes()).unwrap(), r);
         }
+        let long_path = format!(r"C:\{}", "a".repeat(510));
+        let long_req = format!("{{\"command\":\"update\",\"path\":\"{}\"}}\n", long_path.replace('\\', "\\\\"));
+        assert!(Request::parse(long_req.as_bytes()).is_err());
         for bad in [
             "{\"command\":\"display_on\",\"width\":0,\"height\":800,\"fps\":60}\n",
             "{\"command\":\"status\",\"path\":\"x\"}\n",
@@ -699,6 +768,13 @@ mod tests {
             "{\"command\":\"firewall\",\"port\":80}\n",
             "{\"command\":\"firewall\"}\n",
             "{\"command\":\"firewall\",\"port\":7460,\"exe\":\"x\"}\n",
+            "{\"command\":\"update\"}\n",
+            "{\"command\":\"update\",\"path\":\"\"}\n",
+            "{\"command\":\"update\",\"path\":\"relative\\\\dir\"}\n",
+            "{\"command\":\"update\",\"path\":\"C:\\\\Users\\\\..\\\\etc\"}\n",
+            "{\"command\":\"update\",\"path\":\"\\\\\\\\server\\\\share\\\\update\"}\n",
+            "{\"command\":\"update\",\"path\":\"\\\\\\\\?\\\\C:\\\\update\"}\n",
+            "{\"command\":\"update\",\"path\":\"C:\\\\update\",\"extra\":1}\n",
         ] {
             assert!(Request::parse(bad.as_bytes()).is_err());
         }

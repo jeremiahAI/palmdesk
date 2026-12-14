@@ -33,18 +33,29 @@ object KeyboardSlide {
     }
 
     /**
-     * The slide from `current`: unchanged while the anchor is in view, else the least move that brings it
-     * back, `margin` clear of the keyboard and of the pane's top; never down, and never more than the
-     * keyboard covers. No keyboard: none.
+     * The slide that hides nothing: the picture up through the empty band above it (a letterboxed picture,
+     * upright) until its bottom sits on the keyboard, never past the pane's top. So the whole picture shows
+     * above the keyboard whenever it fits, with or without a text field to follow.
      */
-    fun offset(anchor: Span?, current: Double, paneH: Double, keyboard: Double, margin: Double): Double {
+    fun freeLift(picture: Span?, paneH: Double, keyboard: Double): Double {
+        if (picture == null || keyboard <= 0 || paneH <= 0) return 0.0
+        return min(picture.bottom - (paneH - keyboard), picture.top).coerceAtLeast(0.0)
+    }
+
+    /**
+     * The slide from `current`: unchanged while the anchor is in view, else the least move that brings it
+     * back, `margin` clear of the keyboard and of the pane's top; never down, never less than [freeLift]
+     * of `picture`, and never more than the keyboard covers. No keyboard: none.
+     */
+    fun offset(anchor: Span?, current: Double, paneH: Double, keyboard: Double, margin: Double, picture: Span? = null): Double {
         if (keyboard <= 0 || paneH <= 0) return 0.0
         val cap = min(keyboard, paneH)
-        anchor ?: return current.coerceIn(0.0, cap)
+        val free = freeLift(picture, paneH, keyboard)
+        anchor ?: return maxOf(current, free).coerceIn(0.0, cap)
         val keyboardTop = paneH - keyboard
         var o = current
         if (anchor.bottom - o > keyboardTop - margin) o = anchor.bottom + margin - keyboardTop
         if (anchor.top - o < margin) o = anchor.top - margin
-        return o.coerceIn(0.0, cap)
+        return maxOf(o, free).coerceIn(0.0, cap)
     }
 }

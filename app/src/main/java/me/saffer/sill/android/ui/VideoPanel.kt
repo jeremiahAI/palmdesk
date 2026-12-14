@@ -128,7 +128,7 @@ fun VideoPanel(
         fun span(f: TextFocus.Frame?) = f?.let { KeyboardSlide.Span(y(it.y), y(it.bottom)) }
         val tap = press?.let { (_, py) -> KeyboardSlide.Span(y(py) - margin * 1.5, y(py) + margin * 2) }
         val anchor = if (focus?.editable == true) KeyboardSlide.anchor(span(focus.field), span(focus.caret), tap, h - keyboard - 2 * margin) else null
-        KeyboardSlide.offset(anchor, kept[0], h, keyboard.toDouble(), margin)
+        KeyboardSlide.offset(anchor, kept[0], h, keyboard.toDouble(), margin, picture = KeyboardSlide.Span(y(0.0), y(1.0)))
     }
     kept[0] = slide
     val shown by animateFloatAsState(slide.toFloat(), tween(220), label = "keyboard slide")

@@ -12,6 +12,21 @@ class KeyboardSlideTest {
     // A 1000 px pane with a 400 px keyboard: 600 px above it, 10 px margin.
     private fun slide(a: Span?, current: Double = 0.0, keyboard: Double = 400.0) = KeyboardSlide.offset(a, current, 1000.0, keyboard, 10.0)
 
+    // A 1000-high pane, the picture letterboxed at 300..700, a 400 keyboard (top at 600).
+    @Test fun theLetterboxedPictureSitsOnTheKeyboard() {
+        assertEquals(100.0, KeyboardSlide.offset(null, 0.0, 1000.0, 400.0, 12.0, picture = Span(300.0, 700.0)), 1e-9)
+    }
+    @Test fun neverPastThePaneTop() =
+        assertEquals(100.0, KeyboardSlide.freeLift(Span(100.0, 900.0), 1000.0, 600.0), 1e-9)
+    @Test fun aPictureAlreadyClearIsLeft() =
+        assertEquals(0.0, KeyboardSlide.freeLift(Span(0.0, 500.0), 1000.0, 400.0), 1e-9)
+    @Test fun aFieldNeedingMoreStillWins() {
+        // The field at 760..800 needs 212 (800 + 12 - 600); the free lift is 100.
+        assertEquals(212.0, KeyboardSlide.offset(Span(760.0, 800.0), 0.0, 1000.0, 400.0, 12.0, picture = Span(300.0, 700.0)), 1e-9)
+    }
+    @Test fun aFieldNeedingLessKeepsTheFreeLift() =
+        assertEquals(100.0, KeyboardSlide.offset(Span(350.0, 380.0), 0.0, 1000.0, 400.0, 12.0, picture = Span(300.0, 700.0)), 1e-9)
+    @Test fun noKeyboardNoLift() = assertEquals(0.0, KeyboardSlide.offset(null, 50.0, 1000.0, 0.0, 12.0, picture = Span(300.0, 700.0)), 1e-9)
     @Test fun keysStripWhereThePictureKeepsAThird() {
         assertEquals(true, KeyboardSlide.keysStripFits(2340.0, 900.0, 150.0))
         assertEquals("a short landscape phone: no strip", false, KeyboardSlide.keysStripFits(1080.0, 600.0, 150.0))

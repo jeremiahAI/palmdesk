@@ -1573,6 +1573,7 @@ impl Drop for SessionGuard {
                     arrived: self.host.lock_snapshot(),
                     session: self.id,
                     clip: None,
+                    away: false,
                     output,
                     done,
                 });
@@ -1831,7 +1832,8 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     let result=async {
         loop {
             // A kind 32 may carry an image only once this connection subscribed for images (the Mac's rule).
-            let read=Message::read_capped(&mut reader,|k| if k==kind::CLIPBOARD && clipboard_images {wire::CLIPBOARD_CAP} else {wire::CLIENT_CAP});
+            let images=clipboard_images;
+            let read=Message::read_capped(&mut reader,move |k| if k==kind::CLIPBOARD && images {wire::CLIPBOARD_CAP} else {wire::CLIENT_CAP});
             tokio::pin!(read);
             let msg=loop {tokio::select! {
                 result=&mut read=>break result?,

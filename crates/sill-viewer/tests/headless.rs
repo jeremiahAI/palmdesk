@@ -99,7 +99,8 @@ impl session::Observer for LiveObserver {
             | session::Event::Receipt(_)
             | session::Event::Thumbnail(..)
             | session::Event::AppIcon(..)
-            | session::Event::Apps(_) => {}
+            | session::Event::Apps(_)
+            | session::Event::Settings(_) => {}
         }
         Ok(())
     }

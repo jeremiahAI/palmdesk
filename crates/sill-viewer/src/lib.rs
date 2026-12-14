@@ -9,6 +9,7 @@ pub mod input;
 pub mod keymap;
 pub mod pair;
 pub mod session;
+pub mod stream_settings;
 pub mod video;
 
 #[cfg(windows)]

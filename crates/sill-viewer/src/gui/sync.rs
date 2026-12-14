@@ -70,7 +70,7 @@ impl Sync {
     }
 }
 impl App {
-    fn host_name(&self) -> String {
+    pub(super) fn host_name(&self) -> String {
         self.host.as_ref().map(|h| h.name.clone()).unwrap_or_else(|| "the device".into())
     }
     pub(super) fn in_front(&self) -> bool {

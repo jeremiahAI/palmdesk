@@ -13,6 +13,7 @@ pub mod source_picker;
 mod still;
 mod clip;
 mod sync;
+pub mod stream_panel;
 pub mod this_pc;
 mod ui;
 
@@ -95,6 +96,8 @@ const ONE: usize = 221;
 const STATS: usize = 222;
 const NEXT_DISPLAY: usize = 225;
 const STOP_RECONNECT: usize = 226;
+/// The toolbar's Stream settings button: the host's settings, from here.
+const STREAM_SETTINGS: usize = 250;
 /// The reconnect overlay's surface: a child window, because the lost session's
 /// swapchain can keep covering the stream window's own painting.
 const RECONNECT_SURFACE: usize = 227;
@@ -546,6 +549,11 @@ struct App {
     sync: sync::Sync,
     /// When the display indicator last changed number, for its accent flash.
     display_changed: Option<Instant>,
+    /// Stream settings: the host's kind 16, this window's unanswered picks, and what the panel shows.
+    ledger: crate::stream_settings::Ledger,
+    ledger_since: Instant,
+    settings_problem: Option<String>,
+    panel_view: Option<crate::stream_settings::View>,
 }
 impl App {
     fn frame_path(&self) -> PathBuf {
@@ -1129,6 +1137,10 @@ impl App {
         self.cancel_connect = Arc::new(AtomicBool::new(false));
         self.generation += 1;
         let generation = self.generation;
+        stream_panel::close();
+        self.ledger.reset();
+        self.ledger_since = Instant::now();
+        self.settings_problem = None;
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         self.commands = Some(tx);
         self.host = Some(host.clone());
@@ -1561,6 +1573,7 @@ impl App {
             ("Shortcuts", MAC),
             ("Exact", EXACT),
             ("Capture keyboard (Ctrl+left-Alt releases)", CAPTURE),
+            ("Stream settings", STREAM_SETTINGS),
             ("Full screen", FULLSCREEN),
             ("Sound", sync::SPEAKER),
             ("Round-trip latency", 0),
@@ -1615,6 +1628,63 @@ impl App {
         self.layout_toolbar(false)
     }
 
+    fn stream_view(&self) -> crate::stream_settings::View {
+        crate::stream_settings::View::new(
+            &self.ledger,
+            &self.host_name(),
+            self.ledger_since.elapsed() > Duration::from_secs(4),
+            self.settings_problem.as_deref(),
+        )
+    }
+    /// The toolbar's Stream settings button: opens the panel under it, or closes it.
+    fn stream_settings(&mut self) -> Result<()> {
+        if stream_panel::is_open() {
+            stream_panel::close();
+            return Ok(());
+        }
+        if !stream_panel::should_open() || self.commands.is_none() {
+            return Ok(());
+        }
+        let Some(button) = self.toolbar_button(STREAM_SETTINGS) else { return Ok(()) };
+        self.release();
+        let mut anchor = RECT::default();
+        unsafe {
+            GetWindowRect(button, &mut anchor)?;
+        }
+        let view = self.stream_view();
+        self.panel_view = Some(view.clone());
+        stream_panel::show(self.hwnd, anchor, view, self.theme.dpi)?;
+        self.invalidate_toolbar_button(STREAM_SETTINGS);
+        Ok(())
+    }
+    /// The ledger moved or time passed: the panel shows the new view, if it changed.
+    fn refresh_stream_panel(&mut self) {
+        if !stream_panel::is_open() {
+            return;
+        }
+        let view = self.stream_view();
+        if self.panel_view.as_ref() != Some(&view) {
+            self.panel_view = Some(view.clone());
+            stream_panel::update(view);
+        }
+    }
+    /// A pick from the panel, or the panel closing.
+    fn stream_pick(&mut self, field: usize, raw: i64) {
+        use crate::stream_settings::{Field, Value1};
+        if field == stream_panel::CLOSED {
+            self.panel_view = None;
+            self.invalidate_toolbar_button(STREAM_SETTINGS);
+            return;
+        }
+        let Some(field) = Field::from_index(field) else { return };
+        let value = Value1::decode(field, raw);
+        if let Some(change) = self.ledger.pick(field, value, sill_core::wire::now()) {
+            tracing::info!(%change, "stream setting");
+            self.settings_problem = None;
+            self.send(Command::ChangeSettings(change));
+        }
+        self.refresh_stream_panel();
+    }
     fn toolbar_button(&self, id: usize) -> Option<HWND> {
         self.toolbar
             .iter()
@@ -1670,6 +1740,7 @@ impl App {
             if shows_display { 56 } else { 0 },
             78,
             56,
+            28,
             28,
             28,
             if self.sync.speaker() == crate::sound::Speaker::Hidden { 0 } else { 28 },
@@ -2332,6 +2403,7 @@ impl App {
             sync::SPEAKER => self.speaker_click(),
             sync::MUTE_MENU => self.toggle_mute(),
             sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
+            STREAM_SETTINGS => self.stream_settings()?,
             FULLSCREEN => self.fullscreen()?,
             CAPTURE => {
                 if self.capture.load(Ordering::Acquire) {
@@ -2831,8 +2903,29 @@ impl App {
                     Event::Thumbnail(id, jpeg) => source_picker::thumbnail(id, &jpeg),
                     Event::AppIcon(bundle, png) => source_picker::app_icon(bundle, &png),
                     Event::Apps(apps) => source_picker::apps(apps),
+                    Event::Settings(v) => {
+                        if let Some(state) = crate::stream_settings::HostState::parse(&v) {
+                            let refused = self.ledger.receive(state);
+                            if let Some(field) = refused.first() {
+                                self.settings_problem = Some(format!(
+                                    "{} kept its {} as it was.",
+                                    self.host_name(),
+                                    match field {
+                                        crate::stream_settings::Field::Bitrate => "quality",
+                                        crate::stream_settings::Field::CaptureScale => "resolution",
+                                        crate::stream_settings::Field::MaxFps => "frame rate",
+                                        crate::stream_settings::Field::PrioritizeSpeed => "encoding speed",
+                                        crate::stream_settings::Field::VirtualDisplay => "virtual display setting",
+                                        crate::stream_settings::Field::SendAudio => "sound setting",
+                                    }
+                                ));
+                            }
+                            self.refresh_stream_panel();
+                        }
+                    }
                 },
                 UiEvent::Ended(g, ended) if g == self.generation => {
+                    stream_panel::close();
                     let Ended {
                         reason,
                         pairing_needed,
@@ -3647,6 +3740,7 @@ impl App {
                     .as_ref()
                     .is_some_and(|h| h.key_mode == KeyMode::Exact),
                 CAPTURE => self.capture.load(Ordering::Acquire),
+                STREAM_SETTINGS => stream_panel::is_open(),
                 _ => false,
             };
             if id == MAC || id == EXACT || selected {
@@ -3673,6 +3767,13 @@ impl App {
                 ),
                 FULLSCREEN => t.icon(dc, "\u{e740}", r, 14., p.text),
                 sync::SPEAKER => self.draw_speaker(dc, r, bg),
+                STREAM_SETTINGS => t.icon(
+                    dc,
+                    "\u{e9e9}",
+                    r,
+                    14.,
+                    if selected { p.accent } else { p.text },
+                ),
                 NEXT_DISPLAY => {
                     // Monitor glyph and n/N; the number flashes accent as it changes.
                     let flash = self.display_changed.map_or(0., |at| {
@@ -4014,6 +4115,7 @@ impl App {
                 return Ok(None);
             }
             CAPTURE_READY => self.capture_ready()?,
+            stream_panel::PICK => self.stream_pick(w.0, l.0 as i64),
             MENU_DONE => {
                 self.menu_open = false;
                 self.menu_exiting = true;
@@ -4062,8 +4164,12 @@ impl App {
                         && point.y < self.theme.d(100.)
                         && point.x >= 0
                         && point.x < self.settings.lock().map(|s| s.size[0]).unwrap_or(0) as i32;
-                    if top || self.menu_open || source_picker::is_open() {
+                    let panel = stream_panel::is_open();
+                    if top || self.menu_open || source_picker::is_open() || panel {
                         self.toolbar_seen = Instant::now();
+                    }
+                    if self.ledger.expire(sill_core::wire::now()) || panel {
+                        self.refresh_stream_panel();
                     }
                     self.show_toolbar(crate::design::toolbar_visible(
                         self.commands.is_some() && self.frame != [0, 0],
@@ -4763,6 +4869,10 @@ fn run_window(
         desktop_active: false,
         sync,
         display_changed: None,
+        ledger: Default::default(),
+        ledger_since: Instant::now(),
+        settings_problem: None,
+        panel_view: None,
     }));
     let state = Box::new(WindowState {
         app,

@@ -345,6 +345,8 @@ pub enum Command {
     SendAudio,
     /// Kind 7: open an installed app by its bundle ID; the host shows its window.
     Launch(String),
+    /// Kind 17: one stream setting, as `stream_settings::Ledger::pick` made it.
+    ChangeSettings(serde_json::Value),
     Redraw,
     RecreateDevice,
     Disconnect,
@@ -380,6 +382,8 @@ pub enum Event {
     AppIcon(String, Vec<u8>),
     /// Kind 5: the apps the host can open.
     Apps(Vec<crate::source_picker::App>),
+    /// Kind 16, whole, for the stream settings panel.
+    Settings(serde_json::Value),
 }
 pub trait Observer {
     fn event(&mut self, event: Event) -> Result<()>;
@@ -608,6 +612,7 @@ where
                     },
                     Some(Command::NextDisplay)=>if ready {send(&tx,Message::new(kind::NEXT_DISPLAY,vec![])).await?;},
                     Some(Command::Launch(bundle))=>if ready {send(&tx,Message::json(kind::LAUNCH_APP,&serde_json::json!({"bundleID":bundle}))?).await?;},
+                    Some(Command::ChangeSettings(change))=>if ready {send(&tx,Message::json(kind::CHANGE_SETTINGS,&change)?).await?;},
                     Some(Command::KeyMode(mode))=>{host.key_mode=mode;if let Some(s)=store {s.upsert(host.clone())?;}},
                     Some(Command::Mute(muted))=>{host.muted=muted;if let Some(s)=store {s.upsert(host.clone())?;}},
                     Some(Command::Clipboard(payload,receipt))=>if ready {
@@ -651,7 +656,7 @@ where
                         let start=Instant::now();let result=p.frame(&m.payload).and_then(|mut bytes|{if need_key {let mut all=p.annex_b();all.append(&mut bytes);bytes=all;}decoder.decode(&bytes,m.timestamp)});
                         match result {Ok(n)=>{decode_ms.push(start.elapsed().as_secs_f64()*1000.);times.frames_decoded+=n as u64;if n>0{first_decoded.get_or_insert_with(Instant::now);last_decoded_at=Instant::now();if m.keyframe{need_key=false;recovery.picture_back(elapsed);}}},Err(e)=>{if e.is::<crate::video::FatalPresentation>() {return Err(e);}need_key=true;decoder.reset();decoder_resets+=1;recovery.interrupted(elapsed);}}
                     },
-                    kind::HOST_SETTINGS=>{if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&m.payload){host.os=crate::keymap::HostOs::from_wire(v["os"].as_str());host.platform=v["os"].as_str().map(str::to_owned);if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;ui.observer.event(Event::Sound(crate::sound::HostSound::from_settings(&v)))?;}
+                    kind::HOST_SETTINGS=>{if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&m.payload){host.os=crate::keymap::HostOs::from_wire(v["os"].as_str());host.platform=v["os"].as_str().map(str::to_owned);if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;ui.observer.event(Event::Sound(crate::sound::HostSound::from_settings(&v)))?;ui.observer.event(Event::Settings(v))?;}
                         if let Some(s)=store{s.upsert(host.clone())?;}}},
                     kind::MAC_INFO=>{if host.apply_info(&m.payload).unwrap_or(false) {if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;}
                         if let Some(s)=store {s.upsert(host.clone())?;}}},

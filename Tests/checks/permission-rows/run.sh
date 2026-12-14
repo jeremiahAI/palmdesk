@@ -1,5 +1,5 @@
 #!/bin/bash
-# RemovableVolumesPermission (Sources/SillMenuBar): what Settings › Permissions says of Removable
+# RemovableVolumesPermission (Sources/SillMenuBar): what Sill › This Mac says of Removable
 # Volumes in each of macOS's answers, and the files section's warning while it is refused (AGENT-RULES
 # rule 16). Compiled on its own with swiftc (the standard library only).
 #   Tests/checks/permission-rows/run.sh             compile and run the check

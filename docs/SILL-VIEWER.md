@@ -77,6 +77,9 @@ An input script is a JSON array. Each `delay` is seconds after the preceding eve
 (or after connection for the first); each `event` is an exact InputEvent wire JSON
 value. Script keys are already mapped: the test mode sends them as written.
 
+`--picture <file.png>` also writes the session's last keyframe decoded on its own: the picture a
+device tile keeps when a stream window's session ends (`TilePictures`, issue #116).
+
 ```json
 [
   {"delay": 0.5, "event": {"pointer": {"_0": "move", "x": 0.5, "y": 0.5}}},

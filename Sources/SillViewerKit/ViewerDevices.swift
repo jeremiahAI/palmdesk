@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 struct ViewerDevice: Identifiable, Equatable {
     let id: String
@@ -89,6 +90,14 @@ enum ViewerDevices {
         if platform.contains("mac") { return "desktopcomputer" }
         if platform.contains("win") { return "pc" }
         return "desktopcomputer"
+    }
+    /// Each kind of device's colour (tiles, rows, the inspector): Macs blue, PCs teal, iPhones and iPads pink.
+    static func tint(platform: String?) -> Color {
+        switch symbol(platform: platform) {
+        case "pc": .teal
+        case "iphone", "ipad": .pink
+        default: .blue
+        }
     }
     static func pairingCode(_ raw: String) -> String {
         let digits = Array(raw.filter { $0.isASCII && $0.isNumber }.prefix(12))

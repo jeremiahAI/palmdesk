@@ -3,18 +3,45 @@ import AppKit
 /// The app menu, shown whenever Sill has a Dock icon (AppPresence). An accessory app (Show in Dock off) has no menu bar,
 /// but AppKit still routes key equivalents through the main menu, so without this ⌘C, ⌘A, ⌘F,
 /// ⌘W and ⌘Q would do nothing in the Settings and Log windows.
+///
+/// Sill, File, Edit, View, Stream, Hosting, Window and Help (the one-window design, 2026-12-13). View's sections are ⌘1–3;
+/// Stream's items work only while a stream window is key (AppDelegate.validateMenuItem); zoom has no ⌘+, ⌘- or ⌘0, which
+/// belong to the remote screen (pinch zooms, a two-finger double tap fits). Hosting's and Stream › Source's submenus are
+/// filled as they open (AppDelegate's NSMenuDelegate).
 enum MainMenu {
+    /// The submenus AppDelegate fills each time they open.
+    enum Dynamic: Int { case source = 1, copyAddress, connectTo }
+
     @MainActor
-    static func make() -> NSMenu {
+    static func make(delegate: NSMenuDelegate) -> NSMenu {
         let main = NSMenu()
 
         let sill = submenu(in: main, title: "Sill")
         sill.addItem(withTitle: "About Sill", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        sill.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
         sill.addItem(.separator())
-        sill.addItem(withTitle: "Connect to a Device…", action: #selector(AppDelegate.showDevices(_:)), keyEquivalent: "k")
         sill.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
         sill.addItem(.separator())
+        let services = sill.addItem(withTitle: "Services", action: nil, keyEquivalent: "")
+        services.submenu = NSMenu(title: "Services")
+        NSApp.servicesMenu = services.submenu
+        sill.addItem(.separator())
+        sill.addItem(withTitle: "Hide Sill", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        sill.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+            .keyEquivalentModifierMask = [.command, .option]
+        sill.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        sill.addItem(.separator())
         sill.addItem(withTitle: "Quit Sill", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        let file = submenu(in: main, title: "File")
+        file.addItem(withTitle: "New Connection…", action: #selector(AppDelegate.newConnection(_:)), keyEquivalent: "n")
+        file.addItem(withTitle: "Connect to Selected", action: #selector(AppDelegate.connectSelected(_:)), keyEquivalent: "o")
+        dynamic(in: file, title: "Connect To", tag: .connectTo, delegate: delegate)
+        file.addItem(.separator())
+        file.addItem(withTitle: "Pair a Device…", action: #selector(AppDelegate.pairDevice(_:)), keyEquivalent: "P")
+        file.addItem(.separator())
+        file.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        file.addItem(withTitle: "Disconnect", action: #selector(AppDelegate.disconnectViewer(_:)), keyEquivalent: "W")
 
         let edit = submenu(in: main, title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
@@ -28,7 +55,7 @@ enum MainMenu {
         let findItem = edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "")
         let find = NSMenu(title: "Find")
         // performFindPanelAction: with the NSFindPanelAction tags, which a text view with a find
-        // bar (the Log window) answers.
+        // bar (Activity's log) answers.
         let actions: [(String, String, NSFindPanelAction)] = [("Find…", "f", .showFindPanel), ("Find Next", "g", .next),
                                                               ("Find Previous", "G", .previous)]
         for (title, key, tag) in actions {
@@ -38,21 +65,54 @@ enum MainMenu {
         findItem.submenu = find
 
         let view = submenu(in: main, title: "View")
-        view.addItem(withTitle: "Exact Keys", action: #selector(AppDelegate.toggleExactKeys(_:)), keyEquivalent: "")
-        view.addItem(withTitle: "Capture Keyboard", action: #selector(AppDelegate.toggleCaptureKeyboard(_:)), keyEquivalent: "")
-        view.addItem(withTitle: "Full Screen", action: #selector(AppDelegate.viewerFullScreen(_:)), keyEquivalent: "")
+        for section in MainSection.allCases {
+            let item = view.addItem(withTitle: section.title, action: #selector(AppDelegate.showSection(_:)),
+                                    keyEquivalent: section.key)
+            item.tag = section.rawValue
+        }
         view.addItem(.separator())
-        // No key equivalents: ⌘+, ⌘- and ⌘0 belong to the remote screen. Pinch zooms too, and a
-        // two-finger double tap goes back to fit (StreamView, ViewerZoom).
+        view.addItem(withTitle: "as Icons", action: #selector(AppDelegate.showDevicesAsIcons(_:)), keyEquivalent: "")
+        view.addItem(withTitle: "as List", action: #selector(AppDelegate.showDevicesAsList(_:)), keyEquivalent: "")
+        view.addItem(withTitle: "Hide Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s")
+            .keyEquivalentModifierMask = [.command, .control]
+        view.addItem(withTitle: "Show Inspector", action: #selector(AppDelegate.toggleInspector(_:)), keyEquivalent: "i")
+            .keyEquivalentModifierMask = [.command, .option]
+        view.addItem(.separator())
+        // No key equivalents: ⌘+, ⌘- and ⌘0 belong to the remote screen.
         view.addItem(withTitle: "Zoom In", action: #selector(AppDelegate.viewerZoomIn(_:)), keyEquivalent: "")
         view.addItem(withTitle: "Zoom Out", action: #selector(AppDelegate.viewerZoomOut(_:)), keyEquivalent: "")
         view.addItem(withTitle: "Zoom to Fit", action: #selector(AppDelegate.viewerZoomToFit(_:)), keyEquivalent: "")
         view.addItem(.separator())
-        view.addItem(withTitle: "Disconnect", action: #selector(AppDelegate.disconnectViewer(_:)), keyEquivalent: "")
+        view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+            .keyEquivalentModifierMask = [.command, .control]
+
+        let stream = submenu(in: main, title: "Stream")
+        dynamic(in: stream, title: "Source", tag: .source, delegate: delegate)
+        stream.addItem(withTitle: "Exact Keys", action: #selector(AppDelegate.toggleExactKeys(_:)), keyEquivalent: "")
+        stream.addItem(withTitle: "Capture Keyboard", action: #selector(AppDelegate.toggleCaptureKeyboard(_:)), keyEquivalent: "")
+        stream.addItem(.separator())
+        stream.addItem(withTitle: "Disconnect", action: #selector(AppDelegate.disconnectViewer(_:)), keyEquivalent: "")
+
+        let hosting = submenu(in: main, title: "Hosting")
+        hosting.addItem(withTitle: "Remote Access", action: #selector(AppDelegate.toggleRemoteAccess(_:)), keyEquivalent: "")
+        dynamic(in: hosting, title: "Copy Address", tag: .copyAddress, delegate: delegate)
+        hosting.addItem(withTitle: "Send Audio", action: #selector(AppDelegate.toggleSendAudio(_:)), keyEquivalent: "")
+        hosting.addItem(withTitle: "Direct Wireless Connection", action: #selector(AppDelegate.toggleDirectWireless(_:)), keyEquivalent: "")
+        hosting.addItem(.separator())
+        hosting.addItem(withTitle: "Privacy & Security…", action: #selector(AppDelegate.showPrivacySettings(_:)), keyEquivalent: "")
 
         let window = submenu(in: main, title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        window.addItem(.separator())
+        window.addItem(withTitle: "Sill", action: #selector(AppDelegate.showMainWindow(_:)), keyEquivalent: "0")
+        window.addItem(.separator())
+        window.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        NSApp.windowsMenu = window
+
+        let help = submenu(in: main, title: "Help")
+        help.addItem(withTitle: "Sill Help", action: #selector(AppDelegate.openHelp(_:)), keyEquivalent: "?")
+        NSApp.helpMenu = help
 
         return main
     }
@@ -63,5 +123,14 @@ enum MainMenu {
         let menu = NSMenu(title: title)
         item.submenu = menu
         return menu
+    }
+
+    @MainActor
+    private static func dynamic(in menu: NSMenu, title: String, tag: Dynamic, delegate: NSMenuDelegate) {
+        let item = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+        let sub = NSMenu(title: title)
+        sub.delegate = delegate
+        sub.identifier = NSUserInterfaceItemIdentifier("sill.dynamic.\(tag.rawValue)")
+        item.submenu = sub
     }
 }

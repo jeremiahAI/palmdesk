@@ -3,7 +3,7 @@ import Foundation
 import AppKit
 #endif
 
-/// Whether screen sharing shows the pairing window (issue #108): Settings › Devices' "Show the
+/// Whether screen sharing shows the pairing window (issue #108): Settings › Privacy & Security' "Show the
 /// pairing window to screen sharing", saved as `showPairingWindowToScreenSharing` (HostSettings).
 /// Pure, so `Tests/checks/pairing-sharing` runs it with swiftc, the window's `NSWindow.SharingType`
 /// for each answer included (`windowSharingType`, below, which PairDeviceWindowController sets: the
@@ -40,8 +40,8 @@ enum PairingWindowSharing: Equatable {
 
     /// The Log's line when the switch changes, and at launch while it is on.
     static func line(on: Bool) -> String {
-        on ? "Pairing window: shown to screen sharing (Settings › Devices); anyone who can see this Mac’s screen remotely can read its code."
-           : "Pairing window: hidden from screen sharing (Settings › Devices)."
+        on ? "Pairing window: shown to screen sharing (Settings › Privacy & Security); anyone who can see this Mac’s screen remotely can read its code."
+           : "Pairing window: hidden from screen sharing (Settings › Privacy & Security)."
     }
 }
 

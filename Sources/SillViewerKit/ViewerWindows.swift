@@ -23,14 +23,37 @@ private enum ViewerStyle {
     static let text = Color(nsColor: adaptive(rgb(0xEEF0F3), .labelColor))
 }
 
+/// The Devices pane's view state, shared by the pane and the app's menus (View › as Icons, as List, Show
+/// Inspector; File › Connect to Selected, New Connection…).
+@MainActor public final class DevicesPaneState: ObservableObject {
+    @Published public var asList = UserDefaults.standard.bool(forKey: "SillDevicesAsList") {
+        didSet { UserDefaults.standard.set(asList, forKey: "SillDevicesAsList") }
+    }
+    @Published public var inspector = UserDefaults.standard.bool(forKey: "SillDevicesInspector") {
+        didSet { UserDefaults.standard.set(inspector, forKey: "SillDevicesInspector") }
+    }
+    @Published public var selection: String?
+    @Published public var search = ""
+    /// Bumped to open Add Device (File › New Connection…).
+    @Published var addRequests = 0
+    /// The devices a stream window is connected to, for their tiles' Streaming badge.
+    @Published var streaming: Set<String> = []
+}
+
 /// Owns every viewer window; host windows have their own lifecycle.
 @MainActor public final class ViewerWindows: NSObject, NSWindowDelegate {
     private var devicesWindow: NSWindow?
     private var streams: [NSWindow: ViewerSession] = [:]
     private let browser: SillClient
+    public let devicesState = DevicesPaneState()
     /// Sill.app's Show in Dock: on, the Dock icon stays when the last viewer window closes; off, it goes
     /// with it (the menu bar app). A change applies at once. Off for any other user of this type.
     public var keepsDockIcon = false { didSet { applyActivationPolicy() } }
+    /// Set by an app with a main window of its own (Sill.app): `showDevices` shows that window's Devices section
+    /// instead of a Connect window. The standalone viewer leaves it nil.
+    public var presentsDevices: (() -> Void)?
+    /// That main window is on screen: it keeps the Dock icon as a viewer window does.
+    public var mainWindowOpen = false { didSet { applyActivationPolicy() } }
     public init(localHostID: String? = nil, recognitionKey: Data? = nil) {
         if let localHostID { SillClient.viewerHostIdentity = (localHostID, recognitionKey) }
         browser = SillClient()
@@ -39,24 +62,57 @@ private enum ViewerStyle {
     }
 
     public func showDevices() {
+        if let presentsDevices { presentsDevices(); return }
         if let window = devicesWindow { present(window); return }
         let window = makeWindow(title: "Connect", size: NSSize(width: 640, height: 460))
         window.minSize = NSSize(width: 520, height: 380)
         window.setFrameAutosaveName("SillConnectWindow")
         window.setFrameUsingName("SillConnectWindow")
         clampRestoredFrame(window)
-        window.backgroundColor = ViewerStyle.windowBackground
-        let hosting = NSHostingView(rootView: DevicesView(client: browser) { [weak self] device, session in
-            self?.open(device: device, session: session)
-        }.tint(ViewerStyle.accent))
+        let hosting = NSHostingView(rootView: devicesView(below: AnyView(EmptyView())))
         hosting.sizingOptions = []
         window.contentView = hosting
         devicesWindow = window
-        browser.startBrowsing()
         present(window)
     }
+
+    /// The Devices pane, for a main window's Devices section; `below` goes under the devices (Sill.app: the
+    /// devices paired with this Mac). Browsing starts with it.
+    public func devicesView(below: AnyView) -> AnyView {
+        browser.startBrowsing()
+        return AnyView(DevicesView(client: browser, state: devicesState, below: below) { [weak self] device, session in
+            self?.open(device: device, session: session)
+        })
+    }
+
+    /// File › New Connection…: the Devices pane's Add Device sheet.
+    public func newConnection() {
+        showDevices()
+        devicesState.addRequests += 1
+    }
+    /// File › Connect to Selected (and Return, double-click).
+    public func connectSelected() {
+        guard let id = devicesState.selection, let device = devices.first(where: { $0.id == id }) else { return }
+        open(device: device)
+    }
+    public var hasSelection: Bool { devicesState.selection.map { id in devices.contains { $0.id == id } } ?? false }
+    /// Every device this viewer knows, by name, for File › Connect To and the status menu's Connect To.
+    public var knownDevices: [(id: String, name: String)] { devices.map { ($0.id, $0.name) } }
+    public func connect(id: String) {
+        guard let device = devices.first(where: { $0.id == id }) else { return }
+        open(device: device)
+    }
+    private var devices: [ViewerDevice] {
+        ViewerDevices.all(client: browser, addressHosts: UserDefaults.standard.string(forKey: ViewerDevices.addressHostsKey) ?? "")
+    }
+
     private func open(device: ViewerDevice?, session existing: ViewerSession? = nil) {
+        // One window per device: a second Connect brings the first forward.
+        if existing == nil, let device, let (window, _) = streams.first(where: { $0.value.device?.id == device.id }) {
+            present(window); return
+        }
         let session = existing ?? ViewerSession(device: device)
+        session.onConnectedChange = { [weak self] in self?.refreshStreaming() }
         let window = makeWindow(title: session.client.state.hostInfo?.name ?? session.name, size: NSSize(width: 1100, height: 720))
         window.minSize = NSSize(width: 700, height: 420)
         window.backgroundColor = .black
@@ -79,6 +135,11 @@ private enum ViewerStyle {
         window.contentView = hosting
         present(window)
         if existing == nil { session.connect() }
+        refreshStreaming()
+    }
+    private func refreshStreaming() {
+        let ids = Set(streams.values.filter { $0.client.state.connected }.compactMap { $0.device?.id })
+        if devicesState.streaming != ids { devicesState.streaming = ids }
     }
     private func clampRestoredFrame(_ window: NSWindow) {
         var frame = window.frame
@@ -104,9 +165,11 @@ private enum ViewerStyle {
         streams.removeValue(forKey: window)?.disconnect()
         if window === devicesWindow { devicesWindow = nil }
         applyActivationPolicy()
+        refreshStreaming()
     }
     private func applyActivationPolicy() {
-        let dock = AppPresence.wantsDockIcon(showInDock: keepsDockIcon, viewerWindowsOpen: !streams.isEmpty || devicesWindow != nil)
+        let dock = AppPresence.wantsDockIcon(showInDock: keepsDockIcon,
+                                             viewerWindowsOpen: !streams.isEmpty || devicesWindow != nil || mainWindowOpen)
         let policy: NSApplication.ActivationPolicy = dock ? .regular : .accessory
         if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
     }
@@ -121,6 +184,18 @@ private enum ViewerStyle {
     public var hasActiveStream: Bool { active != nil }
     public var exactKeys: Bool { active?.exact ?? false }
     public var capturesKeyboard: Bool { active?.capture ?? false }
+    /// Stream › Source: the Desktop, each window the host offers, and the next display, as the stream bar's Source menu.
+    public var sources: [String] {
+        guard let client = active?.client, client.state.connected else { return [] }
+        return ["Desktop"] + client.state.windows.map { "\($0.appName): \($0.title)" } + ["Next Display"]
+    }
+    public func selectSource(_ index: Int) {
+        guard let client = active?.client else { return }
+        let windows = client.state.windows
+        if index == 0 { client.selectSource(.desktop) }
+        else if index - 1 < windows.count { client.selectSource(.window(windows[index - 1].id)) }
+        else { client.nextDisplay() }
+    }
     private var active: ViewerSession? { NSApp.keyWindow.flatMap { streams[$0] } }
 }
 
@@ -136,6 +211,9 @@ private enum ViewerStyle {
     @Published var pairing = false
     var address = ""
     weak var window: NSWindow?
+    /// The window list's owner, told when the connection comes or goes (the Devices pane's Streaming badge).
+    var onConnectedChange: (() -> Void)?
+    private var wasConnected = false
     private var subscription: AnyCancellable?
     private var deadline: Timer?
     /// The client's status when this attempt began: a failure line left over from the last
@@ -152,6 +230,10 @@ private enum ViewerStyle {
         self.device = device
         subscription = client.$state.sink { [weak self] state in
             guard let self else { return }
+            if state.connected != self.wasConnected {
+                self.wasConnected = state.connected
+                DispatchQueue.main.async { self.onConnectedChange?() }
+            }
             if state.connected {
                 self.connecting = false; self.pairing = false; self.deadline?.invalidate()
                 self.window?.title = state.hostInfo?.name ?? self.name
@@ -160,6 +242,7 @@ private enum ViewerStyle {
                         self.device = ViewerDevice(id: info.macID, name: info.name, platform: info.os)
                         self.window?.setFrameAutosaveName("SillStream-\(info.macID)")
                     }
+                    self.streamView.pictureIDs = Set([self.device?.id, info.macID].compactMap { $0 })
                     UserDefaults.standard.set(info.os, forKey: "ViewerPlatform-\(info.macID)")
                     self.rememberAddress(id: info.macID, name: info.name)
                 }
@@ -229,28 +312,29 @@ private enum ViewerStyle {
     func disconnect() {
         deadline?.invalidate(); connecting = false; capture = false
         client.cancelPairing()
-        NotificationCenter.default.post(name: StreamView.willDisconnect, object: client)
         disconnecting = true
-        client.synchronizeInput { [weak self, client] _ in
-            client.disconnect()
-            DispatchQueue.main.async { self?.disconnecting = false }
+        // The tile's picture first: a fresh keyframe, waited for at most 300 ms (StreamView.takePicture).
+        // Held until then: a closed window's session is let go of as this returns.
+        streamView.takePicture { [self, client] in
+            NotificationCenter.default.post(name: StreamView.willDisconnect, object: client)
+            client.synchronizeInput { _ in
+                client.disconnect()
+                DispatchQueue.main.async { self.disconnecting = false }
+            }
         }
     }
     deinit { deadline?.invalidate() }
 }
 
-private struct DevicesView: View {
-    @ObservedObject var client: SillClient
-    let connect: (ViewerDevice?, ViewerSession?) -> Void
-    @State private var addressSession: ViewerSession?
-    @AppStorage(ViewerDevices.addressHostsKey) private var addressHosts = ""
-    private var devices: [ViewerDevice] {
+extension ViewerDevices {
+    /// Every device this viewer knows: nearby (Bonjour), reached by address, and saved pairings, one row per host.
+    @MainActor static func all(client: SillClient, addressHosts: String) -> [ViewerDevice] {
         // A nearby row's OS comes from the host's TXT record (`os`); an older host and a saved
         // row fall back to the OS the host gave when last connected. Never guessed from the name.
-        ViewerDevices.merge(nearby: client.state.hosts.map {
+        merge(nearby: client.state.hosts.map {
             ViewerDevice(id: $0.savedID ?? $0.id, name: $0.name, nearbyID: $0.route == "remote" ? nil : $0.id,
                          platform: $0.os ?? UserDefaults.standard.string(forKey: "ViewerPlatform-\($0.savedID ?? $0.id)"))
-        }, saved: ViewerDevices.decodeAddressHosts(addressHosts).filter { host in
+        }, saved: decodeAddressHosts(addressHosts).filter { host in
             !client.viewerSavedHosts.contains { $0.id == host.id }   // a pairing since: the saved row wins
         }.map {
             ViewerDevice(id: $0.id, name: $0.name, lastConnected: $0.lastConnected,
@@ -260,95 +344,359 @@ private struct DevicesView: View {
                          platform: UserDefaults.standard.string(forKey: "ViewerPlatform-\($0.id)"))
         }, ownID: SillClient.localHost.id, allowSelf: SillClient.allowSelf)
     }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Connect to a device").font(.system(size: 22, weight: .bold))
-                    Text(devices.isEmpty ? "Looking for devices on this network…" : "\(devices.count) \(devices.count == 1 ? "device" : "devices")")
-                        .font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: add) { Label("Add by Address…", systemImage: "plus") }
-                    .buttonStyle(.bordered).keyboardShortcut("n", modifiers: .command)
+
+    /// A tile's one status line: "Nearby", "Saved · 12 hours ago", "By address · yesterday".
+    static func statusLine(_ device: ViewerDevice, streaming: Bool) -> String {
+        if streaming { return device.nearbyID != nil ? "Streaming · Nearby" : "Streaming" }
+        if device.nearbyID != nil { return "Nearby" }
+        let kind = device.address != nil ? "By address" : "Saved"
+        guard let date = device.lastConnected else { return kind }
+        return "\(kind) · \(date.formatted(.relative(presentation: .named)))"
+    }
+}
+
+/// The Devices pane (the one-window design, 2026-12-13): a header with search, icons or list, and Add Device; the
+/// devices nearby, then the saved ones; an inspector (⌥⌘I) for the selected one. A click selects, a double-click or
+/// Return connects. `below` is the app's own section under the devices.
+/// A white symbol on a rounded tile of one colour, lit from above: the sidebar's sections, the panes' headers
+/// and a device's kind (System Settings' look).
+public struct TintedSymbol: View {
+    let symbol: String
+    let tint: Color
+    var size: CGFloat
+    public init(_ symbol: String, tint: Color, size: CGFloat = 22) { self.symbol = symbol; self.tint = tint; self.size = size }
+
+    public var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+            .fill(tint.gradient)
+            .overlay {
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.5, weight: .semibold))
+                    .foregroundStyle(.white)
             }
-            if devices.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "display.2").font(.system(size: 44, weight: .light)).foregroundStyle(ViewerStyle.accent)
-                    Text("No devices yet").font(.system(size: 17, weight: .semibold))
-                    Text("Devices running Sill on this network show up here. To reach one over Tailscale or the internet, add it by address.")
-                        .font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
-                        .multilineTextAlignment(.center).frame(maxWidth: 380)
-                    Button("Add by Address…", action: add).buttonStyle(.borderedProminent)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 180, maximum: 240), spacing: 12)], spacing: 12) {
-                        ForEach(devices) { device in
-                            DeviceTile(device: device) { connect(device, nil) }
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct DevicesView: View {
+    @ObservedObject var client: SillClient
+    @ObservedObject var state: DevicesPaneState
+    let below: AnyView
+    let connect: (ViewerDevice?, ViewerSession?) -> Void
+    @State private var addressSession: ViewerSession?
+    @AppStorage(ViewerDevices.addressHostsKey) private var addressHosts = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var devices: [ViewerDevice] { ViewerDevices.all(client: client, addressHosts: addressHosts) }
+    private var shown: [ViewerDevice] {
+        let q = state.search.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? devices : devices.filter { $0.name.localizedCaseInsensitiveContains(q) }
+    }
+    private var selected: ViewerDevice? { state.selection.flatMap { id in devices.first { $0.id == id } } }
+
+    var body: some View {
+        let all = shown
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                header
+                if devices.isEmpty {
+                    empty
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 22) {
+                            group("Nearby", all.filter { $0.nearbyID != nil })
+                            group("Saved", all.filter { $0.nearbyID == nil })
+                            if all.isEmpty {
+                                Text("No device matches “\(state.search)”.").foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity).padding(.top, 40)
+                            }
+                            below
+                        }.padding(.horizontal, 28).padding(.top, 4).padding(.bottom, 28)
+                    }
+                    .animation(reduceMotion ? .easeOut(duration: 0.15) : .easeOut(duration: 0.2), value: all.map(\.id))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture { state.selection = nil }
+            if state.inspector {
+                Divider()
+                DeviceInspector(device: selected, streaming: selected.map { state.streaming.contains($0.id) } ?? false) {
+                    if let selected { connect(selected, nil) }
+                }
+                .frame(width: 250)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: state.inspector)
+        .onChange(of: state.addRequests) { _, _ in add() }
+        // `item:` hands the sheet the very session it was opened for, so the stream window
+        // it opens watches the client that actually connected.
+        .sheet(item: $addressSession) { session in
+            PairingSheet(client: session.client, cancel: { addressSession = nil; session.disconnect() }, submitted: { session.address = $0 })
+                .onReceive(session.client.$state) { state in
+                    if state.connected && addressSession === session {
+                        addressSession = nil
+                        connect(nil, session)
+                    }
+                }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            TintedSymbol("ipad.and.iphone", tint: .blue, size: 28)
+            Text("Devices").font(.title2.weight(.semibold))
+            Spacer(minLength: 12)
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).imageScale(.small)
+                TextField("Search", text: $state.search).textFieldStyle(.plain)
+                if !state.search.isEmpty {
+                    Button { state.search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 8).frame(width: 170, height: 26)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            Picker("View", selection: $state.asList) {
+                Image(systemName: "square.grid.2x2").help("as Icons").accessibilityLabel("as Icons").tag(false)
+                Image(systemName: "list.bullet").help("as List").accessibilityLabel("as List").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Button { state.inspector.toggle() } label: { Image(systemName: "sidebar.right") }
+                .help(state.inspector ? "Hide Inspector" : "Show Inspector").accessibilityLabel("Inspector")
+            Button(action: add) { Label("Add Device", systemImage: "plus") }
+                .buttonStyle(.borderedProminent)
+        }
+        .controlSize(.regular)
+        .padding(.horizontal, 28).padding(.top, 18).padding(.bottom, 16)
+    }
+
+    private var empty: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "display.2").font(.system(size: 44, weight: .light)).foregroundStyle(Color.blue.opacity(0.55))
+            Text("No devices yet").font(.title3.weight(.semibold))
+            Text("Computers running Sill on this network show up here.").foregroundStyle(.secondary)
+            Button("Add Device…", action: add).buttonStyle(.borderedProminent).padding(.top, 4)
+            below.padding(.top, 24).frame(maxWidth: 560)
+        }
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private func group(_ title: String, _ list: [ViewerDevice]) -> some View {
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("\(list.count)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                        .padding(.horizontal, 6).padding(.vertical, 1).background(.quaternary, in: Capsule())
+                }
+                if state.asList {
+                    VStack(spacing: 0) {
+                        ForEach(Array(list.enumerated()), id: \.element.id) { index, device in
+                            if index > 0 { Divider().padding(.leading, 50) }
+                            DeviceRow(device: device, selected: state.selection == device.id,
+                                      streaming: state.streaming.contains(device.id),
+                                      select: { state.selection = device.id }, connect: { connect(device, nil) })
+                        }
+                    }
+                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 240), spacing: 16)], alignment: .leading, spacing: 16) {
+                        ForEach(list) { device in
+                            DeviceTile(device: device, selected: state.selection == device.id,
+                                       streaming: state.streaming.contains(device.id),
+                                       select: { state.selection = device.id }, connect: { connect(device, nil) })
+                                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
                         }
                     }
                 }
             }
-        }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(ViewerStyle.text).background(Color(nsColor: ViewerStyle.windowBackground))
-            // `item:` hands the sheet the very session it was opened for, so the stream window
-            // it opens watches the client that actually connected.
-            .sheet(item: $addressSession) { session in
-                PairingSheet(client: session.client, cancel: { addressSession = nil; session.disconnect() }, submitted: { session.address = $0 })
-                    .onReceive(session.client.$state) { state in
-                        if state.connected && addressSession === session {
-                            addressSession = nil
-                            connect(nil, session)
-                        }
-                    }
-            }
+        }
     }
+
     private func add() { addressSession = ViewerSession(device: nil) }
+}
+
+/// The dot before a device's status: green nearby, hollow saved, the accent while it streams.
+private struct StatusDot: View {
+    let device: ViewerDevice
+    let streaming: Bool
+    var body: some View {
+        Group {
+            if streaming { Circle().fill(Color.accentColor) }
+            else if device.nearbyID != nil { Circle().fill(Color.green) }
+            else { Circle().strokeBorder(Color.secondary, lineWidth: 1) }
+        }
+        .frame(width: 7, height: 7)
+        .animation(.easeOut(duration: 0.15), value: streaming)
+    }
 }
 
 private struct DeviceTile: View {
     let device: ViewerDevice
+    let selected: Bool
+    let streaming: Bool
+    let select: () -> Void
     let connect: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
     @FocusState private var focused: Bool
-    private var stateLine: String {
-        if device.nearbyID != nil { return "Nearby" }
-        if device.address != nil, let date = device.lastConnected {
-            return "By address · last connected \(date.formatted(.relative(presentation: .named)))"
-        }
-        if let date = device.lastConnected { return "Remote · last connected \(date.formatted(.relative(presentation: .named)))" }
-        return "Saved"
-    }
+    @ObservedObject private var pictures = TilePictures.shared
+    private var tint: Color { ViewerDevices.tint(platform: device.platform) }
+    /// Reachable now or streaming: the tile in full colour; a saved device only, muted.
+    private var live: Bool { device.nearbyID != nil || streaming }
+
     var body: some View {
-        Button(action: connect) {
-            VStack(alignment: .leading, spacing: 0) {
-                Rectangle().fill(ViewerStyle.iconBand).frame(height: 96)
-                    .overlay {
-                        Image(systemName: ViewerDevices.symbol(platform: device.platform))
-                            .font(.system(size: 30)).foregroundStyle(ViewerStyle.text.opacity(0.85))
-                    }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(device.name).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(.tail)
-                    HStack(spacing: 5) {
-                        if device.nearbyID != nil { Circle().fill(.green).frame(width: 5, height: 5) }
-                        Text(stateLine).font(.system(size: 12)).foregroundStyle(ViewerStyle.muted).lineLimit(2)
-                    }
-                }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            }.foregroundStyle(ViewerStyle.text)
-                .background(hovered ? ViewerStyle.accent.opacity(0.12) : ViewerStyle.card)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(hovered || focused ? ViewerStyle.accent.opacity(0.55) : ViewerStyle.stroke, lineWidth: 1)
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                if let picture = pictures.image(for: device.id) {
+                    // The host's screen when its last session ended, cropped to fill the band.
+                    Color.clear
+                        .frame(height: 92)
+                        .overlay {
+                            Image(nsImage: picture).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                                .scaleEffect(hovered && !reduceMotion ? 1.04 : 1)
+                        }
+                        .clipped()
+                        .saturation(live ? 1 : 0.6)
+                        .accessibilityHidden(true)
+                } else {
+                    Rectangle()
+                        .fill(LinearGradient(colors: [tint.opacity(live ? 0.42 : 0.2), tint.opacity(live ? 0.14 : 0.06)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(height: 92)
+                        .overlay {
+                            Image(systemName: ViewerDevices.symbol(platform: device.platform))
+                                .font(.system(size: 34, weight: .regular))
+                                .foregroundStyle(live ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(.secondary))
+                                .scaleEffect(hovered && !reduceMotion ? 1.06 : 1)
+                        }
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }.buttonStyle(.plain).focused($focused)
-            .onKeyPress(.return) { connect(); return .handled }
-            .onHover { hovered = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovered)
-            .contextMenu { Button("Connect", action: connect) }
-            .accessibilityHint("Connect to this device")
+                if streaming {
+                    Label("Streaming", systemImage: "play.fill")
+                        .font(.caption2.weight(.semibold)).labelStyle(.titleAndIcon)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color.accentColor, in: Capsule()).foregroundStyle(.white)
+                        .padding(8)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(device.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+                HStack(spacing: 6) {
+                    StatusDot(device: device, streaming: streaming)
+                    Text(ViewerDevices.statusLine(device, streaming: streaming)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }.padding(.horizontal, 14).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(.background.secondary)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: .black.opacity(hovered ? 0.22 : 0.06), radius: hovered ? 10 : 2, y: hovered ? 5 : 1)
+        .offset(y: hovered && !reduceMotion ? -2 : 0)
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor : hovered || focused ? Color.accentColor.opacity(0.45) : Color(nsColor: .separatorColor),
+                              lineWidth: selected ? 2 : 1)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onTapGesture(count: 2, perform: connect)
+        .onTapGesture(perform: select)
+        .focusable().focused($focused)
+        .onChange(of: focused) { _, now in if now { select() } }
+        .onKeyPress(.return) { connect(); return .handled }
+        .onHover { hovered = $0 }
+        .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2), value: hovered)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
+        .contextMenu { Button("Connect", action: connect) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Connect", connect)
+        .accessibilityHint("Double-click to connect")
+    }
+}
+
+private struct DeviceRow: View {
+    let device: ViewerDevice
+    let selected: Bool
+    let streaming: Bool
+    let select: () -> Void
+    let connect: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            TintedSymbol(ViewerDevices.symbol(platform: device.platform), tint: ViewerDevices.tint(platform: device.platform), size: 26)
+                .saturation(device.nearbyID != nil || streaming ? 1 : 0.15)
+            Text(device.name).fontWeight(.medium).lineLimit(1)
+            Spacer(minLength: 8)
+            HStack(spacing: 6) {
+                StatusDot(device: device, streaming: streaming)
+                Text(ViewerDevices.statusLine(device, streaming: streaming)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Button("Connect", action: connect).controlSize(.small).opacity(hovered || selected ? 1 : 0)
+        }
+        .padding(.horizontal, 12).frame(height: 44)
+        .background(selected ? Color.accentColor.opacity(0.18) : hovered ? Color.primary.opacity(0.04) : .clear)
+        .animation(.easeOut(duration: 0.15), value: hovered)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2, perform: connect)
+        .onTapGesture(perform: select)
+        .onHover { hovered = $0 }
+        .contextMenu { Button("Connect", action: connect) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Connect", connect)
+    }
+}
+
+private struct DeviceInspector: View {
+    let device: ViewerDevice?
+    let streaming: Bool
+    let connect: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let device {
+                TintedSymbol(ViewerDevices.symbol(platform: device.platform), tint: ViewerDevices.tint(platform: device.platform), size: 56)
+                    .padding(.top, 8)
+                    .id(device.id)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(device.name).font(.title3.weight(.semibold)).lineLimit(2)
+                    HStack(spacing: 6) {
+                        StatusDot(device: device, streaming: streaming)
+                        Text(ViewerDevices.statusLine(device, streaming: streaming)).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                    if let platform = device.platform { fact("System", platform) }
+                    fact("Reached", device.nearbyID != nil ? "On this network" : device.address != nil ? "By address" : "Saved pairing")
+                    if let address = device.address { fact("Address", address) }
+                    if let last = device.lastConnected {
+                        GridRow {
+                            Text("Last").foregroundStyle(.secondary)
+                            Text(last.formatted(.relative(presentation: .named))).help(last.formatted(date: .abbreviated, time: .shortened))
+                        }
+                    }
+                }.font(.callout)
+                Button(streaming ? "Show Stream" : "Connect", action: connect)
+                    .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                Spacer()
+                Text("Select a device").foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            }
+            Spacer()
+        }
+        .padding(18)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func fact(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary)
+            Text(value).textSelection(.enabled).lineLimit(2)
+        }
     }
 }
 

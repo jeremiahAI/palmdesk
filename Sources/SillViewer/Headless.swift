@@ -95,6 +95,14 @@ enum Headless {
             CGImageDestinationAddImage(output,image,nil)
             guard CGImageDestinationFinalize(output) else { throw Failure("PNG write failed") }
         }
+        // The device tile's picture: the last keyframe decoded on its own, as a stream window keeps it
+        // when its session ends (TilePictures).
+        if let path = value("--picture") {
+            guard let keyframe = decoder.lastKeyframe, let image = VideoDecoder.picture(of: keyframe),
+                  let output = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL,UTType.png.identifier as CFString,1,nil) else { throw Failure("no keyframe decoded for --picture") }
+            CGImageDestinationAddImage(output,image,nil)
+            guard CGImageDestinationFinalize(output) else { throw Failure("picture write failed") }
+        }
         let sorted = durations.sorted()
         func percentile(_ p: Double) -> Double { sorted[min(sorted.count-1,Int(Double(sorted.count-1)*p))] }
         let elapsed = max(0.001,(lastFrameAt ?? start)-start-first/1000)

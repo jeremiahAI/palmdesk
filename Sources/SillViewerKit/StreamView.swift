@@ -1,6 +1,6 @@
 import AppKit
 import AVFoundation
-import SillClientCore
+@_spi(iOSApp) import SillClientCore
 import StreamProtocol
 
 final class StreamView: NSView, NSTextInputClient {
@@ -40,6 +40,9 @@ final class StreamView: NSView, NSTextInputClient {
     private var observer: NSObjectProtocol?
     private var recoveryTimer: Timer?
     private var recovery = KeyframeRecovery()
+    /// The tiles that show this session's last picture (TilePictures), once the host is known: the device it
+    /// was opened from and the host's Mac ID, which differ for a nearby host with no saved pairing here.
+    var pictureIDs: Set<String> = []
     var exact = false { willSet { if newValue != exact { releaseKeys() } } }
     var captureReleased: (() -> Void)?
     var captureWanted = false { didSet { if oldValue != captureWanted { updateCapture() } } }
@@ -120,9 +123,26 @@ final class StreamView: NSView, NSTextInputClient {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unsupported") }
     deinit { stop() }
+    /// Before Disconnect: asks the host for a keyframe so the tile's picture is the screen as it is now,
+    /// then `done` when it comes or after `ConnectionList.freshKeyframeWait`, whichever is first (the
+    /// phones' Disconnect, ConnectionList.freshPicture). At once when nothing streams.
+    func takePicture(then done: @escaping () -> Void) {
+        guard !stopped, !pictureIDs.isEmpty, client.state.connected, client.state.activeSource != .none else { done(); return }
+        var finished = false
+        let finish = { [weak self] in
+            guard !finished else { return }
+            finished = true
+            self?.decoder.onKeyframe = nil
+            done()
+        }
+        decoder.onKeyframe = finish
+        client.requestKeyframe()
+        DispatchQueue.main.asyncAfter(deadline: .now() + ConnectionList.freshKeyframeWait, execute: finish)
+    }
     func stop() {
         guard !stopped else { return }
         stopped = true
+        if let keyframe = decoder.lastKeyframe, !pictureIDs.isEmpty { TilePictures.shared.keep(keyframe, for: pictureIDs) }
         followTimer?.invalidate(); followTimer = nil
         captureWanted = false
         releaseKeys(); removeTap(); recoveryTimer?.invalidate(); recoveryTimer = nil
@@ -140,9 +160,11 @@ final class StreamView: NSView, NSTextInputClient {
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }; closeObserver = nil
         guard let window, !stopped else { releaseKeys(); removeTap(); return }
         focusObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,object: window,queue: .main) { [weak self] _ in self?.releaseKeys() }
-        // The window's owner (ViewerWindows) disconnects the session; the view only stops.
+        // The window's owner (ViewerWindows) disconnects the session, which stops the view once the tile's
+        // picture is taken (takePicture, then willDisconnect); the closing window only lets go of input now.
         closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,object: window,queue: .main) { [weak self] _ in
-            self?.stop()
+            guard let self else { return }
+            self.captureWanted = false; self.releaseKeys(); self.removeTap()
         }
         window.acceptsMouseMovedEvents = true; window.makeFirstResponder(self)
         if captureWanted { updateCapture() }

@@ -959,7 +959,7 @@ import CoreGraphics
     public static let holdToLockAction = "Lock until released"
     public static let startRecordingTitle = "Start Recording"
     public static let recordingsFolder = "Files › Sill Recordings"
-    public static let macDevicesTab = "Devices"
+    public static let macDevicesTab = "Privacy & Security"
 
     /// Arrow Keys (PhoneKeyRow, #410), on the laptop card (`this row`, the one it lights) and What's New (`the
     /// key row`): off, where it is and what it adds; on, how to reach them. VoiceOver hears the arrows' names.

@@ -1,5 +1,5 @@
 // Checks RemovableVolumesPermission (Sources/SillMenuBar/RemovableVolumesPermission.swift; AGENT-RULES
-// rule 16, Noah, 2026-11-29: every permission has its row in Settings › Permissions): what the row says
+// rule 16, Noah, 2026-11-29: every permission has its row in Sill › This Mac): what the row says
 // in each of macOS's answers, its words, where its button goes, and the files section's warning while
 // Removable Volumes is refused. Compiled alone with swiftc, build.sh:
 //   swiftc -O Sources/SillMenuBar/RemovableVolumesPermission.swift Tests/checks/permission-rows/main.swift
@@ -63,7 +63,7 @@ check(!P.onAnotherDisk(nil), "Downloads › Sill (nil)")
 // The files section's warning: only while refused, and only for a folder on another disk.
 let drive = "/Volumes/Stick/From iPad", home = "/Users/noah/Desktop/From iPad"
 same(P.filesWarning(folderPath: drive, access: .denied),
-     "If this folder is on an external drive, Sill can’t save files there. Allow Removable Volumes in Settings › Permissions.",
+     "If this folder is on an external drive, Sill can’t save files there. Allow Removable Volumes in Sill › This Mac.",
      "refused, a folder on a drive")
 for access in [P.Access.allowed, .notAsked, .unknown] {
     same(P.filesWarning(folderPath: drive, access: access), nil, "\(access), a folder on a drive")
@@ -72,7 +72,7 @@ for access in [P.Access.allowed, .denied, .notAsked, .unknown] {
     same(P.filesWarning(folderPath: home, access: access), nil, "\(access), a folder in the home folder")
     same(P.filesWarning(folderPath: nil, access: access), nil, "\(access), Downloads › Sill")
 }
-check(P.filesRefused.contains(P.title) && P.filesRefused.contains("Settings › Permissions"),
+check(P.filesRefused.contains(P.title) && P.filesRefused.contains("Sill › This Mac"),
       "the warning names the row and where it is")
 
 print(failures == 0 ? "ok   permission-rows: \(checks) checks" : "FAIL permission-rows: \(failures) of \(checks) checks failed")

@@ -3,77 +3,51 @@ import SwiftUI
 import SillHostCore
 import StreamProtocol
 
-/// Settings › Remote Access, live: the host's remote status (pushed, so nothing polls) and the
-/// app's settings, with the model's actions.
-struct LiveRemoteAccessPane: View {
-    let model: AppModel
-    @Bindable var settings: HostSettings
-
-    var body: some View {
-        RemoteAccessPane(status: model.coordinator?.status.snapshot.remote ?? RemoteStatus(),
-                         remoteAccess: $settings.config.remoteAccess,
-                         internetAccess: $settings.config.internetAccess,
-                         port: settings.config.remotePort,
-                         addressName: settings.remoteAddressName,
-                         actions: RemoteAccessPane.Actions(
-                             setPort: { settings.config.remotePort = $0 },
-                             setAddressName: { settings.remoteAddressName = $0 },
-                             showDevices: { model.showSettings?(.devices) }))
-    }
-}
-
-/// The Remote Access pane (docs/remote-access-plan.md §6.1): the switch, the Mac's addresses and
-/// its port, how many devices are paired (the list itself is in Settings › Devices,
-/// docs/home-pairing-plan.md §6.2), the internet switch, and sleep. Values in, actions out, so the
-/// previews can draw every state. Errors show inline, never in alerts.
-struct RemoteAccessPane: View {
-    struct Actions {
-        var setPort: (Int) -> Void = { _ in }
-        var setAddressName: (String) -> Void = { _ in }
-        /// Show Devices…: Settings on the Devices tab.
-        var showDevices: () -> Void = {}
-    }
-
+/// This Mac's reachability card (docs/remote-access-plan.md §6.1; the old Settings › Remote Access): the
+/// switch, the Mac's addresses with copy buttons, its port, and sleep. Sections for a grouped Form; values in,
+/// actions out, so the previews can draw every state. Errors show inline, never in alerts.
+struct ReachabilitySections: View {
     let status: RemoteStatus
     @Binding var remoteAccess: Bool
-    @Binding var internetAccess: Bool
     /// The configured port (the app's is never 0).
     let port: Int
-    /// The address name setting, as saved.
-    let addressName: String
-    let actions: Actions
+    var setPort: (Int) -> Void = { _ in }
 
     @State private var editingPort = false
     @State private var portText = ""
     @State private var portSaved = false
-    @State private var nameText: String?
-    @State private var nameProblem: String?
 
     private var available: Bool { status.identityProblem == nil }
     private var on: Bool { remoteAccess && available }
 
     var body: some View {
-        Form {
-            Section {
+        Section {
+            LabeledContent {
                 Toggle("Remote access", isOn: $remoteAccess)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
                     .disabled(!available)
-                if let problem = status.identityProblem {
-                    // The system's messages end with a full stop of their own.
-                    let reason = problem.hasSuffix(".") ? String(problem.dropLast()) : problem
-                    Warning("Remote access isn’t available: Sill couldn’t use the keychain (\(reason)).")
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Remote access")
+                    InfoButton("Lets the iPhone and iPad you pair connect to this Mac from other networks: through a VPN such as Tailscale, or through a port you forward on your router (Settings › Privacy & Security). Sill turns away every device you haven’t paired, and encrypts everything the paired ones send and receive.")
                 }
-            } footer: {
-                Footnote("Lets the iPhone and iPad you pair connect to this Mac from other networks: through a VPN such as Tailscale, or through a port you forward on your router. Sill turns away every device you haven’t paired, and encrypts everything the paired ones send and receive.")
+                Text("Reach this Mac from other networks.")
             }
-            if on { addresses }
-            pairedDevices
-            if on { internet }
-            Section {
-                LabeledContent {
-                    Button("Open Energy Settings…") { Self.openEnergySettings() }
-                } label: {
-                    Text("Sleep")
-                    Text("This Mac can’t be reached while it’s asleep. While a device is connected from away, Sill keeps it from going to sleep by itself.")
+            if let problem = status.identityProblem {
+                Warning("Remote access isn’t available: Sill couldn’t use the keychain (\(withoutFullStop(problem))).")
+            }
+        } header: {
+            Text("Reachability")
+        }
+        if on { addresses }
+        Section {
+            LabeledContent {
+                Button("Energy…") { RemoteAccessPane.openEnergySettings() }
+            } label: {
+                HStack(spacing: 4) {
+                    Label("Sleep blocks remote access", systemImage: "moon.zzz")
+                    InfoButton("This Mac can’t be reached while it’s asleep. While a device is connected from away, Sill keeps it from going to sleep by itself.")
                 }
             }
         }
@@ -82,7 +56,7 @@ struct RemoteAccessPane: View {
     // MARK: Addresses
 
     @ViewBuilder private var addresses: some View {
-        let rows = Self.addressRows(status.addresses)
+        let rows = RemoteAccessPane.addressRows(status.addresses)
         Section {
             switch status.listener {
             case .portInUse(let p):
@@ -113,7 +87,7 @@ struct RemoteAccessPane: View {
                 } label: {
                     Text(row.label)
                     if row.lan {
-                        Text("This network. Use it with a VPN into your home network, such as WireGuard on your router.")
+                        Text("This network").help("Use it with a VPN into your home network, such as WireGuard on your router.")
                     }
                 }
             }
@@ -121,25 +95,22 @@ struct RemoteAccessPane: View {
                 Text("\(name) — Not connected").foregroundStyle(.secondary)
             }
             if !rows.contains(where: { $0.vpn }) && status.vpnDown.isEmpty {
-                Text("No VPN is running on this Mac. Install one such as Tailscale on this Mac and on your iPhone or iPad, or allow connections from the internet below.")
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text("No VPN running").foregroundStyle(.secondary)
+                    InfoButton("Install one such as Tailscale on this Mac and on your iPhone or iPad, or allow connections from the internet in Settings › Privacy & Security.")
+                }
             }
             portRow
         } header: {
             Text("Addresses")
         } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(status.vpnDown, id: \.self) { name in
-                    Footnote("Your devices can’t reach this Mac through \(name) until it connects.")
-                }
-                Footnote("Your devices learn these when they pair and keep them current whenever they connect.")
-            }
+            Footnote("Devices learn these when they pair.")
         }
     }
 
     @ViewBuilder private var portRow: some View {
         if editingPort {
-            let problem = Self.portProblem(portText)
+            let problem = RemoteAccessPane.portProblem(portText)
             LabeledContent("Port") {
                 HStack(spacing: 8) {
                     TextField("Port", text: $portText)
@@ -178,49 +149,51 @@ struct RemoteAccessPane: View {
     }
 
     private func savePort() {
-        if let problem = Self.portProblem(portText), problem.blocks { return }
+        if let problem = RemoteAccessPane.portProblem(portText), problem.blocks { return }
         guard let p = Int(portText.trimmingCharacters(in: .whitespaces)) else { return }
         editingPort = false
         if p != port {
-            actions.setPort(p)
+            setPort(p)
             portSaved = true
         }
     }
+}
 
-    /// What is wrong with a port typed into the field: blocking (it cannot be saved), or only a
-    /// warning. Nil when it is fine.
-    static func portProblem(_ text: String) -> (message: String, blocks: Bool)? {
-        let t = text.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty, t.allSatisfy({ $0.isASCII && $0.isNumber }), t.count <= 5, let p = Int(t), (1024...65535).contains(p) else {
-            return ("Choose a port from 1024 to 65535.", true)
-        }
-        if p == 5000 || p == 7000 { return ("Port \(p) belongs to AirPlay Receiver. Choose another.", true) }
-        if p >= 49152 { return ("Ports from 49152 up can be taken by any app at any moment.", false) }
-        return nil
-    }
+/// Settings › Privacy & Security's internet switch and, while it is on, what the port forward needs (the old
+/// Settings › Remote Access's Internet section). Turning it on asks first: it opens a port to the internet.
+struct InternetSection: View {
+    let status: RemoteStatus
+    @Binding var internetAccess: Bool
+    let port: Int
+    /// The address name setting, as saved.
+    let addressName: String
+    var setAddressName: (String) -> Void = { _ in }
 
-    // MARK: Paired devices
+    @State private var nameText: String?
+    @State private var nameProblem: String?
+    @State private var confirming = false
 
-    /// One row: the list, Remove and Pair iPhone or iPad… are in Settings › Devices, since the same
-    /// devices connect at home too.
-    private var pairedDevices: some View {
+    var body: some View {
         Section {
-            LabeledContent("Paired devices") {
-                HStack(spacing: 8) {
-                    Text(status.paired.isEmpty ? "None" : "\(status.paired.count)").monospacedDigit()
-                    Button("Show Devices…") { actions.showDevices() }
+            LabeledContent {
+                Toggle("Allow connections from the internet", isOn: Binding(
+                    get: { internetAccess },
+                    set: { if $0 { confirming = true } else { internetAccess = false } }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Allow connections from the internet")
+                    InfoButton("Only needed for a port forward on your router. A VPN is simpler and keeps this Mac off the open internet. Turning this off doesn’t close the port on your router: remove the forward there too.")
                 }
+                Text("Anyone online can reach port \(String(port)); unpaired devices are turned away.")
             }
-        } footer: {
-            Footnote("The devices you pair in Devices can connect from afar while Remote Access is on.")
-        }
-    }
-
-    // MARK: Internet
-
-    private var internet: some View {
-        Section {
-            Toggle("Allow connections from the internet", isOn: $internetAccess)
+            .confirmationDialog("Allow connections from the internet?", isPresented: $confirming) {
+                Button("Allow") { internetAccess = true }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Anyone on the internet will be able to reach port \(String(port)) on this Mac and try to connect. Sill turns away every device you haven’t paired.")
+            }
             if internetAccess {
                 if let lan = status.lanAddress {
                     LabeledContent {
@@ -238,19 +211,15 @@ struct RemoteAccessPane: View {
                             CopyButton(text: v6.host, spoken: "Copy the IPv6 address")
                         }
                     } label: {
-                        Text("IPv6")
-                        Text("Works only if your router lets incoming IPv6 connections reach this Mac; most don’t.")
+                        HStack(spacing: 4) {
+                            Text("IPv6")
+                            InfoButton("Works only if your router lets incoming IPv6 connections reach this Mac; most don’t.")
+                        }
                     }
                 }
             }
         } header: {
             Text("Internet")
-        } footer: {
-            if internetAccess {
-                Footnote("Anyone on the internet can now reach port \(String(port)) and try to connect. Sill turns away every device you haven’t paired. Turning this off doesn’t close the port on your router: remove the forward there too.")
-            } else {
-                Footnote("Only needed for a port forward on your router. A VPN is simpler and keeps this Mac off the open internet.")
-            }
         }
     }
 
@@ -269,7 +238,7 @@ struct RemoteAccessPane: View {
             }
         case .carrierNAT(let a):
             LabeledContent("Router’s internet address") {
-                Warning("Your internet provider shares this address among many homes (\(Self.masked(a))), so a port forward can’t reach this Mac. Use a VPN such as Tailscale instead.")
+                Warning("Your internet provider shares this address among many homes (\(RemoteAccessPane.masked(a))), so a port forward can’t reach this Mac. Use a VPN such as Tailscale instead.")
             }
         case .doubleNAT:
             LabeledContent("Router’s internet address") {
@@ -290,27 +259,42 @@ struct RemoteAccessPane: View {
                 .frame(width: 220)
                 .onSubmit { saveAddressName() }
         } label: {
-            Text("Address name (optional)")
-            Text("If your router has a dynamic DNS name, enter it so your devices keep finding this Mac when your internet address changes. Add :port if the router forwards a different outside port.")
+            HStack(spacing: 4) {
+                Text("Address name (optional)")
+                InfoButton("If your router has a dynamic DNS name, enter it so your devices keep finding this Mac when your internet address changes. Add :port if the router forwards a different outside port.")
+            }
         }
         if let nameProblem { Warning(nameProblem) }
     }
 
     private func saveAddressName() {
         let text = (nameText ?? addressName).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { nameProblem = nil; actions.setAddressName(""); return }
+        guard !text.isEmpty else { nameProblem = nil; setAddressName(""); return }
         switch AddressParser.parse(text) {
         case .success:
             nameProblem = nil
-            actions.setAddressName(text)
+            setAddressName(text)
         case .failure(.zone):
             nameProblem = "Remove the part after %: it only works on this network."
         case .failure:
             nameProblem = "That doesn’t look like an address. Try home.example.net, or home.example.net:17455."
         }
     }
+}
 
-    // MARK: Helpers
+/// The reachability card's and the internet section's words and arithmetic, pure, for the previews and checks.
+enum RemoteAccessPane {
+    /// What is wrong with a port typed into the field: blocking (it cannot be saved), or only a
+    /// warning. Nil when it is fine.
+    static func portProblem(_ text: String) -> (message: String, blocks: Bool)? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, t.allSatisfy({ $0.isASCII && $0.isNumber }), t.count <= 5, let p = Int(t), (1024...65535).contains(p) else {
+            return ("Choose a port from 1024 to 65535.", true)
+        }
+        if p == 5000 || p == 7000 { return ("Port \(p) belongs to AirPlay Receiver. Choose another.", true) }
+        if p >= 49152 { return ("Ports from 49152 up can be taken by any app at any moment.", false) }
+        return nil
+    }
 
     /// One row per way in: the service's name, the name devices dial first (a MagicDNS name) and
     /// the addresses behind it. Internet addresses have their own section.
@@ -361,7 +345,7 @@ struct RemoteAccessPane: View {
 }
 
 /// Copy, then "Copied" for 1.5 s.
-private struct CopyButton: View {
+struct CopyButton: View {
     let text: String
     let spoken: String
     @State private var copied = false

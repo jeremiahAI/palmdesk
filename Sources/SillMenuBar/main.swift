@@ -35,5 +35,5 @@ app.setActivationPolicy(.accessory)
 // NSApplication.delegate is weak: a global keeps the delegate alive for the process.
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 app.delegate = delegate
-MainActor.assumeIsolated { app.mainMenu = MainMenu.make() }
+MainActor.assumeIsolated { app.mainMenu = MainMenu.make(delegate: delegate) }
 app.run()

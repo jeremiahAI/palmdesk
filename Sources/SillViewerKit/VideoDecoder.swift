@@ -39,6 +39,11 @@ package final class VideoDecoder {
     package var onSample: ((CMSampleBuffer) -> Void)?
     package var onImage: ((CVPixelBuffer, Double) -> Void)?
     package var headless = false
+    /// The last keyframe enqueued, with its format: what the device tile's picture is decoded from when
+    /// the session ends (TilePictures). One sample, replaced at each keyframe.
+    package private(set) var lastKeyframe: CMSampleBuffer?
+    /// Told when a keyframe is enqueued (a picture waiting for a fresh one: StreamView.takePicture).
+    package var onKeyframe: (() -> Void)?
     deinit { if let session { session.invalidate() } }
     package func apply(_ sets: ParameterSets) {
         guard sets.sets.count >= 3, sets.sets.allSatisfy({ !$0.isEmpty }), [1,2,4].contains(sets.nalUnitHeaderLength) else { interrupted(clearFormat: true); return }
@@ -55,6 +60,16 @@ package final class VideoDecoder {
               let desc else { interrupted(clearFormat: true); return }
         previous = sets.encoded()
         applyFormat(desc)
+    }
+    /// `sample` (a keyframe) decoded on its own into a picture, or nil when it does not decode.
+    package static func picture(of sample: CMSampleBuffer) -> CGImage? {
+        guard let format = CMSampleBufferGetFormatDescription(sample), let session = makeSession(format) else { return nil }
+        defer { session.invalidate() }
+        let result = session.decode(sample)
+        guard result.succeeded, let buffer = result.image else { return nil }
+        var image: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &image)
+        return image
     }
     package func applyFormat(_ desc: CMVideoFormatDescription) {
         session?.invalidate(); session = nil
@@ -95,6 +110,7 @@ package final class VideoDecoder {
         if let a = CMSampleBufferGetSampleAttachmentsArray(sample,createIfNecessary: true) as? [NSMutableDictionary] {
             a.first?[kCMSampleAttachmentKey_DisplayImmediately] = true
         }
+        if keyframe { lastKeyframe = sample; onKeyframe?() }
         onSample?(sample)
         if !headless, keyframe, !waiting { onPictureBack?() }
         if headless, let session {

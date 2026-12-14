@@ -18,6 +18,20 @@ pub struct Status {
     pub checks: Vec<Check>,
     /// Where the host keeps its logs.
     pub folder: Option<std::path::PathBuf>,
+    /// What happened, newest first.
+    pub activity: Vec<Event>,
+}
+/// One line on the Activity page.
+pub struct Event {
+    /// Seconds since 1970.
+    pub at: u64,
+    /// "files", "connections" or "pairing".
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub ok: bool,
+    /// From this PC to a device.
+    pub outgoing: bool,
 }
 static PROVIDER: OnceLock<fn() -> Status> = OnceLock::new();
 /// Set once by the host binary, before the window opens.
@@ -34,7 +48,21 @@ pub(super) fn tray() -> Option<HWND> {
         .filter(|h| !h.is_invalid())
 }
 const PORT: &str = "7455";
-const CHIPS: [(&str, f64); 4] = [("All", 64.), ("Connections", 120.), ("Pairing", 88.), ("Errors", 80.)];
+const CHIPS: [(&str, f64); 5] = [("All", 64.), ("Connections", 120.), ("Pairing", 88.), ("Files", 72.), ("Errors", 80.)];
+/// The Activity list: where it starts, and each line's height.
+const LIST_TOP: f64 = 136.;
+const LINE: f64 = 64.;
+
+/// "Just now", "5 min ago", "3 h ago", "Yesterday", "4 days ago".
+fn ago(at: u64, now: u64) -> String {
+    match now.saturating_sub(at) {
+        0..60 => "Just now".into(),
+        s @ 60..3600 => format!("{} min ago", s / 60),
+        s @ 3600..86_400 => format!("{} h ago", s / 3600),
+        86_400..172_800 => "Yesterday".into(),
+        s => format!("{} days ago", s / 86_400),
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Target {
@@ -45,6 +73,20 @@ pub(super) enum Target {
 }
 
 impl App {
+    /// The Activity lines the chosen chip lets through.
+    fn shown(&self) -> Vec<&Event> {
+        let Some(pc) = &self.pc else { return vec![] };
+        pc.activity
+            .iter()
+            .filter(|e| match self.chip {
+                1 => e.kind == "connections",
+                2 => e.kind == "pairing",
+                3 => e.kind == "files",
+                4 => !e.ok,
+                _ => true,
+            })
+            .collect()
+    }
     /// Values in "Reachable at": (label, value).
     fn reachable(&self) -> Vec<(&'static str, String)> {
         let Some(pc) = &self.pc else { return vec![] };
@@ -112,11 +154,14 @@ impl App {
                     })
                     .collect();
                 if self.pc.as_ref().is_some_and(|pc| pc.folder.is_some()) {
-                    let y = (r.bottom / 2 - d(20.)).max(d(160.)) + d(124.);
-                    targets.push((
-                        ui::rect((left + right) / 2 - d(88.), y, d(176.), d(36.)),
-                        Target::Logs,
-                    ));
+                    // Under the empty state; beside the chips once there is a list.
+                    let logs = if self.shown().is_empty() {
+                        let y = (r.bottom / 2 - d(20.)).max(d(160.)) + d(124.);
+                        ui::rect((left + right) / 2 - d(88.), y, d(176.), d(36.))
+                    } else {
+                        ui::rect(right - d(32.) - d(176.), d(82.), d(176.), d(36.))
+                    };
+                    targets.push((logs, Target::Logs));
                 }
                 targets
             }
@@ -242,17 +287,32 @@ impl App {
                         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                     );
                 }
-                // Empty state: there is no event history yet.
+                let shown = self.shown();
+                if !shown.is_empty() {
+                    self.paint_activity(dc, &r, &shown, rise);
+                    if let Some(logs) = target(Target::Logs) {
+                        self.paint_button(dc, shift(logs, rise), "\u{e838}", "Open log folder", Target::Logs, reveal);
+                    }
+                    return;
+                }
+                // Empty state, in the chosen chip's words.
+                let (empty, hint) = match self.chip {
+                    1 => ("No connections yet", "Devices that connect to this PC will be listed here"),
+                    2 => ("No pairing yet", "Devices you pair with this PC will be listed here"),
+                    3 => ("No files yet", "Files sent between this PC and your devices will be listed here"),
+                    4 => ("No problems", "Anything that goes wrong will be listed here"),
+                    _ => ("Nothing here yet", "Files, connections and pairing will be listed here"),
+                };
                 let y = (r.bottom / 2 - d(20.)).max(d(160.)) + rise;
                 let hue = p.hue(2);
                 let tile = ui::rect((left + right) / 2 - d(32.), y - d(40.), d(64.), d(64.));
                 let wash = ui::mix(p.bg, hue, if t.dark { 0.26 } else { 0.16 });
                 ui::rounded(dc, tile, d(16.), 0, fade(wash), fade(wash));
                 t.icon(dc, Page::Activity.glyph(), tile, 28., fade(hue));
-                t.text(dc, "Nothing here yet", ui::rect(left, y + d(40.), right - left, d(26.)), 17., 600, fade(p.text), DT_CENTER | DT_SINGLELINE);
+                t.text(dc, empty, ui::rect(left, y + d(40.), right - left, d(26.)), 17., 600, fade(p.text), DT_CENTER | DT_SINGLELINE);
                 t.text(
                     dc,
-                    "Connections and pairing will be listed here",
+                    hint,
                     ui::rect(left, y + d(70.), right - left, d(22.)),
                     13.,
                     400,
@@ -264,6 +324,47 @@ impl App {
                 }
             }
             Page::Devices => {}
+        }
+    }
+    /// One card of lines, newest first: a tile for the direction (or a warning), the title, the
+    /// detail muted beneath, and when on the right. Lines rise in one after another.
+    fn paint_activity(&self, dc: HDC, r: &RECT, shown: &[&Event], rise: i32) {
+        let t = &self.theme;
+        let p = t.palette;
+        let d = |n| t.d(n);
+        let (left, right) = self.content(r);
+        let (x, w) = (left + d(32.), right - left - d(64.));
+        let room = ((r.bottom - d(LIST_TOP) - d(24.) - d(8.)) / d(LINE)).max(1) as usize;
+        let lines = &shown[..shown.len().min(room)];
+        let card = ui::rect(x, d(LIST_TOP) + rise, w, lines.len() as i32 * d(LINE) + d(8.));
+        let fade = |c| ui::mix(p.bg, c, ease_out(self.page_anim));
+        ui::rounded(dc, card, d(10.), d(1.), fade(p.card), fade(p.stroke));
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        for (i, e) in lines.iter().enumerate() {
+            // Up to eight lines stagger by 30 ms at the window's 25 ms tick.
+            let beat = ease_out((self.page_anim * 1.25 - 0.04 * i.min(8) as f64).clamp(0., 1.));
+            let fade = |c| ui::mix(p.bg, c, beat);
+            let y = card.top + d(4.) + i as i32 * d(LINE) + ((1. - beat) * d(8.) as f64) as i32;
+            if i > 0 {
+                ui::fill(dc, ui::rect(card.left + d(68.), y, card.right - card.left - d(88.), d(1.)), fade(p.stroke));
+            }
+            let tone = if e.ok { p.accent } else { p.warn };
+            let glyph = match (e.ok, e.outgoing) {
+                (false, _) => "\u{e7ba}",
+                (true, true) => "\u{e898}",
+                (true, false) => "\u{e896}",
+            };
+            let tile = ui::rect(card.left + d(20.), y + d(14.), d(36.), d(36.));
+            let wash = ui::mix(p.card, tone, if t.dark { 0.22 } else { 0.14 });
+            ui::rounded(dc, tile, d(10.), 0, fade(wash), fade(wash));
+            t.icon(dc, glyph, tile, 15., fade(tone));
+            let when = ago(e.at, now);
+            let text = ui::rect(tile.right + d(14.), y, card.right - tile.right - d(14.) - d(120.), d(LINE));
+            t.text(dc, &e.title, ui::rect(text.left, y + d(12.), text.right - text.left, d(22.)), 14., 600, fade(p.text), DT_SINGLELINE | DT_END_ELLIPSIS);
+            t.text(dc, &e.detail, ui::rect(text.left, y + d(34.), text.right - text.left, d(20.)), 12., 400, fade(p.muted), DT_SINGLELINE | DT_END_ELLIPSIS);
+            t.text(dc, &when, ui::rect(card.right - d(120.), y, d(100.), d(LINE)), 12., 400, fade(p.muted), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         }
     }
     fn paint_button(&self, dc: HDC, b: RECT, glyph: &str, label: &str, target: Target, reveal: f64) {

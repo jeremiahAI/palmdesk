@@ -18,9 +18,12 @@ pub struct Entry {
     pub title: String,
     pub detail: String,
     pub ok: bool,
+    /// From this PC to a device.
+    #[serde(default)]
+    pub outgoing: bool,
 }
 impl Entry {
-    pub fn files(ok: bool, title: String, detail: String) -> Self {
+    pub fn files(outgoing: bool, ok: bool, title: String, detail: String) -> Self {
         let at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
@@ -30,6 +33,7 @@ impl Entry {
             title,
             detail,
             ok,
+            outgoing,
         }
     }
 }
@@ -83,6 +87,7 @@ mod tests {
                     title: format!("t{i}"),
                     detail: "d".into(),
                     ok: true,
+                    outgoing: false,
                 },
             )
             .unwrap();

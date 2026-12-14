@@ -22,6 +22,7 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
     let settings = host.desired.lock().unwrap().settings.clone();
     let directory = host.identity.lock().unwrap().directory.clone();
     let app = crate::launch::AppSettings::load(&directory);
+    let files = crate::file_hub::Config::from_settings(&app);
     let (available, _, note) = host.virtual_status();
     let paired = host.identity.lock().unwrap().devices.len();
     let change = |host: &Arc<Host>, make: fn(&mut ChangeSettings, usize)| {
@@ -47,17 +48,57 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
         Page {
             title: "General",
             glyph: "\u{e713}",
-            rows: vec![Row::Toggle {
-                title: "Open the Sill window when you sign in",
-                caption: "Off: Sill starts in the tray".into(),
-                value: !app.start_minimized,
-                enabled: true,
-                change: Box::new(move |open| {
-                    let mut app = crate::launch::AppSettings::load(&directory);
-                    app.start_minimized = !open;
-                    app.save(&directory)
-                }),
-            }],
+            rows: vec![
+                Row::Toggle {
+                    title: "Open the Sill window when you sign in",
+                    caption: "Off: Sill starts in the tray".into(),
+                    value: !app.start_minimized,
+                    enabled: true,
+                    change: {
+                        let directory = directory.clone();
+                        Box::new(move |open| {
+                            let mut app = crate::launch::AppSettings::load(&directory);
+                            app.start_minimized = !open;
+                            app.save(&directory)
+                        })
+                    },
+                },
+                Row::Toggle {
+                    title: "Share files with devices",
+                    caption: "Send Files and Get Files on your iPhone and iPad".into(),
+                    value: app.share_files,
+                    enabled: true,
+                    change: {
+                        let (host, directory) = (host.clone(), directory.clone());
+                        Box::new(move |on| {
+                            let mut app = crate::launch::AppSettings::load(&directory);
+                            app.share_files = on;
+                            app.save(&directory)?;
+                            crate::file_hub::apply(&host, &app);
+                            Ok(())
+                        })
+                    },
+                },
+                Row::Folder {
+                    title: "Save files in",
+                    caption: "Get Files on a device opens here too".into(),
+                    label: crate::file_hub::place(&files.folder),
+                    path: files.folder,
+                    needs: Some(1),
+                    choose: {
+                        let host = host.clone();
+                        Box::new(move |folder| {
+                            crate::file_hub::check_folder(folder)?;
+                            let mut app = crate::launch::AppSettings::load(&directory);
+                            app.files_folder =
+                                (folder != crate::file_hub::default_folder()).then(|| folder.to_path_buf());
+                            app.save(&directory)?;
+                            crate::file_hub::apply(&host, &app);
+                            Ok(crate::file_hub::place(folder))
+                        })
+                    },
+                },
+            ],
         },
         Page {
             title: "Streaming",
@@ -170,13 +211,19 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
 
 /// This PC's facts for the Sill window, read in the viewer process.
 pub fn this_pc() -> sill_viewer::gui::this_pc::Status {
-    use sill_viewer::gui::this_pc::{Check, Status};
+    use sill_viewer::gui::this_pc::{Check, Event, Status};
     Status {
         name: std::env::var("COMPUTERNAME").unwrap_or_default(),
         addresses: crate::host_addresses(),
         checks: crate::install::readiness()
             .into_iter()
             .map(|(title, detail, ok)| Check { title, detail, ok })
+            .collect(),
+        activity: crate::identity::default_directory()
+            .map(|dir| crate::activity::read(&dir, 50))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|e| Event { at: e.at, kind: e.kind, title: e.title, detail: e.detail, ok: e.ok, outgoing: e.outgoing })
             .collect(),
         folder: crate::identity::default_directory().ok(),
     }

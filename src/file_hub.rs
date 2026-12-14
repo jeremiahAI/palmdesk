@@ -659,6 +659,7 @@ impl State {
         if why != Reason::Rate {
             self.env.activity(crate::activity::Entry::files(
                 false,
+                false,
                 format!("Didn't take files from {device}"),
                 capitalized(Reason::words(why.wire())),
             ));
@@ -721,6 +722,7 @@ impl State {
                         self.now() - i.started
                     );
                     self.env.activity(crate::activity::Entry::files(
+                        false,
                         true,
                         format!("Received {} from {device}", files::count(n)),
                         format!("{} \u{b7} saved in {}", files::size(bytes), i.rx.place),
@@ -775,7 +777,7 @@ impl State {
             || reason == Reason::Declined.wire()
             || reason == Reason::NothingChosen.wire();
         self.env
-            .activity(crate::activity::Entry::files(ok, title, detail));
+            .activity(crate::activity::Entry::files(to_device, ok, title, detail));
     }
 
     /// Both directions of one session stop.
@@ -992,6 +994,7 @@ impl State {
                     );
                     self.env.activity(crate::activity::Entry::files(
                         true,
+                        true,
                         format!("Sent {} to {device}", files::count(n)),
                         format!("{} \u{b7} from this PC", files::size(bytes)),
                     ));
@@ -1093,7 +1096,6 @@ fn capitalized(s: &str) -> String {
 #[cfg(windows)]
 pub fn open_dialog(title: &str, folder: &Path) -> Option<Vec<PathBuf>> {
     use windows::Win32::System::Com::*;
-    use windows::Win32::UI::Shell::Common::*;
     use windows::Win32::UI::Shell::*;
     use windows::core::HSTRING;
     unsafe {

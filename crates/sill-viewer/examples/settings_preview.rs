@@ -1,4 +1,4 @@
-//! Settings with sample pages: `settings_preview [page]`.
+//! Settings with sample pages: `settings_preview [page] [off]`; `off` turns file sharing off.
 #[cfg(windows)]
 fn main() -> anyhow::Result<()> {
     use sill_viewer::gui::settings::{Page, Row, show};
@@ -8,12 +8,15 @@ fn main() -> anyhow::Result<()> {
         );
     }
     let start = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(0);
+    let share = std::env::args().nth(2).is_none_or(|a| a != "off");
     fn ok<T>(_: T) -> anyhow::Result<()> {
         Ok(())
     }
     let pages = vec![
         Page { title: "General", glyph: "\u{e713}", rows: vec![
             Row::Toggle { title: "Open the Sill window when you sign in", caption: "Off: Sill starts in the tray".into(), value: true, enabled: true, change: Box::new(ok::<_>) },
+            Row::Toggle { title: "Share files with devices", caption: "Send Files and Get Files on your iPhone and iPad".into(), value: share, enabled: true, change: Box::new(ok::<_>) },
+            Row::Folder { title: "Save files in", caption: "Get Files on a device opens here too".into(), path: r"C:\Users\Public\Downloads".into(), label: "Downloads \u{203a} Sill".into(), needs: Some(1), choose: Box::new(|p| Ok(p.display().to_string())) },
         ]},
         Page { title: "Streaming", glyph: "\u{e714}", rows: vec![
             Row::Choice { title: "Frame rate", caption: "Frames per second".into(), options: vec!["30", "60", "120"], selected: 1, change: Box::new(ok::<_>) },

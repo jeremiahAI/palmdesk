@@ -140,7 +140,7 @@ after pairing, as `SillViewer test` does, so a stream window's reconnect can be 
 neither its device key nor this Mac's host identity),
 `-SillLogFile <path>`, `-SillSetAfter '<s> key=value[,key=value][; <s> …]'`,
 `-SillQuitAfter <s>`, `-SillRenderPreviews <dir>` (panes, cards, glyphs, the viewer's toolbar and source picker,
-menu.txt; no permission needed), TEST ONLY `-SillViewerAfter '<s> connect <host:port>|pair <host:port> <code>|picker|settings|size WxH|type TEXT|key up|down|left|right|return|escape|source TITLE|menus S|menu TITLE S|choose TOP/ITEM[; …]'`
+menu.txt; no permission needed), TEST ONLY `-SillViewerAfter '<s> connect <host:port>|pair <host:port> <code>|picker|settings|source desktop|TITLE|place away|size WxH|textsize S|off|type TEXT|key up|down|left|right|return|escape|menus S|menu TITLE S|choose TOP/ITEM[; …]'`
 (drives a viewer stream window with real key events and prints its window number, for `screencapture -l`; `menus` opens the
 toolbar's host-menus pull-down for S seconds, `menu` one host menu alone, each printing `menus shown: capture -Rx,y,w,h`
 for `screencapture -R`, and `choose` presses a host menu item; with a `SILL_TEST_MENU_PID` host and `Scripts/menufixture.swift`), and for the Settings window's height

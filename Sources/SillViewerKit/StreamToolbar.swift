@@ -4,7 +4,7 @@ import SwiftUI
 import StreamProtocol
 
 /// The stream window's toolbar, from plain values so its states can be drawn without a session
-/// (`StreamToolbarPreviews`): Source, Keys, Capture Keyboard, the host's sound, Stream Settings, Full Screen,
+/// (`StreamToolbarPreviews`): Source, Keys, Text Size (Aa), Capture Keyboard, the host's sound, Stream Settings, Full Screen,
 /// the round trip and Disconnect.
 struct StreamToolbar: View {
     struct Actions {
@@ -16,6 +16,7 @@ struct StreamToolbar: View {
         var disconnect: () -> Void = {}
         var sendFiles: () -> Void = {}
         var getFiles: () -> Void = {}
+        var setTextScale: (Double?) -> Void = { _ in }
         /// The host's menus, popped up under the view it is given (HostMenus).
         var hostMenus: (NSView) -> Void = { _ in }
         /// The Menus button's view, once drawn (TEST ONLY: the harness opens the pull-down from it).
@@ -37,6 +38,8 @@ struct StreamToolbar: View {
     @Binding var settingsShown: Bool
     var filesSend = FilePolicy.Offering.hidden
     var filesGet = FilePolicy.Offering.hidden
+    /// Aa (TextSizeControl); nil draws none.
+    var textSize: ViewerTextSize? = nil
     /// The host app's name on the Menus pull-down (HostMenus.title); nil hides it.
     var hostMenus: String? = nil
     /// The Menus pull-down is open: its button stays lit, as Source's does while the picker shows.
@@ -70,6 +73,7 @@ struct StreamToolbar: View {
                 Text("Shortcuts").tag(false)
                 Text("Exact").tag(true)
             }.pickerStyle(.segmented).labelsHidden().frame(width: 145).help("Choose shortcut mapping or exact physical keys")
+            if let textSize { TextSizeControl(model: textSize, set: actions.setTextScale) }
             Toggle(isOn: $capture) { Image(systemName: "keyboard").frame(width: 28, height: 28).contentShape(Rectangle()).accessibilityLabel("Capture keyboard") }.toggleStyle(.button).help("Capture keyboard · Control–Option to release")
             SoundControl(hostName: hostName, sound: sound, muted: muted, actions: actions)
             StreamSettingsButton(model: settings, shown: $settingsShown, change: actions.changeSettings, setMuted: actions.setMuted)
@@ -185,11 +189,11 @@ public enum StreamToolbarPreviews {
     @MainActor public static func write(to dir: URL) {
         let host = "Studio"
         func toolbar(_ sound: HostSound, muted: Bool, rtt: Int = 4, away: AwayQuality? = nil,
-                     files: FilePolicy.Offering = .hidden) -> some View {
+                     files: FilePolicy.Offering = .hidden, textSize: ViewerTextSize? = nil) -> some View {
             StreamToolbar(hostName: host, source: "Safari \u{2014} Sill", sourceIcon: nil, rttMs: rtt,
                           away: AwayCopy.headerLine(away), exact: .constant(false), capture: .constant(false),
                           sound: sound, muted: muted, settings: settings(.sending), settingsShown: .constant(false),
-                          filesSend: files, filesGet: files)
+                          filesSend: files, filesGet: files, textSize: textSize)
         }
         // Fake signals: away from home with every device away (the away quality runs), away with a device at home,
         // and a link that cannot carry Pro (the host suggests Balanced).
@@ -302,6 +306,9 @@ public enum StreamToolbarPreviews {
             ("note-too-long", AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false)
                 ClipboardNoteView(text: ClipboardPolicy.Copy.tooLong(mac: host), warning: true) })),
             ("toolbar-files", AnyView(toolbar(.sending, muted: false, files: .yes))),
+            ("toolbar-textsize-off", AnyView(toolbar(.sending, muted: false, textSize: ViewerTextSize(scale: nil, offersOff: true, available: true)))),
+            ("toolbar-textsize-125", AnyView(toolbar(.sending, muted: false, textSize: ViewerTextSize(scale: 1.25, offersOff: true, available: true)))),
+            ("toolbar-textsize-desktop", AnyView(toolbar(.sending, muted: false, textSize: ViewerTextSize(scale: 1.25, offersOff: true, available: false)))),
             ("files-offering", files(sent(.offering))),
             ("files-sending", files(sent(.sending, acked: 1_080_000))),
             ("files-sent", files(sent(.done(FileTransfer(op: "done", transfer: 1, place: "Downloads\\Sill"))))),

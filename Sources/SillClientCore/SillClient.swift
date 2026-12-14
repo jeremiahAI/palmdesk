@@ -81,6 +81,10 @@ public final class SillClient: ObservableObject {
         /// The host is off console and shows this session's own desktop anyway (LockedMac.view): its line goes
         /// where the link's would.
         public var lockView = false
+        /// Aa (TextScale): whether it has Off, whether it can be used now, and why not (StreamClient+Viewport).
+        public var textScaleOffersOff = true
+        public var textScaleSelectable = false
+        public var textScaleUnavailableHint = TextScale.unavailableHint
         /// The viewer's Stream Settings popover (ViewerSettings): the host's settings with this device's unanswered
         /// picks laid over them (`SettingsLedger.displayed`), which fields still wait for an answer, and why the last
         /// pick went unanswered.
@@ -502,6 +506,9 @@ public final class SillClient: ObservableObject {
         state.lockShade = c.lockShade
         state.lockView = c.lockView
         state.hostMenus = c.menus.top
+        state.textScaleOffersOff = c.textScaleOffersOff
+        state.textScaleSelectable = c.textScaleSelectable
+        state.textScaleUnavailableHint = c.textScaleUnavailableHint
         return state
     }
 }

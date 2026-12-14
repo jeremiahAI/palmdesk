@@ -10,6 +10,8 @@ final class StreamView: NSView, NSTextInputClient {
     let decoder = VideoDecoder()
     private let remoteCursor = CALayer()
     private var lastViewport: Viewport?
+    /// Aa's scale (TextSizeControl): sent in every viewport, nil to leave the host's window alone.
+    var textScale: Double? { didSet { if textScale != oldValue { sendViewport() } } }
     private var videoSize = CGSize.zero
     private var cursor = NSCursor.arrow
     private var pointer: CGPoint?
@@ -197,7 +199,7 @@ final class StreamView: NSView, NSTextInputClient {
         let scale = window?.backingScaleFactor ?? 1
         let screenSize = window?.screen?.frame.size ?? bounds.size
         remoteCursor.contentsScale = scale
-        if let viewport = ViewportBounds.held(Viewport(width: bounds.width,height: bounds.height,scale: nil,localCursor: true,fps: 60,
+        if let viewport = ViewportBounds.held(Viewport(width: bounds.width,height: bounds.height,scale: textScale,localCursor: true,fps: 60,
             screen: ViewportScreen(pixelWidth: Int(screenSize.width*scale),pixelHeight: Int(screenSize.height*scale),scale: scale,phone: false))) {
             guard viewport != lastViewport else { return }
             lastViewport = viewport

@@ -25,6 +25,10 @@ pub mod options;
 pub mod design;
 pub mod desktop;
 pub mod reconnect;
+pub mod sound;
+pub mod clipboard;
+#[cfg(windows)]
+pub mod audio_out;
 
 pub mod preview;
 pub mod qr;

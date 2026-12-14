@@ -202,10 +202,10 @@ async fn read_message(r: &mut (impl AsyncRead + Unpin), rtt: &AtomicU64) -> Resu
     let mut h = [0; wire::HEADER_LEN];
     read_live(r, &mut h, rtt).await?;
     let n = u32::from_be_bytes(h[10..14].try_into()?) as usize;
-    let cap = if h[0] == kind::FRAME {
-        32 << 20
-    } else {
-        4 << 20
+    let cap = match h[0] {
+        kind::FRAME => 32 << 20,
+        kind::CLIPBOARD => crate::clipboard::MAX_HOST_PAYLOAD,
+        _ => 4 << 20,
     };
     ensure!(n <= cap, "host payload exceeds cap");
     let mut payload = vec![0; n];
@@ -336,6 +336,13 @@ pub enum Command {
     KeyMode(crate::keymap::KeyMode),
     /// Kind 47: the Desktop moves to the host's next display.
     NextDisplay,
+    /// Kind 32 as given; with a receipt, a 16-byte ping follows it, whose pong says the host
+    /// has read the copy.
+    Clipboard(Vec<u8>, Option<[u8; crate::clipboard::RECEIPT_LEN]>),
+    /// This host's Mute, kept in the saved host.
+    Mute(bool),
+    /// Asks the host to turn its Send Audio on (kind 17).
+    SendAudio,
     Redraw,
     RecreateDevice,
     Disconnect,
@@ -359,6 +366,12 @@ pub enum Event {
     Host(SavedHost),
     Cursor(CursorShape),
     Stats(LiveStats),
+    /// Kind 16's word on the host's sound.
+    Sound(crate::sound::HostSound),
+    /// A host's kind 32.
+    Clipboard(Vec<u8>),
+    /// The pong of a clipboard receipt.
+    Receipt([u8; crate::clipboard::RECEIPT_LEN]),
 }
 pub trait Observer {
     fn event(&mut self, event: Event) -> Result<()>;
@@ -366,6 +379,8 @@ pub trait Observer {
 pub struct Interactive<'a> {
     pub commands: mpsc::UnboundedReceiver<Command>,
     pub observer: &'a mut dyn Observer,
+    /// The sound's own thread: kind 43 goes there from the reader, never behind a frame's decode.
+    pub sound: Option<std::sync::mpsc::SyncSender<Vec<u8>>>,
 }
 pub async fn run<T>(
     link: TlsLink<T>,
@@ -454,6 +469,7 @@ where
     let preflight = !options.initial_messages.is_empty();
     let initial_messages = options.initial_messages;
     let (g, n, r) = (gap.clone(), received.clone(), rtt.clone());
+    let sound = interactive.as_ref().and_then(|ui| ui.sound.clone());
     tasks.0.push(tokio::spawn(async move {
         for message in initial_messages {
             if incoming.send(Ok(message)).await.is_err() {
@@ -463,7 +479,12 @@ where
         loop {
             match read_message(&mut reader, &r).await {
                 Ok(m) => {
-                    if m.kind == kind::FRAME {
+                    if m.kind == kind::AUDIO {
+                        // A full queue drops sound rather than holding the picture back.
+                        if let Some(s) = &sound {
+                            let _ = s.try_send(m.payload);
+                        }
+                    } else if m.kind == kind::FRAME {
                         n.fetch_add(1, Ordering::Relaxed);
                         match incoming.try_send(Ok(m)) {
                             Ok(()) => {}
@@ -518,6 +539,7 @@ where
     let mut last_key_event = None;
     let mut decoder_resets = 0;
     let mut keyframe_requests = 0;
+    let mut settings_token: u64 = 1 << 20;
     loop {
         let elapsed = began.elapsed().as_secs_f64();
         if !ready && elapsed > 10. {
@@ -576,6 +598,15 @@ where
                     },
                     Some(Command::NextDisplay)=>if ready {send(&tx,Message::new(kind::NEXT_DISPLAY,vec![])).await?;},
                     Some(Command::KeyMode(mode))=>{host.key_mode=mode;if let Some(s)=store {s.upsert(host.clone())?;}},
+                    Some(Command::Mute(muted))=>{host.muted=muted;if let Some(s)=store {s.upsert(host.clone())?;}},
+                    Some(Command::Clipboard(payload,receipt))=>if ready {
+                        send(&tx,Message::new(kind::CLIPBOARD,payload)).await?;
+                        if let Some(r)=receipt {send(&tx,Message::new(kind::PING,r.to_vec())).await?;}
+                    },
+                    Some(Command::SendAudio)=>if ready {
+                        settings_token+=1;
+                        send(&tx,Message::json(kind::CHANGE_SETTINGS,&serde_json::json!({"token":settings_token,"sendAudio":true}))?).await?;
+                    },
                 }
             },
             m=rx.recv()=>{
@@ -609,12 +640,14 @@ where
                         let start=Instant::now();let result=p.frame(&m.payload).and_then(|mut bytes|{if need_key {let mut all=p.annex_b();all.append(&mut bytes);bytes=all;}decoder.decode(&bytes,m.timestamp)});
                         match result {Ok(n)=>{decode_ms.push(start.elapsed().as_secs_f64()*1000.);times.frames_decoded+=n as u64;if n>0{first_decoded.get_or_insert_with(Instant::now);last_decoded_at=Instant::now();if m.keyframe{need_key=false;recovery.picture_back(elapsed);}}},Err(e)=>{if e.is::<crate::video::FatalPresentation>() {return Err(e);}need_key=true;decoder.reset();decoder_resets+=1;recovery.interrupted(elapsed);}}
                     },
-                    kind::HOST_SETTINGS=>{if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&m.payload){host.os=crate::keymap::HostOs::from_wire(v["os"].as_str());host.platform=v["os"].as_str().map(str::to_owned);if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;}
+                    kind::HOST_SETTINGS=>{if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&m.payload){host.os=crate::keymap::HostOs::from_wire(v["os"].as_str());host.platform=v["os"].as_str().map(str::to_owned);if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;ui.observer.event(Event::Sound(crate::sound::HostSound::from_settings(&v)))?;}
                         if let Some(s)=store{s.upsert(host.clone())?;}}},
                     kind::MAC_INFO=>{if host.apply_info(&m.payload).unwrap_or(false) {if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;}
                         if let Some(s)=store {s.upsert(host.clone())?;}}},
                     kind::CURSOR_SHAPE=>{if let Ok(shape)=CursorShape::decode(&m.payload) && let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Cursor(shape))?;}},
                     kind::PING=>send(&tx,Message::new(kind::PONG,m.payload)).await?,
+                    kind::CLIPBOARD=>if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Clipboard(m.payload))?;},
+                    kind::PONG if m.payload.len()==crate::clipboard::RECEIPT_LEN=>if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Receipt(m.payload[..].try_into()?))?;},
                     kind::PONG=>if m.payload.len()==8 {let sent=f64::from_be_bytes(m.payload[..].try_into()?);let now=began.elapsed().as_secs_f64();if sent.is_finite() && sent<=now{rtts.push(((now-sent)*1000.).round() as i32);}},
                     kind::GOODBYE=>{let g:serde_json::Value=serde_json::from_slice(&m.payload).unwrap_or_default();return Err(goodbye_from(g["reason"].as_str().unwrap_or(""),g["message"].as_str().unwrap_or(""),g["reconnect"].as_bool().unwrap_or(false)));},
                     _=>{}
@@ -677,6 +710,7 @@ fn hello() -> Hello {
         platform: Some("windows".into()),
         keys: Some("exact".into()),
         text_focus: Some(1),
+        audio: cfg!(windows).then(|| crate::sound::CODECS.iter().map(|c| (*c).into()).collect()),
         ..Default::default()
     }
 }

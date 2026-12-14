@@ -25,3 +25,4 @@ pub mod options;
 pub mod design;
 
 pub mod preview;
+pub mod qr;

@@ -1,5 +1,6 @@
 //! Shows the pairing dialog with sample data, for design review:
-//! `pairing_preview open|short|expired|paired|failed`.
+//! `pairing_preview open|short|expired|paired|failed`. `SILL_PREVIEW_LINK` and
+//! `SILL_PREVIEW_CODE` show a real host's pairing link and code instead, to scan.
 #[cfg(windows)]
 fn main() -> anyhow::Result<()> {
     use std::time::{Duration, Instant};
@@ -25,9 +26,9 @@ fn main() -> anyhow::Result<()> {
                 "Pairing could not start: port 7455 is in use by another app."
             );
             Ok(sill_viewer::gui::pairing::Pairing {
-                code: "482913075516".into(),
+                code: std::env::var("SILL_PREVIEW_CODE").unwrap_or_else(|_| "482913075516".into()),
                 address: "192.168.1.20:7455".into(),
-                link: "sill://pair?sample".into(),
+                link: std::env::var("SILL_PREVIEW_LINK").unwrap_or_else(|_| "sill://pair?v=1&m=K7QX2MDV9P4HNT3R&k=Z3K8N2QW5RTY7UPA4SDF6GHJ9KLZ2XCV8BNM3QWE5RTY7UPA4SD&s=F6GHJ9KLZ2XCV8BNM3QWE5R&n=Studio%20PC&p=7455&a=192.168.1.20&a=10.0.0.7".into()),
                 expires: Instant::now() + Duration::from_secs(left),
             })
         },

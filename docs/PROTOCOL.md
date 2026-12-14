@@ -24,7 +24,7 @@ This document is a byte-exact specification of the Sill wire protocol as a **hos
 ### 1.1 Ports & Addressing
 - **Transport:** TCP only (`RemoteTLS.swift:93-103`, `Identity.kt:97-115`).
 - **Default remote port:** TCP **7455** (`SH/HostConfig.swift:280`, `AND/client/SillClient.kt:228`, `AND/protocol/Payloads.kt:479`). Valid configurable remote port range on Mac host: `1024..65535` (or `0` for ephemeral; `SH/HostConfig.swift:293`); Android accepts `1..65535` (`AND/net/SavedMacs.kt:169,176`, `AND/crypto/Pairing.kt:182`).
-- **Home (Bonjour) port:** Ephemeral TCP port (`0`), advertised via mDNS SRV record (`SH/StreamServer.swift:481`, `AND/net/HomeDiscovery.kt:248`). A Windows host may serve both LAN and remote/Tailscale clients on the same TCP listener (port 7455).
+- **Home (Bonjour) port:** Ephemeral TCP port (`0`), advertised via mDNS SRV record (`SH/StreamServer.swift:481`, `AND/net/HomeDiscovery.kt:248`). A Windows host serves LAN, Tailscale and (with internet access on) internet clients on one TCP listener, on the port chosen in Settings › Remote Access (7455 by default), and advertises that port in its SRV record. It turns away a connection by its source address: Tailscale needs Remote access, any other non-home address internet access too.
 - **Android address parsing (`Endpoint.parse`):** Accepts `host` (defaults to `7455` or link port), `host:port`, `[ipv6]:port`, or bare IPv6 (with `> 1` colons, defaults to `7455`). Rejects strings starting with `sill://`, containing whitespace, or containing `/` (`AND/net/SavedMacs.kt:160-179`).
 
 ### 1.2 TCP Socket Options & Timeouts

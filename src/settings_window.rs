@@ -11,6 +11,7 @@ pub const GENERAL: usize = 0;
 pub const STREAMING: usize = 1;
 pub const SCREEN: usize = 3;
 pub const PRIVACY: usize = 4;
+pub const REMOTE: usize = 5;
 
 /// Opens Settings on its own thread; an open window comes forward instead. Streaming, Screen & Lock and Privacy &
 /// Security follow the host live: a device connecting, leaving, renamed or removed, or the away quality taking over,
@@ -23,6 +24,7 @@ pub fn open(host: Arc<Host>, start: usize) {
                 STREAMING => Some(streaming_rows(&live)),
                 SCREEN => Some(screen_rows(&live)),
                 PRIVACY => Some(privacy_rows(&live)),
+                REMOTE => Some(remote_rows(&live)),
                 _ => None,
             });
         if let Err(e) = sill_viewer::gui::settings::show_live(pages(&host), start, Some(refresh)) {
@@ -47,6 +49,148 @@ pub fn device_caption(connected: bool, watching: Option<&str>, paired_at: f64, n
     }
 }
 
+/// Require pairing, as the Mac's Privacy & Security has it: off lets any device at home in without pairing.
+fn pairing_rows(host: &Arc<Host>) -> Vec<Row> {
+    let door = host.door_config();
+    let mut rows = vec![Row::Toggle {
+        title: "Require pairing",
+        caption: "Only devices you pair can connect.".into(),
+        value: door.require_pairing,
+        enabled: true,
+        confirm: None,
+        change: {
+            let host = host.clone();
+            Box::new(move |on| host.set_door(|c| c.require_pairing = on))
+        },
+    }];
+    if !door.require_pairing {
+        rows.push(Row::Status {
+            title: "Anyone on your network can connect",
+            caption: "Devices on your network can see and control this PC without pairing.".into(),
+            ok: false,
+        });
+    }
+    rows
+}
+
+/// Remote Access, as the Mac's pane and its Internet section have it: the switch, the port, the addresses devices
+/// learn, and the internet switch with what a port forward needs (the router's port, the IPv6 address, the address
+/// name). Each part shows only while the switch above it is on.
+fn remote_rows(host: &Arc<Host>) -> Vec<Row> {
+    use crate::door::{Origin, origin};
+    let door = host.door_config();
+    let port = door.remote_port;
+    let set = |host: &Arc<Host>, apply: fn(&mut crate::door::Config, bool)| {
+        let host = host.clone();
+        Box::new(move |on: bool| host.set_door(|c| apply(c, on))) as Box<dyn Fn(bool) -> anyhow::Result<()>>
+    };
+    let mut rows = vec![Row::Toggle {
+        title: "Remote access",
+        caption: "Reach this PC from other networks.".into(),
+        value: door.remote_access,
+        enabled: true,
+        confirm: None,
+        change: set(host, |c, on| c.remote_access = on),
+    }];
+    if !door.remote_access {
+        rows.push(Row::Status {
+            title: "Only at home",
+            caption: "Devices on this PC\u{2019}s network can connect; others are turned away.".into(),
+            ok: true,
+        });
+        return rows;
+    }
+    rows.push(Row::Field {
+        title: "Port",
+        caption: "Devices learn it the next time they’re home.".into(),
+        value: port.to_string(),
+        placeholder: "7455",
+        width: 80.,
+        limit: 5,
+        check: Box::new(|text| crate::door::port_problem(text).map(|(m, blocks)| (m.to_string(), blocks))),
+        save: {
+            let host = host.clone();
+            Box::new(move |text| {
+                let port: u16 = text.parse()?;
+                host.set_door(|c| c.remote_port = port)
+            })
+        },
+    });
+    if let Some(note) = host.door_note() {
+        rows.push(Row::Status { title: "Port", caption: note, ok: false });
+    }
+    let addresses = crate::host_addresses();
+    let vpn: Vec<&str> = addresses.iter().filter(|a| a.parse().is_ok_and(|ip| origin(ip) == Origin::Vpn)).map(String::as_str).collect();
+    let lan = addresses
+        .iter()
+        .find(|a| a.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| origin(ip.into()) == Origin::Home))
+        .cloned();
+    if vpn.is_empty() {
+        rows.push(Row::Status {
+            title: "No VPN running",
+            caption: "Install one such as Tailscale on this PC and on your devices, or allow connections from the internet.".into(),
+            ok: false,
+        });
+    } else {
+        rows.push(Row::Status {
+            title: "Addresses",
+            caption: format!("Tailscale {} \u{b7} devices learn these when they pair", vpn.join(", ")),
+            ok: true,
+        });
+    }
+    rows.push(Row::Toggle {
+        title: "Allow connections from the internet",
+        caption: if door.internet_access {
+            format!("Anyone online can reach port {port}; unpaired devices are turned away.")
+        } else {
+            "Only needed for a port forward on your router. A VPN is simpler.".into()
+        },
+        value: door.internet_access,
+        enabled: true,
+        confirm: Some(format!(
+            "Allow connections from the internet?\n\nAnyone on the internet will be able to reach port {port} on this PC and try to connect. Sill turns away every device you haven\u{2019}t paired."
+        )),
+        change: set(host, |c, on| c.internet_access = on),
+    });
+    if door.internet_access {
+        rows.push(Row::Status {
+            title: "Port forward",
+            caption: match &lan {
+                Some(lan) => format!("On your router, forward TCP {port} to this PC ({lan})."),
+                None => format!("On your router, forward TCP {port} to this PC."),
+            },
+            ok: true,
+        });
+        rows.push(Row::Status {
+            title: "IPv6",
+            caption: match crate::stable_ipv6() {
+                Some(v6) => format!("{v6} \u{b7} only if your router lets IPv6 connections in"),
+                None => "This PC has no IPv6 address on the internet.".into(),
+            },
+            ok: true,
+        });
+        rows.push(Row::Field {
+            title: "Address name",
+            caption: "Optional dynamic DNS name".into(),
+            value: door.remote_address_name.clone(),
+            placeholder: "home.example.net",
+            width: 150.,
+            limit: 253,
+            check: Box::new(|text| {
+                (!text.is_empty()).then(|| crate::door::parse_address_name(text).err()).flatten().map(|m| (m.to_string(), true))
+            }),
+            save: {
+                let host = host.clone();
+                Box::new(move |text| {
+                    let text = text.to_string();
+                    host.set_door(move |c| c.remote_address_name = text)
+                })
+            },
+        });
+    }
+    rows
+}
+
 /// Privacy & Security: Pair a device, each paired device (connected ones first) with Rename…, Disconnect and Remove…,
 /// then Remove all.
 fn privacy_rows(host: &Arc<Host>) -> Vec<Row> {
@@ -60,7 +204,9 @@ fn privacy_rows(host: &Arc<Host>) -> Vec<Row> {
             .cmp(&live.contains(&a.fingerprint))
             .then(b.paired_at.total_cmp(&a.paired_at))
     });
-    let mut rows = vec![Row::Action {
+    let mut rows = pairing_rows(host);
+    let first = rows.len();
+    rows.push(Row::Action {
         title: "Pair a device",
         caption: "Show a code for your Mac or phone".into(),
         button: "Pair\u{2026}",
@@ -72,7 +218,7 @@ fn privacy_rows(host: &Arc<Host>) -> Vec<Row> {
                 Ok(())
             })
         },
-    }];
+    });
     if devices.is_empty() {
         rows.push(Row::Status { title: "Paired devices", caption: "No device can connect yet".into(), ok: true });
     }
@@ -103,7 +249,7 @@ fn privacy_rows(host: &Arc<Host>) -> Vec<Row> {
             },
         });
     }
-    if rows.len() > 2 {
+    if rows.len() > first + 2 {
         rows.push(Row::Action {
             title: "Remove all paired devices",
             caption: "Each device must pair again to connect".into(),
@@ -204,6 +350,7 @@ fn streaming_rows(host: &Arc<Host>) -> Vec<Row> {
             caption: "Lower latency, softer detail".into(),
             value: settings.prioritize_speed,
             enabled: true,
+            confirm: None,
             change: toggle(host, |c, on| c.prioritize_speed = Some(on)),
         },
         Row::Toggle {
@@ -211,6 +358,7 @@ fn streaming_rows(host: &Arc<Host>) -> Vec<Row> {
             caption: "Play this PC's sound on the device".into(),
             value: settings.send_audio,
             enabled: true,
+            confirm: None,
             change: toggle(host, |c, on| c.send_audio = Some(on)),
         },
     ]
@@ -235,6 +383,7 @@ fn screen_rows(host: &Arc<Host>) -> Vec<Row> {
         caption: "Devices still see the desktop".into(),
         value: config.darken != Darken::Off,
         enabled: true,
+        confirm: None,
         change: set(host, |c, on| c.darken = if on { Darken::Any } else { Darken::Off }),
     }];
     if config.darken != Darken::Off {
@@ -243,6 +392,7 @@ fn screen_rows(host: &Arc<Host>) -> Vec<Row> {
             caption: "Through Tailscale or over the internet".into(),
             value: config.darken == Darken::Away,
             enabled: true,
+            confirm: None,
             change: set(host, |c, on| c.darken = if on { Darken::Away } else { Darken::Any }),
         });
         rows.push(Row::Toggle {
@@ -250,6 +400,7 @@ fn screen_rows(host: &Arc<Host>) -> Vec<Row> {
             caption: "Off: they still reach its apps, unseen".into(),
             value: config.darken_keys_lock,
             enabled: true,
+            confirm: None,
             change: set(host, |c, on| c.darken_keys_lock = on),
         });
         rows.push(Row::Choice {
@@ -265,6 +416,7 @@ fn screen_rows(host: &Arc<Host>) -> Vec<Row> {
                 caption: "Time for the device to come back".into(),
                 value: config.darken_covers_drops,
                 enabled: true,
+                confirm: None,
                 change: set(host, |c, on| c.darken_covers_drops = on),
             });
         }
@@ -277,6 +429,7 @@ fn screen_rows(host: &Arc<Host>) -> Vec<Row> {
         caption: "As Windows-L does".into(),
         value: config.lock_after_session,
         enabled: true,
+        confirm: None,
         change: set(host, |c, on| c.lock_after_session = on),
     });
     if config.lock_after_session {
@@ -285,6 +438,7 @@ fn screen_rows(host: &Arc<Host>) -> Vec<Row> {
             caption: "A key or a click wakes it".into(),
             value: config.lock_sleeps_display,
             enabled: true,
+            confirm: None,
             change: set(host, |c, on| c.lock_sleeps_display = on),
         });
         rows.push(Row::Toggle {
@@ -292,6 +446,7 @@ fn screen_rows(host: &Arc<Host>) -> Vec<Row> {
             caption: "Not when only devices at home were connected".into(),
             value: config.lock_only_after_away,
             enabled: true,
+            confirm: None,
             change: set(host, |c, on| c.lock_only_after_away = on),
         });
         rows.push(Row::Choice {
@@ -329,6 +484,7 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
                     caption: "Off: Sill starts in the tray".into(),
                     value: !app.start_minimized,
                     enabled: true,
+                    confirm: None,
                     change: {
                         let directory = directory.clone();
                         Box::new(move |open| {
@@ -343,6 +499,7 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
                     caption: "Send Files and Get Files on your iPhone and iPad".into(),
                     value: app.share_files,
                     enabled: true,
+                    confirm: None,
                     change: {
                         let (host, directory) = (host.clone(), directory.clone());
                         Box::new(move |on| {
@@ -385,6 +542,7 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
                     caption: "Stream a display that only your devices see".into(),
                     value: settings.virtual_display,
                     enabled: available,
+                    confirm: None,
                     change: toggle(host, |c, on| c.virtual_display = Some(on)),
                 },
                 Row::Status {
@@ -396,6 +554,7 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
         },
         Page { title: "Screen & Lock", glyph: "\u{e7e8}", rows: screen_rows(host) },
         Page { title: "Privacy & Security", glyph: "\u{e72e}", rows: privacy_rows(host) },
+        Page { title: "Remote Access", glyph: "\u{e774}", rows: remote_rows(host) },
     ]
 }
 
@@ -405,6 +564,7 @@ pub fn this_pc() -> sill_viewer::gui::this_pc::Status {
     Status {
         name: std::env::var("COMPUTERNAME").unwrap_or_default(),
         addresses: crate::host_addresses(),
+        port: crate::install::saved_port(),
         checks: crate::install::readiness()
             .into_iter()
             .map(|(title, detail, ok)| Check { title, detail, ok })

@@ -33,7 +33,7 @@ windows-core = "=0.62.2"
 image = { version = "=0.25.8", default-features = false, features = ["jpeg", "png", "bmp"] }
 windows = { version = "=0.62.2", features = [
  "Foundation", "Graphics_Capture", "Graphics_DirectX_Direct3D11",
- "Win32_NetworkManagement_WindowsFirewall", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Services", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Display", "Win32_Devices_Properties", "Win32_System_Pipes", "Win32_System_Registry", "Win32_Security_Authorization", "Win32_Security",
+ "Win32_NetworkManagement_WindowsFirewall", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Services", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Display", "Win32_Devices_Properties", "Win32_System_Pipes", "Win32_System_Registry", "Win32_Security_Authorization", "Win32_Security",
  "Win32_Storage_Packaging_Appx", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_RemoteDesktop", "Win32_System_StationsAndDesktops", "Win32_Globalization", "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11",
  "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",
  "Win32_Media_Audio", "Win32_System_Performance", "Win32_Media_MediaFoundation", "Win32_Media_DirectShow", "Win32_Media_KernelStreaming",

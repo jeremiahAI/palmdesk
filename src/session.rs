@@ -152,6 +152,12 @@ pub struct Host {
     /// The quality not streaming now (the away pair at home, the home pair away).
     quality: Mutex<Quality>,
     away_switch: Mutex<()>,
+    /// Require pairing, Remote access, the port, internet access and the address name (Settings).
+    door: Mutex<crate::door::Config>,
+    /// The port the door listens on now; the chosen one once it could bind it.
+    pub port: std::sync::atomic::AtomicU16,
+    /// Why the door isn't on the chosen port, or Windows Firewall doesn't follow it.
+    door_note: Mutex<Option<String>>,
 }
 /// The stream's other quality: `desired.settings` holds the pair streaming now, this the other one.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -169,7 +175,11 @@ impl Host {
             .and_then(|b| serde_json::from_slice::<Settings>(&b).ok())
             .filter(Settings::valid)
             .unwrap_or_default();
-        let app = crate::launch::AppSettings::load(&id.directory);
+        let mut app = crate::launch::AppSettings::load(&id.directory);
+        let (door, migrated) = app.door_or_migrate(!id.devices.is_empty());
+        if migrated && let Err(e) = app.save(&id.directory) {
+            tracing::warn!("door settings: {e:#}");
+        }
         let quality = Quality {
             away_active: false,
             bitrate: app.away_bitrate.clamp(500_000, 150_000_000),
@@ -181,6 +191,9 @@ impl Host {
             curtain_note: Mutex::new(None),
             quality: Mutex::new(quality),
             away_switch: Mutex::new(()),
+            port: std::sync::atomic::AtomicU16::new(door.remote_port),
+            door: Mutex::new(door),
+            door_note: Mutex::new(None),
             identity: Mutex::new(id),
             name,
             pairing: Mutex::new(None),
@@ -732,6 +745,39 @@ impl Host {
         app.privacy = config;
         app.save(&directory)
     }
+    pub fn door_config(&self) -> crate::door::Config {
+        self.door.lock().unwrap().clone()
+    }
+    /// Settings changes the door: saved in app.json, then every session is judged again (a device the door no longer
+    /// serves gets its goodbye), and the listener moves to a new port at its next tick.
+    pub fn set_door(&self, change: impl FnOnce(&mut crate::door::Config)) -> Result<()> {
+        let _write = self.settings_write.lock().unwrap();
+        let mut next = self.door_config();
+        change(&mut next);
+        let next = next.clamped();
+        let directory = self.identity.lock().unwrap().directory.clone();
+        let mut app = crate::launch::AppSettings::load(&directory);
+        app.door = Some(next.clone());
+        app.save(&directory)?;
+        let old = std::mem::replace(&mut *self.door.lock().unwrap(), next.clone());
+        if old != next {
+            tracing::info!(
+                require_pairing = next.require_pairing,
+                remote_access = next.remote_access,
+                port = next.remote_port,
+                internet = next.internet_access,
+                "door settings changed"
+            );
+            self.closing.send_modify(|n| *n += 1);
+        }
+        Ok(())
+    }
+    pub fn door_note(&self) -> Option<String> {
+        self.door_note.lock().unwrap().clone()
+    }
+    pub fn set_door_note(&self, note: Option<String>) {
+        *self.door_note.lock().unwrap() = note;
+    }
     pub fn curtain_note(&self) -> Option<String> {
         self.curtain_note.lock().unwrap().clone()
     }
@@ -1252,10 +1298,18 @@ impl Host {
     pub fn open_pairing_window(&self, addresses: &[String]) -> Result<OpenPairing> {
         let fingerprint = self.identity.lock().unwrap().fingerprint;
         let w = PairingWindow::new(&fingerprint);
+        let port = self.port.load(Ordering::Acquire);
+        // Only addresses a device can reach now: this PC's VPN addresses wait for Remote access.
+        let door = self.door_config();
+        let addresses: Vec<String> = addresses
+            .iter()
+            .filter(|a| a.parse().is_ok_and(|ip| door.admits(crate::door::own_origin(ip))))
+            .cloned()
+            .collect();
         let open = OpenPairing {
             code: w.code.clone(),
             address: format!(
-                "{}:7455",
+                "{}:{port}",
                 crate::stage2::address_literal(
                     addresses
                         .first()
@@ -1263,7 +1317,7 @@ impl Host {
                         .unwrap_or("unavailable")
                 )
             ),
-            link: w.link(&fingerprint, &self.name, addresses),
+            link: w.link_on(&fingerprint, &self.name, &addresses, port),
         };
         *self.pairing.lock().unwrap() = Some(w);
         tracing::info!("pairing window opened");
@@ -1275,29 +1329,93 @@ pub struct OpenPairing {
     pub address: String,
     pub link: String,
 }
+/// The door's listeners on one port: IPv4, and IPv6 where this PC has it.
+async fn bind(port: u16) -> std::io::Result<(TcpListener, Option<TcpListener>)> {
+    let v4 = TcpListener::bind(("0.0.0.0", port)).await?;
+    let v6 = socket2::Socket::new(socket2::Domain::IPV6, socket2::Type::STREAM, Some(socket2::Protocol::TCP))
+        .and_then(|socket| {
+            socket.set_only_v6(true)?;
+            socket.set_nonblocking(true)?;
+            socket.bind(&std::net::SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, port)).into())?;
+            socket.listen(128)?;
+            TcpListener::from_std(socket.into())
+        })
+        .ok();
+    tracing::info!("Listening on 0.0.0.0:{port}; IPv6={}", v6.is_some());
+    Ok((v4, v6))
+}
+fn busy_note(wanted: u16, port: u16) -> String {
+    format!("Port {wanted} is in use by another app, so Sill still listens on port {port}. Sill tries again every 30 seconds.")
+}
+/// Windows Firewall's Sill rule follows the port: the service (LocalSystem) rewrites it for the installed host.
+/// A note when it couldn't; none when it did, or when the installed rule already allows this port.
+async fn follow_firewall(port: u16) -> Option<String> {
+    #[cfg(windows)]
+    {
+        if tokio::task::spawn_blocking(crate::install::firewall_port).await.ok().flatten() == Some(port) {
+            return None;
+        }
+        let answer = tokio::time::timeout(
+            Duration::from_secs(5),
+            crate::service::exchange(&crate::service::Request::Firewall { port }),
+        )
+        .await;
+        match answer {
+            Ok(Ok(r)) if r.ok && r.note.is_none() => {
+                tracing::info!(port, "firewall rule follows the port");
+                None
+            }
+            Ok(Ok(r)) => Some(r.note.unwrap_or_else(|| "the Sill service refused".into())),
+            Ok(Err(e)) => Some(format!("{e:#}")),
+            Err(_) => Some("the Sill service didn\u{2019}t answer".into()),
+        }
+        .map(|why| {
+            tracing::warn!(port, "firewall rule: {why}");
+            format!("Windows Firewall may block port {port}: Sill couldn\u{2019}t update its rule ({why}).")
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = port;
+        None
+    }
+}
 pub async fn listen(host: Arc<Host>) -> Result<()> {
     let config = tls::config(&host.identity.lock().unwrap())?;
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
-    let listener = TcpListener::bind("0.0.0.0:7455")
-        .await
-        .context("TCP 7455 is occupied; use 'pair' to open pairing on the running host")?;
-    let ipv6 = socket2::Socket::new(
-        socket2::Domain::IPV6,
-        socket2::Type::STREAM,
-        Some(socket2::Protocol::TCP),
-    )
-    .and_then(|socket| {
-        socket.set_only_v6(true)?;
-        socket.set_nonblocking(true)?;
-        socket.bind(&"[::]:7455".parse::<std::net::SocketAddr>().unwrap().into())?;
-        socket.listen(128)?;
-        TcpListener::from_std(socket.into())
-    })
-    .ok();
-    tracing::info!("Listening on 0.0.0.0:7455; IPv6={}", ipv6.is_some());
+    let chosen = host.door_config().remote_port;
+    // A port that couldn't be bound yet, and when it was last tried.
+    let mut retry: Option<(u16, Instant)> = None;
+    // A chosen port another app took while Sill was off: listen on 7455 so Settings stays open to change it, and
+    // keep trying the chosen one.
+    let (mut port, (mut listener, mut ipv6)) = match bind(chosen).await {
+        Ok(bound) => (chosen, bound),
+        Err(e) if chosen != crate::door::DEFAULT_PORT => {
+            tracing::warn!(port = chosen, "door port unavailable at start: {e}");
+            retry = Some((chosen, Instant::now()));
+            let port = crate::door::DEFAULT_PORT;
+            let bound = bind(port)
+                .await
+                .with_context(|| format!("TCP {port} is occupied; use 'pair' to open pairing on the running host"))?;
+            (port, bound)
+        }
+        Err(e) => {
+            return Err(anyhow::Error::from(e))
+                .with_context(|| format!("TCP {chosen} is occupied; use 'pair' to open pairing on the running host"));
+        }
+    };
+    host.port.store(port, Ordering::Release);
+    host.set_door_note(match retry {
+        Some(_) => Some(busy_note(chosen, port)),
+        None => follow_firewall(port).await,
+    });
+    // This PC's own addresses for judging a source, refreshed at most every 5 seconds.
+    let mut own: (Vec<std::net::IpAddr>, Option<Instant>) = (vec![], None);
+    // Refused sources since the last log line, which is written at most every 10 seconds.
+    let mut refused: (u32, Option<Instant>) = (0, None);
     let admission = Arc::new(tokio::sync::Semaphore::new(10));
     #[cfg(windows)]
-    let discovery = crate::discovery::Discovery::start(host.clone(), listener.local_addr()?.port());
+    let discovery = crate::discovery::Discovery::start(host.clone());
     let mut closing = host.closing.subscribe();
     let mut maintenance = tokio::time::interval(Duration::from_secs(1));
     let mut tasks = tokio::task::JoinSet::new();
@@ -1324,6 +1442,25 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
                 if requested { let h=host.clone(); tokio::task::spawn_blocking(move || {
                     if let Err(e)=write_pairing_response(&h) {tracing::error!("pairing: {e:#}");}
                 }); }
+                let wanted = host.door_config().remote_port;
+                if wanted == port {
+                    retry = None;
+                } else if retry.is_none_or(|(p, at)| p != wanted || at.elapsed() >= Duration::from_secs(30)) {
+                    // Sessions on the old port keep their connections; they learn the new one from kind 18.
+                    match bind(wanted).await {
+                        Ok((v4, v6)) => {
+                            tracing::info!(from = port, to = wanted, "door moved to a new port");
+                            (listener, ipv6, port, retry) = (v4, v6, wanted, None);
+                            host.port.store(port, Ordering::Release);
+                            host.set_door_note(follow_firewall(port).await);
+                        }
+                        Err(e) => {
+                            tracing::warn!(port = wanted, "door port unavailable: {e}");
+                            retry = Some((wanted, Instant::now()));
+                            host.set_door_note(Some(busy_note(wanted, port)));
+                        }
+                    }
+                }
                 None
             },
             Some(result)=tasks.join_next()=>{if let Err(e)=result {tracing::warn!("connection task: {e}");} None}
@@ -1338,6 +1475,19 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
                 continue;
             }
         };
+        // Before TLS, so a source the door doesn't serve gets no byte.
+        if own.1.is_none_or(|at| at.elapsed() >= Duration::from_secs(5)) {
+            own = (crate::own_ips(), Some(Instant::now()));
+        }
+        let origin = crate::door::origin_from(address.ip(), &own.0);
+        if !host.door_config().admits(origin) {
+            refused.0 += 1;
+            if refused.1.is_none_or(|at| at.elapsed() >= Duration::from_secs(10)) {
+                tracing::info!(peer=%address, ?origin, count=refused.0, "connection refused: Remote access or internet access is off");
+                refused = (0, Some(Instant::now()));
+            }
+            continue;
+        }
         let Ok(permit) = admission.clone().try_acquire_owned() else {
             continue;
         };
@@ -1406,7 +1556,8 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
                         tokio::time::timeout(Duration::from_secs(4), tls.shutdown()).await??;
                     }
                     Some(b"sill/1") => {
-                        if !h.identity.lock().unwrap().paired(&fingerprint) {
+                        let paired = h.identity.lock().unwrap().paired(&fingerprint);
+                        if !h.door_config().admits_session(origin, paired) {
                             let goodbye = Message::json(kind::GOODBYE, &Goodbye {
                                 reason: "removed".into(), message: None, reconnect: false,
                             })?;
@@ -1415,7 +1566,7 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
                             drain_peer(&mut tls).await;
                             tracing::info!(peer=%address, "session closed: unpaired or revoked device (removed)");
                         } else {
-                            run_session(h.clone(), tls, fingerprint, address.ip()).await?;
+                            run_session(h.clone(), tls, fingerprint, address.ip(), paired).await?;
                         }
                     }
                     _ => anyhow::bail!("unsupported ALPN"),
@@ -1509,6 +1660,23 @@ fn disconnected_message(host_name: &str) -> Result<Message> {
             reconnect: false,
         },
     )
+}
+impl Host {
+    /// The goodbye a running session gets now, if any: shutdown ("quit"), or a door change it is no longer served
+    /// under ("removed", "remoteOff", "internetOff", "pairingRequired").
+    fn cut(&self, origin: crate::door::Origin, was_paired: bool, fp: &[u8; 32]) -> Result<Option<Message>> {
+        let paired = self.identity.lock().unwrap().paired(fp);
+        let reason = self.door_config().cut(origin, was_paired, paired);
+        if reason.is_none() && !self.shutdown.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+        tracing::info!(reason = reason.unwrap_or("quit"), "session closing");
+        Ok(Some(match reason {
+            None => goodbye_message(false)?,
+            Some("removed") => goodbye_message(true)?,
+            Some(r) => Message::json(kind::GOODBYE, &Goodbye { reason: r.into(), message: None, reconnect: false })?,
+        }))
+    }
 }
 fn goodbye_message(revoked: bool) -> Result<Message> {
     Message::json(
@@ -1713,7 +1881,10 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     mut stream: tokio_rustls::server::TlsStream<T>,
     fp: [u8; 32],
     peer: std::net::IpAddr,
+    was_paired: bool,
 ) -> Result<()> {
+    let own = crate::own_ips();
+    let origin = crate::door::origin_from(peer, &own);
     let hello = tokio::time::timeout(
         Duration::from_secs(4),
         Message::read(&mut stream, wire::CLIENT_CAP),
@@ -1721,7 +1892,6 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     .await??;
     ensure!(hello.kind == kind::HELLO, "expected HELLO");
     let hello: Hello = serde_json::from_slice(&hello.payload)?;
-    let own: Vec<std::net::IpAddr> = if_addrs::get_if_addrs().unwrap_or_default().iter().map(|a| a.ip()).collect();
     let away = crate::privacy::is_away_from(peer, &own);
     tracing::info!(device=?hello.device, platform=?hello.platform, keys=?hello.keys, away, "session started");
     let id = host.next_session.fetch_add(1, Ordering::Relaxed);
@@ -1866,9 +2036,8 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
                         tracing::info!(session=id, reason="disconnected", "session closing");
                         return Ok::<_,anyhow::Error>(());
                     }
-                    let revoked=!host.identity.lock().unwrap().paired(&fp);
-                    if revoked || host.shutdown.load(Ordering::Acquire) {
-                        queue_control(&control, goodbye_message(revoked)?).await?;
+                    if let Some(goodbye)=host.cut(origin, was_paired, &fp)? {
+                        queue_control(&control, goodbye).await?;
                         return Ok::<_,anyhow::Error>(());
                     }
                 },
@@ -1879,10 +2048,8 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
                         tracing::info!(session=id, reason="disconnected", "session closing");
                         return Ok::<_,anyhow::Error>(());
                     }
-                    let revoked=!host.identity.lock().unwrap().paired(&fp);
-                    if revoked || host.shutdown.load(Ordering::Acquire) {
-                        queue_control(&control, goodbye_message(revoked)?).await?;
-                        tracing::info!(session=id, reason=if revoked {"removed"} else {"quit"}, "session closing");
+                    if let Some(goodbye)=host.cut(origin, was_paired, &fp)? {
+                        queue_control(&control, goodbye).await?;
                         return Ok::<_,anyhow::Error>(());
                     }
                     ensure!(last_received.elapsed() <= Duration::from_secs(8), "client silent for more than 8 s");
@@ -2405,7 +2572,7 @@ mod tests {
                 .accept(server_io)
                 .await
                 .unwrap();
-            run_session(server_host, tls, device.fingerprint, std::net::Ipv6Addr::LOCALHOST.into()).await
+            run_session(server_host, tls, device.fingerprint, std::net::Ipv6Addr::LOCALHOST.into(), true).await
         });
         let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
             .connect("sill".try_into().unwrap(), client_io)
@@ -2526,7 +2693,7 @@ mod tests {
         let server_host = host.clone();
         let task = tokio::spawn(async move {
             let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
-            run_session(server_host, tls, device.fingerprint, std::net::Ipv6Addr::LOCALHOST.into()).await
+            run_session(server_host, tls, device.fingerprint, std::net::Ipv6Addr::LOCALHOST.into(), true).await
         });
         let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
             .connect("sill".try_into().unwrap(), client_io)
@@ -2583,7 +2750,7 @@ mod tests {
         let server_host = host.clone();
         let task = tokio::spawn(async move {
             let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
-            run_session(server_host, tls, device.fingerprint, std::net::Ipv4Addr::LOCALHOST.into()).await
+            run_session(server_host, tls, device.fingerprint, std::net::Ipv4Addr::LOCALHOST.into(), true).await
         });
         let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
             .connect("sill".try_into().unwrap(), client_io)
@@ -2628,6 +2795,58 @@ mod tests {
         assert_eq!(host.recording_notice(), None);
         assert!(host.recording.lock().unwrap().is_empty());
     }
+    /// Turning Remote access off ends a session that came in over the VPN, with the remoteOff goodbye.
+    #[tokio::test]
+    #[cfg_attr(
+        windows,
+        ignore = "run_session needs the input worker, which unit tests don't start on Windows"
+    )]
+    async fn turning_remote_access_off_ends_a_vpn_session_with_remote_off() {
+        use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+        let host_dir = tempfile::tempdir().unwrap();
+        let device_dir = tempfile::tempdir().unwrap();
+        let mut identity = identity::load(host_dir.path()).unwrap();
+        let device = identity::load(device_dir.path()).unwrap();
+        identity.add_device(&device.fingerprint, "Tablet".into(), None).unwrap();
+        let server_config = tls::config(&identity).unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(CertificateDer::from(identity.certificate.clone())).unwrap();
+        let host = Host::new(identity, "my-pc".into());
+        host.set_door(|d| d.remote_access = true).unwrap();
+        let mut client_config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_client_auth_cert(
+            vec![CertificateDer::from(device.certificate)],
+            PrivatePkcs8KeyDer::from(device.private_key).into(),
+        )
+        .unwrap();
+        client_config.alpn_protocols = vec![b"sill/1".to_vec()];
+        let (server_io, client_io) = tokio::io::duplex(64 * 1024);
+        let server_host = host.clone();
+        let vpn: std::net::IpAddr = std::net::Ipv4Addr::new(100, 101, 102, 103).into();
+        let task = tokio::spawn(async move {
+            let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
+            run_session(server_host, tls, device.fingerprint, vpn, true).await
+        });
+        let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
+            .connect("sill".try_into().unwrap(), client_io)
+            .await
+            .unwrap();
+        Message::json(kind::HELLO, &serde_json::json!({"appVersion":"0.6.2","build":"8","protocol":1,"device":"Tablet"})).unwrap().write(&mut client).await.unwrap();
+        next_kind(&mut client, kind::HOST_SETTINGS).await;
+        host.set_door(|d| d.remote_access = false).unwrap();
+        let goodbye: Goodbye = serde_json::from_slice(&next_kind(&mut client, kind::GOODBYE).await.payload).unwrap();
+        assert_eq!(goodbye.reason, "remoteOff");
+        assert!(!goodbye.reconnect);
+        assert!(Message::read(&mut client, 4 << 20).await.is_err());
+        task.await.unwrap().unwrap();
+        assert!(!host.has_sessions());
+        assert_eq!(host.identity.lock().unwrap().devices.len(), 1);
+    }
     /// A device sends a file to the PC over the real session: TLS, framing, the hub, the store, the lock.
     #[tokio::test]
     #[cfg_attr(
@@ -2671,7 +2890,7 @@ mod tests {
         let server_host = host.clone();
         let task = tokio::spawn(async move {
             let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
-            run_session(server_host, tls, device.fingerprint, std::net::Ipv6Addr::LOCALHOST.into()).await
+            run_session(server_host, tls, device.fingerprint, std::net::Ipv6Addr::LOCALHOST.into(), true).await
         });
         let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
             .connect("sill".try_into().unwrap(), client_io)

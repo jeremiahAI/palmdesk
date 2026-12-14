@@ -243,7 +243,8 @@ mod platform {
                 Ok(policy.Rules()?.Item(&windows::core::BSTR::from("SillWindows")).is_ok())
             }
         })()
-        .unwrap_or(false);
+        .unwrap_or(false)
+            && firewall_port() == Some(saved_port());
         let logon = unsafe {
             let mut size = 0u32;
             RegGetValueW(
@@ -265,7 +266,7 @@ mod platform {
             ),
             (
                 "Firewall",
-                if firewall { "Devices can reach port 7455" } else { "Devices on the network may be blocked" },
+                if firewall { "Devices can reach Sill\u{2019}s port" } else { "Devices on the network may be blocked" },
                 firewall,
             ),
             (
@@ -721,7 +722,33 @@ mod platform {
         }
         Ok(())
     }
-    fn firewall_policy(exe: Option<&Path>) -> Result<()> {
+    /// The port Settings chose (app.json), else 7455.
+    pub fn saved_port() -> u16 {
+        crate::identity::default_directory()
+            .map(|d| crate::launch::AppSettings::load(&d).door().remote_port)
+            .unwrap_or(crate::door::DEFAULT_PORT)
+    }
+    /// The one port the SillWindows rule allows, if there is such a rule with a single port.
+    pub fn firewall_port() -> Option<u16> {
+        use windows::Win32::{NetworkManagement::WindowsFirewall::*, System::Com::*};
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER).ok()?;
+            let rule = policy.Rules().ok()?.Item(&windows::core::BSTR::from("SillWindows")).ok()?;
+            rule.LocalPorts().ok()?.to_string().trim().parse().ok()
+        }
+    }
+    /// The service moves the rule to a new port for the installed host, scoped to the installed executable as the
+    /// installer makes it.
+    pub fn set_firewall_port(port: u16) -> Result<()> {
+        anyhow::ensure!((1024..=65535).contains(&port), "port {port} is outside 1024 to 65535");
+        if firewall_port() == Some(port) {
+            return Ok(());
+        }
+        let exe = std::env::current_exe()?;
+        firewall_policy(Some(&exe), port)
+    }
+    fn firewall_policy(exe: Option<&Path>, port: u16) -> Result<()> {
         use windows::{
             Win32::{NetworkManagement::WindowsFirewall::*, System::Com::*},
             core::BSTR,
@@ -787,7 +814,7 @@ mod platform {
                     exe.to_str().context("non-Unicode install path")?,
                 ))?;
                 rule.SetProtocol(6)?;
-                rule.SetLocalPorts(&BSTR::from("7455"))?;
+                rule.SetLocalPorts(&BSTR::from(port.to_string()))?;
                 rule.SetDirection(NET_FW_RULE_DIR_IN)?;
                 rule.SetProfiles(NET_FW_PROFILE2_ALL.0)?;
                 rule.SetAction(NET_FW_ACTION_ALLOW)?;
@@ -798,10 +825,10 @@ mod platform {
         Ok(())
     }
     fn remove_rule() -> Result<()> {
-        firewall_policy(None)
+        firewall_policy(None, crate::door::DEFAULT_PORT)
     }
     fn firewall(exe: &Path) -> Result<()> {
-        firewall_policy(Some(exe))
+        firewall_policy(Some(exe), saved_port())
     }
     /// Installer-only marker under Program Files (ordinary users cannot create it).
     /// Hosts running from a checkout do not watch it, preserving development hosts.

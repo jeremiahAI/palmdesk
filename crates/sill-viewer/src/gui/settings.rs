@@ -21,6 +21,8 @@ pub enum Row {
         caption: String,
         value: bool,
         enabled: bool,
+        /// Asked first, with OK and Cancel, before it turns on; `None` turns at once.
+        confirm: Option<String>,
         change: Box<dyn Fn(bool) -> Result<()>>,
     },
     Choice {
@@ -66,6 +68,21 @@ pub enum Row {
         disconnect: Box<dyn Fn() -> Result<()>>,
         remove: Box<dyn Fn() -> Result<()>>,
     },
+    /// A short text this PC keeps (a port, an address name), shown in a box with Change…. Change… opens a field over
+    /// the box: Return saves (unless `check` blocks it), Esc or leaving the field puts the value back.
+    Field {
+        title: &'static str,
+        caption: String,
+        value: String,
+        /// Shown in the empty box, and in the field while nothing is typed.
+        placeholder: &'static str,
+        /// The box's width in px at 100 %.
+        width: f64,
+        limit: usize,
+        /// What is wrong with the typed text: (message, blocks saving); `None` when it is fine.
+        check: Box<dyn Fn(&str) -> Option<(String, bool)>>,
+        save: Box<dyn Fn(&str) -> Result<()>>,
+    },
 }
 /// What a row is across a reload: its kind and its title (a device's name).
 fn row_key(row: &Row) -> (std::mem::Discriminant<Row>, String) {
@@ -74,7 +91,8 @@ fn row_key(row: &Row) -> (std::mem::Discriminant<Row>, String) {
         | Row::Choice { title, .. }
         | Row::Status { title, .. }
         | Row::Action { title, .. }
-        | Row::Folder { title, .. } => (*title).to_string(),
+        | Row::Folder { title, .. }
+        | Row::Field { title, .. } => (*title).to_string(),
         Row::Device { name, .. } => name.clone(),
     };
     (std::mem::discriminant(row), title)
@@ -102,6 +120,8 @@ const MORE: usize = 3;
 const GAP: f64 = 8.;
 /// The rename field's control id.
 const RENAME: i32 = 401;
+/// A text row's field: leaving it puts the value back.
+const FIELD: i32 = 402;
 
 struct Window {
     hwnd: HWND,
@@ -328,6 +348,12 @@ impl Window {
             _ => true,
         }
     }
+    /// A text row's box, and its Change… button: (box, button).
+    fn field_parts(&self, i: usize) -> (RECT, RECT) {
+        let c = self.control(i);
+        let button = ui::rect(c.right - self.d(CHANGE), c.top, self.d(CHANGE), c.bottom - c.top);
+        (ui::rect(c.left, c.top, button.left - self.d(GAP) - c.left, c.bottom - c.top), button)
+    }
     /// A folder row's chip, left of its buttons on the second line.
     fn chip(&self, i: usize) -> RECT {
         let d = |n| self.d(n);
@@ -343,6 +369,7 @@ impl Window {
             Row::Choice { options, .. } => (d(76.) * options.len() as i32, d(32.)),
             Row::Action { .. } => (d(150.), d(32.)),
             Row::Status { .. } => (d(24.), d(24.)),
+            Row::Field { width, .. } => (d(*width) + d(GAP) + d(CHANGE), d(32.)),
             Row::Device { connected, .. } => {
                 let shown = DEVICE_BUTTONS.iter().filter(|(k, _, _)| *k != 1 || *connected);
                 let (sum, n) = shown.fold((0., 0.), |(sum, n), (_, _, w)| (sum + w, n + 1.));
@@ -431,8 +458,8 @@ impl Window {
         } else {
             segment
         };
-        // Rename… puts a field over the name; nothing runs until it is saved.
-        if device && segment.unwrap_or(0) == 0 {
+        // Rename… puts a field over the name, Change… one over a text row's box; nothing runs until it is saved.
+        if device && segment.unwrap_or(0) == 0 || matches!(self.rows()[i], Row::Field { .. }) {
             self.start_rename(i);
             return;
         }
@@ -442,11 +469,21 @@ impl Window {
             Row::Toggle {
                 value,
                 enabled,
+                confirm,
                 change,
                 ..
             } if *enabled => {
                 let next = !*value;
-                change(next).map(|_| *value = next)
+                let go = !next || confirm.as_ref().is_none_or(|text| unsafe {
+                    let text = super::wide(text);
+                    MessageBoxW(
+                        Some(hwnd),
+                        PCWSTR(text.as_ptr()),
+                        w!("Sill Settings"),
+                        MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
+                    ) == IDOK
+                });
+                if go { change(next).map(|_| *value = next) } else { Ok(()) }
             }
             Row::Choice {
                 selected,
@@ -574,14 +611,27 @@ impl Window {
         self.scroll = self.scroll.min(self.max_scroll());
         self.invalidate();
     }
-    /// Rename… : a field over the device's name, its text selected.
+    /// Rename… : a field over the device's name, its text selected. Change… : one over a text row's box.
     fn start_rename(&mut self, i: usize) {
         self.finish_rename(false);
-        let Row::Device { name, .. } = &self.rows()[i] else { return };
         let card = self.card(i);
         let d = |n| self.d(n);
-        let r = ui::rect(card.left + d(34.), card.top + d(12.), self.control(i).left - card.left - d(54.), d(28.));
-        let text = super::wide(name);
+        let (r, text, limit, id, placeholder) = match &self.rows()[i] {
+            Row::Device { name, .. } => (
+                ui::rect(card.left + d(34.), card.top + d(12.), self.control(i).left - card.left - d(54.), d(28.)),
+                name.clone(),
+                64,
+                RENAME,
+                "",
+            ),
+            Row::Field { value, limit, placeholder, .. } => {
+                let (field, _) = self.field_parts(i);
+                let r = ui::rect(field.left, field.top + d(2.), field.right - field.left, field.bottom - field.top - d(4.));
+                (r, value.clone(), *limit, FIELD, *placeholder)
+            }
+            _ => return,
+        };
+        let text = super::wide(&text);
         unsafe {
             let Ok(edit) = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
@@ -593,14 +643,18 @@ impl Window {
                 r.right - r.left,
                 r.bottom - r.top,
                 Some(self.hwnd),
-                Some(HMENU(RENAME as usize as *mut _)),
+                Some(HMENU(id as usize as *mut _)),
                 None,
                 None,
             ) else {
                 return;
             };
             SendMessageW(edit, WM_SETFONT, Some(WPARAM(self.theme.body.0 as usize)), Some(LPARAM(1)));
-            SendMessageW(edit, 0x00C5 /* EM_SETLIMITTEXT */, Some(WPARAM(64)), Some(LPARAM(0)));
+            SendMessageW(edit, 0x00C5 /* EM_SETLIMITTEXT */, Some(WPARAM(limit)), Some(LPARAM(0)));
+            if !placeholder.is_empty() {
+                let cue = super::wide(placeholder);
+                SendMessageW(edit, 0x1501 /* EM_SETCUEBANNER */, Some(WPARAM(1)), Some(LPARAM(cue.as_ptr() as isize)));
+            }
             SendMessageW(edit, 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1)));
             let _ = SetFocus(Some(edit));
             self.editing = Some((i, edit));
@@ -611,7 +665,7 @@ impl Window {
     fn finish_rename(&mut self, save: bool) {
         let Some((i, edit)) = self.editing.take() else { return };
         let typed = unsafe {
-            let mut buffer = [0u16; 80];
+            let mut buffer = [0u16; 300];
             let n = GetWindowTextW(edit, &mut buffer);
             String::from_utf16_lossy(&buffer[..n.max(0) as usize])
         };
@@ -619,11 +673,22 @@ impl Window {
             let _ = DestroyWindow(edit);
             let _ = SetFocus(Some(self.hwnd));
         }
-        if save
-            && let Some(Row::Device { name, rename, .. }) = self.pages[self.page].rows.get(i)
-            && typed.trim() != name
-        {
-            self.error = rename(typed.trim()).err().map(|e| (i, format!("{e:#}")));
+        match self.pages[self.page].rows.get(i) {
+            Some(Row::Device { name, rename, .. }) if save && typed.trim() != name => {
+                self.error = rename(typed.trim()).err().map(|e| (i, format!("{e:#}")));
+            }
+            Some(Row::Field { value, check, save: keep, .. }) if save => {
+                let typed = typed.trim();
+                self.error = match check(typed) {
+                    Some((problem, true)) => Some((i, problem)),
+                    warning if typed != value => match keep(typed) {
+                        Ok(()) => warning.map(|(w, _)| (i, w)),
+                        Err(e) => Some((i, format!("{e:#}"))),
+                    },
+                    _ => None,
+                };
+            }
+            _ => {}
         }
         self.reload();
         self.invalidate();
@@ -812,7 +877,8 @@ impl Window {
                 | Row::Choice { title, caption, .. }
                 | Row::Status { title, caption, .. }
                 | Row::Action { title, caption, .. }
-                | Row::Folder { title, caption, .. } => (*title, caption.as_str()),
+                | Row::Folder { title, caption, .. }
+                | Row::Field { title, caption, .. } => (*title, caption.as_str()),
                 Row::Device { name, caption, .. } => (name.as_str(), caption.as_str()),
             };
             // A device's name and caption start after its dot: green while connected, an outline otherwise.
@@ -968,6 +1034,32 @@ impl Window {
                         }
                     }
                 }
+                Row::Field { value, placeholder, .. } => {
+                    let (mut field, mut b) = self.field_parts(i);
+                    for r in [&mut field, &mut b] {
+                        r.top += rise;
+                        r.bottom += rise;
+                    }
+                    if !renaming {
+                        ui::rounded(dc, field, d(6.), d(1.), fade(p.band), fade(p.stroke));
+                        let (words, ink) = if value.is_empty() { (*placeholder, p.muted) } else { (value.as_str(), p.text) };
+                        if !words.is_empty() {
+                            t.text(
+                                dc,
+                                words,
+                                ui::rect(field.left + d(10.), field.top, field.right - field.left - d(20.), field.bottom - field.top),
+                                13.,
+                                400,
+                                fade(ink),
+                                DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
+                            );
+                        }
+                    }
+                    let lit = live && (focus || self.hover == Some(pages + i));
+                    let fill = if lit { ui::mix(p.card, p.accent, 0.14) } else { p.band };
+                    ui::rounded(dc, b, d(6.), d(1.), fade(fill), fade(p.stroke));
+                    t.text(dc, "Change\u{2026}", b, 13., 500, fade(p.text), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                }
                 Row::Action { button, confirm, .. } => {
                     let danger = confirm.is_some();
                     let fill = if hot || focus {
@@ -1112,6 +1204,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         // The rename field: saved when it loses focus; drawn in the card's colours.
         WM_COMMAND if (w.0 & 0xffff) as i32 == RENAME && ((w.0 >> 16) & 0xffff) as u32 == EN_KILLFOCUS => {
             with(|s| s.finish_rename(true));
+            return LRESULT(0);
+        }
+        WM_COMMAND if (w.0 & 0xffff) as i32 == FIELD && ((w.0 >> 16) & 0xffff) as u32 == EN_KILLFOCUS => {
+            with(|s| s.finish_rename(false));
             return LRESULT(0);
         }
         WM_CTLCOLOREDIT => {

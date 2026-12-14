@@ -391,25 +391,31 @@ pub fn start(host: Arc<Host>) -> (SyncSender<Request>, std::thread::JoinHandle<(
     });
     (tx, worker)
 }
+/// Kind 18 again whenever this PC's addresses, its port or the door's settings change.
 pub fn addresses(host: Arc<Host>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        let mut last = vec![];
+        let mut last = None;
         let mut refresh = Instant::now() - Duration::from_secs(30);
+        let mut addresses = vec![];
+        let mut ipv6 = None;
         while !host.shutdown.load(Ordering::Acquire) {
             if refresh.elapsed() >= Duration::from_secs(15) {
                 refresh = Instant::now();
-                let next = crate::host_addresses();
-                if next != last {
-                    last = next;
-                    if let Ok(value) =
-                        stage2::mac_info(&host.identity.lock().unwrap(), &host.name, &last, 7455)
-                        && let Ok(message) = Message::json(kind::MAC_INFO, &value)
-                    {
-                        host.publish("info", message);
-                    }
+                addresses = crate::host_addresses();
+                ipv6 = crate::stable_ipv6();
+            }
+            let door = host.door_config();
+            let port = host.port.load(Ordering::Acquire);
+            let next = (addresses.clone(), door.clone(), port, ipv6);
+            if last.as_ref() != Some(&next) {
+                if let Ok(value) = stage2::mac_info(&host.identity.lock().unwrap(), &host.name, &addresses, &door, port, ipv6)
+                    && let Ok(message) = Message::json(kind::MAC_INFO, &value)
+                {
+                    host.publish("info", message);
+                    last = Some(next);
                 }
             }
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(250));
         }
     })
 }

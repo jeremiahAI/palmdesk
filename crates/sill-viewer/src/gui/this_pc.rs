@@ -15,6 +15,8 @@ pub struct Check {
 pub struct Status {
     pub name: String,
     pub addresses: Vec<String>,
+    /// The port the host listens on (0: not known, shown as the default).
+    pub port: u16,
     pub checks: Vec<Check>,
     /// Where the host keeps its logs.
     pub folder: Option<std::path::PathBuf>,
@@ -47,7 +49,6 @@ pub(super) fn tray() -> Option<HWND> {
         .ok()
         .filter(|h| !h.is_invalid())
 }
-const PORT: &str = "7455";
 const CHIPS: [(&str, f64); 5] = [("All", 64.), ("Connections", 120.), ("Pairing", 88.), ("Files", 72.), ("Errors", 80.)];
 /// The Activity list: where it starts, and each line's height.
 const LIST_TOP: f64 = 136.;
@@ -92,7 +93,7 @@ impl App {
         let Some(pc) = &self.pc else { return vec![] };
         let mut rows = vec![("Name", pc.name.clone())];
         rows.extend(pc.addresses.iter().map(|a| ("Address", a.clone())));
-        rows.push(("Port", PORT.into()));
+        rows.push(("Port", if pc.port == 0 { 7455 } else { pc.port }.to_string()));
         rows
     }
     /// This PC's cards: hero, then Ready and Reachable side by side when there is room.

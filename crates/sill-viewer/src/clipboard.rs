@@ -188,6 +188,10 @@ impl Note {
     pub fn send_audio_refused(host: &str) -> Self {
         Self::warn(format!("{host} didn’t turn on Send Audio."))
     }
+    /// A host menu item the host didn't press: its own line ("Open the menus again.").
+    pub fn menu_refused(note: &str) -> Self {
+        Self::warn(note.into())
+    }
 }
 
 /// This viewer's clipboard switches: Share Clipboard on and Include Images off unless changed,

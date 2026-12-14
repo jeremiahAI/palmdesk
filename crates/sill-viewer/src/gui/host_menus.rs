@@ -1,0 +1,394 @@
+//! The host's menus from the stream toolbar, as the phones and the Mac viewer show them: a button
+//! after Source, named for the host's app, opens a popup of the app's top-level menus. Each menu
+//! fills when it opens ("Loading…" until the host answers; every top-level menu is asked for as
+//! the popup opens), shortcuts show right-aligned as this PC's keys type them, and choosing an
+//! item presses it on the host. No button when the host sends no menus. The rules are
+//! `crate::host_menus`.
+use super::*;
+use crate::host_menus::{Content, HostMenus, Kind, Mark, Received, Row};
+use std::collections::HashMap;
+
+/// The toolbar button.
+pub(super) const HOST_MENUS: usize = 251;
+/// Popup items: this base plus the row's index in `Menus::rows`.
+const ROW_BASE: usize = 40000;
+/// How long a fetch waits for the host.
+const TIMEOUT: f64 = 4.;
+
+/// What a popup submenu shows: a top-level menu or a row's submenu, with what it was shown as.
+#[derive(Clone)]
+struct Source {
+    version: i64,
+    id: String,
+    title: String,
+}
+
+#[derive(Default)]
+pub(super) struct Menus {
+    pub(super) state: HostMenus,
+    /// The button's title as last laid out.
+    shown: Option<String>,
+    /// The open popup's submenus, and the rows its items press.
+    open: HashMap<isize, Source>,
+    rows: Vec<Row>,
+    clock: Option<Instant>,
+    /// TEST ONLY (`SILL_TEST_HOST_MENUS`): steps "<s> menus|menu TITLE|choose TOP/ITEM", after
+    /// the first top level, and when the open test popup closes.
+    test: Vec<(f64, String)>,
+    test_since: Option<Instant>,
+    test_close: Option<Instant>,
+}
+
+impl App {
+    fn menus_now(&mut self) -> f64 {
+        self.host_menus.clock.get_or_insert_with(Instant::now).elapsed().as_secs_f64()
+    }
+    /// Kind 24.
+    pub(super) fn host_menus_event(&mut self, v: serde_json::Value) -> Result<()> {
+        match self.host_menus.state.receive(&v) {
+            Received::Top => {
+                self.host_menus_button()?;
+                if self.host_menus.test_since.is_none() {
+                    self.host_menus.test_since = Some(Instant::now());
+                    self.host_menus.test = test_steps();
+                }
+            }
+            Received::Answered(version, id, title) => {
+                let menus: Vec<isize> = self
+                    .host_menus
+                    .open
+                    .iter()
+                    .filter(|(_, s)| s.version == version && s.id == id && s.title == title)
+                    .map(|(h, _)| *h)
+                    .collect();
+                for h in menus {
+                    self.fill_host_menu(HMENU(h as *mut _));
+                }
+            }
+            Received::Refused(note) => self.host_menu_refused(&note),
+            Received::Nothing => {}
+        }
+        Ok(())
+    }
+    fn host_menu_refused(&mut self, note: &str) {
+        tracing::info!("host menu item refused");
+        unsafe {
+            let _ = MessageBeep(MB_ICONWARNING);
+        }
+        self.show_note(crate::clipboard::Note::menu_refused(note));
+    }
+    /// The connection ended or a new one starts: nothing of the last one's menus is kept.
+    pub(super) fn host_menus_reset(&mut self) -> Result<()> {
+        self.host_menus = Menus::default();
+        self.host_menus_button()
+    }
+    /// The toolbar button's title, and its width (0 hides it), from the top level.
+    pub(super) fn host_menus_button(&mut self) -> Result<()> {
+        let title = self.host_menus.state.title();
+        if title == self.host_menus.shown {
+            return Ok(());
+        }
+        self.host_menus.shown = title.clone();
+        if let Some(h) = self.toolbar_button(HOST_MENUS) {
+            let label = format!("{} ▾", title.as_deref().unwrap_or("Menus"));
+            unsafe {
+                let _ = SetWindowTextW(h, PCWSTR(wide(&label).as_ptr()));
+                let _ = InvalidateRect(Some(h), None, false);
+            }
+        }
+        self.layout_toolbar(self.toolbar_visible)
+    }
+    /// The button's width in dips: its title's, at most 160; 0 without one.
+    pub(super) fn host_menus_width(&self) -> i32 {
+        let Some(title) = &self.host_menus.shown else { return 0 };
+        (30 + 7 * title.chars().count() as i32).clamp(64, 160)
+    }
+    /// Every timer tick: fetches that waited too long settle, and the test steps run.
+    pub(super) fn host_menus_tick(&mut self) {
+        let now = self.menus_now();
+        let host = self.host_name();
+        for (version, id, title) in self.host_menus.state.expire(now, TIMEOUT, &host) {
+            let open: Vec<isize> = self
+                .host_menus
+                .open
+                .iter()
+                .filter(|(_, s)| s.version == version && s.id == id && s.title == title)
+                .map(|(h, _)| *h)
+                .collect();
+            for h in open {
+                self.fill_host_menu(HMENU(h as *mut _));
+            }
+        }
+        if self.host_menus.test_close.is_some_and(|at| Instant::now() >= at) {
+            self.host_menus.test_close = None;
+            unsafe {
+                let _ = EndMenu();
+            }
+        }
+        let Some(since) = self.host_menus.test_since else { return };
+        let elapsed = since.elapsed().as_secs_f64();
+        if self.menu_open || self.host_menus.test.first().is_none_or(|(at, _)| *at > elapsed) {
+            return;
+        }
+        let (_, step) = self.host_menus.test.remove(0);
+        self.host_menus_test(&step);
+    }
+    /// The toolbar button: the popup under it.
+    pub(super) fn open_host_menus(&mut self) -> Result<()> {
+        let Some(top) = self.host_menus.state.top().cloned() else { return Ok(()) };
+        let Some(button) = self.toolbar_button(HOST_MENUS) else { return Ok(()) };
+        let now = self.menus_now();
+        unsafe {
+            let root = CreatePopupMenu()?;
+            self.host_menus.open.clear();
+            self.host_menus.rows.clear();
+            if let Some(note) = &top.note {
+                AppendMenuW(root, MF_STRING | MF_GRAYED, 0, PCWSTR(wide(&menu_text(note)).as_ptr()))?;
+                if !top.menus.is_empty() {
+                    AppendMenuW(root, MF_SEPARATOR, 0, None)?;
+                }
+            }
+            for row in &top.menus {
+                let id = row.id.clone().unwrap_or_default();
+                if row.enabled {
+                    let sub = CreatePopupMenu()?;
+                    AppendMenuW(sub, MF_STRING | MF_GRAYED, 0, w!("Loading…"))?;
+                    AppendMenuW(root, MF_POPUP, sub.0 as usize, PCWSTR(wide(&menu_text(&row.title)).as_ptr()))?;
+                    self.host_menus.open.insert(
+                        sub.0 as isize,
+                        Source { version: row.version, id: id.clone(), title: row.title.clone() },
+                    );
+                    // Asked for now: the answers are back before the pointer reaches the menus.
+                    if let Some(fetch) = self.host_menus.state.fetch(row.version, &id, &row.title, now) {
+                        self.send(Command::Menu(sill_core::wire::kind::FETCH_MENU, fetch));
+                    }
+                } else {
+                    AppendMenuW(root, MF_STRING | MF_GRAYED, 0, PCWSTR(wide(&menu_text(&row.title)).as_ptr()))?;
+                }
+            }
+            if top.menus.is_empty() && top.note.is_none() {
+                AppendMenuW(root, MF_STRING | MF_GRAYED, 0, w!("No Menus"))?;
+            }
+            let mut r = RECT::default();
+            GetWindowRect(button, &mut r)?;
+            self.popup_host_menu(root, POINT { x: r.left, y: r.bottom + self.theme.d(6.) });
+        }
+        Ok(())
+    }
+    /// Shows a popup the host's menus fill as they open; the item chosen comes back as MENU_DONE.
+    unsafe fn popup_host_menu(&mut self, root: HMENU, at: POINT) {
+        self.release();
+        self.menu_open = true;
+        let hwnd = self.hwnd;
+        effects::defer(move || unsafe {
+            let cleanup = PopupMenu(root);
+            if IsWindow(Some(hwnd)).as_bool() {
+                let _ = SetForegroundWindow(hwnd);
+                // Notifications on: WM_INITMENUPOPUP fills each submenu as it opens.
+                let command = TrackPopupMenu(
+                    cleanup.0,
+                    TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN,
+                    at.x,
+                    at.y,
+                    Some(0),
+                    hwnd,
+                    None,
+                )
+                .0 as usize;
+                let _ = PostMessageW(Some(hwnd), MENU_DONE, WPARAM(command), LPARAM(0));
+                let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
+            }
+            drop(cleanup);
+        });
+    }
+    /// The popup closed (MENU_DONE): its menus are gone.
+    pub(super) fn host_menus_closed(&mut self) {
+        self.host_menus.open.clear();
+        self.host_menus.test_close = None;
+    }
+    /// WM_INITMENUPOPUP: one of the popup's submenus opens. True when it is one of the host's.
+    pub(super) fn host_menu_opening(&mut self, menu: HMENU) -> bool {
+        let Some(source) = self.host_menus.open.get(&(menu.0 as isize)).cloned() else { return false };
+        let now = self.menus_now();
+        if let Some(fetch) = self.host_menus.state.fetch(source.version, &source.id, &source.title, now) {
+            self.send(Command::Menu(sill_core::wire::kind::FETCH_MENU, fetch));
+        }
+        self.fill_host_menu(menu);
+        true
+    }
+    /// A submenu's items from what is known of it: "Loading…" until the host answers.
+    fn fill_host_menu(&mut self, menu: HMENU) {
+        let Some(source) = self.host_menus.open.get(&(menu.0 as isize)).cloned() else { return };
+        let content = self.host_menus.state.content(source.version, &source.id, &source.title).cloned();
+        let shortcuts = self.host.as_ref().is_none_or(|h| h.key_mode == KeyMode::MacShortcuts);
+        unsafe {
+            // Its own submenus go with it: DeleteMenu destroys them.
+            while GetMenuItemCount(Some(menu)) > 0 {
+                let sub = GetSubMenu(menu, 0);
+                if !sub.is_invalid() {
+                    self.host_menus.open.remove(&(sub.0 as isize));
+                }
+                let _ = DeleteMenu(menu, 0, MF_BYPOSITION);
+            }
+            match content {
+                None => {
+                    let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, w!("Loading…"));
+                }
+                Some(Content::Message(line)) => {
+                    let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, PCWSTR(wide(&menu_text(&line)).as_ptr()));
+                }
+                Some(Content::Rows(rows)) => {
+                    for row in rows {
+                        match row.kind {
+                            Kind::Separator => {
+                                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+                            }
+                            Kind::Note => {
+                                let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, PCWSTR(wide(&menu_text(&row.title)).as_ptr()));
+                            }
+                            Kind::Submenu => {
+                                let flags = if row.enabled { MF_POPUP } else { MF_POPUP | MF_GRAYED };
+                                let Ok(sub) = CreatePopupMenu() else { continue };
+                                let _ = AppendMenuW(sub, MF_STRING | MF_GRAYED, 0, w!("Loading…"));
+                                let _ = AppendMenuW(menu, flags, sub.0 as usize, PCWSTR(wide(&menu_text(&row.title)).as_ptr()));
+                                self.host_menus.open.insert(
+                                    sub.0 as isize,
+                                    Source { version: row.version, id: row.id.clone().unwrap_or_default(), title: row.title.clone() },
+                                );
+                            }
+                            Kind::Item => {
+                                let index = self.host_menus.rows.len();
+                                let mut label = menu_text(&row.title);
+                                if let Some(key) = &row.key {
+                                    label = format!("{label}\t{}", crate::host_menus::pc_key(key, shortcuts));
+                                }
+                                let mut flags = MF_STRING;
+                                if !row.enabled {
+                                    flags |= MF_GRAYED;
+                                }
+                                if row.mark != Mark::Off {
+                                    flags |= MF_CHECKED;
+                                }
+                                let _ = AppendMenuW(menu, flags, ROW_BASE + index, PCWSTR(wide(&label).as_ptr()));
+                                if row.mark == Mark::Mixed {
+                                    // A dash-like bullet for "mixed", as a radio check draws it.
+                                    let info = MENUITEMINFOW {
+                                        cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
+                                        fMask: MIIM_FTYPE,
+                                        fType: MFT_STRING | MFT_RADIOCHECK,
+                                        ..Default::default()
+                                    };
+                                    let _ = SetMenuItemInfoW(menu, (ROW_BASE + index) as u32, false, &info);
+                                }
+                                self.host_menus.rows.push(row);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    /// MENU_DONE with one of the popup's items: pressed on the host. True when it was one.
+    pub(super) fn host_menu_chosen(&mut self, id: usize) -> bool {
+        if !(ROW_BASE..ROW_BASE + 25000).contains(&id) {
+            return false;
+        }
+        if let Some(row) = self.host_menus.rows.get(id - ROW_BASE).cloned() {
+            self.press_host_menu(&row);
+        }
+        true
+    }
+    fn press_host_menu(&mut self, row: &Row) {
+        match self.host_menus.state.press(row) {
+            Some(Ok(press)) => self.send(Command::Menu(sill_core::wire::kind::PRESS_MENU_ITEM, press)),
+            Some(Err(note)) => self.host_menu_refused(&note),
+            None => {}
+        }
+    }
+    /// TEST ONLY: one `SILL_TEST_HOST_MENUS` step.
+    fn host_menus_test(&mut self, step: &str) {
+        let (verb, arg) = step.split_once(' ').unwrap_or((step, ""));
+        tracing::info!(step, "host menus test step");
+        match verb {
+            "menus" => {
+                if let Err(e) = self.open_host_menus() {
+                    tracing::warn!("host menus test: {e:#}");
+                }
+                self.host_menus_test_capture();
+            }
+            "menu" => {
+                let Some(top) = self.host_menus.state.top().cloned() else { return };
+                let Some(row) = top.menus.iter().find(|r| r.title == arg) else {
+                    tracing::warn!("host menus test: no menu {arg}");
+                    return;
+                };
+                let Some(button) = self.toolbar_button(HOST_MENUS) else { return };
+                unsafe {
+                    let Ok(sub) = CreatePopupMenu() else { return };
+                    self.host_menus.open.clear();
+                    self.host_menus.rows.clear();
+                    self.host_menus.open.insert(
+                        sub.0 as isize,
+                        Source { version: row.version, id: row.id.clone().unwrap_or_default(), title: row.title.clone() },
+                    );
+                    self.host_menu_opening(sub);
+                    let mut r = RECT::default();
+                    let _ = GetWindowRect(button, &mut r);
+                    self.popup_host_menu(sub, POINT { x: r.left, y: r.bottom + self.theme.d(6.) });
+                }
+                self.host_menus_test_capture();
+            }
+            "choose" => {
+                let Some((menu, item)) = arg.split_once('/') else { return };
+                let Some(top) = self.host_menus.state.top().cloned() else { return };
+                let Some(m) = top.menus.iter().find(|r| r.title == menu) else {
+                    tracing::warn!("host menus test: no menu {menu}");
+                    return;
+                };
+                let id = m.id.clone().unwrap_or_default();
+                let Some(Content::Rows(rows)) = self.host_menus.state.content(m.version, &id, &m.title).cloned() else {
+                    tracing::warn!("host menus test: {menu} not fetched yet");
+                    return;
+                };
+                match rows.iter().find(|r| r.title == item) {
+                    Some(row) => {
+                        tracing::info!(id = row.id.as_deref().unwrap_or(""), "host menus test: choose");
+                        self.press_host_menu(row);
+                    }
+                    None => tracing::warn!("host menus test: no item {item}"),
+                }
+            }
+            _ => tracing::warn!(step, "host menus test: unknown step"),
+        }
+    }
+    /// TEST ONLY: the popup closes after 5 s; the window's rectangle is logged for a capture of it
+    /// and the popup (screen pixels).
+    fn host_menus_test_capture(&mut self) {
+        self.host_menus.test_close = Some(Instant::now() + Duration::from_secs(5));
+        let mut r = RECT::default();
+        unsafe {
+            let _ = GetWindowRect(self.hwnd, &mut r);
+        }
+        tracing::info!(left = r.left, top = r.top, right = r.right, bottom = r.bottom, "host menus shown");
+    }
+}
+
+/// A host's title in a Windows menu: `&` would underline the next letter.
+fn menu_text(s: &str) -> String {
+    s.replace('&', "&&")
+}
+
+/// TEST ONLY: `SILL_TEST_HOST_MENUS='6 menus; 12 menu File; 18 choose View/as List'`, seconds
+/// after the first top level.
+fn test_steps() -> Vec<(f64, String)> {
+    let Ok(spec) = std::env::var("SILL_TEST_HOST_MENUS") else { return vec![] };
+    let mut steps: Vec<(f64, String)> = spec
+        .split(';')
+        .filter_map(|s| {
+            let (at, step) = s.trim().split_once(' ')?;
+            Some((at.parse().ok()?, step.trim().to_string()))
+        })
+        .collect();
+    steps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    steps
+}

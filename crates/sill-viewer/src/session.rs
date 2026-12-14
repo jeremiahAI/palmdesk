@@ -356,6 +356,8 @@ pub enum Command {
     Launch(String),
     /// Kind 17: one stream setting, as `stream_settings::Ledger::pick` made it.
     ChangeSettings(serde_json::Value),
+    /// Kind 27 (fetch a host menu) or 25 (press a host menu item), as `host_menus` made it.
+    Menu(u8, serde_json::Value),
     /// Send Files: the picker's or a drop's paths.
     SendFiles(Vec<PathBuf>),
     /// Get Files: the host shows its Open dialog.
@@ -401,6 +403,8 @@ pub enum Event {
     Settings(serde_json::Value),
     /// What the Files menu items and the chip show, at each change.
     Files(crate::transfer::State),
+    /// Kind 24: the host's menus, a top level or an answer.
+    Menu(serde_json::Value),
 }
 pub trait Observer {
     fn event(&mut self, event: Event) -> Result<()>;
@@ -646,6 +650,7 @@ where
                         send(&tx,Message::new(kind::CLIPBOARD,payload)).await?;
                         if let Some(r)=receipt {send(&tx,Message::new(kind::PING,r.to_vec())).await?;}
                     },
+                    Some(Command::Menu(k,payload))=>if ready && (k==kind::FETCH_MENU || k==kind::PRESS_MENU_ITEM) {send(&tx,Message::json(k,&payload)?).await?;},
                     Some(Command::SendFiles(paths))=>if ready {transfers.send(paths,elapsed);},
                     Some(Command::GetFiles)=>if ready {transfers.get(elapsed);},
                     Some(Command::Files(button))=>match button {
@@ -703,6 +708,9 @@ where
                     kind::APP_LIST=>if let Some(ui)=interactive.as_mut() && let Ok(apps)=serde_json::from_slice::<Vec<crate::source_picker::App>>(&m.payload) {ui.observer.event(Event::Apps(apps))?;},
                     kind::PING=>send(&tx,Message::new(kind::PONG,m.payload)).await?,
                     kind::CLIPBOARD=>if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Clipboard(m.payload))?;},
+                    kind::MAC_MENU=>{if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&m.payload) {
+                        if interactive.is_none() {tracing::info!(menu=%v, "host menus");}
+                        if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Menu(v))?;}}},
                     kind::PONG if m.payload.len()==crate::clipboard::RECEIPT_LEN=>if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Receipt(m.payload[..].try_into()?))?;},
                     kind::PONG=>if m.payload.len()==8 {let sent=f64::from_be_bytes(m.payload[..].try_into()?);let now=began.elapsed().as_secs_f64();if sent.is_finite() && sent<=now{rtts.push(((now-sent)*1000.).round() as i32);}},
                     kind::GOODBYE=>{let g:serde_json::Value=serde_json::from_slice(&m.payload).unwrap_or_default();return Err(goodbye_from(g["reason"].as_str().unwrap_or(""),g["message"].as_str().unwrap_or(""),g["reconnect"].as_bool().unwrap_or(false)));},

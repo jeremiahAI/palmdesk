@@ -13,6 +13,9 @@ final class TextFocusWatcher {
     var frontmostPID: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
     /// The coordinator's live lock gate, checked before every AX read, including delayed ones.
     var mayRead: () -> Bool = { false }
+    /// The streamed source's rect in global points (top-left origin), the one input maps into: the
+    /// field and caret frames are sent as fractions of it. Nil: no frames are sent.
+    var pictureRect: () -> CGRect? = { nil }
     private(set) var current = TextFocus(editable: false)
     private var source: StreamSource = .none
     private var windowPID: pid_t?
@@ -33,6 +36,8 @@ final class TextFocusWatcher {
     private var loggedUntrusted = false
     private var manualAccessibility = ManualAccessibilityLedger()
     private var tapReads = 0
+    /// The focused text element watched for caret and value changes, so its frames follow typing.
+    private var observedField: AXUIElement?
 
     deinit {
         timer?.cancel()
@@ -84,6 +89,7 @@ final class TextFocusWatcher {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }
         observer = nil
+        observedField = nil
         application = nil
         observedPID = nil
     }
@@ -209,8 +215,52 @@ final class TextFocusWatcher {
         AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable)
         let editable = attribute(element, "AXEditable") as? Bool
         // The app may have lost the foreground while an AX call waited on it.
-        return TextFocusPolicy.focused(role: role, subrole: subrole, valueSettable: settable.boolValue,
-                                       axEditable: editable, belongsToSource: frontmostPID() == pid && mayRead())
+        let focus = TextFocusPolicy.focused(role: role, subrole: subrole, valueSettable: settable.boolValue,
+                                            axEditable: editable, belongsToSource: frontmostPID() == pid && mayRead())
+        guard focus.editable else { return focus }
+        watchField(element)
+        guard let picture = pictureRect(), !picture.isEmpty else { return focus }
+        let field = frame(of: element).flatMap { TextFocusPolicy.frame($0, in: picture) }
+        // A secure field's caret would tell how many characters it holds: its frame only.
+        let caret = focus.secure ? nil : caretFrame(of: element).flatMap { TextFocusPolicy.frame($0, in: picture) }
+        return TextFocus(editable: true, secure: focus.secure, field: field, caret: caret)
+    }
+
+    /// Caret and value changes on the focused field re-read it, so its frames follow typing (a
+    /// composer that grows, a caret that moves to the next line); the 0.5 s poll covers an app that
+    /// posts neither.
+    private func watchField(_ element: AXUIElement) {
+        guard let observer else { return }
+        if let observedField, CFEqual(observedField, element) { return }
+        if let observedField {
+            AXObserverRemoveNotification(observer, observedField, kAXSelectedTextChangedNotification as CFString)
+            AXObserverRemoveNotification(observer, observedField, kAXValueChangedNotification as CFString)
+        }
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        AXObserverAddNotification(observer, element, kAXSelectedTextChangedNotification as CFString, context)
+        AXObserverAddNotification(observer, element, kAXValueChangedNotification as CFString, context)
+        observedField = element
+    }
+
+    private func frame(of element: AXUIElement) -> CGRect? {
+        guard let p = attribute(element, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(),
+              let z = attribute(element, kAXSizeAttribute), CFGetTypeID(z) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard AXValueGetValue(p as! AXValue, .cgPoint, &origin), AXValueGetValue(z as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// The insertion point's rect: the selected range's bounds (an empty range answers a caret-wide
+    /// rect in Cocoa, Chromium and WebKit). Only a range and a rect are read, never the text.
+    private func caretFrame(of element: AXUIElement) -> CGRect? {
+        guard let range = attribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(range) == AXValueGetTypeID() else { return nil }
+        var bounds: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                                                         range, &bounds) == .success,
+              let bounds, CFGetTypeID(bounds) == AXValueGetTypeID() else { return nil }
+        var rect = CGRect.zero
+        guard AXValueGetValue(bounds as! AXValue, .cgRect, &rect) else { return nil }
+        return rect
     }
 
     private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {

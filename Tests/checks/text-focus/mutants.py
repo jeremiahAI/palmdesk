@@ -19,5 +19,10 @@ mutants = [
     ("first read sends none", p, "focus.editable || lastRead", "true"),
     ("second read silent", p, "focus.editable || lastRead", "focus.editable"),
     ("asked every time", p, "asked.insert(pid).inserted", "{ asked.insert(pid); return true }()"),
+    ("frame not offset", "Sources/StreamProtocol/Compatibility.swift", "x: (rect.x - p.x) / p.w", "x: rect.x / p.w"),
+    ("frame off picture kept", "Sources/StreamProtocol/Compatibility.swift", "rect.y < p.y + p.h, rect.y + rect.h > p.y else", "true else"),
+    ("frames kept when not editable", "Sources/StreamProtocol/Compatibility.swift", "self.field = editable ? field : nil", "self.field = field"),
+    ("frame not rounded", "Sources/StreamProtocol/Compatibility.swift", "(v * 1000).rounded() / 1000", "v"),
+    ("malformed frame fails decode", "Sources/StreamProtocol/Compatibility.swift", "field: try? c.decodeIfPresent", "field: try c.decodeIfPresent"),
 ]
 sys.exit(0 if module.mutate("text-focus", mutants, sys.argv[1]) else 1)

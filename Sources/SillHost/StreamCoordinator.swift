@@ -951,6 +951,7 @@ package final class StreamCoordinator {
             return Self.activePID(trustAppKit: self.appKitLoop)
         }
         textFocus.mayRead = { [weak self] in self?.lockAllowed.pointer == true }
+        textFocus.pictureRect = { [weak self] in self?.currentSourceRect().flatMap { $0.isNull ? nil : $0 } }
         textFocus.onChange = { [weak self] focus in self?.server.sendTextFocus(focus) }
         cursorShapes.onChange = { [weak self] blob, standard in
             // Whether it is a standard cursor goes first (kind 50), so a device applies both together.

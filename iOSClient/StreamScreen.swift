@@ -252,6 +252,12 @@ struct StreamScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The stream panel's size in points, reported by whichever layout is showing.
     @State private var panelSize: CGSize = .zero
+    /// The panel's frame on screen, for how much of it the keyboard covers (the keyboard slide).
+    @State private var panelOnScreen: CGRect = .zero
+    /// The keyboard slide's last value: it moves only when what is typed into leaves the view (KeyboardSlide).
+    @State private var slideKept = SlideKept()
+    @ObservedObject private var keyboardFrames = KeyboardFrameMonitor.shared
+    @Environment(\.displayScale) private var screenScale
     /// The room the picture has with the controls hidden (Full Screen's, FullScreenPolicy.hiddenRoom), in points, measured
     /// whether they show now or not: the viewport's `room` (phase 2b), by which the Mac tells a turn from a tap on Full
     /// Screen; its Virtual Desktop is sized to the panel, the space the picture has.
@@ -2007,6 +2013,30 @@ struct StreamScreen: View {
     /// The stream panel's shape: rounded inside its margin, square while full screen.
     private func streamShape(_ hidden: Bool) -> RoundedRectangle { RoundedRectangle(cornerRadius: hidden ? 0 : 12, style: .continuous) }
 
+    /// How far full screen's picture slides up for the keyboard (KeyboardSlide): the Mac's field and caret
+    /// frames (TextFocus) where it sends them, else the line last pressed, kept between the room's top and
+    /// the keyboard's. None with the controls showing, whose layouts make room for the keyboard themselves.
+    private func keyboardSlide(hidden: Bool) -> CGFloat {
+        let kept = slideKept
+        guard hidden, keyboardShown, let glass = keyboardFrames.frame, panelSize.height > 0 else { kept.value = 0; return 0 }
+        let covered = max(0, panelOnScreen.maxY - glass.minY)
+        let pane = CGRect(origin: .zero, size: panelSize)
+        let picture = PictureFit.rect(in: pane, videoSize: client.videoSize, screenScale: screenScale)
+        guard covered > 0, picture.height > 0 else { kept.value = 0; return 0 }
+        let z = zoom.zoom
+        func y(_ f: Double) -> CGFloat { z.zoomedPoint(CGPoint(x: 0, y: picture.minY + CGFloat(f) * picture.height), in: panelSize).y }
+        func span(_ f: TextFocus.Frame?) -> KeyboardSlide.Span? { f.map { KeyboardSlide.Span(top: y($0.y), bottom: y($0.bottom)) } }
+        let m = KeyboardSlide.margin
+        let focus = client.macTextFocus
+        let anchor = focus?.editable == true
+            ? KeyboardSlide.anchor(field: span(focus?.field), caret: span(focus?.caret),
+                                   press: client.lastPress.map { KeyboardSlide.pressSpan(y: y(Double($0.y)), margin: m) },
+                                   room: panelSize.height - covered - 2 * m)
+            : nil
+        kept.value = KeyboardSlide.offset(anchor: anchor, current: kept.value, paneHeight: panelSize.height, keyboard: covered, margin: m)
+        return kept.value
+    }
+
     /// Under the bar: the stream panel and the drawer (Settings covers the whole screen: StreamScreen's `body`).
     /// In the swipe in's preview, nothing at
     /// all: it is the picture's place (RevealCut.landscape), so no pane, rim, margin or black can come in with
@@ -2028,6 +2058,7 @@ struct StreamScreen: View {
         return ZStack(alignment: .topLeading) {
             Color.black
 
+            let slide = keyboardSlide(hidden: hidden)
             ZStack {
                 // Scaled and moved by the picture's zoom, inside the clip below.
                 ZoomedStreamView(client: client, zoom: zoom, videoSize: client.videoSize)
@@ -2067,6 +2098,10 @@ struct StreamScreen: View {
                                  fingersSilent: { client.fingersSilent(strokeBeganAt: $0) })
                 }
             }
+            // Full screen with the keyboard up: the picture, and its touches with it, slides up just enough
+            // to keep the field being typed into above the keyboard, so the Mac's window keeps its size.
+            .offset(y: -slide)
+            .animation(.easeOut(duration: 0.22), value: slide)
             // Full screen's letterbox is black, as a film's; the panel's own grey otherwise.
             .background(hidden ? Color.black : Palette.panel)
             // A locked Mac: its cover over the picture (LockedMac), under the link's line.
@@ -2081,6 +2116,7 @@ struct StreamScreen: View {
             .overlay(streamShape(hidden).strokeBorder(Color.white.opacity(hidden ? 0 : 0.09), lineWidth: 1))
             // The panel itself, inside the padding: the size the host fits the Mac window to.
             .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { panelSize = $0 })
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: { panelOnScreen = $0 })
             .tourTarget(.stream)
             // 8 pt all round; full screen, the room (the panel's frame is the room, in this area's space).
             .padding(hidden ? EdgeInsets(top: room.minY, leading: room.minX, bottom: max(0, screen.height - room.maxY),
@@ -3332,3 +3368,6 @@ extension PhonePortraitLayout.Streaming {
         }
     }
 }
+
+/// The keyboard slide's last value, kept across renders without being state that a render writes.
+final class SlideKept { var value: CGFloat = 0 }

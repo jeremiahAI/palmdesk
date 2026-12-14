@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 var checks = 0
 var failures = 0
@@ -75,5 +76,26 @@ var ledger = ManualAccessibilityLedger()
 check(ledger.shouldAsk(42), "manual accessibility: a new app is asked")
 check(!ledger.shouldAsk(42), "manual accessibility: the same app is asked once")
 check(ledger.shouldAsk(43), "manual accessibility: another app is asked too")
+// Field and caret frames: fractions of the streamed picture, optional on the wire.
+let picture = CGRect(x: 100, y: 50, width: 1000, height: 500)
+let mapped = TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 200, height: 50), in: picture)
+check(mapped == TextFocus.Frame(x: 0.5, y: 0.5, w: 0.2, h: 0.1), "a field maps to fractions of the picture")
+check(mapped?.bottom == 0.6, "a frame's bottom is its top plus its height")
+check(TextFocusPolicy.frame(CGRect(x: 0, y: 0, width: 50, height: 20), in: picture) == nil, "a field off the picture sends no frame")
+check(TextFocusPolicy.frame(CGRect(x: 600, y: 600, width: 50, height: 20), in: picture) == nil, "a field below the picture sends no frame")
+check(TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 0, height: 18), in: picture) != nil, "a zero-width caret still maps")
+check(TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 10, height: 0), in: picture) == nil, "a zero-height rect is no frame")
+check(TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 10, height: 10), in: .zero) == nil, "an empty picture sends no frame")
+check(TextFocus.Frame(x: 0.12345, y: 0, w: 0.1, h: 0.1).x == 0.123, "frames round to a thousandth")
+check(TextFocus(editable: false, field: mapped).field == nil, "a non-editable focus carries no frame")
+let framed = TextFocus(editable: true, field: mapped, caret: mapped)
+let round = try! JSONDecoder().decode(TextFocus.self, from: JSONEncoder().encode(framed))
+check(round == framed, "frames survive the wire")
+let bare = String(data: try! JSONEncoder().encode(text), encoding: .utf8)!
+check(!bare.contains("field") && !bare.contains("caret"), "no frames: no keys, as before")
+let old = try! JSONDecoder().decode(TextFocus.self, from: Data(#"{"editable":true,"secure":false}"#.utf8))
+check(old == text && old.field == nil, "a host without frames still decodes")
+let junk = try! JSONDecoder().decode(TextFocus.self, from: Data(#"{"editable":true,"field":"x"}"#.utf8))
+check(junk == text, "a malformed frame is dropped, the focus kept")
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -1,3 +1,4 @@
+import CoreGraphics
 import StreamProtocol
 
 /// Accessibility's text-entry rules, without AppKit or AX, so the wire decision is checked alone.
@@ -12,6 +13,12 @@ enum TextFocusPolicy {
         let takesText = axEditable != false && (valueSettable || axEditable == true)
         let editable = takesText && (secure || textRole || subrole == "AXSearchField" || (valueSettable && axEditable == true))
         return TextFocus(editable: editable, secure: secure)
+    }
+
+    /// `rect` (global points, top-left) as fractions of the streamed `picture`; nil when off it or empty.
+    static func frame(_ rect: CGRect, in picture: CGRect) -> TextFocus.Frame? {
+        TextFocus.Frame.within((Double(rect.minX), Double(rect.minY), Double(rect.width), Double(rect.height)),
+                               picture: (Double(picture.minX), Double(picture.minY), Double(picture.width), Double(picture.height)))
     }
 
     static func takesTextFocus(_ hello: Hello) -> Bool { (hello.textFocus ?? 0) >= TextFocus.generation }

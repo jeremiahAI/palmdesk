@@ -375,7 +375,7 @@ enum StatusText {
     /// connect screen and Settings panel use; nil when neither says (loopback, an interface of no
     /// known kind). Either is kept whole when a detail wraps: a remote label's spaces are no-break
     /// ones (the source row wrapped "through" and "Tailscale" onto two lines), as Wi-Fi's hyphen is.
-    private static func routeWord(_ d: HostStatusSnapshot.Device) -> String? {
+    static func routeWord(_ d: HostStatusSnapshot.Device) -> String? {
         if let remote = d.remoteRoute { return remote.replacingOccurrences(of: " ", with: "\u{00A0}") }
         return d.route.map(word)
     }
@@ -392,7 +392,7 @@ enum StatusText {
 
     /// One of a device's reported times. Negative is the client's "no sample this second" (-1),
     /// never a time.
-    private static func ms(_ v: Int) -> String { v < 0 ? "–" : "\(v) ms" }
+    static func ms(_ v: Int) -> String { v < 0 ? "–" : "\(v) ms" }
 
     /// The menu's Virtual Desktop subtitle (VirtualDesktopWords.menuSubtitle): "A desktop for your devices, after your
     /// screens" off; why it cannot be made; "On iPad mini: 1218 × 800, 60 Hz" while a device shows it; else how to reach it.

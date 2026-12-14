@@ -70,5 +70,10 @@ check(out(g("update", reconnect: true), saved: true).reconnect && out(g("update"
 check(out(g("update", "\u{202E}Update\nnow")).text == "Update now", "update's message cleaned too")
 check(out(g("update", " ")).storeLink && out(g("update", " ")).text.hasPrefix("Update Sill on this iPad"), "update, message empty after cleaning")
 check(!out(later).storeLink && !out(g("quit")).storeLink && !out(nil).storeLink && !out(g("")).storeLink, "only update links the App Store")
+// "disconnected" (the Mac's user ended this paired device's session): the Mac's words, no reconnect, still paired.
+let ended = Goodbye(reason: Goodbye.disconnected, message: "Mac mini ended this session. Tap it to connect again.", reconnect: false)
+check(out(ended, saved: true) == O(text: "Mac mini ended this session. Tap it to connect again.", reconnect: false, remoteAllowed: true,
+                                   isNotice: true), "disconnected: the Mac's words, no reconnect")
+check(Goodbye.disconnected == "disconnected", "the reason's spelling")
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

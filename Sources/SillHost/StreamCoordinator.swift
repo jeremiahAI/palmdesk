@@ -793,7 +793,8 @@ package final class StreamCoordinator {
                 // its route; a home device its link (Wired, Wi-Fi, Direct) as soon as it is known.
                 self.status.update {
                     $0.devices.append(HostStatusSnapshot.Device(id: id, endpoint: "\(connection.endpoint)", name: route.pairedName,
-                                                                route: link, remoteRoute: route.label))
+                                                                route: link, remoteRoute: route.label,
+                                                                fingerprint: route.fingerprint.map(Base64URL.encode)))
                 }
                 // Admitted while the Mac was deciding a change that cuts it off (Remove, Require pairing,
                 // Remote Access or internet access: the decision saved it, a keychain write or its prompt,

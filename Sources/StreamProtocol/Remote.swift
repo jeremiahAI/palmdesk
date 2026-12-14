@@ -214,7 +214,7 @@ public struct PairResult: Codable, Sendable {
 /// sent before 2026-09-25 are still, byte for byte, `{"reason":"quit"}` and the like.
 public struct Goodbye: Codable, Sendable, Equatable {
     /// "removed", "remoteOff", "internetOff", "quit", "busy", "pairingRequired" (Require pairing was
-    /// turned on while this unpaired device was connected at home) or "update". Always sent: a
+    /// turned on while this unpaired device was connected at home), "update", "restarting" or "disconnected". Always sent: a
     /// device from before 2026-09-25 decodes nothing without it. A device from then on treats a
     /// reason it does not know by `message` and `reconnect`, so a later host can tell it anything
     /// (GoodbyePolicy).
@@ -241,4 +241,8 @@ public struct Goodbye: Codable, Sendable, Equatable {
     /// (Sill.app's automatic update, which installs only while no device is connected). Always with its
     /// `message` and `reconnect` true: a device that doesn't know it shows the message and reconnects.
     public static let restarting = "restarting"
+    /// The Mac's user ended this paired device's session from the Mac (Disconnect in its paired devices); the device
+    /// stays paired. Always with its `message` and `reconnect` false: a device that doesn't know the reason shows the
+    /// message and waits for a tap, as one that does.
+    public static let disconnected = "disconnected"
 }

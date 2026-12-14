@@ -1164,13 +1164,15 @@ final class StreamServer {
     /// Admitted remote sessions: how many. On `queue`.
     var remoteSessionCount: Int { clients.values.filter { $0.route.isRemote }.count }
 
-    /// Every admitted session, of either door, whose route matches gets goodbye `reason` and is
+    /// Every admitted session, of either door, whose route matches gets goodbye `reason` (with `message` and
+    /// `reconnect` when given) and is
     /// closed; `line` names one (its paired name, else the device's own, and its endpoint) for the
     /// log, and `done` gets how many there were. Each is marked revoked first (`Client.revoked`,
     /// `onClientRevoked`): from that queue turn on nothing it sends reaches the Mac but the up of a
     /// key or a button it holds down (RevokedInput), though its connection lasts until the goodbye is
     /// handed to the network, or 0.25 s. Thread-safe.
-    func closeSessions(_ reason: String, matching: @escaping @Sendable (ClientRoute) -> Bool,
+    func closeSessions(_ reason: String, message: String? = nil, reconnect: Bool? = nil,
+                       matching: @escaping @Sendable (ClientRoute) -> Bool,
                        line: (@Sendable (String, String) -> String)? = nil, done: (@Sendable (Int) -> Void)? = nil) {
         queue.async { [self] in
             let list = clients.values.filter { matching($0.route) }
@@ -1179,7 +1181,7 @@ final class StreamServer {
                 client.endedByMac = .cutOff
                 onClientRevoked?(client.connection)
                 if let line { print(line(client.route.pairedName ?? client.device ?? "a device", "\(client.connection.endpoint)")) }
-                goodbye(Goodbye(reason: reason), to: client.connection)
+                goodbye(Goodbye(reason: reason, message: message, reconnect: reconnect), to: client.connection)
             }
             done?(list.count)
         }

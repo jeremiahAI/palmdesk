@@ -283,30 +283,72 @@ struct LivePairedDevices: View {
     let model: AppModel
 
     var body: some View {
-        PairedDevicesSection(status: model.coordinator?.status.snapshot.remote ?? RemoteStatus(),
+        let snapshot = model.coordinator?.status.snapshot
+        PairedDevicesSection(status: snapshot?.remote ?? RemoteStatus(),
+                             connected: snapshot?.devices ?? [], stream: snapshot?.stream,
                              actions: PairedDevicesSection.Actions(pair: { model.pairDevice() },
                                                                    remove: { model.removeDevice($0) },
-                                                                   rename: { model.renameDevice($0, to: $1) }))
+                                                                   rename: { model.renameDevice($0, to: $1) },
+                                                                   disconnect: { model.disconnectDevice($0) }))
     }
 }
 
-/// The devices paired with this Mac at home and from afar (one trust list), each with how it paired and how it last
-/// connected, Remove, rename and Pair iPhone or iPad… (the old Settings › Devices' list), under the main window's
-/// Devices. Values in, actions out. Errors show inline, never in alerts.
+/// A paired device's session now, as its row shows it: what it watches (this Mac streams one source to every
+/// device), whether it records, and its numbers in the status card's words. Pure.
+struct PairedDeviceLive: Equatable {
+    /// "Watching Safari — Apple Developer", "Recording Whole Desktop", "Connected · nothing chosen yet".
+    var watching: String
+    var recording: Bool
+    /// "118 fps · RTT 7 ms · Wi‑Fi"; while its link does not keep up, the card's words for it ("Nothing is getting
+    /// through · through Tailscale"). Nil before its first report and route.
+    var stats: String?
+    /// Its link does not keep up: the stats line shows in orange.
+    var struggling: Bool
+
+    /// The first session of `device` among `connected` (matched by key fingerprint), nil when it has none.
+    static func of(_ device: PairedDeviceSummary, connected: [HostStatusSnapshot.Device],
+                   stream: HostStatusSnapshot.Stream?) -> PairedDeviceLive? {
+        guard let d = connected.first(where: { $0.fingerprint == device.id }) else { return nil }
+        let watching: String
+        if let stream { watching = (d.recording ? "Recording " : "Watching ") + stream.title }
+        else { watching = "Connected · nothing chosen yet" }
+        var parts: [String] = []
+        if let link = d.link {
+            parts.append(StatusText.linkWords(link, fps: d.fps, rttMs: d.rttMs))
+        } else {
+            if let fps = d.fps { parts.append(fps < 0 ? "– fps" : "\(fps) fps") }
+            if let rtt = d.rttMs { parts.append("RTT \(StatusText.ms(rtt))") }
+        }
+        if let route = StatusText.routeWord(d) { parts.append(route) }
+        return PairedDeviceLive(watching: watching, recording: d.recording && stream != nil,
+                                stats: parts.isEmpty ? nil : parts.joined(separator: " · "), struggling: d.link != nil)
+    }
+}
+
+/// The devices paired with this Mac at home and from afar (one trust list), connected ones first with what they
+/// watch and a Disconnect, then the rest by when they last connected, each with Rename…, Disconnect and Remove in its
+/// ⋯ menu and its context menu, and Pair iPhone or iPad…, under the main window's Devices. Values in, actions out.
+/// Errors show inline, never in alerts.
 struct PairedDevicesSection: View {
     struct Actions {
         var pair: () -> Void = {}
         /// Nil when the device was removed; otherwise why it is still paired.
         var remove: (String) -> String? = { _ in nil }
         var rename: (String, String) -> Void = { _, _ in }
+        /// Ends the device's sessions; it stays paired.
+        var disconnect: (String) -> Void = { _ in }
     }
 
     let status: RemoteStatus
+    var connected: [HostStatusSnapshot.Device] = []
+    var stream: HostStatusSnapshot.Stream?
     let actions: Actions
     /// "Last connected 2 minutes ago" counts from here (fixed in the previews).
     var now: Date?
 
-    @State private var removedName: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// What the last action did, under the list: "iPad was disconnected…", "iPad can no longer connect…".
+    @State private var note: String?
     /// A Remove the keychain did not keep: the device's name and why.
     @State private var removeProblem: (name: String, reason: String)?
 
@@ -316,20 +358,36 @@ struct PairedDevicesSection: View {
         return nil
     }
 
+    /// Connected first (by name), then by when each last connected, never-connected last (by when it paired).
+    private var rows: [(device: PairedDeviceSummary, live: PairedDeviceLive?)] {
+        let all = status.paired.map { ($0, PairedDeviceLive.of($0, connected: connected, stream: stream)) }
+        return all.sorted { a, b in
+            if (a.1 != nil) != (b.1 != nil) { return a.1 != nil }
+            if a.1 != nil { return a.0.name.localizedStandardCompare(b.0.name) == .orderedAscending }
+            switch (a.0.lastSeen, b.0.lastSeen) {
+            case let (x?, y?): return x > y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            case (nil, nil): return a.0.pairedAt > b.0.pairedAt
+            }
+        }.map { (device: $0.0, live: $0.1) }
+    }
+
+    private var connectedCount: Int { rows.filter { $0.live != nil }.count }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 4) {
                 Text("Paired with this Mac").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                InfoButton("A paired device can see and control this Mac on your network, nearby, and from afar while Remote Access is on. If one is lost, remove it here.")
+                if connectedCount > 0 {
+                    Text("· \(connectedCount) connected")
+                        .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                        .transition(.opacity)
+                }
+                InfoButton("A paired device can see and control this Mac on your network, nearby, and from afar while Remote Access is on. Disconnect ends its session; Remove takes its access away.")
                 Spacer()
                 Button("Pair iPhone or iPad…") { actions.pair() }
                     .disabled(unavailable != nil)
-            }
-            if let removedName {
-                Text("\(removedName) can no longer connect. To use it again, pair it again.").foregroundStyle(.secondary)
-            }
-            if let removeProblem {
-                Warning("\(removeProblem.name) is still paired: Sill couldn’t update the keychain (\(withoutFullStop(removeProblem.reason))). Try again.")
             }
             if unavailable != nil {
                 // The trust list lives with the key: unread, not empty.
@@ -339,7 +397,7 @@ struct PairedDevicesSection: View {
                     Image(systemName: "iphone.gen3.radiowaves.left.and.right")
                         .font(.system(size: 22))
                         .foregroundStyle(Color.pink.opacity(0.7))
-                    Text("No paired iPhone or iPad yet.").foregroundStyle(.secondary)
+                    Text("No devices paired yet.").foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 14).frame(height: 56)
@@ -350,41 +408,67 @@ struct PairedDevicesSection: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(status.paired.enumerated()), id: \.element.id) { index, device in
-                        if index > 0 { Divider().padding(.leading, 44) }
-                        PairedDeviceRow(device: device, now: now,
-                                        remove: {
-                                            // Said only once the keychain kept it: otherwise the device
-                                            // would be trusted again at the next launch.
-                                            if let reason = actions.remove(device.id) {
-                                                removedName = nil
-                                                removeProblem = (device.name, reason)
-                                            } else {
-                                                removedName = device.name
+                    ForEach(Array(rows.enumerated()), id: \.element.device.id) { index, row in
+                        if index > 0 { Divider().padding(.leading, 50) }
+                        PairedDeviceRow(device: row.device, live: row.live, now: now,
+                                        remove: { remove(row.device) },
+                                        rename: { actions.rename(row.device.id, $0) },
+                                        disconnect: {
+                                            actions.disconnect(row.device.id)
+                                            withAnimation(.easeOut(duration: 0.18)) {
+                                                note = "\(row.device.name) was disconnected. It stays paired and can connect again from the device."
                                                 removeProblem = nil
                                             }
-                                        },
-                                        rename: { actions.rename(device.id, $0) })
+                                        })
                             .padding(.horizontal, 12).padding(.vertical, 8)
+                            .transition(.opacity)
                     }
                 }
                 .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
             }
+            if let removeProblem {
+                Warning("\(removeProblem.name) is still paired: Sill couldn’t update the keychain (\(withoutFullStop(removeProblem.reason))). Try again.")
+                    .transition(.opacity)
+            } else if let note {
+                Text(note).font(.callout).foregroundStyle(.secondary).transition(.opacity)
+            }
+        }
+        // A device connecting or leaving moves its row (Reduce Motion: a cross-fade in place).
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .easeInOut(duration: 0.22),
+                   value: rows.map { "\($0.device.id)\($0.live == nil ? "" : "+")" })
+    }
+
+    /// Said only once the keychain kept it: otherwise the device would be trusted again at the next launch.
+    private func remove(_ device: PairedDeviceSummary) {
+        let reason = actions.remove(device.id)
+        withAnimation(.easeOut(duration: 0.2)) {
+            if let reason {
+                note = nil
+                removeProblem = (device.name, reason)
+            } else {
+                note = "\(device.name) can no longer connect. To use it again, pair it again."
+                removeProblem = nil
+            }
         }
     }
 }
 
-/// One paired device: its name (double-click to rename: Return saves, Esc cancels), how it paired,
-/// when and how it last connected (at home or from away), and Remove, with no confirmation since
-/// it only takes access away.
+/// One paired device: its kind's tile (a green dot while connected), its name (Rename… in its ⋯ menu, a double-click,
+/// or the pencil on hover: Return saves, Esc cancels), what it watches now or when it last connected, and while it
+/// is connected its numbers and Disconnect. Remove is in the ⋯ menu and the context menu, with no confirmation since
+/// it only takes access away; its pairing date and method are the row's tooltip.
 struct PairedDeviceRow: View {
     let device: PairedDeviceSummary
+    var live: PairedDeviceLive?
     let now: Date?
     let remove: () -> Void
     let rename: (String) -> Void
+    var disconnect: () -> Void = {}
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editing = false
+    @State private var hovering = false
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -400,28 +484,108 @@ struct PairedDeviceRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            TintedSymbol(kind.symbol, tint: kind.tint, size: 26)
+            tile
             VStack(alignment: .leading, spacing: 2) {
-            if editing {
-                TextField("Name", text: $text)
-                    .focused($focused)
-                    .onSubmit {
-                        rename(text)
-                        editing = false
-                    }
-                    .onExitCommand { editing = false }
-            } else {
-                Text(device.name)
-                    .onTapGesture(count: 2) { startEditing() }
-                    .accessibilityAction(named: "Rename") { startEditing() }
+                nameLine
+                subtitle
+                if let stats = live?.stats {
+                    Text(stats)
+                        .font(.caption).monospacedDigit()
+                        .foregroundStyle(live?.struggling == true ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+                        .lineLimit(1).truncationMode(.tail)
+                }
             }
-            Text(Self.detail(device, now: now ?? Date()))
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if live != nil {
+                // Text when it fits, the symbol alone in a narrow window.
+                ViewThatFits(in: .horizontal) {
+                    Button("Disconnect", action: disconnect)
+                    Button(action: disconnect) { Image(systemName: "xmark.circle") }
+                        .accessibilityLabel("Disconnect")
+                }
+                .help("Stop streaming to \(device.name). It stays paired.")
+                .transition(.opacity)
             }
-            Spacer(minLength: 8)
-            Button("Remove", action: remove)
+            Menu {
+                menuItems
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+            .accessibilityLabel("More")
         }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .help(Self.pairedLine(device, now: now ?? Date()))
+        .contextMenu { menuItems }
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Rename") { startEditing() }
+        .accessibilityAction(named: "Remove", remove)
+        .modifier(DisconnectAction(on: live != nil, disconnect: disconnect))
+    }
+
+    private var tile: some View {
+        TintedSymbol(kind.symbol, tint: kind.tint, size: 26)
+            .overlay(alignment: .bottomTrailing) {
+                if live != nil {
+                    Circle().fill(Color.green)
+                        .frame(width: 9, height: 9)
+                        .background(Circle().strokeBorder(.background.secondary, lineWidth: 2).frame(width: 13, height: 13))
+                        .offset(x: 3, y: 3)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6)))
+                        .accessibilityLabel("Connected")
+                }
+            }
+            .animation(.easeOut(duration: reduceMotion ? 0.15 : 0.2), value: live != nil)
+    }
+
+    @ViewBuilder private var nameLine: some View {
+        if editing {
+            TextField("Name", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .focused($focused)
+                .onSubmit { save() }
+                .onExitCommand { editing = false }
+                .onChange(of: focused) { _, now in if !now && editing { save() } }
+        } else {
+            HStack(spacing: 5) {
+                Text(device.name)
+                    .fontWeight(live != nil ? .medium : .regular)
+                    .lineLimit(1)
+                    .onTapGesture(count: 2) { startEditing() }
+                Button(action: startEditing) {
+                    Image(systemName: "pencil").font(.system(size: 11)).foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .opacity(hovering ? 1 : 0)
+                .help("Rename")
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var subtitle: some View {
+        HStack(spacing: 4) {
+            if live?.recording == true {
+                Image(systemName: "record.circle.fill").foregroundStyle(.red).font(.caption)
+            }
+            Text(live?.watching ?? Self.detail(device, now: now ?? Date()))
+                .lineLimit(1).truncationMode(.middle)
+                .contentTransition(.opacity)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .animation(.easeInOut(duration: 0.18), value: live?.watching)
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        Button("Rename…", action: startEditing)
+        if live != nil { Button("Disconnect", action: disconnect) }
+        Divider()
+        Button("Remove", role: .destructive, action: remove)
     }
 
     private func startEditing() {
@@ -430,24 +594,42 @@ struct PairedDeviceRow: View {
         focused = true
     }
 
-    /// "Paired Sep 25 over the USB cable · last connected 2 minutes ago over Wi‑Fi", "Paired Sep 24
-    /// with the QR code · last connected yesterday through Tailscale".
+    private func save() {
+        editing = false
+        if text != device.name { rename(text) }
+    }
+
+    /// Not connected now: "Last connected 2 minutes ago over Wi‑Fi"; never connected: "Paired Sep 24 with a code ·
+    /// never connected".
     static func detail(_ device: PairedDeviceSummary, now: Date) -> String {
+        guard let seen = device.lastSeen else { return "\(pairedLine(device, now: now)) · never connected" }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        formatter.dateTimeStyle = .named
+        let when = now.timeIntervalSince(seen) < 60 ? "just now" : formatter.localizedString(for: seen, relativeTo: now)
+        var out = "Last connected \(when)"
+        if let route = device.lastRoute { out += " \(route)" }
+        return out
+    }
+
+    /// "Paired Sep 25 over the USB cable", "Paired Sep 24 with the QR code".
+    static func pairedLine(_ device: PairedDeviceSummary, now: Date) -> String {
         var out = "Paired \(day(device.pairedAt, now: now))"
         if let method = device.displayMethod { out += " \(method)" }
-        if let seen = device.lastSeen {
-            let formatter = RelativeDateTimeFormatter()
-            formatter.unitsStyle = .full
-            formatter.dateTimeStyle = .named
-            let when = now.timeIntervalSince(seen) < 60 ? "just now" : formatter.localizedString(for: seen, relativeTo: now)
-            out += " · last connected \(when)"
-            if let route = device.lastRoute { out += " \(route)" }
-        }
         return out
     }
 
     static func day(_ date: Date, now: Date) -> String {
         let sameYear = Calendar.current.component(.year, from: date) == Calendar.current.component(.year, from: now)
         return sameYear ? date.formatted(.dateTime.month(.abbreviated).day()) : date.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+}
+
+/// VoiceOver's Disconnect, only while the device is connected.
+private struct DisconnectAction: ViewModifier {
+    let on: Bool
+    let disconnect: () -> Void
+    func body(content: Content) -> some View {
+        if on { content.accessibilityAction(named: "Disconnect", disconnect) } else { content }
     }
 }

@@ -359,6 +359,11 @@ final class AppModel {
         remote?.rename(fingerprint: id, to: name)
     }
 
+    /// Disconnect in the pane: ends this paired device's sessions; it stays paired.
+    func disconnectDevice(_ id: String) {
+        remote?.disconnect(fingerprint: id)
+    }
+
     /// The pairing window's Turn On Remote Access: the Mac user's click. A pairing never turns it
     /// on by itself.
     func turnOnRemoteAccess() {

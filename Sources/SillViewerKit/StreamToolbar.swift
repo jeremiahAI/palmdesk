@@ -79,7 +79,7 @@ struct SoundControl: View {
                     .frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .toggleStyle(.button)
-            .help(muted ? "Unmute \(hostName) · ⌥⌘M" : "Mute \(hostName) · ⌥⌘M")
+            .help(muted ? "Unmute \(hostName) · ⇧⌘M" : "Mute \(hostName) · ⇧⌘M")
             .accessibilityLabel("Mute sound from \(hostName)")
         case .off:
             Menu {

@@ -120,7 +120,10 @@ import AppKit
                 }
                 return item
             }
-            board.clearContents(); board.writeObjects(objects)
+            // .localOnly, as the phones keep it: never to this Mac's other devices by Universal Clipboard.
+            if options[.localOnly] as? Bool == true { board.prepareForNewContents(with: .currentHostOnly) }
+            else { board.clearContents() }
+            board.writeObjects(objects)
             // NSPasteboard keeps no expiry: Sill clears the copy itself if nothing replaced it (PasteboardExpiry).
             if let date = options[.expirationDate] as? Date {
                 let expiry = PasteboardExpiry(changeCount: board.changeCount, expires: date)

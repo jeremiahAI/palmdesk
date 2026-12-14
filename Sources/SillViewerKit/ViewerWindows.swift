@@ -237,7 +237,6 @@ enum ViewerStyle {
     private var keyObservers: [NSObjectProtocol] = []
     /// While the window is key, the clipboard's change count is looked at each second (ViewerSync).
     private var clipboardLook: Timer?
-    private var lastLookedChange: Int?
     private var deadline: Timer?
     /// The client's status when this attempt began: a failure line left over from the last
     /// attempt must not end the new one.
@@ -301,13 +300,11 @@ enum ViewerStyle {
         client.windowKey(key)
         clipboardLook?.invalidate(); clipboardLook = nil
         guard key else { return }
-        lastLookedChange = NSPasteboard.general.changeCount
         clipboardLook = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let count = NSPasteboard.general.changeCount
-                guard count != self.lastLookedChange else { return }
-                self.lastLookedChange = count
+                // Each look, not only on a new change count: one skipped while a receipt was awaited goes now
+                // (ViewerClipboard.sends keeps a change already dealt with from going twice).
                 self.client.clipboardMayHaveChanged()
             }
         }

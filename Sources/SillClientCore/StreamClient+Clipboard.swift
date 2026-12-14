@@ -562,6 +562,7 @@ extension StreamClient {
     /// them, fitted off the main thread. Its receipt and notes are the phones' ("Sent to ‹Mac›’s clipboard.
     /// Press ⌘V there."); nothing presses ⌘V (`pasteRightAwayOn`). Main thread.
     public func sendViewerClipboard() {
+        guard clipboardInFront else { return }   // only the key stream window's host
         let board = Platform.Pasteboard.general
         let count = board.changeCount
         guard ViewerClipboard.sends(changeCount: count, dealt: clipboardDealt, switchOn: Self.clipboardOn,

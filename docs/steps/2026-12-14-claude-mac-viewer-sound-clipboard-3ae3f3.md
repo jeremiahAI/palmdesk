@@ -7,7 +7,7 @@ Mac's copy, the phones' rules for a host's copy, and the notes.
 
 **Sound.**
 - A speaker in the stream toolbar after Capture Keyboard (`SoundControl`, StreamToolbar.swift), and Stream > Mute
-  (⌥⌘M). Each host's Mute is its own and kept across launches (`SoundMuteStore`, `Sill.soundMuted.<host id>`),
+  (⇧⌘M). Each host's Mute is its own and kept across launches (`SoundMuteStore`, `Sill.soundMuted.<host id>`),
   applied when the session knows the host (a saved device's id at connect, else its hello's `macID`). The phones'
   device-wide `Sill.soundMuted` is never written by the Mac viewer.
 - The host's Send Audio off: a dimmed `speaker.badge.exclamationmark` whose menu says so and turns it on

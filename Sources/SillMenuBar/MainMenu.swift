@@ -93,7 +93,7 @@ enum MainMenu {
         stream.addItem(.separator())
         // The host's sound: this window's Mute, and the host's own Send Audio (for every device).
         stream.addItem(withTitle: "Mute", action: #selector(AppDelegate.toggleMute(_:)), keyEquivalent: "m")
-            .keyEquivalentModifierMask = [.command, .option]
+            .keyEquivalentModifierMask = [.command, .shift]   // not ⌥⌘M: that is Minimize All
         stream.addItem(withTitle: "Host Sends Audio", action: #selector(AppDelegate.toggleHostSendsAudio(_:)), keyEquivalent: "")
         stream.addItem(.separator())
         // The clipboard, for every host: on unless turned off, images off unless turned on (the phones' switches).

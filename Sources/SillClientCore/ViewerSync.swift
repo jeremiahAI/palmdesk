@@ -1,7 +1,7 @@
 import Foundation
 import StreamProtocol
 
-// The Mac viewer's sound and clipboard rules (docs/steps/2026-12-14-mac-viewer-sound-clipboard.md). The
+// The Mac viewer's sound and clipboard rules (docs/steps/2026-12-14-claude-mac-viewer-sound-clipboard-3ae3f3.md). The
 // session's own machinery is the phones' (StreamClient+Audio, StreamClient+Clipboard); these are the
 // decisions only a Mac viewer makes: a Mute for each host, the clipboard sent without a Paste control, the
 // host's copies written only while its window is in front, and an expiry NSPasteboard does not keep.

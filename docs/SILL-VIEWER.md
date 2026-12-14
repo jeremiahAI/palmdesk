@@ -64,7 +64,7 @@ the core's SillAudio/AVAudioEngine playout.
 
 ## Sound and clipboard
 
-The host's sound plays as on the phones. The speaker in the toolbar (and **Stream > Mute**, ⌥⌘M)
+The host's sound plays as on the phones. The speaker in the toolbar (and **Stream > Mute**, ⇧⌘M)
 mutes one host; each host's Mute is kept across launches (`Sill.soundMuted.<host id>`), never the
 phones' one device-wide switch. When the host's Send Audio is off the speaker shows a badge, and its
 menu (or **Stream > Host Sends Audio**) turns it on, for every device. A host without sound shows no

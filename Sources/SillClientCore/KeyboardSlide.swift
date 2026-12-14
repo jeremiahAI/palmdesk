@@ -42,4 +42,13 @@ import CoreGraphics
     public static func pressSpan(y: CGFloat, margin: CGFloat) -> Span { Span(top: y - margin * 1.5, bottom: y + margin * 2) }
     /// Clear of the keyboard and of the top, in points.
     public static let margin: CGFloat = 12
+
+    /// Full screen's keys strip (esc, tab, the modifiers, the arrows) on top of the keyboard: this tall.
+    public static let strip: CGFloat = 48
+
+    /// Whether the strip sits on the keyboard: only while the picture keeps at least a third of the room
+    /// above it (not on a short landscape phone, where the keyboard alone covers enough).
+    public static func keysStripFits(room: CGFloat, keyboard: CGFloat, strip: CGFloat) -> Bool {
+        room > 0 && keyboard > 0 && room - keyboard - strip >= room / 3
+    }
 }

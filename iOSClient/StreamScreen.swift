@@ -478,6 +478,21 @@ struct StreamScreen: View {
                         .position(x: geo.size.width / 2, y: room.midY)
                         .transition(.opacity)
                 }
+                // Full screen's keys strip, on top of the keyboard.
+                if keysStripShown(hidden: hidden), let glass = keyboardFrames.frame {
+                    let phone = DuoLayout.phoneArrangement
+                    KeyRow(metrics: (phone ? PortraitMetrics.phone : .regular).keyboardRow(caps: KeyboardSlide.strip - 8),
+                           keys: phone ? .phone : .full, latched: $latched, locked: $locked, keyboardShown: true,
+                           send: { client.sendFromKeyRow($0) },
+                           toggleKeyboard: { overlay.toggleKeyboard() },
+                           showSpotlight: client.active == .desktop)
+                        .padding(.horizontal, 6)
+                        .frame(width: geo.size.width, height: KeyboardSlide.strip)
+                        .background(Palette.panel)
+                        .position(x: geo.size.width / 2,
+                                  y: glass.minY - geo.frame(in: .global).minY - KeyboardSlide.strip / 2)
+                        .transition(.opacity)
+                }
                 // The controls handle while hidden (ControlsHandle): not during the swipe in, whose preview
                 // brings the controls in anyway. Apps and Settings open as from the bar, and the interface
                 // comes back with them (FullScreenPolicy.mustShow).
@@ -2016,10 +2031,19 @@ struct StreamScreen: View {
     /// How far full screen's picture slides up for the keyboard (KeyboardSlide): the Mac's field and caret
     /// frames (TextFocus) where it sends them, else the line last pressed, kept between the room's top and
     /// the keyboard's. None with the controls showing, whose layouts make room for the keyboard themselves.
+    /// Full screen's keys strip on top of the keyboard (KeyboardSlide.keysStripFits): esc, tab, the
+    /// modifiers (and the arrows on an iPad, or on an iPhone with Arrow Keys on), as the key row has them.
+    private func keysStripShown(hidden: Bool) -> Bool {
+        guard hidden, keyboardShown, let glass = keyboardFrames.frame, panelSize.height > 0 else { return false }
+        return KeyboardSlide.keysStripFits(room: panelSize.height, keyboard: max(0, panelOnScreen.maxY - glass.minY),
+                                           strip: KeyboardSlide.strip)
+    }
+
     private func keyboardSlide(hidden: Bool) -> CGFloat {
         let kept = slideKept
         guard hidden, keyboardShown, let glass = keyboardFrames.frame, panelSize.height > 0 else { kept.value = 0; return 0 }
-        let covered = max(0, panelOnScreen.maxY - glass.minY)
+        let keyboard = max(0, panelOnScreen.maxY - glass.minY)
+        let covered = keyboard + (keysStripShown(hidden: hidden) ? KeyboardSlide.strip : 0)
         let pane = CGRect(origin: .zero, size: panelSize)
         let picture = PictureFit.rect(in: pane, videoSize: client.videoSize, screenScale: screenScale)
         guard covered > 0, picture.height > 0 else { kept.value = 0; return 0 }

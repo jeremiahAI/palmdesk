@@ -67,6 +67,18 @@ pub enum Row {
         remove: Box<dyn Fn() -> Result<()>>,
     },
 }
+/// What a row is across a reload: its kind and its title (a device's name).
+fn row_key(row: &Row) -> (std::mem::Discriminant<Row>, String) {
+    let title = match row {
+        Row::Toggle { title, .. }
+        | Row::Choice { title, .. }
+        | Row::Status { title, .. }
+        | Row::Action { title, .. }
+        | Row::Folder { title, .. } => (*title).to_string(),
+        Row::Device { name, .. } => name.clone(),
+    };
+    (std::mem::discriminant(row), title)
+}
 /// A page's rows again, from the host's state now (`None`: this page does not change by itself).
 pub type Refresh = Box<dyn Fn(usize) -> Option<Vec<Row>>>;
 pub struct Page {
@@ -536,7 +548,7 @@ impl Window {
         }
         let Some(rows) = self.refresh.as_ref().and_then(|r| r(self.page)) else { return };
         let count = rows.len();
-        let kinds: Vec<_> = self.rows().iter().map(std::mem::discriminant).collect();
+        let old_keys: Vec<_> = self.rows().iter().map(row_key).collect();
         self.pages[self.page].rows = rows;
         if let Some((r, _)) = &self.error
             && *r >= count
@@ -547,15 +559,16 @@ impl Window {
         if self.focus.is_some_and(|f| f >= pages + count) {
             self.focus = None;
         }
-        // A control that is still the same kind of row keeps sliding from where it was; new ones start in place.
+        // A control that was already there (same kind, same title) keeps sliding from where it was, wherever rows
+        // opened or closed above it; new ones start in place.
         let goals = self.goals();
         let old = std::mem::take(&mut self.knobs);
         self.knobs = goals
             .iter()
             .enumerate()
-            .map(|(i, g)| match (old.get(i), kinds.get(i)) {
-                (Some(k), Some(kind)) if *kind == std::mem::discriminant(&self.rows()[i]) => *k,
-                _ => *g,
+            .map(|(i, g)| {
+                let key = row_key(&self.rows()[i]);
+                old_keys.iter().position(|k| *k == key).and_then(|j| old.get(j).copied()).unwrap_or(*g)
             })
             .collect();
         self.scroll = self.scroll.min(self.max_scroll());

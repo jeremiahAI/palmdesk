@@ -590,8 +590,7 @@ impl Host {
     }
     /// A change made in Settings on this PC: applied, saved, and sent to connected devices.
     pub fn change_settings_here(&self, change: ChangeSettings) -> Result<()> {
-        self.apply_settings(&change);
-        self.persist_settings()?;
+        self.change_settings(&change)?;
         if let Ok(message) = self.settings_message(None) {
             self.publish("settings", message);
         }
@@ -601,8 +600,19 @@ impl Host {
     pub fn virtual_status(&self) -> (bool, bool, Option<String>) {
         self.virtual_status.lock().unwrap().clone()
     }
+    /// Applies a change and saves it, as one step against the away quality's switch.
+    pub fn change_settings(&self, change: &ChangeSettings) -> Result<()> {
+        let _switch = self.away_switch.lock().unwrap();
+        self.apply_settings(change);
+        self.persist_quality()
+    }
     /// Saves the home quality in settings.json, whichever streams now, and the away quality in app.json.
     pub fn persist_settings(&self) -> Result<()> {
+        let _switch = self.away_switch.lock().unwrap();
+        self.persist_quality()
+    }
+    /// `persist_settings` for a caller already holding `away_switch`, so the two pairs are read as one.
+    fn persist_quality(&self) -> Result<()> {
         let _write = self.settings_write.lock().unwrap();
         let quality = *self.quality.lock().unwrap();
         let mut settings = self.desired.lock().unwrap().settings.clone();
@@ -640,7 +650,13 @@ impl Host {
     pub fn set_quality(&self, away: bool, bitrate: Option<u32>, capture_scale: Option<f64>) -> Result<()> {
         let _switch = self.away_switch.lock().unwrap();
         if self.quality.lock().unwrap().away_active == away {
-            return self.change_settings_here(ChangeSettings { bitrate, capture_scale, ..Default::default() });
+            self.apply_settings(&ChangeSettings { bitrate, capture_scale, ..Default::default() });
+            self.persist_quality()?;
+            drop(_switch);
+            if let Ok(message) = self.settings_message(None) {
+                self.publish("settings", message);
+            }
+            return Ok(());
         }
         {
             let mut quality = self.quality.lock().unwrap();
@@ -651,7 +667,7 @@ impl Host {
                 quality.capture_scale = s;
             }
         }
-        self.persist_settings()
+        self.persist_quality()
     }
     /// A session said HELLO: counted for privacy and the away quality before its catalog and settings go out.
     pub fn arrive(&self, id: usize, away: bool) {
@@ -1655,7 +1671,8 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     .await??;
     ensure!(hello.kind == kind::HELLO, "expected HELLO");
     let hello: Hello = serde_json::from_slice(&hello.payload)?;
-    let away = crate::privacy::is_away(peer);
+    let own: Vec<std::net::IpAddr> = if_addrs::get_if_addrs().unwrap_or_default().iter().map(|a| a.ip()).collect();
+    let away = crate::privacy::is_away_from(peer, &own);
     tracing::info!(device=?hello.device, platform=?hello.platform, keys=?hello.keys, away, "session started");
     let id = host.next_session.fetch_add(1, Ordering::Relaxed);
     host.arrive(id, away);
@@ -1885,14 +1902,14 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
                     }
                 },
                 kind::CHANGE_SETTINGS=>{if let Ok(change)=serde_json::from_slice::<ChangeSettings>(&msg.payload) {
-                    host.apply_settings(&change);
                     let h=host.clone();
-                    match tokio::task::spawn_blocking(move || h.persist_settings()).await {
+                    let token=change.token;
+                    match tokio::task::spawn_blocking(move || h.change_settings(&change)).await {
                         Ok(Ok(())) => {},
                         error => tracing::warn!(?error,"settings persistence failed"),
                     }
                     host.publish("settings",host.settings_message(None)?);
-                    queue_control(&control, host.settings_message(Some(change.token))?).await?;
+                    queue_control(&control, host.settings_message(Some(token))?).await?;
                 }},
                 kind::CLIENT_STATS=>{if let Ok(stats)=serde_json::from_slice::<ClientStats>(&msg.payload) {host.client_stats(id, &stats);}},
                 _=>{},

@@ -45,6 +45,8 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub enum Event {
     Ready,
     Failed(String),
+    /// The cover is up but can't see this PC's keyboard and mouse.
+    NoInput(String),
     Local(Local),
 }
 
@@ -73,6 +75,7 @@ impl Curtain {
                 let event = match line.split_once(' ').map_or((line.as_str(), ""), |(a, b)| (a, b)) {
                     ("ready", _) => Event::Ready,
                     ("failed", why) => Event::Failed(why.to_string()),
+                    ("noinput", why) => Event::NoInput(why.to_string()),
                     ("key", _) => Event::Local(Local::Key),
                     ("click", _) => Event::Local(Local::Click),
                     ("move", _) => Event::Local(Local::Move),
@@ -170,13 +173,16 @@ fn run(host: Arc<Host>) {
             for event in c.poll() {
                 match event {
                     Event::Ready => {
-                        host.set_curtain_note(None);
                         tracing::info!(pid = c.pid(), "Privacy: this PC\u{2019}s screen is dark; devices still see its desktop.");
                     }
                     Event::Failed(why) => {
                         tracing::warn!("Privacy: Sill couldn\u{2019}t darken this PC\u{2019}s screen: {why}");
                         host.set_curtain_note(Some(why));
                         gone = true;
+                    }
+                    Event::NoInput(why) => {
+                        tracing::warn!("Privacy: the cover is up, but it can\u{2019}t see keys and clicks on this PC: {why}");
+                        host.set_curtain_note(Some(format!("Keys and clicks on this PC go unseen: {why}")));
                     }
                     Event::Local(local) => actions.extend(policy.local(now, local)),
                 }
@@ -196,7 +202,10 @@ fn run(host: Arc<Host>) {
         }
         match (curtain.as_mut(), dark) {
             (None, true) if retry_at.is_none_or(|t| now >= t) => match Curtain::raise(policy.hint()) {
-                Ok(c) => curtain = Some(c),
+                Ok(c) => {
+                    host.set_curtain_note(None);
+                    curtain = Some(c);
+                }
                 Err(e) => {
                     tracing::warn!("Privacy: the cover didn\u{2019}t start: {e:#}");
                     retry_at = Some(now + Duration::from_secs(10));
@@ -204,8 +213,9 @@ fn run(host: Arc<Host>) {
             },
             (Some(c), true) => {
                 if !c.beat(policy.hint()) {
-                    tracing::warn!("Privacy: the cover ended by itself; starting it again.");
+                    tracing::warn!("Privacy: the cover ended by itself; starting it again in 10 s.");
                     curtain = None;
+                    retry_at = Some(now + Duration::from_secs(10));
                 }
             }
             (Some(_), false) => {

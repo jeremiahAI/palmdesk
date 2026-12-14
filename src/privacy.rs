@@ -159,6 +159,22 @@ pub fn is_away(ip: IpAddr) -> bool {
         }
     }
 }
+/// `is_away`, knowing this PC's own addresses: a global IPv6 address in the same /64 as one of them is a device on
+/// this PC's own network (native IPv6 at home), so it is home.
+pub fn is_away_from(ip: IpAddr, own: &[IpAddr]) -> bool {
+    let ip = match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
+        v4 => v4,
+    };
+    if let IpAddr::V6(peer) = ip {
+        let net = |a: &std::net::Ipv6Addr| a.segments()[..4].to_vec();
+        if own.iter().any(|o| matches!(o, IpAddr::V6(o) if net(o) == net(&peer))) && is_away(ip) {
+            let tailscale = peer.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0];
+            return tailscale;
+        }
+    }
+    is_away(ip)
+}
 /// Whether the away quality is the target: while every connected device is away; with none connected, as it was.
 pub fn away_wanted(devices_away: &[bool], current: bool) -> bool {
     if devices_away.is_empty() { current } else { devices_away.iter().all(|a| *a) }
@@ -454,6 +470,16 @@ mod tests {
         for away in ["100.101.102.103", "100.64.0.1", "fd7a:115c:a1e0::1", "8.8.8.8", "2001:4860::8888", "::ffff:100.70.1.1"] {
             assert!(is_away(away.parse().unwrap()), "{away}");
         }
+    }
+    #[test]
+    fn global_ipv6_on_this_pcs_own_network_is_home() {
+        let own: Vec<IpAddr> = ["192.168.1.20", "2a02:8108:1:2:aaaa::1", "fe80::1"].iter().map(|a| a.parse().unwrap()).collect();
+        assert!(!is_away_from("2a02:8108:1:2:bbbb::9".parse().unwrap(), &own));
+        assert!(is_away_from("2a02:8108:1:3::9".parse().unwrap(), &own));
+        assert!(is_away_from("2001:db8::1".parse().unwrap(), &own));
+        assert!(!is_away_from("192.168.1.30".parse().unwrap(), &own));
+        assert!(is_away_from("100.101.1.2".parse().unwrap(), &own));
+        assert!(!is_away_from("::ffff:192.168.1.30".parse().unwrap(), &own));
     }
     #[test]
     fn away_quality_only_while_every_device_is_away() {

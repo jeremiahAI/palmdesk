@@ -102,7 +102,7 @@ fn remote_rows(host: &Arc<Host>) -> Vec<Row> {
     }
     rows.push(Row::Field {
         title: "Port",
-        caption: "Paired devices learn a new port at once, or the next time they connect at home.".into(),
+        caption: "Devices learn it the next time they’re home.".into(),
         value: port.to_string(),
         placeholder: "7455",
         width: 80.,
@@ -156,22 +156,22 @@ fn remote_rows(host: &Arc<Host>) -> Vec<Row> {
         rows.push(Row::Status {
             title: "Port forward",
             caption: match &lan {
-                Some(lan) => format!("Forward TCP port {port} on your router to this PC ({lan}), and reserve that address for it."),
-                None => format!("Forward TCP port {port} on your router to this PC."),
+                Some(lan) => format!("On your router, forward TCP {port} to this PC ({lan})."),
+                None => format!("On your router, forward TCP {port} to this PC."),
             },
             ok: true,
         });
         rows.push(Row::Status {
             title: "IPv6",
             caption: match crate::stable_ipv6() {
-                Some(v6) => format!("{v6} \u{b7} works only if your router lets incoming IPv6 connections reach this PC; most don\u{2019}t."),
+                Some(v6) => format!("{v6} \u{b7} only if your router lets IPv6 connections in"),
                 None => "This PC has no IPv6 address on the internet.".into(),
             },
             ok: true,
         });
         rows.push(Row::Field {
             title: "Address name (optional)",
-            caption: "Your router\u{2019}s dynamic DNS name, so devices keep finding this PC. Add :port for another outside port.".into(),
+            caption: "Your dynamic DNS name.".into(),
             value: door.remote_address_name.clone(),
             placeholder: "home.example.net",
             width: 220.,

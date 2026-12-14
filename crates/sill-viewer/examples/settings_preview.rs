@@ -23,7 +23,10 @@ fn main() -> anyhow::Result<()> {
     ]));
     // Require pairing, Remote access, internet access, the port and the address name.
     type Door = Rc<RefCell<(bool, bool, bool, String, String)>>;
-    let door: Door = Rc::new(RefCell::new((true, true, std::env::args().nth(2).is_some_and(|a| a == "internet"), "7455".into(), String::new())));
+    // A second argument of `internet` starts with internet access on, `home` with Remote access off, `open` with
+    // Require pairing off.
+    let variant = std::env::args().nth(2).unwrap_or_default();
+    let door: Door = Rc::new(RefCell::new((variant != "open", variant != "home", variant == "internet", "7455".into(), String::new())));
     fn remote(door: &Door) -> Vec<Row> {
         let (_, remote, internet, port, name) = door.borrow().clone();
         let (a, b, c, e) = (door.clone(), door.clone(), door.clone(), door.clone());
@@ -36,7 +39,7 @@ fn main() -> anyhow::Result<()> {
             Ok(p) if (1024..=65535).contains(&p) && t.bytes().all(|b| b.is_ascii_digit()) => (p >= 49152).then(|| ("Ports from 49152 up can be taken by any app at any moment.".to_string(), false)),
             _ => Some(("Choose a port from 1024 to 65535.".to_string(), true)),
         };
-        rows.push(Row::Field { title: "Port", caption: "Paired devices learn a new port at once, or the next time they connect at home.".into(), value: port.clone(), placeholder: "7455", width: 80., limit: 5, check: Box::new(check_port), save: Box::new(move |t| { b.borrow_mut().3 = t.into(); Ok(()) }) });
+        rows.push(Row::Field { title: "Port", caption: "Devices learn it the next time they’re home.".into(), value: port.clone(), placeholder: "7455", width: 80., limit: 5, check: Box::new(check_port), save: Box::new(move |t| { b.borrow_mut().3 = t.into(); Ok(()) }) });
         rows.push(Row::Status { title: "Addresses", caption: "Tailscale 100.101.102.103 \u{b7} devices learn these when they pair".into(), ok: true });
         rows.push(Row::Toggle {
             title: "Allow connections from the internet",
@@ -47,11 +50,11 @@ fn main() -> anyhow::Result<()> {
             change: Box::new(move |on| { c.borrow_mut().2 = on; Ok(()) }),
         });
         if internet {
-            rows.push(Row::Status { title: "Port forward", caption: format!("Forward TCP port {port} on your router to this PC (192.168.1.20), and reserve that address for it."), ok: true });
-            rows.push(Row::Status { title: "IPv6", caption: "2001:db8::20 \u{b7} works only if your router lets incoming IPv6 connections reach this PC; most don\u{2019}t.".into(), ok: true });
+            rows.push(Row::Status { title: "Port forward", caption: format!("On your router, forward TCP {port} to this PC (192.168.1.20)."), ok: true });
+            rows.push(Row::Status { title: "IPv6", caption: "2001:db8::20 \u{b7} only if your router lets IPv6 connections in".into(), ok: true });
             rows.push(Row::Field {
                 title: "Address name (optional)",
-                caption: "Your router\u{2019}s dynamic DNS name, so devices keep finding this PC. Add :port for another outside port.".into(),
+                caption: "Your dynamic DNS name.".into(),
                 value: name,
                 placeholder: "home.example.net",
                 width: 220.,

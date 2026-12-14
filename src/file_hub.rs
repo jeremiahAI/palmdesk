@@ -67,15 +67,23 @@ enum Event {
     Quit(mpsc::SyncSender<()>),
 }
 
-/// A handle to the hub's thread; cheap to clone.
+/// The most bytes of devices' messages waiting for the hub; `deliver` waits above it.
+const QUEUED_BYTES: usize = 4 * 1024 * 1024;
+
+/// A handle to the hub's thread; cheap to clone. Sending to it never blocks: only `deliver` waits, and
+/// only on the bytes it holds.
 #[derive(Clone)]
 pub struct Hub {
-    tx: mpsc::SyncSender<Event>,
+    tx: mpsc::Sender<Event>,
+    queued: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 impl Hub {
     pub fn start(env: impl Env, config: Config) -> (Self, std::thread::JoinHandle<()>) {
-        let (tx, rx) = mpsc::sync_channel(256);
-        let hub = Self { tx };
+        let (tx, rx) = mpsc::channel();
+        let hub = Self {
+            tx,
+            queued: Default::default(),
+        };
         let state = State::new(Box::new(env), config, hub.clone());
         let thread = std::thread::Builder::new()
             .name("sill-files".into())
@@ -98,22 +106,25 @@ impl Hub {
     pub fn leave(&self, session: usize) {
         let _ = self.tx.send(Event::Leave(session));
     }
-    /// Kind 34 or 49 from a session. Waits (without blocking the runtime) while the hub is behind, so a
-    /// device's bytes never pile up in memory.
+    /// Kind 34 or 49 from a session. Waits (without blocking the runtime) while the hub holds more than
+    /// `QUEUED_BYTES` of devices' messages, so a device's bytes never pile up in memory.
     pub async fn deliver(&self, session: usize, msg: Message, arrived: Reading) {
-        let mut event = Event::Message {
-            session,
-            msg,
-            arrived,
-        };
-        loop {
-            match self.tx.try_send(event) {
-                Ok(()) | Err(mpsc::TrySendError::Disconnected(_)) => return,
-                Err(mpsc::TrySendError::Full(e)) => {
-                    event = e;
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            }
+        use std::sync::atomic::Ordering;
+        while self.queued.load(Ordering::Acquire) > QUEUED_BYTES {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        self.queued.fetch_add(msg.payload.len(), Ordering::AcqRel);
+        let len = msg.payload.len();
+        if self
+            .tx
+            .send(Event::Message {
+                session,
+                msg,
+                arrived,
+            })
+            .is_err()
+        {
+            self.queued.fetch_sub(len, Ordering::AcqRel);
         }
     }
     /// The Open dialog closed: the files chosen, or `None`.
@@ -232,8 +243,8 @@ fn move_new(from: &Path, to: &Path) -> std::io::Result<()> {
         use windows::core::HSTRING;
         unsafe {
             MoveFileExW(
-                &HSTRING::from(from),
-                &HSTRING::from(to),
+                &HSTRING::from(verbatim(from).as_path()),
+                &HSTRING::from(verbatim(to).as_path()),
                 MOVEFILE_WRITE_THROUGH,
             )
         }
@@ -251,6 +262,23 @@ fn move_new(from: &Path, to: &Path) -> std::io::Result<()> {
         std::fs::hard_link(from, to)?;
         std::fs::remove_file(from)
     }
+}
+
+/// `path` with the `\\?\` prefix, so the Win32 calls made here take paths past `MAX_PATH`, as `std::fs` does.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn verbatim(path: &Path) -> PathBuf {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = path.to_string_lossy();
+    let (prefix, rest) = if text.starts_with(r"\\?\") {
+        return path;
+    } else if let Some(share) = text.strip_prefix(r"\\") {
+        (r"\\?\UNC\", std::ffi::OsString::from(share))
+    } else {
+        (r"\\?\", path.clone().into_os_string())
+    };
+    let mut out = std::ffi::OsString::from(prefix);
+    out.push(rest);
+    PathBuf::from(out)
 }
 
 pub fn free_space(folder: &Path) -> Option<u64> {
@@ -480,7 +508,12 @@ impl State {
                 session,
                 msg,
                 arrived,
-            } => self.message(session, msg, arrived),
+            } => {
+                self.me
+                    .queued
+                    .fetch_sub(msg.payload.len(), std::sync::atomic::Ordering::AcqRel);
+                self.message(session, msg, arrived)
+            }
             Event::Picked {
                 session,
                 transfer,
@@ -680,7 +713,8 @@ impl State {
                 },
                 RecvAction::Write(_) => {
                     let Some(s) = i.staging.as_mut() else {
-                        return self.write_failed(session, std::io::Error::other("no staging file"));
+                        return self
+                            .write_failed(session, std::io::Error::other("no staging file"));
                     };
                     if let Err(e) = s.file.write_all(bytes) {
                         return self.write_failed(session, e);
@@ -690,7 +724,8 @@ impl State {
                 }
                 RecvAction::Finish(file, sha) => {
                     let Some(s) = i.staging.take() else {
-                        return self.write_failed(session, std::io::Error::other("no staging file"));
+                        return self
+                            .write_failed(session, std::io::Error::other("no staging file"));
                     };
                     let Some(entry) = i.rx.files.iter().find(|f| f.id == file) else {
                         return;
@@ -1127,17 +1162,30 @@ pub fn open_dialog(title: &str, folder: &Path) -> Option<Vec<PathBuf>> {
     }
 }
 
-/// Closes an Open dialog left up after its pick ended (timeout, lock, the device left).
+/// Closes an Open dialog left up after its pick ended (timeout, lock, the device left): only this
+/// process's own window with that title, never another app's.
 #[cfg(windows)]
 pub fn close_dialog(title: &str) {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowExW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
+    };
     use windows::core::HSTRING;
+    let title = HSTRING::from(title);
+    let me = std::process::id();
+    let mut after = None;
     unsafe {
-        if let Ok(hwnd) = FindWindowW(None, &HSTRING::from(title))
-            && !hwnd.is_invalid()
-        {
-            let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+        while let Ok(hwnd) = FindWindowExW(None, after, None, &title) {
+            if hwnd.is_invalid() {
+                return;
+            }
+            let mut pid = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pid == me {
+                let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                return;
+            }
+            after = Some(hwnd);
         }
     }
 }
@@ -1241,6 +1289,31 @@ pub fn apply(host: &crate::session::Host, settings: &crate::launch::AppSettings)
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn moves_use_verbatim_paths_past_max_path() {
+        assert_eq!(
+            super::verbatim(Path::new(r"C:\a\b.txt")),
+            PathBuf::from(r"\\?\C:\a\b.txt")
+        );
+        assert_eq!(
+            super::verbatim(Path::new(r"\\server\share\b.txt")),
+            PathBuf::from(r"\\?\UNC\server\share\b.txt")
+        );
+        assert_eq!(
+            super::verbatim(Path::new(r"\\?\C:\a")),
+            PathBuf::from(r"\\?\C:\a")
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let deep = (0..8).fold(dir.path().to_path_buf(), |p, _| p.join("x".repeat(40)));
+        std::fs::create_dir_all(&deep).unwrap();
+        let from = deep.join("from.partial");
+        std::fs::write(&from, b"abc").unwrap();
+        let to = deep.join("y".repeat(150));
+        assert!(to.as_os_str().len() > 260);
+        move_new(&from, &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"abc");
+    }
     use super::*;
     use std::sync::{Arc, Mutex};
 
@@ -1342,6 +1415,31 @@ mod tests {
             size,
             kind: None,
         }
+    }
+
+    #[tokio::test]
+    async fn parts_wait_on_the_bytes_the_hub_holds_and_the_count_drains() {
+        use std::sync::atomic::Ordering;
+        let r = rig();
+        // Over the budget, deliver waits until the hub has taken the bytes it holds.
+        r.hub.queued.fetch_add(QUEUED_BYTES + 1, Ordering::AcqRel);
+        let waiting =
+            tokio::time::timeout(Duration::from_millis(100), r.part(1, 3, 0, b"abc")).await;
+        assert!(waiting.is_err(), "deliver went on over the budget");
+        r.hub.queued.fetch_sub(QUEUED_BYTES + 1, Ordering::AcqRel);
+        for _ in 0..50 {
+            r.part(1, 3, 0, &[0; files::CHUNK_BYTES]).await;
+        }
+        for _ in 0..200 {
+            if r.hub.queued.load(Ordering::Acquire) == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!(
+            "{} bytes still counted",
+            r.hub.queued.load(Ordering::Acquire)
+        );
     }
 
     #[tokio::test]

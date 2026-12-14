@@ -82,6 +82,8 @@ struct Window {
     hover: Option<usize>,
     /// The hovered button of a row with more than one (a folder's Change… or Open).
     hover_segment: Option<(usize, usize)>,
+    /// The focused folder row's button for the keyboard: 0 Change…, 1 Open (Left and Right move it).
+    key_segment: usize,
     tracking: bool,
     /// Animated values: pane bar top, page reveal, and per-row control position.
     bar: f64,
@@ -159,6 +161,7 @@ pub fn show(pages: Vec<Page>, start: usize) -> Result<()> {
             focus: None,
             hover: None,
             hover_segment: None,
+            key_segment: 0,
             tracking: false,
             bar: -1.,
             reveal: 1.,
@@ -372,6 +375,7 @@ impl Window {
                 self.show_page(if shift { (self.page + pages - 1) % pages } else { (self.page + 1) % pages });
             }
             VK_TAB | VK_DOWN => {
+                self.key_segment = 0;
                 let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0 && key == VK_TAB;
                 self.focus = Some(match (self.focus, shift) {
                     (None, false) => self.page,
@@ -381,16 +385,23 @@ impl Window {
                 });
             }
             VK_UP => {
+                self.key_segment = 0;
                 self.focus = Some(self.focus.map_or(count - 1, |f| (f + count - 1) % count));
             }
             VK_SPACE | VK_RETURN => {
                 if let Some(f) = self.focus {
-                    self.activate(f, None);
+                    let pages = self.pages.len();
+                    let folder = f >= pages && matches!(self.rows()[f - pages], Row::Folder { .. });
+                    self.activate(f, folder.then_some(self.key_segment));
                 }
             }
             VK_LEFT | VK_RIGHT => {
                 let pages = self.pages.len();
                 if let Some(f) = self.focus.filter(|f| *f >= pages)
+                    && matches!(self.rows()[f - pages], Row::Folder { .. })
+                {
+                    self.key_segment = usize::from(key == VK_RIGHT);
+                } else if let Some(f) = self.focus.filter(|f| *f >= pages)
                     && let Row::Choice { selected, options, .. } = &self.rows()[f - pages]
                 {
                     let next = if key == VK_LEFT {
@@ -622,7 +633,7 @@ impl Window {
                     for (k, (word, left, width)) in [("Change\u{2026}", 0., CHANGE), ("Open", CHANGE + 8., OPEN)].into_iter().enumerate() {
                         let b = ui::rect(c.left + d(left), c.top, d(width), c.bottom - c.top);
                         // Change… is the row's one accent action; Open stays quiet.
-                        let lit = live && (focus && k == 0 || self.hover_segment == Some((pages + i, k)));
+                        let lit = live && (focus && k == self.key_segment || self.hover_segment == Some((pages + i, k)));
                         let fill = if lit { ui::mix(p.card, p.accent, 0.14) } else { p.band };
                         ui::rounded(dc, b, d(6.), d(1.), fade(fill), fade(p.stroke));
                         t.text(dc, word, b, 13., 500, fade(p.text), DT_CENTER | DT_VCENTER | DT_SINGLELINE);

@@ -74,6 +74,7 @@ the protocol's missing-OS default, and its ID is printed as `unpaired`.
 | `ffmpeg` | Windows-only generated FFmpeg 8.1 ABI plus handwritten macros and D3D11VA context. |
 | `decode` | Windows-only device support check, HEVC hardware/software decoding, owning GPU frames and PNG readback. |
 | `interaction` | Portable letterbox/1:1 coordinates, held keys, release chord and focus cleanup. |
+| `groups` | Saved hosts' groups (the phones' Home / Work / Personal and named groups) in `groups.json`, and the Devices grid's sections. |
 | `gui` | Win32 host list, pairing/send-keys dialogs, menus, hook, GPU presentation, cursor and SendInput evidence driver. |
 | root `viewer_cli` | Argument validation, GUI logging and view / viewer drive/list/pair/test entry points. |
 
@@ -300,7 +301,12 @@ control this PC. Viewer crashes are confined to the child process.
 `connect-frame-v1.json`. The plain native list shows Nearby / Needs pairing / Offline
 states and each host's key mode; select and Connect, double-click, or Return.
 **Forget** removes only that saved host. **Shortcuts / Exact** changes its saved
-key mode. **Add device** / Ctrl+N opens **Add a device**, with Address and an
+key mode. A saved host's context menu has **Group**: None, the phones' presets (Home, Work,
+Personal), the names in use, and **New Group…** (up to 32 characters). The choice is kept in
+`groups.json` beside `hosts.json`, keyed by host ID; forgetting a host drops its entry. Once any host has
+a group, the Devices grid shows a section per group (presets first, then names in natural order) and
+**Other** for the rest, with arrow keys moving by drawn rows. With no groups it stays one flat grid.
+`SILL_TEST_SERVICE_TYPE=_name._tcp` browses another Bonjour type, so screenshots list no real host. **Add device** / Ctrl+N opens **Add a device**, with Address and an
 optional Pairing code. Empty code resolves the live Bonjour snapshot first. An unknown route may perform TLS only to learn the peer SPKI; it proceeds only if that key already belongs to a saved host, retaining that record's metadata and appending the new route. Unknown keys require a pairing code before Hello, streaming or input. Twelve digits pair; a `sill:` link
 uses its pinned `qr` proof and saves all keepable link endpoints. Pairing-required responses keep the sheet open, focus
 the code, and display the first-time pairing message. The entire attempt has a

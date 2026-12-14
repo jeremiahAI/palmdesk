@@ -23,6 +23,96 @@ pub fn tile_rect(index: usize, width: i32, dpi: u32, scroll: i32) -> Rect {
         height: px(156., dpi),
     }
 }
+/// The Devices grid with group sections: `sections` holds each section's tile count, in order (the
+/// rows are kept section by section). Headed, each section gets a header band above its tiles;
+/// not headed (no groups), the grid is `tile_rect`'s flat one. Rects are in the content area's
+/// pixels, y from the window's top, less `scroll`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GridLayout {
+    pub tiles: Vec<Rect>,
+    pub headers: Vec<Rect>,
+    /// Where the content ends, unscrolled.
+    pub bottom: i32,
+}
+pub const SECTION_HEADER: f64 = 36.;
+pub fn grid_layout(
+    sections: &[usize],
+    headed: bool,
+    width: i32,
+    dpi: u32,
+    scroll: i32,
+) -> GridLayout {
+    let count: usize = sections.iter().sum();
+    if !headed {
+        let tiles: Vec<Rect> = (0..count)
+            .map(|i| tile_rect(i, width, dpi, scroll))
+            .collect();
+        let bottom = tiles.last().map_or(0, |t| t.y + scroll + px(168., dpi));
+        return GridLayout {
+            tiles,
+            headers: vec![],
+            bottom,
+        };
+    }
+    let dips = width as f64 * 96. / dpi.max(1) as f64;
+    let columns = grid_columns(dips);
+    let mut out = GridLayout::default();
+    let mut y = 100.;
+    for &n in sections {
+        out.headers.push(Rect {
+            x: px(28., dpi),
+            y: px(y, dpi) - scroll,
+            width: (width - px(56., dpi)).max(1),
+            height: px(SECTION_HEADER, dpi),
+        });
+        y += SECTION_HEADER;
+        for i in 0..n {
+            let t = tile_rect(i, width, dpi, 0);
+            out.tiles.push(Rect {
+                y: px(y + (i / columns) as f64 * 168., dpi) - scroll,
+                ..t
+            });
+        }
+        y += n.div_ceil(columns) as f64 * 168.;
+    }
+    out.bottom = px(y, dpi);
+    out
+}
+/// Arrow-key movement in the drawn grid: Up and Down go to the nearest tile, by x, in the row above
+/// or below (which may be in another section); Left and Right go to the previous or next tile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+pub fn grid_step(tiles: &[Rect], index: usize, step: Step) -> usize {
+    let Some(here) = tiles.get(index) else {
+        return index;
+    };
+    let row = |below: bool| {
+        tiles
+            .iter()
+            .map(|t| t.y)
+            .filter(|&y| if below { y > here.y } else { y < here.y })
+            .reduce(|a, b| if below { a.min(b) } else { a.max(b) })
+    };
+    match step {
+        Step::Left => index.saturating_sub(1),
+        Step::Right => (index + 1).min(tiles.len() - 1),
+        Step::Up | Step::Down => row(step == Step::Down)
+            .and_then(|y| {
+                tiles
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| t.y == y)
+                    .min_by_key(|(_, t)| (t.x - here.x).abs())
+                    .map(|(i, _)| i)
+            })
+            .unwrap_or(index),
+    }
+}
 /// The main window's sections, in pane order. Names match the Mac app.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -321,6 +411,42 @@ mod tests {
         }
         assert_eq!(grid_columns(180.), 1);
         assert!(tile_rect(0, 520, 96, 0).width <= 240);
+    }
+    #[test]
+    fn grid_layout_flat_matches_tile_rect_and_headed_adds_bands() {
+        let flat = grid_layout(&[5], false, 1000, 96, 0);
+        assert_eq!(
+            flat.tiles,
+            (0..5)
+                .map(|i| tile_rect(i, 1000, 96, 0))
+                .collect::<Vec<_>>()
+        );
+        assert!(flat.headers.is_empty());
+        assert_eq!(flat.bottom, tile_rect(4, 1000, 96, 0).y + 168);
+        // 1000 px at 96 dpi: 4 columns.
+        let g = grid_layout(&[2, 5], true, 1000, 96, 10);
+        assert_eq!(g.headers.len(), 2);
+        assert_eq!(g.headers[0].y, 90);
+        assert_eq!(g.tiles[0].y, 126);
+        assert_eq!(g.headers[1].y, 100 + 36 + 168 - 10);
+        assert_eq!(g.tiles[2].y, g.headers[1].y + 36);
+        assert_eq!(g.tiles[6].y, g.tiles[2].y + 168);
+        assert_eq!(g.tiles[6].x, g.tiles[0].x);
+        assert_eq!(g.bottom, 100 + 36 + 168 + 36 + 2 * 168);
+        let hi = grid_layout(&[1], true, 2000, 192, 0);
+        assert_eq!(hi.tiles[0].y, px(136., 192));
+    }
+    #[test]
+    fn grid_step_moves_by_drawn_rows_across_sections() {
+        let g = grid_layout(&[2, 5], true, 1000, 96, 0);
+        assert_eq!(grid_step(&g.tiles, 1, Step::Down), 3);
+        assert_eq!(grid_step(&g.tiles, 3, Step::Up), 1);
+        assert_eq!(grid_step(&g.tiles, 5, Step::Down), 6);
+        assert_eq!(grid_step(&g.tiles, 4, Step::Down), 6);
+        assert_eq!(grid_step(&g.tiles, 0, Step::Up), 0);
+        assert_eq!(grid_step(&g.tiles, 6, Step::Down), 6);
+        assert_eq!(grid_step(&g.tiles, 6, Step::Right), 6);
+        assert_eq!(grid_step(&g.tiles, 2, Step::Left), 1);
     }
     #[test]
     fn tile_rects_scale_and_scroll_at_96_144_192() {

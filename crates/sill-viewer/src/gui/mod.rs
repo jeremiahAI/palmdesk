@@ -83,6 +83,11 @@ const REMOVE: usize = 101;
 const HOST_KEYS: usize = 102;
 const HOST_SHORTCUTS: usize = 112;
 const HOST_EXACT: usize = 113;
+/// A saved host's Group menu (`crate::groups`): None, New Group…, and the names from GROUP_PICK on.
+const GROUP_NONE: usize = 114;
+const GROUP_NEW: usize = 115;
+const GROUP_PICK: usize = 140;
+const GROUP_PICK_LAST: usize = 199;
 const LIST: usize = 103;
 const MANUAL: usize = 104;
 const RECONNECT: usize = 105;
@@ -461,6 +466,8 @@ struct Dialog {
     id: u64,
     address_error: HWND,
     title: HWND,
+    /// New Group…: the saved host the name is for.
+    naming: Option<String>,
 }
 struct App {
     hwnd: HWND,
@@ -515,6 +522,10 @@ struct App {
     rows: Vec<Row>,
     found: Vec<Found>,
     saved: Vec<SavedHost>,
+    /// Saved hosts' groups, and the Devices grid's sections in row order: (title, tile count). The
+    /// rows are kept section by section; a single untitled section is the flat grid.
+    groups: crate::groups::Groups,
+    sections: Vec<(Option<String>, usize)>,
     /// Each saved host's last-screen picture, by id, for its tile.
     previews: std::collections::HashMap<String, picture::Preview>,
     store_busy: bool,
@@ -671,6 +682,91 @@ impl App {
     fn store(&self) -> HostStore {
         HostStore::new(&self.directory)
     }
+    /// Orders the rows section by section (`crate::groups::sections`). Only a saved host has a group.
+    fn arrange(&mut self, saved: &[SavedHost]) {
+        let sections = crate::groups::sections(
+            &self.rows,
+            |r| r.id.as_deref().filter(|id| saved.iter().any(|h| h.id == *id)),
+            &self.groups,
+        );
+        let mut rows: Vec<Option<Row>> = std::mem::take(&mut self.rows)
+            .into_iter()
+            .map(Some)
+            .collect();
+        self.sections = sections
+            .iter()
+            .map(|s| (s.title.clone(), s.items.len()))
+            .collect();
+        self.rows = sections
+            .iter()
+            .flat_map(|s| s.items.iter())
+            .filter_map(|&i| rows[i].take())
+            .collect();
+    }
+    /// The Devices grid's tiles and section headers for a content `width`.
+    fn grid_layout(&self, width: i32, scroll: i32) -> crate::design::GridLayout {
+        let counts: Vec<usize> = self.sections.iter().map(|s| s.1).collect();
+        let (counts, headed) = if counts.iter().sum::<usize>() == self.rows.len() {
+            (counts, self.sections.iter().any(|s| s.0.is_some()))
+        } else {
+            (vec![self.rows.len()], false)
+        };
+        crate::design::grid_layout(&counts, headed, width, self.theme.dpi, scroll)
+    }
+    /// A tile's accessible name: the host, its presence and, for a grouped saved host, its group (the
+    /// section headers are only painted).
+    fn tile_label(&self, row: &Row) -> String {
+        let presence = presence_of(row, &self.saved).label();
+        let saved = row
+            .id
+            .as_deref()
+            .filter(|id| self.saved.iter().any(|h| h.id == *id));
+        match crate::groups::group_of(&self.groups, saved) {
+            Some(group) => format!("{}, {}, {}", row.name, presence, group),
+            None => format!("{}, {}", row.name, presence),
+        }
+    }
+    /// The selected saved host's ID and group.
+    fn selected_saved(&self) -> Option<(String, Option<String>)> {
+        let id = self.selected()?.id.clone()?;
+        self.saved.iter().any(|h| h.id == id).then(|| {
+            let group = crate::groups::group_of(&self.groups, Some(id.as_str()));
+            (id, group)
+        })
+    }
+    fn set_group(&mut self, id: &str, group: Option<&str>) -> Result<()> {
+        let store = crate::groups::GroupStore::new(&self.directory);
+        let mut groups = store.load();
+        crate::groups::set(&mut groups, id, group);
+        store.save(&groups)?;
+        self.groups = groups;
+        let selected = self.selected().map(|r| (r.id.clone(), r.name.clone()));
+        let saved = self.saved.clone();
+        self.arrange(&saved);
+        if let Some(index) = selected.and_then(|s| {
+            self.rows
+                .iter()
+                .position(|r| (r.id.clone(), r.name.clone()) == s)
+        }) {
+            unsafe {
+                smsg(self.list, LB_SETCURSEL, WPARAM(index), LPARAM(0));
+            }
+        }
+        // Tiles draw their row by index: name them again in the new order.
+        for (h, row) in self.tiles.iter().zip(&self.rows) {
+            set_text(*h, &self.tile_label(row));
+        }
+        self.layout()?;
+        unsafe {
+            let _ = RedrawWindow(
+                Some(self.grid),
+                None,
+                None,
+                RDW_INVALIDATE | RDW_ALLCHILDREN,
+            );
+        }
+        Ok(())
+    }
     fn send(&self, c: Command) {
         if let Some(tx) = &self.commands {
             let _ = tx.send(c);
@@ -775,6 +871,7 @@ impl App {
             toolbar: false,
             grid: true,
             placements: vec![],
+            headers: vec![],
         };
         self.grid = unsafe {
             ui::create_surface(
@@ -886,8 +983,7 @@ impl App {
                 let content = if self.rows.is_empty() || !devices {
                     0
                 } else {
-                    crate::design::tile_rect(self.rows.len() - 1, width, self.theme.dpi, 0).y
-                        + d(168.)
+                    self.grid_layout(width, 0).bottom
                 };
                 self.scroll = self.scroll.clamp(0, (content - r.bottom).max(0));
                 let info = SCROLLINFO {
@@ -905,10 +1001,23 @@ impl App {
                 if actual.right != r.right {
                     return self.layout();
                 }
-                for (i, h) in self.tiles.iter().enumerate() {
-                    let t = crate::design::tile_rect(i, width, self.theme.dpi, self.scroll);
+                let grid = self.grid_layout(width, self.scroll);
+                for (h, t) in self.tiles.iter().zip(&grid.tiles) {
                     effects::move_window(*h, t.x, t.y - d(100.), t.width, t.height, true)?;
                 }
+                let headers: Vec<_> = grid
+                    .headers
+                    .iter()
+                    .zip(&self.sections)
+                    .map(|(r, (title, count))| {
+                        (
+                            ui::rect(r.x, r.y - d(100.), r.width, r.height),
+                            title.clone().unwrap_or_default(),
+                            *count,
+                        )
+                    })
+                    .collect();
+                ui::with_surface(self.grid, |s| s.headers = headers);
                 let _ = InvalidateRect(Some(self.hwnd), None, true);
             }
             self.layout_details()?;
@@ -975,6 +1084,13 @@ impl App {
             self.options.dev_self,
             own.as_deref(),
         );
+        let store = crate::groups::GroupStore::new(&self.directory);
+        let mut groups = store.load();
+        if crate::groups::prune(&mut groups, saved.iter().map(|h| h.id.as_str())) {
+            let _ = store.save(&groups);
+        }
+        self.groups = groups;
+        self.arrange(&saved);
         unsafe {
             smsg(self.list, WM_SETREDRAW, WPARAM(0), LPARAM(0));
             smsg(self.list, LB_RESETCONTENT, WPARAM(0), LPARAM(0));
@@ -1049,7 +1165,7 @@ impl App {
             })
             .collect();
         for (i, row) in self.rows.iter().enumerate() {
-            let label = format!("{}, {}", row.name, presence_of(row, &self.saved).label());
+            let label = self.tile_label(row);
             let tile = unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -1609,6 +1725,7 @@ impl App {
             toolbar: true,
             grid: false,
             placements: vec![],
+            headers: vec![],
         };
         self.toolbar_panel = unsafe {
             ui::create_surface(
@@ -2143,6 +2260,36 @@ impl App {
     fn open_dialog(&mut self, endpoint: Option<Endpoint>) -> Result<()> {
         self.make_dialog(endpoint, false)
     }
+    /// New Group…: the Send keys dialog's shape, asking for a group name for `host`.
+    fn open_new_group(&mut self, host: String) -> Result<()> {
+        // Another sheet would only take focus back and drop this: close it first.
+        self.close_dialog();
+        self.make_dialog(None, false)?;
+        let Some(d) = self.dialog.as_mut() else {
+            return Ok(());
+        };
+        d.naming = Some(host);
+        set_text(d.hwnd, "New Group");
+        set_text(d.title, "New Group");
+        set_text(d.connect, "Add");
+        unsafe {
+            smsg(
+                d.edit,
+                EM_SETLIMITTEXT,
+                WPARAM(crate::groups::MAX_LEN),
+                LPARAM(0),
+            );
+            smsg(
+                d.edit,
+                EM_SETCUEBANNER,
+                WPARAM(1),
+                LPARAM(w!("Name").0 as isize),
+            );
+            let _ = effects::enable(d.connect, false);
+            let _ = InvalidateRect(Some(d.hwnd), None, true);
+        }
+        Ok(())
+    }
     fn make_dialog(&mut self, endpoint: Option<Endpoint>, adding: bool) -> Result<()> {
         if let Some(d) = &self.dialog {
             unsafe {
@@ -2161,6 +2308,7 @@ impl App {
             toolbar: false,
             grid: false,
             placements: vec![],
+            headers: vec![],
         };
         let px = |n| crate::design::px(n as f64, dpi);
         let title = if adding { "Add a device" } else { "Send keys" };
@@ -2398,6 +2546,7 @@ impl App {
             id: self.dialog_id,
             address_error,
             title: title_control,
+            naming: None,
         });
         unsafe {
             effects::defer(move || {
@@ -2418,6 +2567,18 @@ impl App {
             return Ok(());
         }
         let value = text(dialog.edit);
+        if let Some(host) = dialog.naming.clone() {
+            // Only while the host is still saved: it may have been forgotten since the sheet opened.
+            if !self.saved.iter().any(|h| h.id == host) {
+                self.close_dialog();
+                return Ok(());
+            }
+            if crate::groups::clean(&value).is_some() {
+                self.close_dialog();
+                self.set_group(&host, Some(&value))?;
+            }
+            return Ok(());
+        }
         if let Some(address) = dialog.address {
             let action = crate::address::action(&text(address), &value);
             if let crate::address::Action::Invalid(message) = action {
@@ -2652,6 +2813,24 @@ impl App {
                     ))
                 });
             }
+            GROUP_NONE | GROUP_PICK..=GROUP_PICK_LAST => {
+                let (host, _) = self
+                    .selected_saved()
+                    .context("Pair this host to group it")?;
+                let names = crate::groups::available(&self.groups);
+                let group = (id != GROUP_NONE)
+                    .then(|| names.get(id - GROUP_PICK).cloned())
+                    .flatten();
+                if id == GROUP_NONE || group.is_some() {
+                    self.set_group(&host, group.as_deref())?;
+                }
+            }
+            GROUP_NEW => {
+                let (host, _) = self
+                    .selected_saved()
+                    .context("Pair this host to group it")?;
+                self.open_new_group(host)?;
+            }
             HOST_KEYS | HOST_SHORTCUTS | HOST_EXACT => {
                 let host_id = self
                     .selected()
@@ -2741,6 +2920,18 @@ impl App {
                 if let Some(d) = &self.dialog {
                     unsafe {
                         let _ = InvalidateRect(Some(d.hwnd), None, false);
+                    }
+                }
+            }
+            302 if notification == EN_CHANGE as usize
+                && self.dialog.as_ref().is_some_and(|d| d.naming.is_some()) =>
+            {
+                if let Some(d) = &self.dialog {
+                    unsafe {
+                        let _ = effects::enable(
+                            d.connect,
+                            crate::groups::clean(&text(d.edit)).is_some(),
+                        );
                     }
                 }
             }
@@ -4250,7 +4441,36 @@ impl App {
         }
         let had = self.selected_index();
         let (left, right) = self.content(&r);
-        let tile = crate::design::tile_rect(index, right - left, self.theme.dpi, self.scroll);
+        let grid = self.grid_layout(right - left, self.scroll);
+        let Some(&tile) = grid.tiles.get(index) else {
+            return Ok(());
+        };
+        // The first tile of a section brings its header into view with it.
+        let first = !grid.headers.is_empty()
+            && self
+                .sections
+                .iter()
+                .scan(0, |start, s| {
+                    let here = *start;
+                    *start += s.1;
+                    Some(here)
+                })
+                .any(|start| start == index);
+        let tile = crate::design::Rect {
+            y: tile.y
+                - if first {
+                    self.theme.d(crate::design::SECTION_HEADER)
+                } else {
+                    0
+                },
+            height: tile.height
+                + if first {
+                    self.theme.d(crate::design::SECTION_HEADER)
+                } else {
+                    0
+                },
+            ..tile
+        };
         if tile.y < self.theme.d(100.) {
             self.scroll -= (self.theme.d(100.) - tile.y).max(0);
         } else if tile.y + tile.height > r.bottom - self.theme.d(12.) {
@@ -4342,6 +4562,38 @@ impl App {
                         .selected()
                         .and_then(|r| self.saved.iter().find(|h| Some(&h.id) == r.id.as_ref()))
                     {
+                        let group = crate::groups::group_of(&self.groups, Some(host.id.as_str()));
+                        let names = crate::groups::available(&self.groups);
+                        let sub = CreatePopupMenu()?;
+                        append(sub, GROUP_NONE, "None")?;
+                        for (i, name) in names
+                            .iter()
+                            .take(GROUP_PICK_LAST - GROUP_PICK + 1)
+                            .enumerate()
+                        {
+                            append(sub, GROUP_PICK + i, name)?;
+                        }
+                        let checked = group
+                            .as_ref()
+                            .and_then(|g| names.iter().position(|n| n == g))
+                            .map_or(GROUP_NONE, |i| GROUP_PICK + i);
+                        let _ = CheckMenuRadioItem(
+                            sub,
+                            GROUP_NONE as u32,
+                            (GROUP_PICK + names.len().min(GROUP_PICK_LAST - GROUP_PICK + 1) - 1)
+                                as u32,
+                            checked as u32,
+                            MF_BYCOMMAND.0,
+                        );
+                        AppendMenuW(sub, MF_SEPARATOR, 0, None)?;
+                        append(sub, GROUP_NEW, "New Group…")?;
+                        let label = group.map_or("Group".to_string(), |g| format!("Group: {g}"));
+                        AppendMenuW(
+                            menu,
+                            MF_POPUP,
+                            sub.0 as usize,
+                            PCWSTR(wide(&label).as_ptr()),
+                        )?;
                         append(menu, REMOVE, "Forget")?;
                         append(menu, HOST_SHORTCUTS, "Shortcuts")?;
                         append(menu, HOST_EXACT, "Exact")?;
@@ -4533,9 +4785,11 @@ impl App {
                         GetClientRect(self.hwnd, &mut r)?;
                     }
                     let (left, right) = self.content(&r);
+                    let grid = self.grid_layout(right - left, self.scroll);
                     for (i, h) in self.tiles.iter().enumerate() {
-                        let tile =
-                            crate::design::tile_rect(i, right - left, self.theme.dpi, self.scroll);
+                        let Some(&tile) = grid.tiles.get(i) else {
+                            break;
+                        };
                         let hot = point.x >= left + tile.x
                             && point.x < left + tile.x + tile.width
                             && point.y >= tile.y.max(self.theme.d(100.))
@@ -5141,6 +5395,8 @@ fn run_window(
         rows: vec![],
         found: vec![],
         saved: vec![],
+        groups: Default::default(),
+        sections: vec![],
         previews: Default::default(),
         store_busy: false,
         store_writing: false,
@@ -5372,14 +5628,13 @@ fn run_window(
                     let mut client = RECT::default();
                     let _ = GetClientRect(a.hwnd, &mut client);
                     let (left, right) = a.content(&client);
-                    let columns = crate::design::grid_columns(
-                        (right - left) as f64 * 96. / a.theme.dpi as f64,
-                    );
+                    let grid = a.grid_layout(right - left, 0);
+                    let step = |s| Some(crate::design::grid_step(&grid.tiles, index, s));
                     let next = match msg.wParam.0 as u16 {
-                        0x25 => Some(index.saturating_sub(1)),
-                        0x27 => Some((index + 1).min(a.tiles.len() - 1)),
-                        0x26 => Some(index.saturating_sub(columns)),
-                        0x28 => Some((index + columns).min(a.tiles.len() - 1)),
+                        0x25 => step(crate::design::Step::Left),
+                        0x27 => step(crate::design::Step::Right),
+                        0x26 => step(crate::design::Step::Up),
+                        0x28 => step(crate::design::Step::Down),
                         0x24 => Some(0),
                         0x23 => Some(a.tiles.len() - 1),
                         _ => None,

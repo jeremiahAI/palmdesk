@@ -111,6 +111,7 @@ struct HostSettingsPanel: View {
     @AppStorage(PhoneKeyRow.arrowKeysKey) private var arrowKeys = PhoneKeyRow.arrowKeysDefault
     /// Shake to Show Controls (full screen, docs/full-screen-plan.md): on unless turned off, never sent.
     @AppStorage(FullScreenPolicy.shakeKey) private var shakeShowsControls = true
+    @AppStorage(ControlsHandlePolicy.switchKey) private var controlsHandleOn = true
     /// Record Sound (#284, #303's key): the Mac's sound in the next recording, while it sends it; on unless turned
     /// off, never sent.
     @AppStorage(StreamClient.recordSoundKey) private var recordSound = true
@@ -899,6 +900,14 @@ struct HostSettingsPanel: View {
                 }
             }
             Footnote(text: FullScreenPolicy.Copy.shakeFootnote(device: device))
+            Rows {
+                Toggle(isOn: $controlsHandleOn) {
+                    Text("Show Controls Handle in Full Screen").foregroundStyle(Palette.text)
+                }
+                .rowFrame()
+                .onChange(of: controlsHandleOn) { _, _ in client.noteAction() }
+            }
+            Footnote(text: "A small handle on the edge of the picture. Tap it for the keyboard, Apps, zoom, Settings and leaving full screen; drag it to any edge.")
         }
     }
 
@@ -1318,7 +1327,7 @@ struct HostSettingsPanel: View {
             }
             .rowFrame()
         }
-        Footnote(text: "The keyboard comes up when you click into a text field on the Mac, and goes down when you leave it.")
+        Footnote(text: "The keyboard comes up when you click into a text field on the Mac, in full screen too, and goes down when you leave it.")
         Rows {
             Toggle(isOn: $gesturesOn) {
                 Text("Three-Finger Gestures").foregroundStyle(Palette.text)

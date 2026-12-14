@@ -1081,5 +1081,19 @@ do {
     check("20,000 random follows: following again moves nothing (no drift)", stable)
 }
 
+do {
+    var z = StreamZoom()
+    z.toggle()
+    check("Zoom button with no pane yet: nothing", z == StreamZoom())
+    z.resized(to: CGSize(width: 1000, height: 650))
+    z.toggle()
+    check("Zoom button: the whole picture goes to 2×, centred", z.scale == 2 && z.offset == .zero)
+    z.toggle()
+    check("Zoom button: 2× goes back to the whole picture", !z.isZoomed && z.offset == .zero)
+    z.pinch(factor: 3.5, from: CGPoint(x: 900, y: 100), to: CGPoint(x: 900, y: 100), in: CGSize(width: 1000, height: 650))
+    z.toggle()
+    check("Zoom button: any zoom goes back to the whole picture", z.scale == 1 && z.offset == .zero)
+}
+
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)

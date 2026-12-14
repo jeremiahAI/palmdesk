@@ -13,6 +13,9 @@ final class TextFocusWatcher {
     var frontmostPID: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
     /// The coordinator's live lock gate, checked before every AX read, including delayed ones.
     var mayRead: () -> Bool = { false }
+    /// The streamed source's rect in global points (top-left origin), the one input maps into: the
+    /// field and caret frames are sent as fractions of it. Nil: no frames are sent.
+    var pictureRect: () -> CGRect? = { nil }
     private(set) var current = TextFocus(editable: false)
     private var source: StreamSource = .none
     private var windowPID: pid_t?
@@ -31,6 +34,10 @@ final class TextFocusWatcher {
     private var settle: DispatchSourceTimer?
     private var debounce = TextFocusDebouncer()
     private var loggedUntrusted = false
+    private var manualAccessibility = ManualAccessibilityLedger()
+    private var tapReads = 0
+    /// The focused text element watched for caret and value changes, so its frames follow typing.
+    private var observedField: AXUIElement?
 
     deinit {
         timer?.cancel()
@@ -82,6 +89,7 @@ final class TextFocusWatcher {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }
         observer = nil
+        observedField = nil
         application = nil
         observedPID = nil
     }
@@ -92,6 +100,10 @@ final class TextFocusWatcher {
         guard let pid else { return }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
+        if manualAccessibility.shouldAsk(pid) {
+            // Unsupported by every other app, which answers an error and is left as it was.
+            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
         application = app
         observedPID = pid
         var made: AXObserver?
@@ -125,7 +137,7 @@ final class TextFocusWatcher {
             case .window: pid = windowPID == front ? windowPID : nil
             }
             arm(pid)
-            next = readFocus(pid: pid)
+            next = readFocus(pid: pid) ?? TextFocus(editable: false)
         } else {
             disarm()
             if !loggedUntrusted {
@@ -149,10 +161,56 @@ final class TextFocusWatcher {
         }
     }
 
-    private func readFocus(pid: pid_t?) -> TextFocus {
-        guard let pid, let application,
+    /// A device's tap (its left button's release): focus read afresh for it, and handed to `reply` even
+    /// when unchanged, since re-tapping a field the Mac already has focused changes nothing the poll sees
+    /// (StreamServer's `force`). Where Accessibility has no answer, an I-beam under the tap stands in.
+    func readAfterTap(pointerIsIBeam: @escaping () -> Bool, reply: @escaping (TextFocus) -> Void) {
+        guard running else { return }
+        tapReads &+= 1
+        let tap = tapReads
+        func read(at delay: Double, last: Bool) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                // A newer tap's reads replace this one's.
+                guard let self, self.running, tap == self.tapReads else { return }
+                let ax = self.readForTap()
+                let focus = TextFocusPolicy.afterTap(ax: ax, pointerIsIBeam: pointerIsIBeam())
+                if ax == nil { HostLog.shared.append("Text focus: no answer from Accessibility; I-beam \(focus.editable ? "yes" : "no")") }
+                if TextFocusPolicy.sendsAfterTap(focus, lastRead: last) {
+                    // Taken as the watcher's state, so focus leaving without a tap (an I-beam guess most of
+                    // all) is still sent when the poll sees it.
+                    self.debounce.adopt(focus)
+                    self.current = focus
+                    reply(focus)
+                }
+                else if !last { read(at: TextFocusPolicy.secondRead - TextFocusPolicy.firstRead, last: true) }
+            }
+        }
+        read(at: TextFocusPolicy.firstRead, last: false)
+    }
+
+    /// Focus now, outside the debounce: nil only when the source's app is in front and Accessibility
+    /// gives no answer (not allowed, or no focused element), the one case the I-beam may decide.
+    private func readForTap() -> TextFocus? {
+        guard mayRead() else { return TextFocus(editable: false) }
+        let front = frontmostPID()
+        let pid: pid_t?
+        switch source {
+        case .none: pid = nil
+        case .desktop: pid = front
+        case .window: pid = windowPID == front ? windowPID : nil
+        }
+        guard let pid else { return TextFocus(editable: false) }
+        guard AXIsProcessTrusted() else { return nil }
+        arm(pid)
+        return readFocus(pid: pid)
+    }
+
+    /// The focused element's reading; nil when the app gives no focused element at all.
+    private func readFocus(pid: pid_t?) -> TextFocus? {
+        guard let pid else { return TextFocus(editable: false) }
+        guard let application,
               let raw = attribute(application, kAXFocusedUIElementAttribute),
-              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return TextFocus(editable: false) }
+              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
         let element = unsafeBitCast(raw, to: AXUIElement.self)
         AXUIElementSetMessagingTimeout(element, 0.25)
         // No owner-pid check: the app's own focused element is the source's, and a web field's element
@@ -163,8 +221,63 @@ final class TextFocusWatcher {
         AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable)
         let editable = attribute(element, "AXEditable") as? Bool
         // The app may have lost the foreground while an AX call waited on it.
-        return TextFocusPolicy.focused(role: role, subrole: subrole, valueSettable: settable.boolValue,
-                                       axEditable: editable, belongsToSource: frontmostPID() == pid && mayRead())
+        let focus = TextFocusPolicy.focused(role: role, subrole: subrole, valueSettable: settable.boolValue,
+                                            axEditable: editable, belongsToSource: frontmostPID() == pid && mayRead())
+        guard focus.editable else { return focus }
+        watchField(element)
+        guard let picture = pictureRect(), !picture.isEmpty else { return focus }
+        let field = frame(of: element).flatMap { TextFocusPolicy.frame($0, in: picture) }
+        // A secure field's caret would tell how many characters it holds: its frame only.
+        let caret = focus.secure ? nil : caretFrame(of: element).flatMap { TextFocusPolicy.frame($0, in: picture) }
+        return TextFocus(editable: true, secure: focus.secure, field: field, caret: caret)
+    }
+
+    /// Caret and value changes on the focused field re-read it, so its frames follow typing (a
+    /// composer that grows, a caret that moves to the next line); the 0.5 s poll covers an app that
+    /// posts neither.
+    private func watchField(_ element: AXUIElement) {
+        guard let observer else { return }
+        if let observedField, CFEqual(observedField, element) { return }
+        if let observedField {
+            AXObserverRemoveNotification(observer, observedField, kAXSelectedTextChangedNotification as CFString)
+            AXObserverRemoveNotification(observer, observedField, kAXValueChangedNotification as CFString)
+        }
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        AXObserverAddNotification(observer, element, kAXSelectedTextChangedNotification as CFString, context)
+        AXObserverAddNotification(observer, element, kAXValueChangedNotification as CFString, context)
+        observedField = element
+    }
+
+    private func frame(of element: AXUIElement) -> CGRect? {
+        guard let p = attribute(element, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(),
+              let z = attribute(element, kAXSizeAttribute), CFGetTypeID(z) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard AXValueGetValue(p as! AXValue, .cgPoint, &origin), AXValueGetValue(z as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// The insertion point's rect: the selected range's bounds (an empty range answers a caret-wide
+    /// rect in Cocoa, Chromium and WebKit). Besides ranges and rects, only the one character before the
+    /// caret is read, here on the Mac and never sent, to tell a caret just after a line break.
+    private func caretFrame(of element: AXUIElement) -> CGRect? {
+        guard let range = attribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(range) == AXValueGetTypeID() else { return nil }
+        var bounds: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                                                         range, &bounds) == .success,
+              let bounds, CFGetTypeID(bounds) == AXValueGetTypeID() else { return nil }
+        var rect = CGRect.zero
+        guard AXValueGetValue(bounds as! AXValue, .cgRect, &rect) else { return nil }
+        var sel = CFRange()
+        guard AXValueGetValue(range as! AXValue, .cfRange, &sel), sel.length == 0, sel.location > 0 else { return rect }
+        var before = CFRange(location: sel.location - 1, length: 1)
+        guard let previous = AXValueCreate(.cfRange, &before) else { return rect }
+        var text: CFTypeRef?, breakBounds: CFTypeRef?
+        _ = AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString, previous, &text)
+        _ = AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString, previous, &breakBounds)
+        var breakRect = CGRect.zero
+        let measured = breakBounds.map { CFGetTypeID($0) == AXValueGetTypeID() && AXValueGetValue($0 as! AXValue, .cgRect, &breakRect) } ?? false
+        let afterBreak = (text as? String).map { $0 == "\n" || $0 == "\r" || $0 == "\u{2029}" || $0 == "\u{2028}" } ?? false
+        return TextFocusPolicy.caret(rect, afterBreak: afterBreak, breakRect: measured ? breakRect : nil)
     }
 
     private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {

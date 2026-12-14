@@ -275,6 +275,7 @@ import StreamProtocol
                 renderPointer()
             }
             if active != oldValue {
+                lastPress = nil                    // another source's press is no line here
                 ClientUIHooks.idleUpdate()          // auto-lock (PR #230)
                 ClientUIHooks.pictureUpdate()      // Picture in Picture's offer (#291)
             }
@@ -1055,6 +1056,9 @@ import StreamProtocol
     /// shows or hides the keyboard on it). Nil from a Mac that does not send it, and after a session.
     @Published public var macTextFocus: TextFocus?
     @Published public var textFocusCount = 0
+    /// Where this device last pressed the Mac's left button, as fractions of the picture: the line full
+    /// screen's keyboard slide keeps in view when the Mac sends no field or caret frame (KeyboardSlide).
+    @Published public private(set) var lastPress: CGPoint?
     /// Whether this session's Mac takes a two-finger pinch and turn as its own trackpad gestures
     /// (`WindowList.pinch`: `InputEvent.magnify` and `.rotate`, PinchRouting); nil from a Mac before it,
     /// which is sent neither. Cleared with the session.
@@ -4070,6 +4074,7 @@ import StreamProtocol
         hostProtocol = nil
         hostGestures = nil
         macTextFocus = nil
+        lastPress = nil
         hostPinch = nil
         hostPencil = nil
         hostKeyRepeat = nil
@@ -4356,6 +4361,7 @@ import StreamProtocol
         }
         // Every input passes here, a hover and a flick's coast included: the tour's rule counts it
         // as something happening (StreamScreen.considerTour).
+        if case .pointer(.leftDown, let x, let y) = event { lastPress = CGPoint(x: x, y: y) }
         lastInputAt = ProcessInfo.processInfo.systemUptime
         if byPerson {
             lastPersonInputAt = lastInputAt

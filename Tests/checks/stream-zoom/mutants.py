@@ -119,6 +119,9 @@ MUTANTS = [
     ("M19 the target never taken (always the picture's)", "                self.target = target\n", ""),
     ("M20 the pan's start never the Mac's pinch's turn", "                let pinched = max(spacing, target.turns ? Self.turnTravel(from: pairFrom, to: [a, b]) : 0)\n                if pinched",
      "                let pinched = spacing\n                if pinched"),
+    ("T1 the Zoom button goes to 3×", "static let step: CGFloat = 2", "static let step: CGFloat = 3"),
+    ("T2 the Zoom button never goes back to 1×", "if isZoomed { reset(); return }", "if false { reset(); return }"),
+    ("T3 the Zoom button zooms about the corner", "let middle = CGPoint(x: pane.width / 2, y: pane.height / 2)", "let middle = CGPoint.zero"),
 ]
 caught = 0
 for name, old, new in MUTANTS:

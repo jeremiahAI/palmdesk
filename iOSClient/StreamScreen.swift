@@ -212,6 +212,8 @@ struct StreamScreen: View {
     /// screen to show it (on its side, full screen) nothing carries it, and upright again the row shows it
     /// as it was (ModifierLock.carried, #268).
     @State private var latched: KeyModifiers = []
+    /// Full screen's keys strip asked for by its ⌘ button, where it does not fit by itself (a phone sideways).
+    @State private var keysAsked = false
     /// The part of `latched` a use does not spend: a modifier locked by a long press on its cap
     /// (ModifierLock, with Hold to Lock Modifiers on). Lives here with `latched`, for the same reason.
     @State private var locked: KeyModifiers = []
@@ -226,6 +228,8 @@ struct StreamScreen: View {
     @State private var textScale: Double? = nil
     /// The Aa slider is unfolded (finger down): the bars fade their other buttons meanwhile.
     @State private var scaleOpen = false
+    /// Aa's ruler opened from full screen's controls handle: full screen comes back as it closes.
+    @State private var scaleFromHandle = false
     /// The thumbnail whose traffic-light submenu is open (held for ThumbnailHold's length, 0.5 s unless
     /// changed in Settings; issue #113). The bars clip their content, so the submenu is drawn by this
     /// root, anchored to the thumbnail's frame.
@@ -252,6 +256,12 @@ struct StreamScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The stream panel's size in points, reported by whichever layout is showing.
     @State private var panelSize: CGSize = .zero
+    /// The panel's frame on screen, for how much of it the keyboard covers (the keyboard slide).
+    @State private var panelOnScreen: CGRect = .zero
+    /// The keyboard slide's last value: it moves only when what is typed into leaves the view (KeyboardSlide).
+    @State private var slideKept = SlideKept()
+    @ObservedObject private var keyboardFrames = KeyboardFrameMonitor.shared
+    @Environment(\.displayScale) private var screenScale
     /// The room the picture has with the controls hidden (Full Screen's, FullScreenPolicy.hiddenRoom), in points, measured
     /// whether they show now or not: the viewport's `room` (phase 2b), by which the Mac tells a turn from a tap on Full
     /// Screen; its Virtual Desktop is sized to the panel, the space the picture has.
@@ -337,6 +347,8 @@ struct StreamScreen: View {
     @AppStorage(StreamScreen.fullScreenHintsKey) private var hintsShown = 0
     /// Shake to Show Controls (Settings › This iPad): on unless turned off (FullScreenPolicy.shakeShows).
     @AppStorage(FullScreenPolicy.shakeKey) private var shakeShowsControls = true
+    /// Show Controls Handle in Full Screen (Settings, beside the shake): on unless turned off (ControlsHandlePolicy).
+    @AppStorage(ControlsHandlePolicy.switchKey) private var controlsHandleOn = true
     /// Pinch (Settings › This iPad, PinchRouting, PR #261): Zoom Picture unless Zoom on ‹Mac› is chosen. Watched to
     /// undo the picture's zoom as fingers' pinch changes hands (`fingersPinch`), and for the tour's pinch row.
     @AppStorage(PinchRouting.zoomOnMacKey) private var pinchZoomsMac = PinchRouting.zoomOnMacDefault
@@ -468,6 +480,31 @@ struct StreamScreen: View {
                         .padding(.trailing, 18)
                         .frame(width: geo.size.width, alignment: .leading)
                         .position(x: geo.size.width / 2, y: room.midY)
+                        .transition(.opacity)
+                }
+                // Aa's ruler opened from the handle has no finger on it to lift: a tap on the picture folds
+                // it, and full screen comes back (onChange of scaleOpen).
+                if scaleOpen, scaleFromHandle {
+                    Color.black.opacity(0.001)
+                        .contentShape(Rectangle())
+                        .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { scaleOpen = false } }
+                        .accessibilityHidden(true)
+                }
+                // Full screen's keys strip on top of the keyboard, or its ⌘ button where it does not fit.
+                keysOnKeyboard(hidden: hidden, geo: geo, insets: insets)
+                // The controls handle while hidden (ControlsHandle): not during the swipe in, whose preview
+                // brings the controls in anyway. Apps and Settings open as from the bar, and the interface
+                // comes back with them (FullScreenPolicy.mustShow).
+                if hidden, controlsHandleOn, reveal == nil, !settingsOpen, tour == nil, !overlayShown {
+                    ControlsHandle(room: geo.size, clear: insets, keyboardUp: keyboardShown, zoomScale: zoom.zoom.scale,
+                                   keyboard: { overlay.toggleKeyboard() },
+                                   apps: { withAnimation(.easeOut(duration: 0.18)) { drawerOpen = true } },
+                                   zoomToggle: { zoom.toggle() },
+                                   textScaleTitle: TextScale.spoken(at: TextScale.position(of: textScale, offered: client.textScaleOffersOff)),
+                                   textScaleAvailable: client.textScaleSelectable,
+                                   textSize: openTextSizeFromHandle,
+                                   exit: { showChrome(by: "the controls handle") },
+                                   settings: { openSettings() })
                         .transition(.opacity)
                 }
                 // Files and photos (FileChip, docs/files-plan.md §10): the clipboard chip's place and rules,
@@ -610,7 +647,9 @@ struct StreamScreen: View {
         }
         // One thing open at a time: the Aa ruler and a thumbnail's traffic lights put Settings away (both are
         // under the pane while it shows). (Opening Settings closes them, the drawer and the keyboard.)
-        .onChange(of: scaleOpen) { _, open in if open { closeSettings(.bar) } }
+        .onChange(of: scaleOpen) { _, open in
+            if open { closeSettings(.bar) } else if scaleFromHandle { scaleFromHandle = false; hideChrome(by: "the Aa ruler closing") }
+        }
         .onChange(of: windowMenu) { _, menu in if menu != nil { closeSettings(.bar) } }
         // Full screen takes the whole screen; otherwise the bottom alone, under the home indicator, as before.
         .ignoresSafeArea(edges: chromeHidden ? .all : .bottom)
@@ -1208,6 +1247,14 @@ struct StreamScreen: View {
     /// fade under Reduce Motion). While it is open the arrangement under it keeps the Larger Picture it opened
     /// with (`largerPictureHeld`): a change of the switch, or of what streams, applies as it closes, so the
     /// layouts under the pane never change, and no viewport goes to the Mac, while it shows.
+    /// The handle's Text Size: the bar comes back with Aa's ruler open (the ruler is the bar's), and full
+    /// screen comes back as the ruler closes.
+    private func openTextSizeFromHandle() {
+        showChrome(by: "the controls handle's Text Size")
+        scaleFromHandle = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { scaleOpen = true }
+    }
+
     private func openSettings() {
         guard !settingsOpen else { return }
         withAnimation(.easeOut(duration: 0.18)) { drawerOpen = false }
@@ -1993,6 +2040,98 @@ struct StreamScreen: View {
     /// The stream panel's shape: rounded inside its margin, square while full screen.
     private func streamShape(_ hidden: Bool) -> RoundedRectangle { RoundedRectangle(cornerRadius: hidden ? 0 : 12, style: .continuous) }
 
+    /// How far full screen's picture slides up for the keyboard (KeyboardSlide): the Mac's field and caret
+    /// frames (TextFocus) where it sends them, else the line last pressed, kept between the room's top and
+    /// the keyboard's. None with the controls showing, whose layouts make room for the keyboard themselves.
+    /// Full screen's keys strip on top of the keyboard (KeyboardSlide.keysStripFits): esc, tab, the
+    /// modifiers (and the arrows on an iPad, or on an iPhone with Arrow Keys on), as the key row has them.
+    private func keysStripFits(hidden: Bool) -> Bool? {
+        guard hidden, keyboardShown, let glass = keyboardFrames.frame, panelSize.height > 0 else { return nil }
+        // The window's height, not the picture's: in full screen the picture is letterboxed, and what the
+        // strip must leave room for is the screen above the keyboard (Android's rule, on its window).
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds
+        let room = window?.height ?? panelSize.height
+        return KeyboardSlide.keysStripFits(room: room, keyboard: max(0, (window?.maxY ?? panelOnScreen.maxY) - glass.minY),
+                                           strip: KeyboardSlide.strip)
+    }
+
+    /// Full screen's keys strip, its top at `top` (the keyboard's top, in the screen's frame) minus its
+    /// height; where it does not fit (KeyboardSlide.keysStripFits), a ⌘ button there instead, until asked.
+    @ViewBuilder
+    private func keysOnKeyboard(hidden: Bool, geo: GeometryProxy, insets: FullScreenPolicy.Insets) -> some View {
+        let fits = keysStripFits(hidden: hidden)
+        let size = geo.size
+        let top = (keyboardFrames.frame?.minY ?? 0) - geo.frame(in: .global).minY
+        let trailing = insets.right
+        if keysStripShown(hidden: hidden) {
+            let phone = DuoLayout.phoneArrangement
+            HStack(spacing: 6) {
+                KeyRow(metrics: (phone ? PortraitMetrics.phone : .regular).keyboardRow(caps: KeyboardSlide.strip - 8),
+                       keys: phone ? .phone : .full, latched: $latched, locked: $locked, keyboardShown: true,
+                       send: { client.sendFromKeyRow($0) },
+                       toggleKeyboard: { overlay.toggleKeyboard() },
+                       showSpotlight: client.active == .desktop)
+                if fits == false {
+                    Button { keysAsked = false } label: {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+                            .frame(width: 44, height: KeyboardSlide.strip - 8)
+                            .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Palette.text)
+                    .accessibilityLabel("Hide the keys")
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(width: size.width, height: KeyboardSlide.strip)
+            .background(Palette.panel)
+            .position(x: size.width / 2, y: top - KeyboardSlide.strip / 2)
+            .transition(.opacity)
+            // Asked for, it lasts until the keyboard goes down.
+            .onDisappear { keysAsked = false }
+        } else if fits == false {
+            Button { keysAsked = true } label: {
+                Text("⌘").font(.system(size: 19, weight: .medium)).foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color(white: 0.13).opacity(0.92), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Keys")
+            .accessibilityHint("Shows esc, tab, the modifiers and the arrows")
+            .position(x: size.width - trailing - 34, y: top - 30)
+            .transition(.opacity)
+        }
+    }
+
+    /// The strip shows where it fits, or where its ⌘ button asked for it.
+    private func keysStripShown(hidden: Bool) -> Bool {
+        guard let fits = keysStripFits(hidden: hidden) else { return false }
+        return fits || keysAsked
+    }
+
+    private func keyboardSlide(hidden: Bool) -> CGFloat {
+        let kept = slideKept
+        guard hidden, keyboardShown, let glass = keyboardFrames.frame, panelSize.height > 0 else { kept.value = 0; return 0 }
+        let keyboard = max(0, panelOnScreen.maxY - glass.minY)
+        let covered = keyboard + (keysStripShown(hidden: hidden) ? KeyboardSlide.strip : 0)
+        let pane = CGRect(origin: .zero, size: panelSize)
+        let picture = PictureFit.rect(in: pane, videoSize: client.videoSize, screenScale: screenScale)
+        guard covered > 0, picture.height > 0 else { kept.value = 0; return 0 }
+        let z = zoom.zoom
+        func y(_ f: Double) -> CGFloat { z.zoomedPoint(CGPoint(x: 0, y: picture.minY + CGFloat(f) * picture.height), in: panelSize).y }
+        func span(_ f: TextFocus.Frame?) -> KeyboardSlide.Span? { f.map { KeyboardSlide.Span(top: y($0.y), bottom: y($0.bottom)) } }
+        let m = KeyboardSlide.margin
+        let focus = client.macTextFocus
+        let anchor = focus?.editable == true
+            ? KeyboardSlide.anchor(field: span(focus?.field), caret: span(focus?.caret),
+                                   press: client.lastPress.map { KeyboardSlide.pressSpan(y: y(Double($0.y)), margin: m) },
+                                   room: panelSize.height - covered - 2 * m)
+            : nil
+        kept.value = KeyboardSlide.offset(anchor: anchor, current: kept.value, paneHeight: panelSize.height, keyboard: covered, margin: m,
+                                          picture: KeyboardSlide.Span(top: y(0), bottom: y(1)))
+        return kept.value
+    }
+
     /// Under the bar: the stream panel and the drawer (Settings covers the whole screen: StreamScreen's `body`).
     /// In the swipe in's preview, nothing at
     /// all: it is the picture's place (RevealCut.landscape), so no pane, rim, margin or black can come in with
@@ -2014,6 +2153,7 @@ struct StreamScreen: View {
         return ZStack(alignment: .topLeading) {
             Color.black
 
+            let slide = keyboardSlide(hidden: hidden)
             ZStack {
                 // Scaled and moved by the picture's zoom, inside the clip below.
                 ZoomedStreamView(client: client, zoom: zoom, videoSize: client.videoSize)
@@ -2053,6 +2193,10 @@ struct StreamScreen: View {
                                  fingersSilent: { client.fingersSilent(strokeBeganAt: $0) })
                 }
             }
+            // Full screen with the keyboard up: the picture, and its touches with it, slides up just enough
+            // to keep the field being typed into above the keyboard, so the Mac's window keeps its size.
+            .offset(y: -slide)
+            .animation(.easeOut(duration: 0.22), value: slide)
             // Full screen's letterbox is black, as a film's; the panel's own grey otherwise.
             .background(hidden ? Color.black : Palette.panel)
             // A locked Mac: its cover over the picture (LockedMac), under the link's line.
@@ -2067,6 +2211,7 @@ struct StreamScreen: View {
             .overlay(streamShape(hidden).strokeBorder(Color.white.opacity(hidden ? 0 : 0.09), lineWidth: 1))
             // The panel itself, inside the padding: the size the host fits the Mac window to.
             .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { panelSize = $0 })
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: { panelOnScreen = $0 })
             .tourTarget(.stream)
             // 8 pt all round; full screen, the room (the panel's frame is the room, in this area's space).
             .padding(hidden ? EdgeInsets(top: room.minY, leading: room.minX, bottom: max(0, screen.height - room.maxY),
@@ -3318,3 +3463,6 @@ extension PhonePortraitLayout.Streaming {
         }
     }
 }
+
+/// The keyboard slide's last value, kept across renders without being state that a render writes.
+final class SlideKept { var value: CGFloat = 0 }

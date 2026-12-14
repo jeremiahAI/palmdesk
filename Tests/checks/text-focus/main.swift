@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 var checks = 0
 var failures = 0
@@ -60,5 +61,56 @@ check(d.sample(none, at: 16) == nil, "second loss waits")
 check(d.sample(none, at: 16.121) == none, "stable focus loss sends none")
 d = TextFocusDebouncer()
 check(d.sample(none, at: 20) == nil && d.sample(none, at: 20.121) == none, "new lifetime resends baseline after withholding")
+// A tap's reading told outside the debounce (the I-beam guess): focus gone without a tap is still sent.
+d = TextFocusDebouncer()
+_ = d.sample(none, at: 30); _ = d.sample(none, at: 30.121)
+d.adopt(text)
+check(d.sample(none, at: 31) == nil && d.sample(none, at: 31.121) == none, "adopted tap reading: focus leaving is sent")
+d = TextFocusDebouncer(); d.adopt(text)
+check(d.sample(text, at: 40) == nil && d.remaining(at: 40) == nil, "adopted tap reading: the same reading is not repeated")
+// After a device's tap: AX's answer wins; the I-beam decides only where AX has none.
+check(TextFocusPolicy.afterTap(ax: text, pointerIsIBeam: false) == text, "tap: AX field without an I-beam is a field")
+check(TextFocusPolicy.afterTap(ax: none, pointerIsIBeam: true) == none, "tap: AX says no field, an I-beam over static text is ignored")
+check(TextFocusPolicy.afterTap(ax: secure, pointerIsIBeam: true) == secure, "tap: AX's secure field stays secure")
+check(TextFocusPolicy.afterTap(ax: nil, pointerIsIBeam: true) == text, "tap: no AX answer, an I-beam means a field")
+check(TextFocusPolicy.afterTap(ax: nil, pointerIsIBeam: false) == none, "tap: no AX answer, no I-beam means none")
+check(TextFocusPolicy.sendsAfterTap(text, lastRead: false), "tap: a field on the first read is sent at once")
+check(!TextFocusPolicy.sendsAfterTap(none, lastRead: false), "tap: no field on the first read waits for the second")
+check(TextFocusPolicy.sendsAfterTap(none, lastRead: true), "tap: the second read is sent whatever it found")
+check(TextFocusPolicy.firstRead >= 0.1 && TextFocusPolicy.firstRead < TextFocusPolicy.secondRead && TextFocusPolicy.secondRead <= 0.6,
+      "tap: reads at ~150 ms then by 0.6 s")
+var ledger = ManualAccessibilityLedger()
+check(ledger.shouldAsk(42), "manual accessibility: a new app is asked")
+check(!ledger.shouldAsk(42), "manual accessibility: the same app is asked once")
+check(ledger.shouldAsk(43), "manual accessibility: another app is asked too")
+// Field and caret frames: fractions of the streamed picture, optional on the wire.
+let picture = CGRect(x: 100, y: 50, width: 1000, height: 500)
+let mapped = TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 200, height: 50), in: picture)
+check(mapped == TextFocus.Frame(x: 0.5, y: 0.5, w: 0.2, h: 0.1), "a field maps to fractions of the picture")
+check(mapped?.bottom == 0.6, "a frame's bottom is its top plus its height")
+check(TextFocusPolicy.frame(CGRect(x: 0, y: 0, width: 50, height: 20), in: picture) == nil, "a field off the picture sends no frame")
+check(TextFocusPolicy.frame(CGRect(x: 600, y: 600, width: 50, height: 20), in: picture) == nil, "a field below the picture sends no frame")
+check(TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 0, height: 18), in: picture) != nil, "a zero-width caret still maps")
+check(TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 10, height: 0), in: picture) == nil, "a zero-height rect is no frame")
+check(TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 10, height: 10), in: .zero) == nil, "an empty picture sends no frame")
+check(TextFocus.Frame(x: 0.12345, y: 0, w: 0.1, h: 0.1).x == 0.123, "frames round to a thousandth")
+check(TextFocus(editable: false, field: mapped).field == nil, "a non-editable focus carries no frame")
+let framed = TextFocus(editable: true, field: mapped, caret: mapped)
+let round = try! JSONDecoder().decode(TextFocus.self, from: JSONEncoder().encode(framed))
+check(round == framed, "frames survive the wire")
+let bare = String(data: try! JSONEncoder().encode(text), encoding: .utf8)!
+check(!bare.contains("field") && !bare.contains("caret"), "no frames: no keys, as before")
+let old = try! JSONDecoder().decode(TextFocus.self, from: Data(#"{"editable":true,"secure":false}"#.utf8))
+check(old == text && old.field == nil, "a host without frames still decodes")
+let junk = try! JSONDecoder().decode(TextFocus.self, from: Data(#"{"editable":true,"field":"x"}"#.utf8))
+check(junk == text, "a malformed frame is dropped, the focus kept")
+let line60 = CGRect(x: 10, y: 779, width: 0, height: 13)
+let newline = CGRect(x: 10, y: 779, width: 228, height: 13)
+check(TextFocusPolicy.caret(line60, afterBreak: true, breakRect: newline) == CGRect(x: 10, y: 792, width: 0, height: 13),
+      "a caret after a final newline, reported on the line above, moves down one line")
+check(TextFocusPolicy.caret(line60, afterBreak: false, breakRect: newline) == line60, "a caret after an ordinary character stays")
+check(TextFocusPolicy.caret(CGRect(x: 10, y: 792, width: 0, height: 13), afterBreak: true, breakRect: newline).minY == 792,
+      "a caret already reported on its own line after a break stays")
+check(TextFocusPolicy.caret(line60, afterBreak: true, breakRect: nil) == line60, "an unmeasured break leaves the caret")
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

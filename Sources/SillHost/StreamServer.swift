@@ -1626,7 +1626,9 @@ final class StreamServer {
 
     /// A stable focus change, or the current state for a newly opted-in connection. Thread-safe.
     /// Recheck the live lock gate here, after the main-actor hop; never send even a reset while withheld.
-    func sendTextFocus(_ focus: TextFocus, to connection: NWConnection? = nil) {
+    /// `force`: sent even if this device was last told the same, the reading after its own tap (a field
+    /// tapped again after the keyboard went down).
+    func sendTextFocus(_ focus: TextFocus, to connection: NWConnection? = nil, force: Bool = false) {
         let target = connection.map(ObjectIdentifier.init)
         let data = StreamMessage(kind: .textFocus, timestamp: Date().timeIntervalSince1970,
                                  isKeyframe: false, payload: Wire.encode(focus)).serialized()
@@ -1638,13 +1640,13 @@ final class StreamServer {
             var sent = false
             for (id, client) in clients where target == nil || target == id {
                 guard client.takesTextFocus, !client.revoked, !client.evicted,
-                      client.connection.state == .ready, client.lastTextFocus != focus else { continue }
+                      client.connection.state == .ready, force || client.lastTextFocus != focus else { continue }
                 client.lastTextFocus = focus
                 send(data, to: client)
                 sent = true
             }
             // Log only: adding keyboard hints must not add bytes to the CLI's stdout.
-            if sent { HostLog.shared.append(focus.editable ? "Text focus: editable" : "Text focus: none") }
+            if sent { HostLog.shared.append((focus.editable ? "Text focus: editable" : "Text focus: none") + (force ? " (after a tap)" : "")) }
         }
     }
 

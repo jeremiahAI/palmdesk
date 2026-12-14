@@ -569,6 +569,13 @@ final class StreamZoomModel: ObservableObject {
         if new != zoom { zoom = new }
     }
 
+    /// Full screen's Zoom button: 1× and 2× in turn.
+    func toggle() {
+        var z = zoom
+        z.toggle()
+        set(z)
+    }
+
     /// Another source, whoever picked it: the whole picture.
     func reset() {
         var z = zoom

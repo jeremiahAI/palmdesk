@@ -146,21 +146,60 @@ public struct Hello: Codable, Sendable, Equatable {
 
 /// Kind 64, host → device: whether the streamed app's focused element accepts text.
 /// Only to a device whose Hello.textFocus is at least 1. No text or element identity crosses the wire.
+/// `field` and `caret`, when the host can read them: the focused field's frame and the insertion point's,
+/// as fractions of the streamed picture (top-left origin), so a device can slide the picture to keep
+/// them above its keyboard instead of resizing the source. Optional keys: a device that predates them
+/// ignores them, and a host that cannot read them leaves them out.
 public struct TextFocus: Codable, Sendable, Equatable {
     public static let generation = 1
     public let editable: Bool
     public let secure: Bool
+    public let field: Frame?
+    public let caret: Frame?
 
-    public init(editable: Bool, secure: Bool = false) {
-        self.editable = editable
-        self.secure = editable && secure
+    /// A rectangle in fractions of the picture. Rounded to 1/1000 so a sub-pixel jitter is no change.
+    public struct Frame: Codable, Sendable, Equatable {
+        public let x: Double, y: Double, w: Double, h: Double
+        public init(x: Double, y: Double, w: Double, h: Double) {
+            func r(_ v: Double) -> Double { v.isFinite ? (v * 1000).rounded() / 1000 : 0 }
+            self.x = r(x); self.y = r(y); self.w = r(max(0, w)); self.h = r(max(0, h))
+        }
+        public var bottom: Double { y + h }
+
+        /// `rect` (global points, top-left origin) as fractions of `picture`, the streamed source's rect;
+        /// nil when either is empty or they don't overlap, so a field off the picture is never sent.
+        public static func within(_ rect: (x: Double, y: Double, w: Double, h: Double),
+                                  picture p: (x: Double, y: Double, w: Double, h: Double)) -> Frame? {
+            guard p.w > 0, p.h > 0, rect.w >= 0, rect.h > 0,
+                  [rect.x, rect.y, rect.w, rect.h].allSatisfy(\.isFinite) else { return nil }
+            guard rect.x < p.x + p.w, rect.x + rect.w > p.x - 0.5, rect.y < p.y + p.h, rect.y + rect.h > p.y else { return nil }
+            return Frame(x: (rect.x - p.x) / p.w, y: (rect.y - p.y) / p.h, w: rect.w / p.w, h: rect.h / p.h)
+        }
     }
 
-    private enum CodingKeys: String, CodingKey { case editable, secure }
+    public init(editable: Bool, secure: Bool = false, field: Frame? = nil, caret: Frame? = nil) {
+        self.editable = editable
+        self.secure = editable && secure
+        self.field = editable ? field : nil
+        self.caret = editable ? caret : nil
+    }
+
+    private enum CodingKeys: String, CodingKey { case editable, secure, field, caret }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(editable: try c.decode(Bool.self, forKey: .editable),
-                  secure: try c.decodeIfPresent(Bool.self, forKey: .secure) ?? false)
+                  secure: try c.decodeIfPresent(Bool.self, forKey: .secure) ?? false,
+                  field: try? c.decodeIfPresent(Frame.self, forKey: .field),
+                  caret: try? c.decodeIfPresent(Frame.self, forKey: .caret))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(editable, forKey: .editable)
+        try c.encode(secure, forKey: .secure)
+        try c.encodeIfPresent(field, forKey: .field)
+        try c.encodeIfPresent(caret, forKey: .caret)
     }
 }
+

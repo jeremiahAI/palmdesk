@@ -1,0 +1,4 @@
+Sources/SillClientCore/FullScreenPolicy.swift
+Sources/SillClientCore/ControlsHandlePolicy.swift
+Sources/SillClientCore/DuoPosture.swift
+Sources/SillClientCore/PhonePortraitLayout.swift

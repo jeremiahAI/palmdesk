@@ -952,6 +952,7 @@ package final class StreamCoordinator {
             return Self.activePID(trustAppKit: self.appKitLoop)
         }
         textFocus.mayRead = { [weak self] in self?.lockAllowed.pointer == true }
+        textFocus.pictureRect = { [weak self] in self?.currentSourceRect().flatMap { $0.isNull ? nil : $0 } }
         textFocus.onChange = { [weak self] focus in self?.server.sendTextFocus(focus) }
         cursorShapes.onChange = { [weak self] blob, standard in
             // Whether it is a standard cursor goes first (kind 50), so a device applies both together.
@@ -1977,6 +1978,7 @@ package final class StreamCoordinator {
             if !synthetic { raiseIfInteracting(event) }
             deliver(event, in: rect, from: device)
             desktopInputMayActivate(event)
+            textFocusAfterTap(event, from: connection)
         case .pen:
             // An Apple Pencil as a pen (docs/pencil-pressure-plan.md §4.3): the mouse events of kind
             // 8 with a tablet pen's pressure and tilt, so it goes through kind 8's rules as the
@@ -1996,7 +1998,7 @@ package final class StreamCoordinator {
                 if !synthetic { raiseIfInteracting(event) }
             }
             deliver(pen: pen, in: rect, from: device)
-            if let event { desktopInputMayActivate(event) }
+            if let event { desktopInputMayActivate(event); textFocusAfterTap(event, from: connection) }
         case .gesture:
             // A three- or four-finger gesture (docs/trackpad-gestures-plan.md §7.4), which the Mac
             // turns into its own shortcut. At most `gesturesPerSecond` a second per connection: a
@@ -3916,6 +3918,15 @@ package final class StreamCoordinator {
         } else { pid = nil }
         textFocus.setSource(active, pid: pid)
         textFocus.running = running
+    }
+
+    /// A device's click or tap (its left button's release): that device hears the field's focus again
+    /// shortly after, even unchanged, so tapping a field it already had brings its keyboard back up.
+    private func textFocusAfterTap(_ event: InputEvent, from connection: NWConnection) {
+        guard !synthetic, case .pointer(.leftUp, _, _) = event else { return }
+        textFocus.readAfterTap(pointerIsIBeam: { [weak self] in self?.cursorShapes.isIBeam == true }) { [weak self] focus in
+            self?.server.sendTextFocus(focus, to: connection, force: true)
+        }
     }
 
     private func sendTextFocus(to connection: NWConnection) {

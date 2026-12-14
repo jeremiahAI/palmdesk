@@ -1,3 +1,4 @@
+import CoreGraphics
 import StreamProtocol
 
 /// Accessibility's text-entry rules, without AppKit or AX, so the wire decision is checked alone.
@@ -14,7 +15,44 @@ enum TextFocusPolicy {
         return TextFocus(editable: editable, secure: secure)
     }
 
+    /// `rect` (global points, top-left) as fractions of the streamed `picture`; nil when off it or empty.
+    static func frame(_ rect: CGRect, in picture: CGRect) -> TextFocus.Frame? {
+        TextFocus.Frame.within((Double(rect.minX), Double(rect.minY), Double(rect.width), Double(rect.height)),
+                               picture: (Double(picture.minX), Double(picture.minY), Double(picture.width), Double(picture.height)))
+    }
+
+    /// The caret right after a line break, where Accessibility answers with the line the break ends (an
+    /// empty last line after a final newline, measured in TextEdit 2026-12-14): one line lower, so the
+    /// line being typed on is the one kept above the keyboard. Any other caret is as Accessibility says.
+    static func caret(_ caret: CGRect, afterBreak: Bool, breakRect: CGRect?) -> CGRect {
+        guard afterBreak, let breakRect, abs(breakRect.minY - caret.minY) < 0.5 else { return caret }
+        return caret.offsetBy(dx: 0, dy: caret.height)
+    }
+
     static func takesTextFocus(_ hello: Hello) -> Bool { (hello.textFocus ?? 0) >= TextFocus.generation }
+
+    /// What a device is told after its tap: Accessibility's answer when it has one (`ax` nil: the app's
+    /// focused element could not be read, or Accessibility is not allowed). With none, the Mac's pointer
+    /// as an I-beam at the tapped point stands for a text field. Never secure: only AX can say that.
+    static func afterTap(ax: TextFocus?, pointerIsIBeam: Bool) -> TextFocus {
+        ax ?? TextFocus(editable: pointerIsIBeam)
+    }
+
+    /// After a tap, focus is read at `firstRead` and, unless that found a field, again at `secondRead`
+    /// (seconds after the tap): a click held while its app comes forward lands up to ~0.4 s late. Only
+    /// the read that settles it is sent, so a field found on the second read never flickers the keyboard.
+    static let firstRead = 0.15
+    static let secondRead = 0.5
+    static func sendsAfterTap(_ focus: TextFocus, lastRead: Bool) -> Bool { focus.editable || lastRead }
+}
+
+/// Chromium and Electron apps (Claude, Slack, VS Code, Notion) build their accessibility tree only
+/// when asked: AXManualAccessibility set on the app, once per process. Never AXEnhancedUserInterface,
+/// which makes window moves animate and lag.
+struct ManualAccessibilityLedger {
+    private var asked: Set<Int32> = []
+    /// Whether to ask `pid` now: true once per process.
+    mutating func shouldAsk(_ pid: Int32) -> Bool { asked.insert(pid).inserted }
 }
 
 /// Monotonic seconds supplied by the caller. A new observation must remain stable for 120 ms.
@@ -30,6 +68,13 @@ struct TextFocusDebouncer {
         guard value != lastSent, now - since >= Self.delay else { return nil }
         lastSent = value
         return value
+    }
+
+    /// What a device was just told outside the debounce (its tap's reading): taken as sent, so the poll's
+    /// next different reading (focus gone without a tap) goes out to it in the usual way.
+    mutating func adopt(_ value: TextFocus) {
+        candidate = value
+        lastSent = value
     }
 
     func remaining(at now: Double) -> Double? {

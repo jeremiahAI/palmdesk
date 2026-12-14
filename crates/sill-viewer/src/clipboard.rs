@@ -143,7 +143,7 @@ pub fn sends(
 pub fn writes(in_front: bool, left_front: Option<f64>, now: f64) -> bool {
     in_front || left_front.is_some_and(|at| now - at <= FRONT_GRACE)
 }
-/// How long a copy waits for its receipt: four times the worst recent round trip, at least 4 s,
+/// How long a copy waits for its receipt: four times the session's worst round trip, at least 4 s,
 /// plus its bytes at 2 Mbit/s.
 pub fn receipt_wait(worst_rtt_ms: i64, bytes: usize) -> f64 {
     (4. * worst_rtt_ms.max(0) as f64 / 1000.).max(4.) + bytes as f64 / 250_000.

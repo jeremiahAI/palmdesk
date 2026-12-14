@@ -147,7 +147,9 @@ impl Stream {
                             return;
                         }
                     };
-                    self.priming = if p.segment_start { format.priming } else { 0 };
+                    // A fresh decoder's first output is its own delay, at a segment's start or
+                    // after an unmute alike.
+                    self.priming = format.priming;
                 }
                 self.pcm.resize(format.frames_per_packet * CHANNELS * 2, 0);
                 let decoder = self.decoder.as_mut().expect("decoder");

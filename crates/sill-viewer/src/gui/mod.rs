@@ -4377,6 +4377,9 @@ impl App {
                 }
                 self.requests.close();
                 self.save_frame();
+                if self.is_stream {
+                    self.sync_close();
+                }
                 self.closing = true;
                 self.cancel_connect.store(true, Ordering::Release);
                 self.release();

@@ -38,6 +38,8 @@ pub(super) struct Sync {
     left_front: Option<Instant>,
     receipt: Option<Receipt>,
     receipts: u64,
+    /// The worst round trip this session, for a receipt's wait.
+    worst_rtt: i64,
     /// The host's copy on this PC's clipboard and when it goes.
     expiry: Option<(u32, Instant)>,
     note: Option<(Note, Instant)>,
@@ -57,6 +59,7 @@ impl Sync {
             left_front: None,
             receipt: None,
             receipts: 0,
+            worst_rtt: 0,
             expiry: None,
             note: None,
             surface: HWND::default(),
@@ -82,6 +85,7 @@ impl App {
         s.subscribed = None;
         s.receipt = None;
         s.asking = None;
+        s.worst_rtt = 0;
         if s.surface.is_invalid() {
             s.surface = unsafe {
                 CreateWindowExW(
@@ -218,11 +222,10 @@ impl App {
                 let mut bytes = [0; rules::RECEIPT_LEN];
                 bytes[..8].copy_from_slice(&self.sync.receipts.to_be_bytes());
                 bytes[8..].copy_from_slice(&(sequence as u64).to_be_bytes());
-                let rtt = self.stats["rtt_ms"].as_i64().unwrap_or(0);
                 self.sync.receipt = Some(Receipt {
                     bytes,
                     sent: Instant::now(),
-                    wait: rules::receipt_wait(rtt, payload.len()),
+                    wait: rules::receipt_wait(self.sync.worst_rtt, payload.len()),
                 });
                 tracing::info!(bytes = payload.len(), "clipboard: sent to host");
                 self.send(Command::Clipboard(payload, Some(bytes)));
@@ -355,6 +358,9 @@ impl App {
     /// Every timer tick while streaming.
     pub(super) fn sync_tick(&mut self) {
         let host = self.host_name();
+        if let Some(rtt) = self.stats["rtt_ms"].as_i64() {
+            self.sync.worst_rtt = self.sync.worst_rtt.max(rtt);
+        }
         if let Some((age, lifetime)) =
             self.sync.note.as_ref().map(|(n, at)| (at.elapsed().as_secs_f64(), n.seconds()))
         {
@@ -390,6 +396,14 @@ impl App {
             if let Err(e) = clip::clear(self.hwnd, sequence) {
                 tracing::info!("clipboard expiry: {e:#}");
             }
+        }
+    }
+    /// The stream window closes: a host's copy still on the clipboard goes now, not later.
+    pub(super) fn sync_close(&mut self) {
+        if let Some((sequence, _)) = self.sync.expiry.take()
+            && let Err(e) = clip::clear(self.hwnd, sequence)
+        {
+            tracing::info!("clipboard expiry: {e:#}");
         }
     }
     pub(super) fn show_note(&mut self, note: Note) {

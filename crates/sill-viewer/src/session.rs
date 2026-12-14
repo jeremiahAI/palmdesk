@@ -505,7 +505,9 @@ where
         }
         Ok(())
     }));
-    let hello_message = Message::json(kind::HELLO, &hello())?;
+    // Preflight's Hello (prepare) already went, offering sound for the stream window it hands to.
+    let plays = preflight || interactive.as_ref().is_some_and(|ui| ui.sound.is_some());
+    let hello_message = Message::json(kind::HELLO, &hello(plays))?;
     let hello_payload: serde_json::Value = serde_json::from_slice(&hello_message.payload)?;
     if !preflight {
         send(&tx, hello_message).await?;
@@ -701,7 +703,8 @@ where
     Ok(times)
 }
 
-fn hello() -> Hello {
+/// `plays`: this session has somewhere to play the host's sound, so the Hello offers it.
+fn hello(plays: bool) -> Hello {
     Hello {
         protocol: Some(1),
         app_version: Some(env!("CARGO_PKG_VERSION").into()),
@@ -710,7 +713,7 @@ fn hello() -> Hello {
         platform: Some("windows".into()),
         keys: Some("exact".into()),
         text_focus: Some(1),
-        audio: cfg!(windows).then(|| crate::sound::CODECS.iter().map(|c| (*c).into()).collect()),
+        audio: (cfg!(windows) && plays).then(|| crate::sound::CODECS.iter().map(|c| (*c).into()).collect()),
         ..Default::default()
     }
 }
@@ -724,7 +727,7 @@ pub async fn prepare(mut link: TlsLink<tokio::net::TcpStream>) -> Result<Prepare
     tokio::time::timeout(Duration::from_secs(20), async {
         link.send(
             kind::HELLO,
-            &serde_json::to_vec(&hello())?,
+            &serde_json::to_vec(&hello(true))?,
             sill_core::link::Lane::Control,
         )
         .await?;

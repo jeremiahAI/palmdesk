@@ -70,7 +70,8 @@ unsafe fn get_bytes(format: u32, cap: usize) -> Result<Vec<u8>> {
         Ok(bytes)
     }
 }
-unsafe fn put_bytes(format: u32, bytes: &[u8]) -> Result<()> {
+/// Memory holding `bytes`, ready for SetClipboardData, which takes it over.
+unsafe fn global(bytes: &[u8]) -> Result<HGLOBAL> {
     unsafe {
         let h = GlobalAlloc(GMEM_MOVEABLE, bytes.len())?;
         let ptr = GlobalLock(h);
@@ -80,12 +81,8 @@ unsafe fn put_bytes(format: u32, bytes: &[u8]) -> Result<()> {
         }
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr as *mut u8, bytes.len());
         let _ = GlobalUnlock(h);
-        if let Err(e) = SetClipboardData(format, Some(HANDLE(h.0))) {
-            let _ = GlobalFree(Some(h));
-            return Err(e.into());
-        }
+        Ok(h)
     }
-    Ok(())
 }
 pub fn sequence() -> u32 {
     unsafe { GetClipboardSequenceNumber() }
@@ -203,16 +200,41 @@ pub fn write(hwnd: HWND, clip: &FromHost) -> Result<u32> {
             formats.push((CF_DIB, bmp[14..].to_vec()));
         }
     }
-    let board = open(hwnd)?;
-    unsafe {
-        EmptyClipboard()?;
-        for (format, bytes) in &formats {
-            put_bytes(*format, bytes)?;
+    formats.push((origin(), marker().to_vec()));
+    // Kept out of Windows clipboard history and cloud sync: the copy expires here.
+    formats.push((unsafe { RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory")) }, vec![0; 4]));
+    formats.push((unsafe { RegisterClipboardFormatW(w!("CanUploadToCloudClipboard")) }, vec![0; 4]));
+    // Everything is allocated before the clipboard is emptied, so a failure leaves this PC's
+    // own copy in place.
+    let mut handles = vec![];
+    for (format, bytes) in &formats {
+        match unsafe { global(bytes) } {
+            Ok(h) => handles.push((*format, h)),
+            Err(e) => {
+                for (_, h) in handles {
+                    let _ = unsafe { GlobalFree(Some(h)) };
+                }
+                return Err(e);
+            }
         }
-        put_bytes(origin(), marker())?;
-        // Kept out of Windows clipboard history and cloud sync: the copy expires here.
-        put_bytes(RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory")), &[0; 4])?;
-        put_bytes(RegisterClipboardFormatW(w!("CanUploadToCloudClipboard")), &[0; 4])?;
+    }
+    let board = match open(hwnd) {
+        Ok(board) => board,
+        Err(e) => {
+            for (_, h) in handles {
+                let _ = unsafe { GlobalFree(Some(h)) };
+            }
+            return Err(e);
+        }
+    };
+    unsafe {
+        let emptied = EmptyClipboard();
+        for (format, h) in handles {
+            if emptied.is_err() || SetClipboardData(format, Some(HANDLE(h.0))).is_err() {
+                let _ = GlobalFree(Some(h));
+            }
+        }
+        emptied?;
     }
     drop(board);
     Ok(sequence())

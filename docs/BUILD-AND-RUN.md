@@ -140,10 +140,10 @@ after pairing, as `SillViewer test` does, so a stream window's reconnect can be 
 neither its device key nor this Mac's host identity),
 `-SillLogFile <path>`, `-SillSetAfter '<s> key=value[,key=value][; <s> …]'`,
 `-SillQuitAfter <s>`, `-SillRenderPreviews <dir>` (panes, cards, glyphs, the viewer's toolbar and source picker,
-menu.txt; no permission needed), TEST ONLY `-SillViewerAfter '<s> connect <host:port>|pair <host:port> <code>|picker|settings|source desktop|TITLE|place away|size WxH|textsize S|off|type TEXT|key up|down|left|right|return|escape|menus S|menu TITLE S|choose TOP/ITEM[; …]'`
+menu.txt; no permission needed), TEST ONLY `-SillViewerAfter '<s> connect <host:port>|pair <host:port> <code>|picker|settings|source desktop|TITLE|place away|size WxH|textsize S|off|type TEXT|key up|down|left|right|return|escape|menus S|menu TITLE S|choose TOP/ITEM|gesture NAME|gestures S|stroke NAME[; …]'`
 (drives a viewer stream window with real key events and prints its window number, for `screencapture -l`; `menus` opens the
 toolbar's host-menus pull-down for S seconds, `menu` one host menu alone, each printing `menus shown: capture -Rx,y,w,h`
-for `screencapture -R`, and `choose` presses a host menu item; with a `SILL_TEST_MENU_PID` host and `Scripts/menufixture.swift`), and for the Settings window's height
+for `screencapture -R`, and `choose` presses a host menu item; `gesture NAME` (swipeUp, swipeDown, swipeLeft, swipeRight, pinch, spread) chooses the Gestures menu's item, `gestures S` opens the toolbar's Gestures pull-down, `stroke NAME` replays a trackpad stroke through the stream view's recognizer; with a `SILL_TEST_MENU_PID` host and `Scripts/menufixture.swift`), and for the Settings window's height
 `-SillSettingsAfter '<s> <tab>|close|report|end|height=<points>[; …]'` (opens it,
 then prints its frame, the pane's whole height and how much shows),
 `-SillTestScreenHeight <points>` and `-SillSettingsShot <dir>`; for screenshots of the main window

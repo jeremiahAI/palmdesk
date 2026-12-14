@@ -683,6 +683,22 @@ check("a window streaming: the Desktop first, then sent", sending(takes: 1, wind
 check("a window streaming, an older Mac: no Desktop pick either", sending(takes: nil, window: true) == (false, false))
 check("a window streaming, the switch off: no Desktop pick either", sending(on: false, takes: 1, window: true) == (false, false))
 
+// MARK: - The Mac viewer's Gestures menu
+
+let macMenu = G.menu(hostOS: "macos")
+check("a Mac host's menu: the six, in order", macMenu.map(\.gesture) == [.swipeUp, .swipeDown, .swipeRight, .swipeLeft, .pinch, .spread])
+check("named for the Mac", macMenu.map(\.title) == ["Mission Control", "App Expos\u{e9}", "Previous Space", "Next Space", "Apps", "Show Desktop"])
+check("swipes as three fingers, pinch and spread as four", macMenu.map(\.fingers) == [3, 3, 3, 3, 4, 4])
+let winMenu = G.menu(hostOS: "windows")
+check("a Windows host's menu: no second Show Desktop (down and spread are both Win+D)", winMenu.map(\.gesture) == [.swipeUp, .swipeRight, .swipeLeft, .pinch, .spread])
+check("named for Windows", winMenu.map(\.title) == ["Task View", "Previous Desktop", "Next Desktop", "Start", "Show Desktop"])
+check("an unknown host OS gets the Mac's names", G.menu(hostOS: "linux").map(\.title) == macMenu.map(\.title))
+check("menu: a host with gestures 1", G.menuEnabled(connected: true, hostGestures: 1, generation: 1))
+check("menu: a later host", G.menuEnabled(connected: true, hostGestures: 2, generation: 1))
+check("menu: greyed for a host from before", !G.menuEnabled(connected: true, hostGestures: nil, generation: 1))
+check("menu: greyed for gestures 0", !G.menuEnabled(connected: true, hostGestures: 0, generation: 1))
+check("menu: greyed with no session", !G.menuEnabled(connected: false, hostGestures: 1, generation: 1))
+
 // MARK: - 5,000 random strokes against a model
 
 /// The model: the plan's §6.1 written again, over a whole stroke's events at once.

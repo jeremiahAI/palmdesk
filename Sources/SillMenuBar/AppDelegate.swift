@@ -338,6 +338,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             if rows.isEmpty { menu.addItem(Self.placeholder(model.settings.config.remoteAccess ? "No Addresses" : "Remote Access Is Off")) }
         case .hostMenus:
             if viewerMade { viewer.fillHostMenus(menu) } else { menu.addItem(Self.placeholder("No Stream")) }
+        case .gestures:
+            if viewerMade { viewer.fillGestures(menu) } else { menu.addItem(Self.placeholder("No Stream")) }
         case .connectTo:
             let devices = viewerMade ? viewer.knownDevices : []
             for device in devices {

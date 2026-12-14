@@ -23,6 +23,8 @@ final class StreamView: NSView, NSTextInputClient {
     private var panning = false
     /// A host scroll a pinch ended: the rest of that stroke is dropped.
     private var scrollCut = false
+    /// This Mac's trackpad, for gestures to the host (ViewerGestures).
+    private var trackpad = TrackpadCapture()
     /// While zoomed in the view follows the pointer (ViewerZoom's "Following the pointer"): this Mac's
     /// mouse in the view, for the edge push, and the host's own pointer, to keep in sight.
     private var localMouse: CGPoint?
@@ -63,6 +65,7 @@ final class StreamView: NSView, NSTextInputClient {
         video.videoGravity = .resizeAspect; layer?.addSublayer(video)
         remoteCursor.zPosition = 10; layer?.addSublayer(remoteCursor)
         banner.textColor = .systemOrange; banner.isHidden = true; addSubview(banner)
+        allowedTouchTypes = [.indirect]
         decoder.onSample = { [weak self] sample in
             guard let self else { return }
             if self.video.status == .failed || self.video.requiresFlushToResumeDecoding {
@@ -289,8 +292,40 @@ final class StreamView: NSView, NSTextInputClient {
     override func mouseUp(with e: NSEvent) { mouse(e,.leftUp) }
     override func rightMouseDown(with e: NSEvent) { mouse(e,.rightDown) }
     override func rightMouseUp(with e: NSEvent) { mouse(e,.rightUp) }
+    override func touchesBegan(with e: NSEvent) { trackpadTouches(e) }
+    override func touchesMoved(with e: NSEvent) { trackpadTouches(e) }
+    override func touchesEnded(with e: NSEvent) { trackpadTouches(e) }
+    override func touchesCancelled(with e: NSEvent) { trackpadTouches(e) }
+    /// Three- and four-finger strokes on this Mac's trackpad, while this window is key (ViewerGestures).
+    private func trackpadTouches(_ e: NSEvent) {
+        guard !stopped, ViewerGestures.trackpadOn else { trackpad = TrackpadCapture(); return }
+        let p = point(e, clamp: true)
+        trackpad.feed(e, in: self).forEach { trackpadDecided($0, at: p) }
+    }
+    private func trackpadDecided(_ output: TrackpadGestures.Output, at p: CGPoint?) {
+        switch output {
+        case .none: break
+        case .silenced:
+            // The host's scroll ends here, as a pinch ends it, and the rest of the stroke (its momentum too) sends none.
+            if scrolling {
+                let at = p ?? CGPoint(x: 0.5, y: 0.5)
+                client.sendInput(.scrollGesture(.ended,x: at.x,y: at.y))
+                scrolling = false; scrollCut = true
+            }
+        case .gesture(let gesture, let fingers):
+            guard window?.isKeyWindow == true else { return }
+            client.sendGesture(gesture, fingers: fingers)
+        }
+    }
+    /// TEST ONLY (ViewerWindows.testStep "stroke"): a trackpad stroke for `gesture`, through the same recognizer.
+    func testStroke(_ gesture: TrackpadGestures.Gesture) -> [TrackpadGestures.Output] {
+        let outputs = trackpad.replay(gesture, start: ProcessInfo.processInfo.systemUptime)
+        outputs.forEach { trackpadDecided($0, at: nil) }
+        return outputs
+    }
     override func scrollWheel(with e: NSEvent) {
         guard !e.phase.contains(.mayBegin) else { return }
+        if trackpad.holdsScroll { return }
         // A stroke is decided as it begins (a wheel's every notch is one): pan while zoomed, else the host's.
         if e.phase.contains(.began) || (e.phase.isEmpty && e.momentumPhase.isEmpty) { panning = zoom.zoomed && !scrolling; scrollCut = false }
         if scrollCut { return }

@@ -11,7 +11,7 @@ import AppKit
 /// filled as they open (AppDelegate's NSMenuDelegate).
 enum MainMenu {
     /// The submenus AppDelegate fills each time they open.
-    enum Dynamic: Int { case source = 1, copyAddress, connectTo, hostMenus }
+    enum Dynamic: Int { case source = 1, copyAddress, connectTo, hostMenus, gestures }
     /// The host's menus, after Stream: titled with the host app's name, shown only while a stream window is key and its
     /// host sent menus (AppDelegate.refreshHostMenu, HostMenus).
     static let hostMenusItem = NSUserInterfaceItemIdentifier("sill.hostMenus")
@@ -102,6 +102,8 @@ enum MainMenu {
             .keyEquivalentModifierMask = [.command, .control]
         stream.addItem(withTitle: "Exact Keys", action: #selector(AppDelegate.toggleExactKeys(_:)), keyEquivalent: "")
         stream.addItem(withTitle: "Capture Keyboard", action: #selector(AppDelegate.toggleCaptureKeyboard(_:)), keyEquivalent: "")
+        // Mission Control, Spaces and the rest, on the host (ViewerGestures), and this Mac's trackpad's switch.
+        dynamic(in: stream, title: "Gestures", tag: .gestures, delegate: delegate)
         stream.addItem(.separator())
         // The host's sound: this window's Mute, and the host's own Send Audio (for every device).
         stream.addItem(withTitle: "Mute", action: #selector(AppDelegate.toggleMute(_:)), keyEquivalent: "m")

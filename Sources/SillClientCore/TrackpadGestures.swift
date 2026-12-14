@@ -271,6 +271,32 @@ import CoreGraphics
 
     private func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
 
+    // MARK: The Mac viewer's Gestures menu
+
+    /// The Mac viewer's Gestures menu (Stream › Gestures and the toolbar's pull-down): each gesture as the host
+    /// does it, named for that host's OS ("windows" names the Windows host's chords), in the menu's order. Every
+    /// entry sends kind 28 as a stroke on the glass would, with `fingers` 3 for a swipe and 4 for a pinch or spread.
+    public typealias MenuItem = (gesture: Gesture, title: String, fingers: Int)
+    public static func menu(hostOS: String) -> [MenuItem] {
+        if hostOS == "windows" {
+            // No App Exposé: a Windows host's down and spread are both Win+D, so Show Desktop once.
+            let items: [MenuItem] = [(.swipeUp, "Task View", 3), (.swipeRight, "Previous Desktop", 3),
+                                     (.swipeLeft, "Next Desktop", 3), (.pinch, "Start", 4), (.spread, "Show Desktop", 4)]
+            return items
+        }
+        let items: [MenuItem] = [(.swipeUp, "Mission Control", 3), (.swipeDown, "App Expos\u{e9}", 3),
+                                 (.swipeRight, "Previous Space", 3), (.swipeLeft, "Next Space", 3),
+                                 (.pinch, "Apps", 4), (.spread, "Show Desktop", 4)]
+        return items
+    }
+
+    /// The menu's items can be chosen: a session is up and the host's window list said it takes kind 28's
+    /// `generation` (TrackpadGesture.generation).
+    public static func menuEnabled(connected: Bool, hostGestures: Int?, generation: Int) -> Bool {
+        guard connected, let takes = hostGestures else { return false }
+        return takes >= generation
+    }
+
     // MARK: Sending
 
     /// What becomes of a decided gesture (StreamClient.sendGesture): it goes to the Mac only while

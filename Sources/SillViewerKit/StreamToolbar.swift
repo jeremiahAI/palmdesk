@@ -21,6 +21,9 @@ struct StreamToolbar: View {
         var hostMenus: (NSView) -> Void = { _ in }
         /// The Menus button's view, once drawn (TEST ONLY: the harness opens the pull-down from it).
         var hostMenusAnchor: (NSView) -> Void = { _ in }
+        /// The Gestures pull-down (ViewerGestures), under the view it is given, and that view once drawn.
+        var gestures: (NSView) -> Void = { _ in }
+        var gesturesAnchor: (NSView) -> Void = { _ in }
     }
     let hostName: String
     /// What is shown ("Desktop", "Mail — Inbox"), on the Source button that opens the picker (SourcePicker).
@@ -44,6 +47,9 @@ struct StreamToolbar: View {
     var hostMenus: String? = nil
     /// The Menus pull-down is open: its button stays lit, as Source's does while the picker shows.
     var hostMenusOpen = false
+    /// The host takes gestures (its window list's `gestures`): the Gestures pull-down shows, lit while open.
+    var gestures = false
+    var gesturesOpen = false
     var actions = Actions()
 
     var body: some View {
@@ -74,6 +80,7 @@ struct StreamToolbar: View {
                 Text("Exact").tag(true)
             }.pickerStyle(.segmented).labelsHidden().frame(width: 145).help("Choose shortcut mapping or exact physical keys")
             if let textSize { TextSizeControl(model: textSize, set: actions.setTextScale) }
+            if gestures { GesturesButton(shown: gesturesOpen, open: actions.gestures, drawn: actions.gesturesAnchor) }
             Toggle(isOn: $capture) { Image(systemName: "keyboard").frame(width: 28, height: 28).contentShape(Rectangle()).accessibilityLabel("Capture keyboard") }.toggleStyle(.button).help("Capture keyboard · Control–Option to release")
             SoundControl(hostName: hostName, sound: sound, muted: muted, actions: actions)
             StreamSettingsButton(model: settings, shown: $settingsShown, change: actions.changeSettings, setMuted: actions.setMuted)
@@ -109,22 +116,46 @@ private struct HostMenusButton: View {
             .padding(.horizontal, 8).frame(height: 28)
             .background(shown ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
-            .background(Anchor(view: $anchor, drawn: drawn))
+            .background(MenuAnchor(view: $anchor, drawn: drawn))
         }
         .help("\(title)\u{2019}s menus on the host")
         .accessibilityLabel("\(title) menus")
     }
+}
 
-    private struct Anchor: NSViewRepresentable {
-        @Binding var view: NSView?
-        let drawn: (NSView) -> Void
-        func makeNSView(context: Context) -> NSView {
-            let v = NSView()
-            DispatchQueue.main.async { view = v; drawn(v) }
-            return v
+/// Gestures on the host (ViewerGestures): Mission Control, App Exposé, the Spaces, Apps and Show Desktop, as the
+/// phones' three- and four-finger strokes send them. A pull-down, as Menus is, the same menu as Stream › Gestures.
+private struct GesturesButton: View {
+    let shown: Bool
+    let open: (NSView) -> Void
+    var drawn: (NSView) -> Void = { _ in }
+    @State private var anchor: NSView?
+
+    var body: some View {
+        Button {
+            guard let anchor else { return }
+            open(anchor)
+        } label: {
+            Image(systemName: "hand.draw").frame(width: 28, height: 28)
+                .background(shown ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(Rectangle())
+                .background(MenuAnchor(view: $anchor, drawn: drawn))
         }
-        func updateNSView(_ nsView: NSView, context: Context) {}
+        .help("Gestures on the host: Mission Control, Spaces, Show Desktop")
+        .accessibilityLabel("Gestures")
     }
+}
+
+/// The view a pull-down hangs from, handed out once drawn.
+private struct MenuAnchor: NSViewRepresentable {
+    @Binding var view: NSView?
+    let drawn: (NSView) -> Void
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async { view = v; drawn(v) }
+        return v
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 /// The host's sound in the toolbar, next to Capture Keyboard. Sending: a toggle like Capture Keyboard's, lit

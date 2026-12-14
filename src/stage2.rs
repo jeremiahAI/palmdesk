@@ -779,6 +779,48 @@ mod regression_tests {
     }
 }
 
+/// Text focus as sent (kind 64): `field` and `caret` as [x, y, w, h] fractions of the picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Focus {
+    pub editable: bool,
+    pub secure: bool,
+    pub field: Option<[f64; 4]>,
+    pub caret: Option<[f64; 4]>,
+}
+
+impl Focus {
+    /// The wire JSON: no frame keys when there are none, as a host without frames sends.
+    pub fn json(&self) -> serde_json::Value {
+        let mut v = serde_json::json!({"editable": self.editable, "secure": self.editable && self.secure});
+        let frame = |f: [f64; 4]| serde_json::json!({"x": f[0], "y": f[1], "w": f[2], "h": f[3]});
+        if self.editable {
+            if let Some(f) = self.field { v["field"] = frame(f); }
+            if let Some(f) = self.caret { v["caret"] = frame(f); }
+        }
+        v
+    }
+}
+
+/// `rect` (screen pixels, left/top/right/bottom) as fractions of `picture`, rounded to a thousandth so
+/// sub-pixel jitter is no change; None when either is empty or the rect is off the picture.
+pub fn picture_frame(rect: (i32, i32, i32, i32), picture: (i32, i32, i32, i32)) -> Option<[f64; 4]> {
+    let (pw, ph) = ((picture.2 - picture.0) as f64, (picture.3 - picture.1) as f64);
+    let (w, h) = ((rect.2 - rect.0) as f64, (rect.3 - rect.1) as f64);
+    if pw <= 0.0 || ph <= 0.0 || w < 0.0 || h <= 0.0 {
+        return None;
+    }
+    if rect.0 >= picture.2 || rect.2 < picture.0 || rect.1 >= picture.3 || rect.3 <= picture.1 {
+        return None;
+    }
+    let r = |v: f64| (v * 1000.0).round() / 1000.0;
+    Some([
+        r((rect.0 - picture.0) as f64 / pw),
+        r((rect.1 - picture.1) as f64 / ph),
+        r(w / pw),
+        r(h / ph),
+    ])
+}
+
 pub fn uia_text_focus(
     is_edit: bool,
     is_document: bool,
@@ -789,6 +831,32 @@ pub fn uia_text_focus(
     let editable = read_only != Some(true)
         && (is_edit || password || (is_document && (read_only == Some(false) || text_edit)));
     (editable, editable && password)
+}
+#[cfg(test)]
+mod frame_tests {
+    use super::{Focus, picture_frame};
+    #[test]
+    fn frames_are_fractions_of_the_picture_and_absent_off_it() {
+        let p = (100, 50, 1100, 550);
+        assert_eq!(picture_frame((600, 300, 800, 350), p), Some([0.5, 0.5, 0.2, 0.1]));
+        assert_eq!(picture_frame((0, 0, 50, 20), p), None);
+        assert_eq!(picture_frame((600, 600, 650, 620), p), None);
+        assert_eq!(picture_frame((600, 300, 600, 318), p).map(|f| f[2]), Some(0.0));
+        assert_eq!(picture_frame((600, 300, 610, 300), p), None);
+        assert_eq!(picture_frame((600, 300, 610, 310), (0, 0, 0, 0)), None);
+        assert_eq!(picture_frame((101, 50, 102, 51), (0, 0, 3000, 3000)).unwrap()[0], 0.034);
+    }
+    #[test]
+    fn json_carries_frames_only_when_editable_and_present() {
+        let bare = Focus { editable: true, ..Default::default() }.json();
+        assert!(bare.get("field").is_none() && bare.get("caret").is_none());
+        let f = Some([0.5, 0.5, 0.2, 0.1]);
+        let framed = Focus { editable: true, secure: false, field: f, caret: f }.json();
+        assert_eq!(framed["field"]["y"], 0.5);
+        assert_eq!(framed["caret"]["h"], 0.1);
+        let off = Focus { editable: false, secure: true, field: f, caret: f }.json();
+        assert!(off.get("field").is_none() && off["secure"] == false);
+    }
 }
 #[cfg(test)]
 mod focus_tests {

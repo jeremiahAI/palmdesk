@@ -327,7 +327,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         if (fullScreen && client.controlsHandle) ControlsHandle(
             spot = client.controlsHandleSpot, onSpot = client::changeControlsHandleSpot,
             keyboardUp = keyboardWanted || imeVisible, zoomScale = zoom.zoom.scale,
-            onKeyboard = { toggleKeyboard() }, onApps = { open(Overlay.APPS) }, onZoomReset = { zoom.reset() },
+            onKeyboard = { toggleKeyboard() }, onApps = { open(Overlay.APPS) }, onZoom = { zoom.toggle() },
             onExit = { onFullScreen(false) }, onSettings = { open(Overlay.SETTINGS) },
         )
 

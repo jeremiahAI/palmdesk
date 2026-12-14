@@ -21,6 +21,9 @@ class StreamZoomState {
     /** The whole picture. */
     fun reset() = set(zoom.reset())
 
+    /** Full screen's Zoom button: 1× and 2× in turn. */
+    fun toggle() = set(zoom.toggled())
+
     /** The picture's pane is another size: the zoom stays on the same point of the picture. */
     fun paneResized(w: Double, h: Double) = set(zoom.resized(w, h))
 

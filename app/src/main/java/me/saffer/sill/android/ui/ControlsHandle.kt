@@ -92,7 +92,7 @@ fun ControlsHandle(
     zoomScale: Double,
     onKeyboard: () -> Unit,
     onApps: () -> Unit,
-    onZoomReset: () -> Unit,
+    onZoom: () -> Unit,
     onExit: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -175,8 +175,8 @@ fun ControlsHandle(
                 val act = { f: () -> Unit -> { open = false; touchedAt = System.currentTimeMillis(); f() } }
                 HandleButton(Icons.Filled.Keyboard, if (keyboardUp) "Hide Keyboard" else "Keyboard", lit = keyboardUp, onClick = act(onKeyboard))
                 HandleButton(Icons.Filled.Apps, "Apps", onClick = act(onApps))
-                HandleButton(null, "Zoom", label = ControlsHandlePolicy.zoomLabel(zoomScale), enabled = zoomScale > 1.0 + 1e-3,
-                    hint = "Back to 1×", onClick = act(onZoomReset))
+                HandleButton(null, "Zoom", label = ControlsHandlePolicy.zoomLabel(zoomScale), lit = zoomScale > 1.0 + 1e-3,
+                    hint = if (zoomScale > 1.0 + 1e-3) "Back to 1×" else "Zoom to 2×", onClick = act(onZoom))
                 HandleButton(Icons.Filled.FullscreenExit, "Exit Full Screen", onClick = act(onExit))
                 HandleButton(Icons.Filled.Tune, "Settings", onClick = act(onSettings))
             }

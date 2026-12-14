@@ -91,7 +91,8 @@ fn row_key(row: &Row) -> (std::mem::Discriminant<Row>, String) {
         | Row::Choice { title, .. }
         | Row::Status { title, .. }
         | Row::Action { title, .. }
-        | Row::Folder { title, .. } => (*title).to_string(),
+        | Row::Folder { title, .. }
+        | Row::Field { title, .. } => (*title).to_string(),
         Row::Device { name, .. } => name.clone(),
     };
     (std::mem::discriminant(row), title)

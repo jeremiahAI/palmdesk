@@ -2610,18 +2610,21 @@ impl App {
         Ok(())
     }
     fn catalog(&mut self, catalog: serde_json::Value) -> Result<()> {
-        self.sources = catalog["windows"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|w| {
-                Some((
-                    u32::try_from(w["id"].as_u64()?).ok()?,
-                    w["title"].as_str().unwrap_or("Untitled").to_owned(),
-                ))
-            })
-            .take(4000)
-            .collect();
+        // A menu rebuild (catalog Null) keeps the windows the host last listed.
+        if !catalog.is_null() {
+            self.sources = catalog["windows"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|w| {
+                    Some((
+                        u32::try_from(w["id"].as_u64()?).ok()?,
+                        w["title"].as_str().unwrap_or("Untitled").to_owned(),
+                    ))
+                })
+                .take(4000)
+                .collect();
+        }
         if let Some(wanted) = self.source.strip_prefix("window:")
             && let Some((_, title)) = self
                 .sources

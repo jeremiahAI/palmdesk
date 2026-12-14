@@ -342,6 +342,7 @@ struct Staging {
 }
 fn open_staging(folder: &Path, transfer: u32, file: u32) -> std::io::Result<Staging> {
     std::fs::create_dir_all(folder)?;
+    sweep_partials(folder);
     let path = folder.join(format!(
         "{PARTIAL_PREFIX}{transfer:08x}-{file:08x}{PARTIAL_SUFFIX}"
     ));
@@ -357,8 +358,43 @@ fn open_staging(folder: &Path, transfer: u32, file: u32) -> std::io::Result<Stag
         written: 0,
     })
 }
+/// A partial no transfer has written to for this long is a crashed or killed viewer's: a live one writes
+/// at least every `STALL_LIMIT` or stops `stalled`, in this window or another.
+const PARTIAL_STALE: std::time::Duration = std::time::Duration::from_secs(600);
+/// Leftover partials in Downloads go, only stale ones, so another stream's live transfer keeps its file.
+fn sweep_partials(folder: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with(PARTIAL_PREFIX) || !name.ends_with(PARTIAL_SUFFIX) {
+            continue;
+        }
+        let stale = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > PARTIAL_STALE);
+        if stale {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
 /// Checks a whole file and moves it into place under a free name, never over another file.
 fn keep(s: Staging, size: u64, sha256: &str, name: &str, folder: &Path) -> Finish {
+    keep_with(s, size, sha256, name, folder, |a, b| std::fs::hard_link(a, b))
+}
+fn keep_with(
+    s: Staging,
+    size: u64,
+    sha256: &str,
+    name: &str,
+    folder: &Path,
+    link: fn(&Path, &Path) -> std::io::Result<()>,
+) -> Finish {
     let Staging {
         path,
         mut file,
@@ -379,8 +415,7 @@ fn keep(s: Staging, size: u64, sha256: &str, name: &str, folder: &Path) -> Finis
         let Some(free) = files::names::unique(name, |n| folder.join(n).exists()) else {
             break;
         };
-        // A hard link fails where the name is taken, so nothing is ever replaced.
-        match std::fs::hard_link(&path, folder.join(&free)) {
+        match place(&path, &folder.join(&free), link) {
             Ok(()) => {
                 let _ = std::fs::remove_file(&path);
                 return Finish::Kept(free);
@@ -394,6 +429,37 @@ fn keep(s: Staging, size: u64, sha256: &str, name: &str, folder: &Path) -> Finis
     }
     let _ = std::fs::remove_file(&path);
     Finish::Failed(Reason::CantSave)
+}
+/// Puts the staged file at `to`, failing `AlreadyExists` where the name is taken, so nothing is ever replaced:
+/// a hard link, or where the volume has none (FAT32, exFAT, some shares) a move that never replaces.
+fn place(
+    from: &Path,
+    to: &Path,
+    link: fn(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    match link(from, to) {
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+            tracing::info!("files: no hard link here ({e}), moving instead");
+            move_without_replacing(from, to)
+        }
+        result => result,
+    }
+}
+#[cfg(windows)]
+fn move_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
+    use windows::Win32::Storage::FileSystem::{MOVE_FILE_FLAGS, MoveFileExW};
+    let from = windows::core::HSTRING::from(from.as_os_str());
+    let to = windows::core::HSTRING::from(to.as_os_str());
+    // Without MOVEFILE_REPLACE_EXISTING the move fails where `to` exists.
+    unsafe { MoveFileExW(&from, &to, MOVE_FILE_FLAGS(0)) }
+        .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xffff))
+}
+#[cfg(not(windows))]
+fn move_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
+    if to.exists() {
+        return Err(std::io::ErrorKind::AlreadyExists.into());
+    }
+    std::fs::rename(from, to)
 }
 /// The Mark of the Web, so Windows treats a file from a host as it treats a download.
 fn mark_from_another_computer(path: &Path) {
@@ -957,17 +1023,16 @@ impl Transfers {
             Some(files::Op::Pick) | None => {}
         }
     }
-    /// The person's Cancel: whatever runs, either way, and a pick that waits.
+    /// The chip's Cancel: only the transfer the chip shows (sending first, then receiving, then a pick that
+    /// waits), so a transfer the other way keeps going.
     pub fn cancel(&mut self, now: f64) {
         if let Some(o) = self.out.as_mut() {
             let actions = o.tx.stop(Reason::Cancelled, true);
             self.sent(actions, None, None);
-        }
-        if let Some(i) = self.inn.as_mut() {
+        } else if let Some(i) = self.inn.as_mut() {
             let actions = i.rx.stop(Reason::Cancelled, true);
             self.received(actions, &[], now);
-        }
-        if self.pick.is_some() {
+        } else if self.pick.is_some() {
             self.end_pick(Reason::Cancelled.wire(), false, true, None);
         }
     }
@@ -1360,6 +1425,89 @@ mod tests {
         let chip = t.state().chip.unwrap();
         assert_eq!(chip.title, "Sending stopped.");
         assert!(!chip.warns);
+    }
+
+    /// The chip's Cancel stops only what the chip shows: sending, while a file from the host keeps coming.
+    #[test]
+    fn cancel_stops_only_the_transfer_the_chip_shows() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.txt");
+        std::fs::write(&a, b"x").unwrap();
+        let mut t = Transfers::new(dir.path().join("dl"));
+        host(&mut t, 2);
+        t.send(vec![a], 0.);
+        let sending = parse(&t.take()[0]).transfer.unwrap();
+        let file = files::File {
+            id: 1,
+            name: "b.txt".into(),
+            size: 3,
+            kind: None,
+        };
+        t.message(
+            &msg(&Transfer::offer(sending ^ 0x5a5a, vec![file], false)),
+            1.,
+        );
+        t.accept(1.);
+        t.take();
+        assert!(t.state().chip.unwrap().title.starts_with("Sending"));
+
+        t.cancel(2.);
+        let sent: Vec<Transfer> = t.take().iter().map(parse).collect();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            (sent[0].op.as_str(), sent[0].transfer),
+            ("cancel", Some(sending))
+        );
+        let chip = t.state().chip.unwrap();
+        assert!(chip.title.starts_with("Receiving"), "{}", chip.title);
+        assert_eq!(t.state().get, Offering::Busy);
+    }
+
+    /// Where the volume has no hard links (FAT32, exFAT), the file still goes into place, never over another.
+    #[test]
+    fn keeps_a_file_where_hard_links_fail() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), b"older").unwrap();
+        let mut s = open_staging(dir.path(), 9, 1).unwrap();
+        s.file.write_all(b"new").unwrap();
+        s.hash.update(b"new");
+        s.written = 3;
+        let staged = s.path.clone();
+        let sha = files::sha256_text(&Sha256::digest(b"new"));
+        let finish = keep_with(s, 3, &sha, "a.txt", dir.path(), |_, _| {
+            Err(std::io::ErrorKind::Unsupported.into())
+        });
+        let Finish::Kept(name) = finish else {
+            panic!("{finish:?}")
+        };
+        assert_ne!(name, "a.txt");
+        assert_eq!(std::fs::read(dir.path().join(&name)).unwrap(), b"new");
+        assert_eq!(std::fs::read(dir.path().join("a.txt")).unwrap(), b"older");
+        assert!(!staged.exists());
+    }
+
+    /// A crashed viewer's partial goes when the next file opens; another stream's live one stays.
+    #[test]
+    fn stale_partials_are_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        let stale = dir.path().join(".sill-viewer-00000001-00000001.partial");
+        let live = dir.path().join(".sill-viewer-00000002-00000001.partial");
+        let other = dir.path().join("keep.partial");
+        for p in [&stale, &live, &other] {
+            std::fs::write(p, b"x").unwrap();
+        }
+        let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        for p in [&stale, &other] {
+            File::options()
+                .write(true)
+                .open(p)
+                .unwrap()
+                .set_modified(hour_ago)
+                .unwrap();
+        }
+        let s = open_staging(dir.path(), 3, 1).unwrap();
+        assert!(!stale.exists());
+        assert!(live.exists() && other.exists() && s.path.exists());
     }
 
     /// Get Files: the pick, the host's asked offer taken at once, the file checked and kept in Downloads.

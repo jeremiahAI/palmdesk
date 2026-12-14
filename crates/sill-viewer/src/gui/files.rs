@@ -43,6 +43,8 @@ impl App {
     /// A session starts: the chip's surface, and the stream window takes dropped files.
     pub(super) fn files_start(&mut self) -> Result<()> {
         self.files.state = None;
+        // An Open dialog left from the last session keeps its own flag: this one's Send Files isn't grayed.
+        self.files.picking = Arc::new(AtomicBool::new(false));
         if self.files.surface.is_invalid() {
             self.files.surface = unsafe {
                 CreateWindowExW(

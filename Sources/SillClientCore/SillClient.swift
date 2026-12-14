@@ -51,6 +51,19 @@ public final class SillClient: ObservableObject {
         public let pairingHost: String?
         public let stats: Stats?
         public var reconnect: Reconnect? = nil
+        /// The Mac viewer's sound and clipboard (ViewerSync): this session's Mute, what the host says of its
+        /// Send Audio, whether it takes the clipboard and images, and the clipboard's note of the moment.
+        public var soundMuted = false
+        public var hostSound = HostSound.none
+        public var hostTakesClipboard = false
+        public var hostTakesImages = false
+        public var clipboardNote: ClipboardNoteText? = nil
+    }
+    public struct ClipboardNoteText: Equatable {
+        public let text: String
+        public let warning: Bool
+        /// When it came: two of the same words in a row are two notes.
+        public let at: TimeInterval
     }
 
     @Published public private(set) var state: State
@@ -191,6 +204,46 @@ public final class SillClient: ObservableObject {
     public func sendViewport(_ viewport: Viewport) { client.sendViewport(viewport) }
     public func changeSettings(_ change: HostSettingsChange) { client.changeSettings(change) }
     public func setSoundMuted(_ muted: Bool) { client.setSoundMuted(muted) }
+
+    // MARK: The Mac viewer's sound and clipboard (ViewerSync)
+
+    /// This host's Mute (`SoundMuteStore`), at once and kept; never the device-wide one the phones keep.
+    package func setMuted(_ muted: Bool, host: String?, store: SoundMuteStore = SoundMuteStore()) {
+        if let host { store.set(muted, host: host) }
+        client.soundMuted = muted
+    }
+    /// The Mute kept for `host`, applied before its sound starts (a saved host) or as it says who it is.
+    package func applySavedMute(host: String, store: SoundMuteStore = SoundMuteStore()) {
+        let muted = store.muted(host: host)
+        if client.soundMuted != muted { client.soundMuted = muted }
+    }
+    /// The host's Send Audio, for every device, as a phone's Settings panel sets it.
+    package func setHostSendsAudio(_ on: Bool) { client.changeSettings(HostSettingsChange(sendAudio: on)) }
+    /// The stream window became key or stopped being (StreamClient.viewerWindowKey).
+    package func windowKey(_ key: Bool) { client.viewerWindowKey(key) }
+    /// The clipboard changed while the stream window is key.
+    package func clipboardMayHaveChanged() { client.sendViewerClipboard() }
+    /// Share Clipboard (on unless turned off) and Include Images (off unless turned on): the phones' keys,
+    /// one switch for every host.
+    package static var shareClipboard: Bool {
+        get { StreamClient.clipboardOn }
+        set { UserDefaults.standard.set(newValue, forKey: StreamClient.clipboardKey) }
+    }
+    package static var includeImages: Bool {
+        get { StreamClient.clipboardImagesOn }
+        set { UserDefaults.standard.set(newValue, forKey: StreamClient.clipboardImagesKey) }
+    }
+    /// A host's copy past its 10 minutes is cleared (Platform.Pasteboard.expireWhenDue). Main thread.
+    package static func expireOldClipboard() {
+        #if os(macOS)
+        Platform.Pasteboard.general.expireWhenDue()
+        #endif
+    }
+    /// Share Clipboard or Include Images moved (their keys are StreamClient's, read at each decision).
+    package func clipboardSwitchesChanged() {
+        client.updateClipboardSubscription()
+        if StreamClient.clipboardOn { client.sendViewerClipboard() }
+    }
 
     public func connect(address raw: String) throws {
         let address = try AddressParser.parse(raw).get()
@@ -354,10 +407,16 @@ public final class SillClient: ObservableObject {
         }
         let stats = c.linkStats.map { Stats(fps: $0.fps, frameAgeMs: $0.frameAge?.median, rttMs: $0.rtt?.median,
             frameAgeMaxMs: $0.frameAge?.max, rttMaxMs: $0.rtt?.max, audioBehindMs: $0.soundBehindMs, audioLate: $0.soundLate) }
-        return State(status: c.status, connected: c.connected,
+        var state = State(status: c.status, connected: c.connected,
                      hosts: c.macs.filter { c.excludedHostID == nil || $0.savedID != c.excludedHostID }.map { Host(id: $0.id, name: $0.name, savedID: $0.savedID, route: $0.route.rawValue, os: $0.os) },
                      windows: c.windows, apps: c.apps, activeSource: c.active, videoSize: c.videoSize,
                      hostSettings: c.settings.host, hostInfo: c.macInfo,
                      hostOS: c.macInfo?.os ?? c.settings.host?.os ?? "macos", pairing: pairing, pairingHost: c.homeAsk?.name, stats: stats, reconnect: reconnect)
+        state.soundMuted = c.soundMuted
+        state.hostSound = HostSound(hasSound: c.macHasSound, sendAudio: c.settings.displayed?.sendAudio)
+        state.hostTakesClipboard = ClipboardPolicy.hostTakes(c.hostClipboard)
+        state.hostTakesImages = ClipboardPolicy.hostTakesImages(c.hostClipboard)
+        state.clipboardNote = c.clipboardNote.map { ClipboardNoteText(text: $0.text, warning: $0.warning, at: $0.at) }
+        return state
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 import SillHostCore
 import SillClientCore
 import StreamProtocol
+import SillViewerKit
 
 /// Test hooks, read from the launch arguments like the iOS app's -SillLayout harness. Each does
 /// nothing unless it is passed, so they stay in release builds, where the tests run.
@@ -716,6 +717,7 @@ enum DebugHooks {
         }
         try? menuText.write(to: out.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
         renderGlyphSheet(to: out.appendingPathComponent("glyphs.png"))
+        StreamToolbarPreviews.write(to: out)
         print("Previews written to \(out.path)")
         exit(0)
     }

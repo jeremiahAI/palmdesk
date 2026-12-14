@@ -85,8 +85,13 @@ extension StreamClient {
     /// text goes. The device's own preference, never sent; read at each receipt.
     public static let pasteRightAwayKey = "Sill.pasteRightAway"
     public static var pasteRightAwayOn: Bool {
+        // The Mac viewer sends the clipboard by itself, with no Paste to follow: ⌘V there is the person's.
+        #if os(macOS)
+        return false
+        #else
         let defaults = UserDefaults.standard
         return defaults.object(forKey: pasteRightAwayKey) == nil || defaults.bool(forKey: pasteRightAwayKey)
+        #endif
     }
 
     /// This device's switch, Include Images (the Settings panel's This iPad group, under Paste on ‹Mac›
@@ -163,6 +168,9 @@ extension StreamClient {
         if !took, takes, ClipboardPolicy.looksAtSessionStart(activatedAt: clipboardActivatedAt, now: uptime) {
             lookAtClipboard(why: "the session started")
         }
+        #if os(macOS)
+        if !took, takes, clipboardInFront { sendViewerClipboard() }   // the Mac viewer: at the session's start
+        #endif
     }
 
     /// Subscribes or stops as ClipboardPolicy says for the Mac's word, the switch and this connection.
@@ -247,6 +255,13 @@ extension StreamClient {
             #endif
             return
         }
+        // The Mac viewer: not while its window is behind, past a moment's grace (ViewerClipboard.writes).
+        if !ViewerClipboard.writes(inFront: clipboardInFront, leftFrontAt: clipboardLeftFrontAt, now: uptime) {
+            #if DEBUG
+            print("clipboard: a copy from the Mac not written: its stream window is behind")
+            #endif
+            return
+        }
         let board = Platform.Pasteboard.general
         let options: [Platform.Pasteboard.OptionsKey: Any] = [.localOnly: true, .expirationDate: Date().addingTimeInterval(ClipboardPolicy.deviceExpiry)]
         let wrote: String
@@ -263,7 +278,12 @@ extension StreamClient {
             return
         }
         clipboardHandled = board.changeCount
+        clipboardDealt = board.changeCount
         hideClipboardChip()
+        #if os(macOS)
+        let mac = macName.isEmpty ? "the Mac" : macName
+        showClipboardNote(ViewerClipboard.copiedNote(mac: mac), spoken: ViewerClipboard.copiedNote(mac: mac), warning: false)
+        #endif
         #if DEBUG
         print("clipboard: wrote \(wrote) from the Mac (change \(board.changeCount))")
         #else
@@ -532,3 +552,43 @@ extension StreamClient {
         DispatchQueue.main.asyncAfter(deadline: .now() + lasts, execute: work)
     }
 }
+
+#if os(macOS)
+// MARK: The Mac viewer's clipboard (ViewerSync)
+
+extension StreamClient {
+    /// This Mac's clipboard to the host, when its stream window becomes key and when the clipboard changes
+    /// while it is (ViewerClipboard.sends): text, else an image while Include Images is on and the host takes
+    /// them, fitted off the main thread. Its receipt and notes are the phones' ("Sent to ‹Mac›’s clipboard.
+    /// Press ⌘V there."); nothing presses ⌘V (`pasteRightAwayOn`). Main thread.
+    public func sendViewerClipboard() {
+        guard clipboardInFront else { return }   // only the key stream window's host
+        let board = Platform.Pasteboard.general
+        let count = board.changeCount
+        guard ViewerClipboard.sends(changeCount: count, dealt: clipboardDealt, switchOn: Self.clipboardOn,
+                                    hostClipboard: hostClipboard, connected: connected, types: board.types) else { return }
+        // Not over a receipt still awaited; its own change is dealt with once it comes.
+        if let receipt = clipboardReceipt, !receipt.late { return }
+        clipboardDealt = count
+        if let text = board.string, !text.isEmpty {
+            sendClipboard([text])
+            return
+        }
+        guard ClipboardPolicy.deviceOffersImages(imagesOn: Self.clipboardImagesOn, hostClipboard: hostClipboard),
+              let raw = board.data(forType: "public.png") ?? board.data(forType: "public.tiff") else { return }
+        let away = clipboardAway
+        Self.clipboardDecoding.async {
+            let fitted = ClipboardImage.fitted(raw, max: ClipboardPolicy.imageCap(away: away))
+            DispatchQueue.main.async { [weak self] in self?.sendClipboardImage(fitted, away: away) }
+        }
+    }
+
+    /// The stream window became key, or stopped being: the host's copies are written only while it is, and
+    /// becoming key sends this Mac's clipboard. Main thread.
+    public func viewerWindowKey(_ key: Bool) {
+        clipboardInFront = key
+        clipboardLeftFrontAt = key ? nil : ProcessInfo.processInfo.systemUptime
+        if key { sendViewerClipboard() }
+    }
+}
+#endif

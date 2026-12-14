@@ -98,7 +98,15 @@ import AppKit
     public final class Pasteboard {
         public static let general = Pasteboard()
         public enum OptionsKey: Hashable { case localOnly, expirationDate }
-        private var board: NSPasteboard { .general }
+        /// TEST ONLY: a loopback test (`SILL_TEST_LOOPBACK=1`) may name its own pasteboard
+        /// (`SILL_TEST_PASTEBOARD`, as a `--synthetic` host takes it), so a live check never touches the
+        /// clipboard of the person at the Mac.
+        private let board: NSPasteboard = {
+            let env = ProcessInfo.processInfo.environment
+            guard env["SILL_TEST_LOOPBACK"] == "1", let name = env["SILL_TEST_PASTEBOARD"], !name.isEmpty
+            else { return .general }
+            return NSPasteboard(name: NSPasteboard.Name(name))
+        }()
         public var changeCount: Int { board.changeCount }
         public var hasStrings: Bool { board.availableType(from: [.string]) != nil }
         public var hasImages: Bool { NSImage.canInit(with: board) }
@@ -112,7 +120,34 @@ import AppKit
                 }
                 return item
             }
-            board.clearContents(); board.writeObjects(objects)
+            // .localOnly, as the phones keep it: never to this Mac's other devices by Universal Clipboard.
+            if options[.localOnly] as? Bool == true { board.prepareForNewContents(with: .currentHostOnly) }
+            else { board.clearContents() }
+            board.writeObjects(objects)
+            // NSPasteboard keeps no expiry: Sill clears the copy itself if nothing replaced it (PasteboardExpiry).
+            if let date = options[.expirationDate] as? Date {
+                let expiry = PasteboardExpiry(changeCount: board.changeCount, expires: date)
+                UserDefaults.standard.set(try? JSONEncoder().encode(expiry), forKey: PasteboardExpiry.key)
+                expireWhenDue()
+            }
+        }
+        public var types: [String] { board.types?.map(\.rawValue) ?? [] }
+        public func data(forType type: String) -> Data? { board.data(forType: NSPasteboard.PasteboardType(type)) }
+        /// A host's copy whose time has come is cleared, if nothing was copied since; one still to come is
+        /// looked at again then. At launch and after each write. Main thread.
+        public func expireWhenDue(now: Date = Date()) {
+            let defaults = UserDefaults.standard
+            guard let data = defaults.data(forKey: PasteboardExpiry.key),
+                  let expiry = try? JSONDecoder().decode(PasteboardExpiry.self, from: data) else { return }
+            switch expiry.step(changeCount: board.changeCount, at: now) {
+            case .clear:
+                board.clearContents()
+                defaults.removeObject(forKey: PasteboardExpiry.key)
+            case .forget:
+                defaults.removeObject(forKey: PasteboardExpiry.key)
+            case .wait(let seconds):
+                DispatchQueue.main.asyncAfter(deadline: .now() + seconds + 0.5) { [weak self] in self?.expireWhenDue() }
+            }
         }
     }
     #endif

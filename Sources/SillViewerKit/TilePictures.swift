@@ -10,7 +10,10 @@ import CoreMedia
 @MainActor final class TilePictures: ObservableObject {
     static let shared = TilePictures()
 
-    @Published private var images: [String: NSImage] = [:]
+    /// Bumped when a picture is kept, so tiles draw again; the cache below is filled while they draw, so it
+    /// is not published itself.
+    @Published private(set) var revision = 0
+    private var images: [String: NSImage] = [:]
     private var missing: Set<String> = []
 
     private static var directory: URL? {
@@ -38,8 +41,8 @@ import CoreMedia
 
     /// The session's last keyframe decoded and kept as the device's picture. Nothing when it does not decode
     /// or comes out black: the old picture stays.
-    func keep(_ keyframe: CMSampleBuffer, for id: String) {
-        guard let name = ConnectionList.previewFileName(for: id), let full = VideoDecoder.picture(of: keyframe),
+    func keep(_ keyframe: CMSampleBuffer, for ids: Set<String>) {
+        guard !ids.isEmpty, let full = VideoDecoder.picture(of: keyframe),
               let size = ConnectionList.previewPixels(video: CGSize(width: full.width, height: full.height)),
               let context = CGContext(data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -52,11 +55,17 @@ import CoreMedia
               let small = context.makeImage() else { return }
         let image = NSImage(cgImage: small, size: NSSize(width: CGFloat(size.width) / ConnectionList.previewScale,
                                                          height: CGFloat(size.height) / ConnectionList.previewScale))
-        images[id] = image
-        missing.remove(id)
-        guard let dir = Self.directory,
-              let jpeg = NSBitmapImageRep(cgImage: small).representation(using: .jpeg, properties: [.compressionFactor: 0.72]) else { return }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try? jpeg.write(to: dir.appendingPathComponent(name), options: .atomic)
+        let jpeg = NSBitmapImageRep(cgImage: small).representation(using: .jpeg, properties: [.compressionFactor: 0.72])
+        if let dir = Self.directory, jpeg != nil {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        for id in ids {
+            images[id] = image
+            missing.remove(id)
+            if let dir = Self.directory, let jpeg, let name = ConnectionList.previewFileName(for: id) {
+                try? jpeg.write(to: dir.appendingPathComponent(name), options: .atomic)
+            }
+        }
+        revision += 1
     }
 }

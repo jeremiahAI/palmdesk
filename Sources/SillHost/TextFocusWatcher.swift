@@ -260,7 +260,17 @@ final class TextFocusWatcher {
               let bounds, CFGetTypeID(bounds) == AXValueGetTypeID() else { return nil }
         var rect = CGRect.zero
         guard AXValueGetValue(bounds as! AXValue, .cgRect, &rect) else { return nil }
-        return rect
+        var sel = CFRange()
+        guard AXValueGetValue(range as! AXValue, .cfRange, &sel), sel.length == 0, sel.location > 0 else { return rect }
+        var before = CFRange(location: sel.location - 1, length: 1)
+        guard let previous = AXValueCreate(.cfRange, &before) else { return rect }
+        var text: CFTypeRef?, breakBounds: CFTypeRef?
+        _ = AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString, previous, &text)
+        _ = AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString, previous, &breakBounds)
+        var breakRect = CGRect.zero
+        let measured = breakBounds.map { CFGetTypeID($0) == AXValueGetTypeID() && AXValueGetValue($0 as! AXValue, .cgRect, &breakRect) } ?? false
+        let afterBreak = (text as? String).map { $0 == "\n" || $0 == "\r" || $0 == "\u{2029}" || $0 == "\u{2028}" } ?? false
+        return TextFocusPolicy.caret(rect, afterBreak: afterBreak, breakRect: measured ? breakRect : nil)
     }
 
     private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {

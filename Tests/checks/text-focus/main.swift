@@ -97,5 +97,13 @@ let old = try! JSONDecoder().decode(TextFocus.self, from: Data(#"{"editable":tru
 check(old == text && old.field == nil, "a host without frames still decodes")
 let junk = try! JSONDecoder().decode(TextFocus.self, from: Data(#"{"editable":true,"field":"x"}"#.utf8))
 check(junk == text, "a malformed frame is dropped, the focus kept")
+let line60 = CGRect(x: 10, y: 779, width: 0, height: 13)
+let newline = CGRect(x: 10, y: 779, width: 228, height: 13)
+check(TextFocusPolicy.caret(line60, afterBreak: true, breakRect: newline) == CGRect(x: 10, y: 792, width: 0, height: 13),
+      "a caret after a final newline, reported on the line above, moves down one line")
+check(TextFocusPolicy.caret(line60, afterBreak: false, breakRect: newline) == line60, "a caret after an ordinary character stays")
+check(TextFocusPolicy.caret(CGRect(x: 10, y: 792, width: 0, height: 13), afterBreak: true, breakRect: newline).minY == 792,
+      "a caret already reported on its own line after a break stays")
+check(TextFocusPolicy.caret(line60, afterBreak: true, breakRect: nil) == line60, "an unmeasured break leaves the caret")
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

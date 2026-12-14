@@ -21,6 +21,14 @@ enum TextFocusPolicy {
                                picture: (Double(picture.minX), Double(picture.minY), Double(picture.width), Double(picture.height)))
     }
 
+    /// The caret right after a line break, where Accessibility answers with the line the break ends (an
+    /// empty last line after a final newline, measured in TextEdit 2026-12-14): one line lower, so the
+    /// line being typed on is the one kept above the keyboard. Any other caret is as Accessibility says.
+    static func caret(_ caret: CGRect, afterBreak: Bool, breakRect: CGRect?) -> CGRect {
+        guard afterBreak, let breakRect, abs(breakRect.minY - caret.minY) < 0.5 else { return caret }
+        return caret.offsetBy(dx: 0, dy: caret.height)
+    }
+
     static func takesTextFocus(_ hello: Hello) -> Bool { (hello.textFocus ?? 0) >= TextFocus.generation }
 
     /// What a device is told after its tap: Accessibility's answer when it has one (`ax` nil: the app's

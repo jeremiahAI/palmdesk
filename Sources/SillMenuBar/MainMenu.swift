@@ -53,7 +53,7 @@ enum MainMenu {
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
         // ⌫ with nothing held, off while a text field types (AppDelegate.validateMenuItem), so search keeps it.
-        let forget = edit.addItem(withTitle: "Forget…", action: #selector(AppDelegate.forgetSelected(_:)),
+        let forget = edit.addItem(withTitle: "Forget Device…", action: #selector(AppDelegate.forgetSelected(_:)),
                                   keyEquivalent: String(UnicodeScalar(NSBackspaceCharacter)!))
         forget.keyEquivalentModifierMask = []
         edit.addItem(.separator())

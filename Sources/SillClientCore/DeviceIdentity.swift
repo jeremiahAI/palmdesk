@@ -28,12 +28,13 @@ import StreamProtocol
     /// TEST ONLY: a throwaway device key kept as a file in this folder instead of the Keychain, so a test,
     /// synthetic or dev run never asks for the login keychain (each rebuilt binary is a new signature it would
     /// ask about again). Set by `SILL_TEST_DEVICE_KEY_DIR=<dir>`, or by `SILL_TEST_LOOPBACK=1` in a folder of the
-    /// user's temporary directory; `SillViewer test` and the bare `SillMenuBar --synthetic` set it too. Normal runs
-    /// leave it nil and use the Keychain.
+    /// user's temporary directory, as does a test host's `--synthetic` (the bare `SillMenuBar --synthetic`, whose
+    /// viewer reads it at launch); `SillViewer test` sets it too. Normal runs leave it nil and use the Keychain.
     public static var testKeyDirectory: URL? = {
         let env = ProcessInfo.processInfo.environment
         if let dir = env["SILL_TEST_DEVICE_KEY_DIR"], !dir.isEmpty { return URL(fileURLWithPath: dir, isDirectory: true) }
-        return env["SILL_TEST_LOOPBACK"] == "1" ? defaultTestKeyDirectory : nil
+        let test = env["SILL_TEST_LOOPBACK"] == "1" || CommandLine.arguments.contains("--synthetic")
+        return test ? defaultTestKeyDirectory : nil
     }()
     public static var defaultTestKeyDirectory: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("sill-test-device-key", isDirectory: true)

@@ -70,6 +70,9 @@ public final class SillClient: ObservableObject {
     /// Read only: never creates or changes the host's identity, and never prompts for its key.
     private static let keychainLocalHost: (id: String?, recognition: Data?) = {
         #if os(macOS)
+        // A test run (DeviceIdentity.testKeyDirectory) reads nothing from the login keychain: an unsigned or
+        // rebuilt binary would wait there on the keychain's own prompt, which interactionNotAllowed does not stop.
+        if DeviceIdentity.testKeyDirectory != nil { return (nil, nil) }
         let context = LAContext()
         context.interactionNotAllowed = true
         var key: CFTypeRef?

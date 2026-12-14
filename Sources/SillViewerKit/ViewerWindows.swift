@@ -461,7 +461,7 @@ private struct DevicesView: View {
         .onChange(of: state.addRequests) { _, _ in add() }
         .alert(state.forgetting.map { "Forget “\($0.name)”?" } ?? "", isPresented: Binding(
             get: { state.forgetting != nil }, set: { if !$0 { state.forgetting = nil } }), presenting: state.forgetting) { device in
-            Button("Forget", role: .destructive) {
+            Button("Forget Device", role: .destructive) {
                 if state.selection == device.id { state.selection = nil }
                 ViewerDevices.forget(device, client: client)
             }
@@ -754,11 +754,12 @@ private struct DeviceInspector: View {
                 Text("Select a device").foregroundStyle(.secondary).frame(maxWidth: .infinity)
             }
             Spacer()
-            if let forget {
-                // At the foot, away from Connect: the one action here that removes something.
-                Button(role: .destructive, action: forget.ask) { Label("Forget Device…", systemImage: "trash") }
-                    .buttonStyle(.borderless).foregroundStyle(.red).frame(maxWidth: .infinity)
-                    .disabled(!forget.enabled).help(forget.enabled ? "" : "Disconnect first")
+            if let forget, let device {
+                // At the foot, away from Connect, and neutral as a Mac inspector's is: the red is the confirmation's.
+                Divider()
+                Button("Forget This Device\u{2026}", role: .destructive, action: forget.ask)
+                    .buttonStyle(.bordered).disabled(!forget.enabled)
+                    .help(forget.enabled ? "" : "Disconnect from \(device.name) to forget it.")
             }
         }
         .padding(18)
@@ -941,7 +942,7 @@ private struct StreamWindowView: View {
             }
             if let reconnecting {
                 ReconnectOverlay(host: reconnecting.host, line: reconnecting.line, disconnect: { session.disconnect() })
-                    .transition(.opacity)
+                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeIn(duration: 0.15))))
             } else if client.state.connected {
                 controls.padding(.horizontal, 12)
                     .opacity(reduceMotion || toolbarVisible ? 1 : 0)
@@ -957,21 +958,22 @@ private struct StreamWindowView: View {
                             .font(.system(size: 40, weight: .light)).foregroundStyle(ViewerStyle.muted)
                         Text("Connecting to \(session.name)…").font(.system(size: 17, weight: .semibold))
                         ProgressView().controlSize(.small)
-                        Button("Cancel") { session.window?.close() }.buttonStyle(.plain)
+                        Button("Cancel") { session.window?.close() }.controlSize(.large).keyboardShortcut(.cancelAction)
                     } else {
                         Image(systemName: "network.slash").font(.system(size: 40, weight: .light)).foregroundStyle(ViewerStyle.muted)
-                        Text("Connection ended").font(.system(size: 17, weight: .semibold))
+                        Text(endedTitle).font(.system(size: 17, weight: .semibold))
                         Text(endedLine).font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
                             .multilineTextAlignment(.center).frame(maxWidth: 420)
                         HStack {
                             Button("Reconnect") { session.connect() }.buttonStyle(.borderedProminent).disabled(session.disconnecting)
-                            Button("Close") { session.window?.close() }
-                        }
+                                .keyboardShortcut(.defaultAction)
+                            Button("Close") { session.window?.close() }.keyboardShortcut(.cancelAction)
+                        }.controlSize(.large).padding(.top, 4)
                     }
                 }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.foregroundStyle(ViewerStyle.text).preferredColorScheme(.dark).ignoresSafeArea()
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: reconnecting != nil)
+            .animation(.easeOut(duration: reduceMotion ? 0.15 : 0.2), value: reconnecting != nil)
             .sheet(isPresented: $session.pairing) {
                 PairingSheet(client: client, cancel: { session.pairing = false; session.disconnect() }, submitted: { session.address = $0; session.connecting = true }, initialAddress: session.address)
                     .tint(ViewerStyle.accent).foregroundStyle(.primary)
@@ -984,6 +986,10 @@ private struct StreamWindowView: View {
     private var reconnecting: (host: String, line: String)? {
         guard !client.state.connected, !session.disconnecting, case .trying(let host, let line) = client.state.reconnect else { return nil }
         return (host, line)
+    }
+    private var endedTitle: String {
+        if case .stopped(let host, _) = client.state.reconnect { return "Can\u{2019}t reach \(host)" }
+        return "Connection ended"
     }
     private var endedLine: String {
         if case .stopped(_, let line) = client.state.reconnect { return line }
@@ -1037,34 +1043,38 @@ private struct StreamWindowView: View {
     }
 }
 
-/// Over the last frame while the window reconnects by itself: the frame dims, and one card says to whom and how,
-/// with the one thing to do, Disconnect. The symbol's iterative fill says it is still trying; none with Reduce Motion.
+/// Over the last frame while the window reconnects by itself: the frame dims, and one card says to whom and why,
+/// with the one thing to do, Disconnect. It keeps its height as its line comes and goes.
 private struct ReconnectOverlay: View {
     let host: String
     let line: String
     let disconnect: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var settled = false
     var body: some View {
         ZStack {
             Color.black.opacity(0.55)
             VStack(spacing: 10) {
-                Image(systemName: "wifi")
-                    .font(.system(size: 26, weight: .regular)).foregroundStyle(ViewerStyle.muted)
-                    .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating, isActive: !reduceMotion)
-                    .frame(height: 32)
-                Text("Reconnecting to \(host)").font(.system(size: 15, weight: .semibold))
-                if !line.isEmpty {
-                    Text(line).font(.system(size: 12)).foregroundStyle(ViewerStyle.muted)
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                }
-                Button("Disconnect", action: disconnect).controlSize(.large).padding(.top, 6)
+                ProgressView().controlSize(.small).frame(height: 28)
+                Text("Reconnecting to \(host)\u{2026}").font(.system(size: 15, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                Text(line).font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 34, alignment: .top)
+                    .animation(.easeOut(duration: 0.15), value: line)
+                Button("Disconnect", action: disconnect).controlSize(.large)
                     .keyboardShortcut(.cancelAction)
             }
             .frame(width: 300).padding(.horizontal, 24).padding(.vertical, 22)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(ViewerStyle.stroke, lineWidth: 1) }
             .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .contain)
+            .scaleEffect(settled || reduceMotion ? 1 : 0.97)
+        }
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.2)) { settled = true }
+            AccessibilityNotification.Announcement("Reconnecting to \(host)").post()
         }
     }
 }

@@ -77,8 +77,8 @@ enum ViewerDevices {
     }
     /// Forget's confirmation, under "Forget “‹Name›”?".
     static func forgetMessage(saved: Bool) -> String {
-        saved ? "Its pairing and picture are removed from this Mac. Connecting again takes a new pairing code."
-              : "Its address and picture are removed from this Mac."
+        saved ? "This Mac will remove its pairing and saved preview. To connect again, you\u{2019}ll need a new pairing code."
+              : "This Mac will remove its address and saved preview."
     }
     static func merge(nearby: [ViewerDevice], saved: [ViewerDevice], ownID: String?, allowSelf: Bool) -> [ViewerDevice] {
         var devices: [String: ViewerDevice] = [:]

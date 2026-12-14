@@ -288,7 +288,7 @@ struct HiddenPictureElement: View {
 
 /// While hidden, a small see-through pill on an edge of the picture (ControlsHandlePolicy; Android's
 /// ControlsHandle.kt, the same design). Drag it to any edge and it snaps there, remembered on this device;
-/// idle 3 s it fades. A tap opens a row of Keyboard, Apps, Zoom, Exit Full Screen and Settings; a tap anywhere
+/// idle 3 s it fades. A tap opens a row of Keyboard, Apps, Zoom, Text Size, Exit Full Screen and Settings; a tap anywhere
 /// else closes the row. It sits inside `clear` (the home indicator, the sensor housing). The swipe in from the
 /// left edge and the shake still bring the controls back as before.
 struct ControlsHandle: View {
@@ -307,7 +307,16 @@ struct ControlsHandle: View {
     let settings: () -> Void
 
     @AppStorage(ControlsHandlePolicy.spotKey) private var storedSpot = ""
-    @State private var open = false
+    @State private var open = Self.startsOpen
+
+    /// The harness's `-SillControlsHandleOpen 1`: the handle's row open from the start, for a photo.
+    private static var startsOpen: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "SillControlsHandleOpen")
+        #else
+        false
+        #endif
+    }
     @State private var drag: CGPoint?
     @State private var faded = false
     @State private var touchedAt = Date()

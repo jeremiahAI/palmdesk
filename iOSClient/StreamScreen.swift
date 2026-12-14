@@ -2039,7 +2039,11 @@ struct StreamScreen: View {
     /// modifiers (and the arrows on an iPad, or on an iPhone with Arrow Keys on), as the key row has them.
     private func keysStripFits(hidden: Bool) -> Bool? {
         guard hidden, keyboardShown, let glass = keyboardFrames.frame, panelSize.height > 0 else { return nil }
-        return KeyboardSlide.keysStripFits(room: panelSize.height, keyboard: max(0, panelOnScreen.maxY - glass.minY),
+        // The window's height, not the picture's: in full screen the picture is letterboxed, and what the
+        // strip must leave room for is the screen above the keyboard (Android's rule, on its window).
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds
+        let room = window?.height ?? panelSize.height
+        return KeyboardSlide.keysStripFits(room: room, keyboard: max(0, (window?.maxY ?? panelOnScreen.maxY) - glass.minY),
                                            strip: KeyboardSlide.strip)
     }
 

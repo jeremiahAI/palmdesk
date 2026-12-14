@@ -75,6 +75,12 @@ public final class SillClient: ObservableObject {
         public var desktopDisplays: Int? = nil
         public var desktopDisplay: Int? = nil
         public var locked: LockedMac.Why? = nil
+        /// What covers the stream (LockedMac.Shade, the phones' rule): another user on the host's screen, then
+        /// "Unlocking…" until the picture's first keyframe. Nil while the picture shows, a locked screen's too.
+        public var lockShade: LockedMac.Shade? = nil
+        /// The host is off console and shows this session's own desktop anyway (LockedMac.view): its line goes
+        /// where the link's would.
+        public var lockView = false
         /// The viewer's Stream Settings popover (ViewerSettings): the host's settings with this device's unanswered
         /// picks laid over them (`SettingsLedger.displayed`), which fields still wait for an answer, and why the last
         /// pick went unanswered.
@@ -477,6 +483,8 @@ public final class SillClient: ObservableObject {
         state.sendFiles = c.filesOffering
         state.getFiles = c.filesGetting
         state.filesChip = ViewerFiles.chip(out: c.fileOut, incoming: c.fileIn, host: c.macInfo?.name ?? c.hostName)
+        state.lockShade = c.lockShade
+        state.lockView = c.lockView
         return state
     }
 }

@@ -187,7 +187,7 @@ enum DebugHooks {
         if let look = defaults.string(forKey: "SillAppearance") {
             NSApp.appearance = NSAppearance(named: look.lowercased() == "light" ? .aqua : .darkAqua)
         }
-        // -SillViewerAfter '<s> connect 127.0.0.1:PORT|picker|key up|down|left|right|return|escape|type TEXT|size WxH[; …]':
+        // -SillViewerAfter '<s> connect 127.0.0.1:PORT|pair 127.0.0.1:PORT CODE|picker|settings|key up|down|left|right|return|escape|type TEXT|size WxH[; …]':
         // the viewer driven for the source picker's live check (a stream window to a test host's address, the picker
         // toggled, a key sent to the active stream window, its content size); each step prints the window's number for
         // `screencapture -l`.

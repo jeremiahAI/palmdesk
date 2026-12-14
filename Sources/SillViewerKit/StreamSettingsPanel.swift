@@ -69,10 +69,16 @@ struct ViewerSettings: Equatable {
     var muted = false
     /// Above the rows: the hardware encoder's note, an unanswered pick.
     var callouts: [String] = []
+    /// Under the title while the host counts this connection as away: "Away: Low · Standard" (AwayCopy.headerLine).
+    var awayLine: String?
+    /// While the link cannot carry the quality: the phones' callout, with its "Use Low · Standard" (AwayCopy.callout).
+    var linkCallout: AwayCopy.Callout?
+    /// Under the stream rows' footer: what away from home streams at (AwayCopy.footnote).
+    var awayNote: String?
     var footer: String
 
     init(host: HostSettingsState?, shown: StreamSettings?, pending: Set<SettingsField>, problem: String?,
-         hostName: String, hasSound: Bool, muted: Bool, waitedLong: Bool) {
+         hostName: String, hasSound: Bool, muted: Bool, waitedLong: Bool, remoteAccessOn: Bool = false) {
         self.hostName = hostName
         self.footer = "Applies to every device streaming from \(hostName). The stream restarts for a moment."
         guard let host, let shown else {
@@ -98,6 +104,9 @@ struct ViewerSettings: Equatable {
             callouts.append("\(hostName)’s hardware encoder is busy or not responding, so for now streams run at up to 60 fps at Standard.")
         }
         if let problem { callouts.append(problem) }
+        awayLine = AwayCopy.headerLine(host.away)?.text
+        linkCallout = AwayCopy.callout(link: host.link, away: host.away, mac: hostName)
+        awayNote = AwayCopy.footnote(host.away, mac: hostName, remoteAccessOn: remoteAccessOn)
         prioritizeSpeed = Toggle(on: shown.prioritizeSpeed, enabled: true, pending: pending.contains(.prioritizeSpeed),
                                  note: "Lower latency when \(hostName) is busy, at a softer picture.")
         // Off and impossible on this host: disabled, the reason under it, or no row from a Mac. On, it can
@@ -188,7 +197,11 @@ struct StreamSettingsPanel: View {
                 Spacer()
                 Text(model.hostName).font(.system(size: 12)).foregroundStyle(ViewerStyle.muted).lineLimit(1)
             }
-            .padding(.bottom, 10)
+            .padding(.bottom, model.awayLine == nil ? 10 : 4)
+            if model.phase == .ready, let away = model.awayLine {
+                Label(away, systemImage: "globe").font(.system(size: 12)).foregroundStyle(ViewerStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
+            }
             switch model.phase {
             case .loading:
                 HStack(spacing: 8) {
@@ -217,6 +230,21 @@ struct StreamSettingsPanel: View {
             HStack(alignment: .top, spacing: 7) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 Text(text).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.system(size: 12)).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.bottom, 10)
+        }
+        if let link = model.linkCallout {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: "wifi.exclamationmark").foregroundStyle(.orange).accessibilityHidden(true)
+                    Text(link.text).fixedSize(horizontal: false, vertical: true)
+                }
+                if let button = link.button {
+                    Button(button.title) { change(button.change) }
+                        .controlSize(.small).accessibilityLabel(button.spoken)
+                }
             }
             .font(.system(size: 12)).padding(10).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
@@ -265,6 +293,10 @@ struct StreamSettingsPanel: View {
             if let vdesk = model.virtualDesktop { note(vdesk, top: model.virtualDisplay == nil ? 6 : 2) }
             Text(model.footer).font(.system(size: 11)).foregroundStyle(ViewerStyle.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            if let away = model.awayNote {
+                Text(away).font(.system(size: 11)).foregroundStyle(ViewerStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+            }
             if let send = model.sendAudio {
                 card {
                     toggleRow("Send Audio", send, .sendAudio, beta: true)

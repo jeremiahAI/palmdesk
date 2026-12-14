@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import Combine
-import SillClientCore
+@_spi(iOSApp) import SillClientCore
 import StreamProtocol
 
 enum ViewerStyle {
@@ -211,7 +211,17 @@ enum ViewerStyle {
             session.address = address
             open(device: nil, session: session)
             session.connect()
+        case ("pair", let rest):
+            // "pair ADDRESS CODE": a stream window paired with a test host's code, as the pairing sheet sends it.
+            let words = rest.split(separator: " ").map(String.init)
+            guard words.count == 2 else { break }
+            let session = ViewerSession(device: nil)
+            session.address = words[0]
+            open(device: nil, session: session)
+            session.connecting = true
+            session.client.pair(code: words[1], address: words[0])
         case ("picker", _): target?.pickerOpen.toggle()
+        case ("settings", _): target?.settingsShown.toggle()
         case ("size", let size):
             let wh = size.split(separator: "x").compactMap { Double($0) }
             if wh.count == 2 { target?.window?.setContentSize(NSSize(width: wh[0], height: wh[1])) }
@@ -1069,6 +1079,10 @@ private struct StreamWindowView: View {
     /// Connected a while with no settings from the host: an older one (the popover says to update it).
     @State private var settingsWaitedLong = false
     @State private var dropTargeted = false
+    /// The link's line over time (the phones' LinkLine: at once, 2 s linger, hidden under the picker and the popover)
+    /// and its next look.
+    @State private var linkLine = LinkLine()
+    @State private var linkLineCheck: Task<Void, Never>?
     var body: some View {
         ZStack(alignment: .top) {
             Color.black
@@ -1079,6 +1093,12 @@ private struct StreamWindowView: View {
                     .onContinuousHover { phase in
                         if case .active(let point) = phase, point.y < 100 { revealToolbar() }
                     }
+                // Another user on the host's screen, then "Unlocking…" (LockedMac): over the picture, under the bar.
+                if client.state.connected, let shade = client.state.lockShade {
+                    LockShadeView(shade: shade, hostName: client.state.hostInfo?.name ?? session.name,
+                                  paired: client.state.hostSettings?.sessionPaired, pc: client.state.hostOS == "windows")
+                        .transition(.opacity)
+                }
             }
             if let reconnecting {
                 ReconnectOverlay(host: reconnecting.host, line: reconnecting.line, disconnect: { session.disconnect() })
@@ -1103,9 +1123,14 @@ private struct StreamWindowView: View {
                             .id(chip.id)
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
                     }
+                    if let line = shownStreamLine {
+                        LinkLineView(text: line, lines: linkStatus.streamLineLines)
+                            .transition(.opacity)
+                    }
                 }
                 .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.2), value: client.state.clipboardNote)
                 .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.2), value: client.state.filesChip?.id)
+                .animation(.easeOut(duration: 0.2), value: shownStreamLine)
                 .frame(maxWidth: .infinity)
                 .padding(.top, titlebarHeight + 8)
                 .zIndex(2)
@@ -1136,6 +1161,9 @@ private struct StreamWindowView: View {
             }
         }.foregroundStyle(ViewerStyle.text).preferredColorScheme(.dark).ignoresSafeArea()
             .animation(.easeOut(duration: reduceMotion ? 0.15 : 0.2), value: reconnecting != nil)
+            .animation(.easeOut(duration: 0.2), value: client.state.lockShade)
+            .onChange(of: linkStatus.streamLine, initial: true) { _, _ in updateLinkLine() }
+            .onChange(of: linkLineAllowed) { _, _ in updateLinkLine() }
             .animation(.easeOut(duration: 0.12), value: dropTargeted)
             // Files dropped on the stream go to the host, as Send Files' do (ViewerFiles).
             .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
@@ -1167,7 +1195,28 @@ private struct StreamWindowView: View {
                 if shown { session.pickerOpen = false }
                 revealToolbar()
             }
-            .onDisappear { hideTask?.cancel() }
+            .onDisappear { hideTask?.cancel(); linkLineCheck?.cancel() }
+    }
+    private var linkStatus: ViewerLinkStatus {
+        ViewerLinkStatus(host: client.state.connected ? client.state.hostSettings : nil,
+                         hostName: client.state.hostInfo?.name ?? session.name, lockView: client.state.lockView,
+                         pc: client.state.hostOS == "windows")
+    }
+    /// The line shows while nothing is open over the stream (the phones' rule).
+    private var linkLineAllowed: Bool { !session.pickerOpen && !session.settingsShown }
+    private var shownStreamLine: String? { linkLine.visible ? linkLine.text : nil }
+    /// Runs LinkLine on the report and what is open, says the line once a spell, and looks again at the linger's end.
+    private func updateLinkLine() {
+        if let words = linkLine.update(report: linkStatus.streamLine, allowed: linkLineAllowed, now: ProcessInfo.processInfo.systemUptime) {
+            AccessibilityNotification.Announcement(words).post()
+        }
+        linkLineCheck?.cancel()
+        linkLineCheck = nil
+        guard let at = linkLine.recheckAt else { return }
+        linkLineCheck = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(max(0, at - ProcessInfo.processInfo.systemUptime) + 0.05))
+            if !Task.isCancelled { updateLinkLine() }
+        }
     }
     /// The automatic reconnect under way (SillClient.Reconnect.trying), if any.
     private var reconnecting: (host: String, line: String)? {
@@ -1191,7 +1240,7 @@ private struct StreamWindowView: View {
                       source: SourcePickerModel.label(active: client.state.activeSource, windows: client.state.windows,
                                                       displays: client.state.desktopDisplays, display: client.state.desktopDisplay),
                       sourceIcon: shownIcon, pickerOpen: session.pickerOpen,
-                      rttMs: client.state.stats?.rttMs, exact: $session.exact, capture: $session.capture,
+                      rttMs: client.state.stats?.rttMs, away: linkStatus.away, exact: $session.exact, capture: $session.capture,
                       sound: client.state.hostSound, muted: client.state.soundMuted,
                       settings: settingsModel, settingsShown: $session.settingsShown,
                       filesSend: client.state.sendFiles, filesGet: client.state.getFiles,
@@ -1237,7 +1286,8 @@ private struct StreamWindowView: View {
         let state = client.state
         return ViewerSettings(host: state.hostSettings, shown: state.settingsShown, pending: state.settingsPending,
                               problem: state.settingsProblem, hostName: state.hostInfo?.name ?? session.name,
-                              hasSound: state.hostSound != .none, muted: state.soundMuted, waitedLong: settingsWaitedLong)
+                              hasSound: state.hostSound != .none, muted: state.soundMuted, waitedLong: settingsWaitedLong,
+                              remoteAccessOn: state.hostInfo?.remoteAccess == true)
     }
     private func revealToolbar() {
         toolbarVisible = true

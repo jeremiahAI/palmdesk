@@ -11,6 +11,7 @@ fn main() -> anyhow::Result<()> {
         "no-match",
         "all-apps",
         "all-apps-end",
+        "hide-apps",
         "locked",
         "no-windows",
         "small-window",

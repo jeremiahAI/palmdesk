@@ -75,6 +75,16 @@ pub struct Model {
     pub sections: Vec<Section>,
 }
 
+/// The section a window goes in: its app's bundle ID, or its app's name when
+/// the host sent no bundle ID, so two such apps never share one.
+fn group(w: &Window) -> String {
+    if w.bundle_id.is_empty() {
+        format!("name:{}", w.app_name)
+    } else {
+        w.bundle_id.clone()
+    }
+}
+
 /// Lowercase with the common Latin accents taken off, so "cafe" finds "Café".
 fn fold(s: &str) -> String {
     s.chars()
@@ -123,16 +133,17 @@ impl Model {
         if locked {
             return Self { sections };
         }
-        let mut order: Vec<&str> = Vec::new();
-        let mut by_app: std::collections::HashMap<&str, (&str, Vec<Item>)> = Default::default();
+        let mut order: Vec<String> = Vec::new();
+        let mut by_app: std::collections::HashMap<String, (&str, Vec<Item>)> = Default::default();
         for w in windows {
             if !(matches(&w.title) || matches(&w.app_name)) {
                 continue;
             }
+            let key = group(w);
             by_app
-                .entry(&w.bundle_id)
+                .entry(key.clone())
                 .or_insert_with(|| {
-                    order.push(&w.bundle_id);
+                    order.push(key);
                     (&w.app_name, Vec::new())
                 })
                 .1
@@ -140,15 +151,15 @@ impl Model {
         }
         if let StreamSource::Window { id } = active
             && let Some(shown) = windows.iter().find(|w| w.id == id)
-            && let Some(at) = order.iter().position(|b| *b == shown.bundle_id)
+            && let Some(at) = order.iter().position(|b| *b == group(shown))
         {
             let b = order.remove(at);
             order.insert(0, b);
         }
         for bundle in order {
-            if let Some((name, items)) = by_app.remove(bundle) {
+            if let Some((name, items)) = by_app.remove(&bundle) {
                 sections.push(Section {
-                    id: bundle.into(),
+                    id: bundle,
                     title: name.into(),
                     items,
                 });
@@ -514,5 +525,20 @@ mod tests {
             }]
         );
         assert_eq!(active(&catalog), StreamSource::Window { id: 7 });
+    }
+
+    #[test]
+    fn apps_without_a_bundle_id_keep_their_own_sections() {
+        let mut windows = vec![w(1, "One", "Alpha"), w(2, "Two", "Beta")];
+        for x in &mut windows {
+            x.bundle_id.clear();
+        }
+        let m = Model::new(&windows, &[], StreamSource::Desktop {}, "", false, false);
+        assert_eq!(titles(&m), ["Desktop", "Alpha", "Beta"]);
+        assert!(
+            m.sections
+                .iter()
+                .all(|s| s.id != DESKTOP_ID || s.title == "Desktop")
+        );
     }
 }

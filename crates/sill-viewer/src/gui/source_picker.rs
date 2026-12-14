@@ -243,6 +243,8 @@ struct Panel {
     model: Model,
     focused: Option<Item>,
     hover: Option<Target>,
+    /// Where the left button went down; a click picks only where it went up too.
+    pressed: Option<Target>,
     tracking: bool,
     scroll: i32,
     /// The owner's client area in screen coordinates.
@@ -336,6 +338,19 @@ fn refresh() {
 /// Opens the picker over `owner`'s client area, below its toolbar. Call it
 /// deferred: activating the card deactivates the stream window.
 pub(super) fn open(owner: HWND, content: Content) -> Result<()> {
+    // Still fading out: end that now so the new one opens.
+    let fading = with(|p| {
+        p.closing.then(|| {
+            p.refocus = false;
+            p.scrim
+        })
+    })
+    .flatten();
+    if let Some(scrim) = fading {
+        unsafe {
+            let _ = DestroyWindow(scrim);
+        }
+    }
     if PANEL.with(|p| p.borrow().is_some()) {
         return Ok(());
     }
@@ -380,34 +395,45 @@ pub(super) fn open(owner: HWND, content: Content) -> Result<()> {
             Some(instance.into()),
             None,
         )?;
-        let card = CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TOOLWINDOW,
-            w!("SillPicker"),
-            w!("Choose what to show"),
-            WS_POPUP | WS_CLIPCHILDREN,
-            area.left,
-            area.top,
-            1,
-            1,
-            Some(scrim),
-            None,
-            Some(instance.into()),
-            None,
-        )?;
-        let edit = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            w!("EDIT"),
-            w!(""),
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
-            0,
-            0,
-            1,
-            1,
-            Some(card),
-            Some(HMENU(EDIT_ID as usize as *mut _)),
-            Some(instance.into()),
-            None,
-        )?;
+        // The card and its field; on failure the scrim (owning anything made) goes too.
+        let made = (|| -> Result<(HWND, HWND)> {
+            let card = CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TOOLWINDOW,
+                w!("SillPicker"),
+                w!("Choose what to show"),
+                WS_POPUP | WS_CLIPCHILDREN,
+                area.left,
+                area.top,
+                1,
+                1,
+                Some(scrim),
+                None,
+                Some(instance.into()),
+                None,
+            )?;
+            let edit = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("EDIT"),
+                w!(""),
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+                0,
+                0,
+                1,
+                1,
+                Some(card),
+                Some(HMENU(EDIT_ID as usize as *mut _)),
+                Some(instance.into()),
+                None,
+            )?;
+            Ok((card, edit))
+        })();
+        let (card, edit) = match made {
+            Ok(made) => made,
+            Err(e) => {
+                let _ = DestroyWindow(scrim);
+                return Err(e);
+            }
+        };
         SendMessageW(
             edit,
             WM_SETFONT,
@@ -434,6 +460,7 @@ pub(super) fn open(owner: HWND, content: Content) -> Result<()> {
             model: Model::default(),
             focused: None,
             hover: None,
+            pressed: None,
             tracking: false,
             scroll: 0,
             area,
@@ -532,9 +559,14 @@ pub(super) fn key(msg: &MSG) -> bool {
     if msg.message != WM_KEYDOWN {
         return false;
     }
-    let ours = with(|p| msg.hwnd == p.card || msg.hwnd == p.edit).unwrap_or(false);
-    if !ours {
+    let Some(closing) =
+        with(|p| (msg.hwnd == p.card || msg.hwnd == p.edit).then_some(p.closing)).flatten()
+    else {
         return false;
+    };
+    if closing {
+        // Fading out after a pick or Esc: a second Return must not pick again.
+        return true;
     }
     let vk = VIRTUAL_KEY(msg.wParam.0 as u16);
     let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
@@ -619,6 +651,8 @@ impl Panel {
         } else if !self.focused.as_ref().is_some_and(listed) {
             self.focused = self.model.items().first().map(|i| (*i).clone());
         }
+        // A shorter list (Hide Apps, a window gone) must not leave the view past its end.
+        self.scroll_by(0);
     }
     /// The card's width and height in pixels.
     fn size(&self) -> (i32, i32) {
@@ -1345,10 +1379,25 @@ unsafe extern "system" fn card_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             });
             return LRESULT(0);
         }
+        WM_LBUTTONDOWN => {
+            let (x, y) = point();
+            with(|p| p.pressed = if p.closing { None } else { p.hit(x, y) });
+            unsafe {
+                SetCapture(hwnd);
+            }
+            return LRESULT(0);
+        }
         WM_LBUTTONUP => {
             let (x, y) = point();
+            unsafe {
+                let _ = ReleaseCapture();
+            }
             let target = with(|p| {
+                let pressed = p.pressed.take();
                 let target = p.hit(x, y)?;
+                if p.closing || pressed != Some(target) {
+                    return None;
+                }
                 Some(match target {
                     Target::Tile(i) => {
                         let (w, _) = p.size();
@@ -1496,6 +1545,7 @@ pub fn render_preview(state: &str, out: &std::path::Path) -> Result<()> {
         model: Model::default(),
         focused: None,
         hover: None,
+        pressed: None,
         tracking: false,
         scroll: 0,
         area,
@@ -1512,6 +1562,14 @@ pub fn render_preview(state: &str, out: &std::path::Path) -> Result<()> {
         panel.show_all = true;
         panel.rebuild(true);
         panel.scroll_by(i32::MAX / 2);
+    }
+    if state == "hide-apps" {
+        // Scrolled to the end of All Apps, then Hide Apps: the list must not stay scrolled past its end.
+        panel.show_all = true;
+        panel.rebuild(true);
+        panel.scroll_by(i32::MAX / 2);
+        panel.show_all = false;
+        panel.rebuild(false);
     }
     if state == "focus-moved" {
         panel.step(Move::Down);

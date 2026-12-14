@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import SillHostCore
-import SillClientCore
+@_spi(iOSApp) import SillClientCore
 import StreamProtocol
 
 /// Test hooks, read from the launch arguments like the iOS app's -SillLayout harness. Each does
@@ -178,7 +178,11 @@ enum DebugHooks {
         }
         // The bare binary's viewer keeps a test host's 127.0.0.1 after pairing, as `SillViewer test` does, so its
         // reconnect can be tried against a `SillHost --synthetic --pairing` restarted on this Mac.
-        if CommandLine.arguments.contains("--synthetic") { SillClient.keepsLoopbackForTests = true }
+        // …and a throwaway device key, never the login keychain's (DeviceIdentity.testKeyDirectory).
+        if CommandLine.arguments.contains("--synthetic") {
+            SillClient.keepsLoopbackForTests = true
+            if DeviceIdentity.testKeyDirectory == nil { DeviceIdentity.testKeyDirectory = DeviceIdentity.defaultTestKeyDirectory }
+        }
         // -SillAppearance light|dark: the app's appearance whatever the system's, for screenshots.
         if let look = defaults.string(forKey: "SillAppearance") {
             NSApp.appearance = NSAppearance(named: look.lowercased() == "light" ? .aqua : .darkAqua)

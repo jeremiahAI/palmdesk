@@ -133,7 +133,11 @@ updateLastCheck, updateETag, updateLatestTag and updateLatestURL), and a launch
 argument such as `-maxFPS 60` or `-updateCheck 0` overrides one for one run. A device's change from its Settings panel is saved there too, like a
 menu click; the CLI keeps a device's change until SillHost quits. Test arguments for the bare binary (`.build/release/SillMenuBar`,
 defaults domain `SillMenuBar`; delete it after): `--synthetic` (test pattern,
-off Bonjour; the port is in the "Status: Test Pattern Mode" line),
+off Bonjour; the port is in the "Status: Test Pattern Mode" line; its viewer also keeps a test host's 127.0.0.1
+after pairing, as `SillViewer test` does, so a stream window's reconnect can be tried against a
+`SillHost --synthetic --remote=<port>` with `SILL_TEST_REMOTE_DIR` stopped and started again; it and `SillViewer
+test` use a throwaway device key in `$TMPDIR/sill-test-device-key`, never the login keychain, as does any run with
+`SILL_TEST_LOOPBACK=1`, or `SILL_TEST_DEVICE_KEY_DIR=<dir>` for another folder: DeviceIdentity.testKeyDirectory),
 `-SillLogFile <path>`, `-SillSetAfter '<s> key=value[,key=value][; <s> …]'`,
 `-SillQuitAfter <s>`, `-SillRenderPreviews <dir>` (panes, cards, glyphs,
 menu.txt; no permission needed), and for the Settings window's height

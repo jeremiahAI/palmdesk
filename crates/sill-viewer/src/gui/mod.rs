@@ -104,6 +104,9 @@ const NEXT_DISPLAY: usize = 225;
 const STOP_RECONNECT: usize = 226;
 /// The toolbar's Stream settings button: the host's settings, from here.
 const STREAM_SETTINGS: usize = 250;
+/// The toolbar's Aa (`crate::text_size`), and its menu's entries from Off up.
+const TEXT_SIZE: usize = 251;
+const TEXT_SIZE_PICK: usize = 260;
 /// The reconnect overlay's surface: a child window, because the lost session's
 /// swapchain can keep covering the stream window's own painting.
 const RECONNECT_SURFACE: usize = 227;
@@ -570,6 +573,12 @@ struct App {
     /// The host's last window list, for the source picker.
     picker_catalog: serde_json::Value,
     desktop_active: bool,
+    /// Aa: the scale this window asks the host to size a streamed window at (none: Off), and
+    /// whether a window streams, the only time it applies (`crate::text_size`).
+    text_scale: Option<f64>,
+    window_active: bool,
+    /// `SILL_TEST_TEXT_SIZE` with `,menu`: when to open Aa's menu, once, for a harness photo.
+    text_size_test_menu: Option<Instant>,
     /// The host's sound, its Mute, the clipboard both ways and the note under the toolbar.
     sync: sync::Sync,
     files: files::Files,
@@ -1231,6 +1240,7 @@ impl App {
         let capture = self.capture.clone();
         let stats_path = self.options.stats_file.clone();
         let source = self.source.clone();
+        let text_scale = self.text_scale;
         let hwnd = self.hwnd.0 as usize;
         let cancel_connect = self.cancel_connect.clone();
         self.worker = Some(std::thread::spawn(move || {
@@ -1292,13 +1302,13 @@ impl App {
                             stats,
                         };
                         let initial = *settings.lock().map_err(|_| anyhow::anyhow!("settings poisoned"))?;
-                        let viewport = crate::interaction::viewport(initial.size, initial.dpi);
+                        let viewport = crate::interaction::viewport(initial.size, initial.dpi, text_scale);
                         let options = session::Options {
                             source,
                             initial_messages: prepared.messages,
                             width: viewport.width,
                             height: viewport.height,
-                            scale: viewport.scale.unwrap_or(1.),
+                            scale: viewport.scale,
                             ..Default::default()
                         };
                         let ended = session::run_interactive(
@@ -1633,6 +1643,7 @@ impl App {
             ("Next display (Ctrl+D)", NEXT_DISPLAY),
             ("Shortcuts", MAC),
             ("Exact", EXACT),
+            ("Text size", TEXT_SIZE),
             ("Capture keyboard (Ctrl+left-Alt releases)", CAPTURE),
             ("Stream settings", STREAM_SETTINGS),
             ("Full screen", FULLSCREEN),
@@ -1686,6 +1697,7 @@ impl App {
         self.toolbar_visible = true;
         self.toolbar_visible = false;
         self.speaker_changed();
+        self.text_size_changed();
         self.layout_toolbar(false)
     }
 
@@ -1746,6 +1758,124 @@ impl App {
         }
         self.refresh_stream_panel();
     }
+    /// Aa's Off, by the host's settings and what streams (`text_size::offers_off`).
+    fn text_size_offers_off(&self) -> bool {
+        use crate::stream_settings::{Field, Value1};
+        let host = self.ledger.host.as_ref();
+        let vd = self
+            .ledger
+            .displayed()
+            .and_then(|v| match v.get(&Field::VirtualDisplay) {
+                Some(Value1::Switch(on)) => Some(*on),
+                _ => None,
+            });
+        crate::text_size::offers_off(
+            host.and_then(|h| h.os.as_deref()),
+            vd,
+            self.window_active,
+            host.and_then(|h| h.on_virtual_display),
+        )
+    }
+    fn text_size_why(&self) -> Option<&'static str> {
+        crate::text_size::unavailable(self.window_active, self.link_status.view)
+    }
+    /// Aa's label or availability may have changed: redraw it and update its tooltip.
+    pub(super) fn text_size_changed(&self) {
+        self.invalidate_toolbar_button(TEXT_SIZE);
+        let Some(h) = self.toolbar_button(TEXT_SIZE) else {
+            return;
+        };
+        let mut tip = wide(&crate::text_size::tooltip(
+            self.text_scale,
+            self.text_size_offers_off(),
+            self.text_size_why(),
+        ));
+        let tool = TTTOOLINFOW {
+            cbSize: std::mem::size_of::<TTTOOLINFOW>() as u32,
+            hwnd: self.toolbar_panel,
+            uId: h.0 as usize,
+            lpszText: windows::core::PWSTR(tip.as_mut_ptr()),
+            ..Default::default()
+        };
+        unsafe {
+            smsg(
+                self.tooltip,
+                TTM_UPDATETIPTEXTW,
+                WPARAM(0),
+                LPARAM((&tool as *const TTTOOLINFOW) as isize),
+            );
+        }
+    }
+    /// Aa's menu under its button: Off (where offered) and the scales, the current one
+    /// ticked; while it can't apply, its scale and why, greyed.
+    fn text_size_menu(&mut self) -> Result<()> {
+        use crate::text_size::*;
+        let Some(button) = self.toolbar_button(TEXT_SIZE) else {
+            return Ok(());
+        };
+        let offers_off = self.text_size_offers_off();
+        let at = position(self.text_scale, offers_off);
+        unsafe {
+            let cleanup = PopupMenu(CreatePopupMenu()?);
+            let menu = cleanup.0;
+            if let Some(why) = self.text_size_why() {
+                for line in [format!("Text size: {}", title(at)), why.to_string()] {
+                    AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, PCWSTR(wide(&line).as_ptr()))?;
+                }
+            } else {
+                for (i, d) in detents(offers_off).into_iter().enumerate() {
+                    let flags = if d == at {
+                        MF_STRING | MF_CHECKED
+                    } else {
+                        MF_STRING
+                    };
+                    // The id names the entry by its place among all six, Off first.
+                    let index = if offers_off { i } else { i + 1 };
+                    AppendMenuW(
+                        menu,
+                        flags,
+                        TEXT_SIZE_PICK + index,
+                        PCWSTR(wide(&title(d)).as_ptr()),
+                    )?;
+                }
+            }
+            let mut r = RECT::default();
+            GetWindowRect(button, &mut r)?;
+            self.release();
+            self.menu_open = true;
+            let hwnd = self.hwnd;
+            let point = POINT {
+                x: r.left,
+                y: r.bottom + self.theme.d(4.),
+            };
+            effects::defer(move || {
+                popup(hwnd, cleanup.0, Some(point));
+                drop(cleanup);
+            });
+        }
+        Ok(())
+    }
+    /// A pick from Aa's menu, by its place among Off and the five scales.
+    fn pick_text_size(&mut self, index: usize) {
+        let Some(d) = crate::text_size::detents(true).get(index).copied() else {
+            return;
+        };
+        let scale = crate::text_size::scale_at(d);
+        if scale == self.text_scale {
+            return;
+        }
+        self.text_scale = scale;
+        tracing::info!(?scale, "text size");
+        self.text_size_changed();
+        if let Ok(s) = self.settings.lock().map(|s| *s)
+            && !s.size.contains(&0)
+        {
+            let dpi = unsafe { GetDpiForWindow(self.hwnd) } as f64 / 96.;
+            self.send(Command::Viewport(crate::interaction::viewport(
+                s.size, dpi, scale,
+            )));
+        }
+    }
     fn toolbar_button(&self, id: usize) -> Option<HWND> {
         self.toolbar
             .iter()
@@ -1801,6 +1931,7 @@ impl App {
             if shows_display { 56 } else { 0 },
             78,
             56,
+            40,
             28,
             28,
             28,
@@ -2474,6 +2605,8 @@ impl App {
             sync::MUTE_MENU => self.toggle_mute(),
             sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
             STREAM_SETTINGS => self.stream_settings()?,
+            TEXT_SIZE => self.text_size_menu()?,
+            TEXT_SIZE_PICK..=265 => self.pick_text_size(id - TEXT_SIZE_PICK),
             FULLSCREEN => self.fullscreen()?,
             CAPTURE => {
                 if self.capture.load(Ordering::Acquire) {
@@ -2721,6 +2854,9 @@ impl App {
             self.status_catalog(&catalog);
             let displays = crate::desktop::Displays::from_catalog(&catalog);
             let active = crate::desktop::desktop_active(&catalog);
+            // Aa applies only while a window streams, and not in the off-console view.
+            self.window_active = catalog["active"].get("window").is_some();
+            self.text_size_changed();
             let moved =
                 self.displays.as_ref().map(|d| d.current) != displays.as_ref().map(|d| d.current);
             if moved && self.displays.is_some() && displays.is_some() && ui::animations() {
@@ -2934,6 +3070,10 @@ impl App {
                     if self.frame == [0, 0] {
                         self.toolbar_seen = Instant::now();
                         self.show_toolbar(true)?;
+                        if crate::text_size::test_hook().is_some_and(|(_, menu)| menu) {
+                            self.text_size_test_menu =
+                                Some(Instant::now() + std::time::Duration::from_secs(4));
+                        }
                     }
                     let resized = self.frame != size;
                     self.frame = size;
@@ -3003,6 +3143,7 @@ impl App {
                     Event::Settings(v) => {
                         if let Some(state) = crate::stream_settings::HostState::parse(&v) {
                             let refused = self.ledger.receive(state);
+                            self.text_size_changed();
                             if let Some(field) = refused.first() {
                                 self.settings_problem = Some(format!(
                                     "{} kept its {} as it was.",
@@ -3885,6 +4026,24 @@ impl App {
                 ),
                 FULLSCREEN => t.icon(dc, "\u{e740}", r, 14., p.text),
                 sync::SPEAKER => self.draw_speaker(dc, r, bg),
+                TEXT_SIZE => {
+                    let color = if self.text_size_why().is_some() {
+                        p.muted
+                    } else if self.text_scale.is_some() {
+                        p.accent
+                    } else {
+                        p.text
+                    };
+                    t.text(
+                        dc,
+                        &crate::text_size::label(self.text_scale),
+                        r,
+                        12.,
+                        600,
+                        color,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
+                }
                 STREAM_SETTINGS => t.icon(
                     dc,
                     "\u{e9e9}",
@@ -4308,8 +4467,13 @@ impl App {
                         && point.x >= 0
                         && point.x < self.settings.lock().map(|s| s.size[0]).unwrap_or(0) as i32;
                     let panel = stream_panel::is_open();
-                    if top || self.menu_open || source_picker::is_open() || panel {
+                    let test = crate::text_size::test_hook().is_some();
+                    if top || self.menu_open || source_picker::is_open() || panel || test {
                         self.toolbar_seen = Instant::now();
+                    }
+                    if self.text_size_test_menu.is_some_and(|at| Instant::now() >= at) {
+                        self.text_size_test_menu = None;
+                        self.text_size_menu()?;
                     }
                     if self.ledger.expire(sill_core::wire::now()) || panel {
                         self.refresh_stream_panel();
@@ -4412,7 +4576,7 @@ impl App {
                         .map_err(|_| anyhow::anyhow!("settings poisoned"))?;
                     if !s.size.contains(&0) {
                         let dpi = unsafe { GetDpiForWindow(self.hwnd) } as f64 / 96.;
-                        self.send(Command::Viewport(crate::interaction::viewport(s.size, dpi)));
+                        self.send(Command::Viewport(crate::interaction::viewport(s.size, dpi, self.text_scale)));
                     }
                 }
             }
@@ -5017,6 +5181,9 @@ fn run_window(
         displays: None,
         picker_catalog: serde_json::Value::Null,
         desktop_active: false,
+        text_scale: crate::text_size::test_hook().map(|(s, _)| s).unwrap_or(None),
+        window_active: false,
+        text_size_test_menu: None,
         sync,
         files: files::Files::new(),
         link_status: status::Status::default(),

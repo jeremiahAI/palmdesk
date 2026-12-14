@@ -159,6 +159,8 @@ pub struct HostState {
     pub link: Option<crate::link_status::Link>,
     /// Whether this session's key is the host's own: only then do keys reach a locked screen.
     pub session_paired: Option<bool>,
+    /// Whether the running stream is on the Mac's virtual display (`stream.onVirtualDisplay`), for Aa's Off.
+    pub on_virtual_display: Option<bool>,
 }
 impl HostState {
     pub fn parse(v: &Value) -> Option<Self> {
@@ -196,6 +198,7 @@ impl HostState {
             away: crate::link_status::Away::parse(v),
             link: crate::link_status::Link::parse(v),
             session_paired: v["sessionPaired"].as_bool(),
+            on_virtual_display: v["stream"]["onVirtualDisplay"].as_bool(),
         })
     }
 }

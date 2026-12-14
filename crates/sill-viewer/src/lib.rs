@@ -11,6 +11,7 @@ pub mod keymap;
 pub mod pair;
 pub mod session;
 pub mod stream_settings;
+pub mod text_size;
 pub mod video;
 
 #[cfg(windows)]

@@ -97,7 +97,7 @@ pub struct Options {
     pub fps: u32,
     pub width: f64,
     pub height: f64,
-    pub scale: f64,
+    pub scale: Option<f64>,
     pub source: String,
     pub png: Option<PathBuf>,
     pub script: Vec<Step>,
@@ -115,7 +115,7 @@ impl Default for Options {
             fps: 60,
             width: 1280.,
             height: 720.,
-            scale: 1.,
+            scale: Some(1.),
             source: "desktop".into(),
             png: None,
             script: vec![],
@@ -462,7 +462,7 @@ where
     let mut viewport = Viewport {
         width: options.width,
         height: options.height,
-        scale: Some(options.scale),
+        scale: options.scale,
         fps: Some(options.fps),
         local_cursor: Some(true),
     };

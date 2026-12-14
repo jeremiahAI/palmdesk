@@ -447,12 +447,12 @@ impl ApplyResult {
     }
 
     /// Whether this result is about the build now running: the new one if it was installed,
-    /// the old one if it came back.
+    /// the old one if it came back. A failed rollback is shown whichever build is running.
     pub fn concerns(&self, running_label: &str) -> bool {
-        if self.outcome == "installed" {
-            self.to == running_label
-        } else {
-            self.from == running_label
+        match self.outcome.as_str() {
+            "installed" => self.to == running_label,
+            "rolled_back" => self.from == running_label,
+            _ => true,
         }
     }
 
@@ -695,6 +695,8 @@ mod tests {
         );
         assert!(rb.concerns("0.1.0 (11)"));
         assert!(!rb.concerns("0.2.0 (12)"));
+        let failed = ApplyResult { outcome: "failed".into(), from: "unknown".into(), ..rb.clone() };
+        assert!(failed.concerns("0.2.0 (12)"));
         let same = ApplyResult {
             from: "0.1.0 (1)".into(),
             to: "0.1.0 (3)".into(),

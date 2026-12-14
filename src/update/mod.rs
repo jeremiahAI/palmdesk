@@ -184,14 +184,15 @@ mod host_worker {
         if saved.seen_result_token.as_deref() == Some(res.token.as_str()) {
             return None;
         }
-        saved.seen_result_token = Some(res.token.clone());
-        let _ = saved.save(data_dir);
-        if !res.concerns(&running_label()) {
-            // Left over from an update to a build that has since been replaced (a reinstall).
-            return None;
-        }
         // The service copied the download before installing it, so the user-side copy is spent.
         let _ = fs::remove_dir_all(data_dir.join("update"));
+        if !res.concerns(&running_label()) {
+            // Not about this build: a host that is about to be replaced (a rollback in progress),
+            // or a reinstall since. Leave it unseen for the build it is about.
+            return None;
+        }
+        saved.seen_result_token = Some(res.token.clone());
+        let _ = saved.save(data_dir);
         let (line, ok) = res.status_line();
         if ok {
             Some(State::Installed(line))

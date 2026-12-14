@@ -287,6 +287,10 @@ enum ViewerStyle {
             if value == "off" { target?.textScale = nil } else if let scale = Double(value), TextScale.scales.contains(scale) {
                 target?.textScale = scale
             }
+        case ("record", let value):
+            // "record start" or "record stop": Start Recording from the toolbar's menu, or a click on the light.
+            guard let client = target?.client else { break }
+            if value == "stop" { client.stopRecording() } else { client.startRecording() }
         case ("place", _):
             // "place away": the window to the screen corner farthest from the pointer, so a pointer
             // that wanders by sends no moves to the host.
@@ -1375,6 +1379,12 @@ private struct StreamWindowView: View {
                             .id(chip.id)
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
                     }
+                    // The recording's note, after it ends: where the movie went.
+                    if let note = client.state.recordingNote {
+                        let movies = client.state.recordingMovies
+                        RecordingNoteChip(note: note, show: movies.isEmpty ? nil : { RecordControl.show(movies) })
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
+                    }
                     if let line = shownStreamLine {
                         LinkLineView(text: line, lines: linkStatus.streamLineLines)
                             .transition(.opacity)
@@ -1382,6 +1392,7 @@ private struct StreamWindowView: View {
                 }
                 .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.2), value: client.state.clipboardNote)
                 .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.2), value: client.state.filesChip?.id)
+                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.2), value: client.state.recordingNote)
                 .animation(.easeOut(duration: 0.2), value: shownStreamLine)
                 .frame(maxWidth: .infinity)
                 .padding(.top, titlebarHeight + 8)
@@ -1449,6 +1460,8 @@ private struct StreamWindowView: View {
             }
             .onChange(of: session.hostMenusOpen) { _, _ in revealToolbar() }
             .onChange(of: session.gesturesOpen) { _, _ in revealToolbar() }
+            // The recording's count and light keep the toolbar shown: it is the one sign that this Mac records.
+            .onChange(of: recordingShown) { _, _ in revealToolbar() }
             .onDisappear { hideTask?.cancel(); linkLineCheck?.cancel() }
     }
     private var linkStatus: ViewerLinkStatus {
@@ -1503,6 +1516,7 @@ private struct StreamWindowView: View {
                       gestures: TrackpadGestures.menuEnabled(connected: client.state.connected, hostGestures: client.state.hostGestures,
                                                              generation: TrackpadGesture.generation),
                       gesturesOpen: session.gesturesOpen,
+                      recording: ViewerRecording(state: client.state, recordSound: client.recordSound),
                       actions: .init(showSources: { session.pickerOpen.toggle() },
                                      setMuted: { session.setMuted($0) }, setHostSendsAudio: { client.setHostSendsAudio($0) },
                                      changeSettings: { client.changeSettings($0) },
@@ -1512,7 +1526,10 @@ private struct StreamWindowView: View {
                                      hostMenus: { session.popUpHostMenus(under: $0) },
                                      hostMenusAnchor: { session.hostMenusAnchor = $0 },
                                      gestures: { session.popUpGestures(under: $0) },
-                                     gesturesAnchor: { session.gesturesAnchor = $0 }))
+                                     gesturesAnchor: { session.gesturesAnchor = $0 },
+                                     startRecording: { client.startRecording() }, stopRecording: { client.stopRecording() },
+                                     setRecordSound: { client.recordSound = $0 },
+                                     showRecordings: { RecordControl.show(client.state.recordingMovies) }))
     }
     private var hostName: String { client.state.hostInfo?.name ?? session.name }
     /// The shown window's app icon, for the Source button; nil for the Desktop.
@@ -1560,7 +1577,14 @@ private struct StreamWindowView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            if !toolbarHovered && !session.pickerOpen && !session.settingsShown && !session.hostMenusOpen && !session.gesturesOpen { toolbarVisible = false }
+            if !toolbarHovered && !session.pickerOpen && !session.settingsShown && !session.hostMenusOpen && !session.gesturesOpen && !recordingShown { toolbarVisible = false }
+        }
+    }
+    /// The recording counts, waits for its picture or records: its light is in the toolbar.
+    private var recordingShown: Bool {
+        switch client.state.recording.phase {
+        case .counting, .starting, .recording: return true
+        case .idle, .finishing: return false
         }
     }
 }

@@ -112,7 +112,7 @@ extension StreamClient {
     public func startRecording() {
         noteAction()
         guard recordingRow == .start else { return }
-        guard RecordingPolicy.startAllowed(freeBytes: SillDocuments.availableCapacity()) else {
+        guard RecordingPolicy.startAllowed(freeBytes: Self.recordingSpace()) else {
             showRecordingNote(RecordingPolicy.Copy.noSpace(device: Self.deviceWord), warning: true)
             return
         }
@@ -146,7 +146,11 @@ extension StreamClient {
     private func recordingOne() {
         let folder: URL
         do {
+            #if os(macOS)
+            folder = try ViewerRecordings.make()
+            #else
             folder = try SillDocuments.make(.recordings)
+            #endif
         } catch {
             stopRecording(.writerFailed(RecordingPolicy.Copy.writerReason(domain: (error as NSError).domain, code: (error as NSError).code,
                                                                           description: error.localizedDescription, device: Self.deviceWord)))
@@ -154,8 +158,10 @@ extension StreamClient {
         }
         var setup = StreamRecorder.Setup(folder: folder, start: Date(), withSound: recordsSound)
         setup.device = Self.deviceWord
+        #if !os(macOS)
         setup.protect = { SillDocuments.protect($0, in: .recordings) }
-        setup.freeSpace = { SillDocuments.availableCapacity() }
+        #endif
+        setup.freeSpace = { Self.recordingSpace() }
         let rec = StreamRecorder(setup)
         let generation = recordingGeneration
         rec.onEvent = { [weak self] event in self?.recordingEvent(event, generation: generation) }
@@ -324,8 +330,15 @@ extension StreamClient {
             if self.recording.phase == .finishing, self.recorder == nil { self.recording = RecordingStatus() }
             var failure = outcome.failure
             if case .writerFailed = ending { failure = nil }   // its own words already
+            #if os(macOS)
+            let note = RecordingPolicy.Copy.note(ending, movies: outcome.movies.count, failure: failure, device: Self.deviceWord,
+                                                 mac: mac, macTakesAsks: takesAsks, place: ViewerRecordings.place,
+                                                 leftWhy: ViewerRecordings.sleepWords)
+            self.recordingMovies = outcome.movies
+            #else
             let note = RecordingPolicy.Copy.note(ending, movies: outcome.movies.count, failure: failure, device: Self.deviceWord,
                                                  mac: mac, macTakesAsks: takesAsks)
+            #endif
             #if DEBUG
             print("recording: \(outcome.movies.count) movie(s) \(outcome.movies.map(\.lastPathComponent))\(outcome.failure.map { ", the writer: \($0)" } ?? "")")
             #endif
@@ -366,6 +379,14 @@ extension StreamClient {
     /// decision 4) and the device's lock end the recording (rule 8).
     private func observeRecordingEndings() {
         removeRecordingObservers()
+        #if os(macOS)
+        // The Mac viewer: switching apps or hiding Sill goes on recording (the light stays in the stream window's
+        // toolbar); the Mac's sleep ends it, as the session would end soon after.
+        let workspace = NSWorkspace.shared.notificationCenter
+        recordingSleepObserver = workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.stopRecording(.leftScreen)
+        }
+        #else
         let center = NotificationCenter.default
         recordingObservers.append(center.addObserver(forName: Platform.Application.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.stopRecording(.leftScreen)
@@ -379,11 +400,25 @@ extension StreamClient {
                                                      queue: .main) { [weak self] _ in
             self?.stopRecording(.deviceLocked)
         })
+        #endif
     }
 
     private func removeRecordingObservers() {
         recordingObservers.forEach { NotificationCenter.default.removeObserver($0) }
         recordingObservers = []
+        #if os(macOS)
+        if let recordingSleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(recordingSleepObserver) }
+        recordingSleepObserver = nil
+        #endif
+    }
+
+    /// The free space where the movies go: Movies on a Mac, Documents on the phones (RecordingPolicy.space).
+    static func recordingSpace() -> Int64? {
+        #if os(macOS)
+        ViewerRecordings.availableCapacity()
+        #else
+        SillDocuments.availableCapacity()
+        #endif
     }
 
     private func announceRecording(_ text: String) {

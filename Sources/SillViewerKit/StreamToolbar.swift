@@ -4,8 +4,8 @@ import SwiftUI
 import StreamProtocol
 
 /// The stream window's toolbar, from plain values so its states can be drawn without a session
-/// (`StreamToolbarPreviews`): Source, Keys, Text Size (Aa), Capture Keyboard, the host's sound, Stream Settings, Full Screen,
-/// the round trip and Disconnect.
+/// (`StreamToolbarPreviews`): Source, Keys, Text Size (Aa), Capture Keyboard, the host's sound, Stream Settings, Files, Record,
+/// Full Screen, the round trip and Disconnect.
 struct StreamToolbar: View {
     struct Actions {
         var showSources: () -> Void = {}
@@ -24,6 +24,11 @@ struct StreamToolbar: View {
         /// The Gestures pull-down (ViewerGestures), under the view it is given, and that view once drawn.
         var gestures: (NSView) -> Void = { _ in }
         var gesturesAnchor: (NSView) -> Void = { _ in }
+        /// Recording the stream (RecordControl).
+        var startRecording: () -> Void = {}
+        var stopRecording: () -> Void = {}
+        var setRecordSound: (Bool) -> Void = { _ in }
+        var showRecordings: () -> Void = {}
     }
     let hostName: String
     /// What is shown ("Desktop", "Mail — Inbox"), on the Source button that opens the picker (SourcePicker).
@@ -50,6 +55,8 @@ struct StreamToolbar: View {
     /// The host takes gestures (its window list's `gestures`): the Gestures pull-down shows, lit while open.
     var gestures = false
     var gesturesOpen = false
+    /// Record and its light (RecordControl); nil draws none.
+    var recording: ViewerRecording? = nil
     var actions = Actions()
 
     var body: some View {
@@ -85,8 +92,12 @@ struct StreamToolbar: View {
             SoundControl(hostName: hostName, sound: sound, muted: muted, actions: actions)
             StreamSettingsButton(model: settings, shown: $settingsShown, change: actions.changeSettings, setMuted: actions.setMuted)
             FilesControl(hostName: hostName, send: filesSend, get: filesGet, actions: actions)
+            if let recording {
+                RecordControl(model: recording, hostName: hostName, start: actions.startRecording, stop: actions.stopRecording,
+                              setRecordSound: actions.setRecordSound, showFolder: actions.showRecordings)
+            }
             Button(action: actions.fullScreen) { Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Full Screen")
-            LinkChip(rttMs: rttMs, away: away)
+            LinkChip(rttMs: rttMs, away: away).fixedSize()
             Button(action: actions.disconnect) { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Disconnect").accessibilityLabel("Disconnect")
         }.buttonStyle(.borderless).padding(.horizontal, 18).padding(.vertical, 12)
             .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
@@ -220,11 +231,16 @@ public enum StreamToolbarPreviews {
     @MainActor public static func write(to dir: URL) {
         let host = "Studio"
         func toolbar(_ sound: HostSound, muted: Bool, rtt: Int = 4, away: AwayQuality? = nil,
-                     files: FilePolicy.Offering = .hidden, textSize: ViewerTextSize? = nil) -> some View {
+                     files: FilePolicy.Offering = .hidden, textSize: ViewerTextSize? = nil,
+                     recording: ViewerRecording? = ViewerRecording(row: .start, soundRow: .shown)) -> some View {
             StreamToolbar(hostName: host, source: "Safari \u{2014} Sill", sourceIcon: nil, rttMs: rtt,
                           away: AwayCopy.headerLine(away), exact: .constant(false), capture: .constant(false),
                           sound: sound, muted: muted, settings: settings(.sending), settingsShown: .constant(false),
-                          filesSend: files, filesGet: files, textSize: textSize)
+                          filesSend: files, filesGet: files, textSize: textSize, recording: recording)
+        }
+        func recording(_ phase: RecordingPolicy.Phase, seconds: Double? = nil, bytes: Int64 = 0, minutesLeft: Int? = nil) -> some View {
+            toolbar(.sending, muted: false, recording: ViewerRecording(status: RecordingStatus(phase: phase, seconds: seconds, bytes: bytes,
+                                                                                              minutesLeft: minutesLeft), row: .stop, soundRow: .shown))
         }
         // Fake signals: away from home with every device away (the away quality runs), away with a device at home,
         // and a link that cannot carry Pro (the host suggests Balanced).
@@ -309,6 +325,14 @@ public enum StreamToolbarPreviews {
                                                                written: written, since: 1, asked: phase != .asking), host: pc)
         }
         let shots: [(String, AnyView)] = [
+            ("toolbar-record-idle", AnyView(toolbar(.sending, muted: false))),
+            ("toolbar-record-count", AnyView(recording(.counting(2)))),
+            ("toolbar-record-starting", AnyView(recording(.starting))),
+            ("toolbar-record-on", AnyView(recording(.recording, seconds: 42, bytes: 126_000_000))),
+            ("toolbar-record-low", AnyView(recording(.recording, seconds: 3_723, bytes: 1_400_000_000, minutesLeft: 4))),
+            ("note-recording-saved", AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false)
+                RecordingNoteChip(note: RecordingNote(text: RecordingPolicy.Copy.note(.stop, movies: 1, failure: nil, device: "Mac", mac: host,
+                    macTakesAsks: true, place: ViewerRecordings.place) ?? "", warning: false), show: {}) })),
             ("toolbar-sound", AnyView(toolbar(.sending, muted: false))),
             ("toolbar-muted", AnyView(toolbar(.sending, muted: true))),
             ("toolbar-send-audio-off", AnyView(toolbar(.off, muted: false))),

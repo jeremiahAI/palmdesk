@@ -102,7 +102,9 @@ impl session::Observer for LiveObserver {
             | session::Event::Apps(_)
             | session::Event::Settings(_) => {}
             | session::Event::Files(_)
-            | session::Event::Menu(_) => {}
+            | session::Event::Menu(_)
+            | session::Event::Recording(_)
+            | session::Event::Recorded(_) => {}
         }
         Ok(())
     }

@@ -19,6 +19,7 @@ mod sync;
 pub mod status;
 pub mod stream_panel;
 mod files;
+mod record;
 pub mod this_pc;
 mod ui;
 mod zoom;
@@ -608,6 +609,7 @@ struct App {
     sync: sync::Sync,
     host_menus: host_menus::Menus,
     files: files::Files,
+    record: record::Record,
     /// The link's line under the toolbar and a locked host's cover (`status`).
     link_status: status::Status,
     /// The window's zoom of the picture and its level's pill (`zoom`).
@@ -1801,6 +1803,7 @@ impl App {
             ("Shortcuts", MAC),
             ("Exact", EXACT),
             ("Text size", TEXT_SIZE),
+            ("Record", record::RECORD),
             ("Capture keyboard (Ctrl+left-Alt releases)", CAPTURE),
             ("Stream settings", STREAM_SETTINGS),
             ("Full screen", FULLSCREEN),
@@ -2090,6 +2093,7 @@ impl App {
             78,
             56,
             40,
+            if self.commands.is_some() { self.record_width() } else { 0 },
             28,
             28,
             28,
@@ -2810,6 +2814,8 @@ impl App {
             sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
             STREAM_SETTINGS => self.stream_settings()?,
             TEXT_SIZE => self.text_size_menu()?,
+            record::RECORD => self.record_click()?,
+            record::RECORD_START..=record::RECORD_SHOW => self.record_command(id),
             TEXT_SIZE_PICK..=TEXT_SIZE_PICK_LAST => self.pick_text_size(id - TEXT_SIZE_PICK),
             FULLSCREEN => self.fullscreen()?,
             CAPTURE => {
@@ -3315,6 +3321,7 @@ impl App {
                     if self.frame == [0, 0] {
                         self.toolbar_seen = Instant::now();
                         self.show_toolbar(true)?;
+                        self.record_first_frame();
                         if crate::text_size::test_hook().is_some_and(|(_, menu)| menu) {
                             self.text_size_test_menu =
                                 Some(Instant::now() + std::time::Duration::from_secs(4));
@@ -3410,6 +3417,8 @@ impl App {
                         }
                     }
                     Event::Files(state) => self.files_event(state)?,
+                    Event::Recording(shown) => self.record_event(shown)?,
+                    Event::Recorded(outcome) => self.recorded_event(outcome),
                     Event::Menu(v) => self.host_menus_event(v)?,
                 },
                 UiEvent::Ended(g, ended) if g == self.generation => {
@@ -3440,6 +3449,7 @@ impl App {
                     self.commands = None;
                     self.sync_end();
                     self.files_end();
+                    self.record.shown = crate::recording::Shown::IDLE;
                     self.status_end();
 
                     self.layout_toolbar(false)?;
@@ -4274,6 +4284,7 @@ impl App {
                 ),
                 FULLSCREEN => t.icon(dc, "\u{e740}", r, 14., p.text),
                 sync::SPEAKER => self.draw_speaker(dc, r, bg),
+                record::RECORD => self.draw_record(dc, r, bg),
                 TEXT_SIZE => {
                     let color = if self.text_size_why().is_some() {
                         p.muted
@@ -4690,6 +4701,8 @@ impl App {
                 self.layout()?;
             }
             WM_SETTINGCHANGE => self.update_theme()?,
+            // PBT_APMSUSPEND: a recording is closed before this PC sleeps.
+            WM_POWERBROADCAST if w.0 == 4 => self.record_suspend(),
             INPUT_STATE_MESSAGE => {
                 return Ok(Some(LRESULT(
                     (self.frame != [0, 0]) as isize
@@ -4765,6 +4778,7 @@ impl App {
                     self.gesture_tick();
                     self.sync_tick();
                     self.files_tick();
+                    self.record_tick()?;
                     self.status_tick();
                     let over_toolbar = self.toolbar_visible && {
                         let mut r = RECT::default();
@@ -4784,7 +4798,9 @@ impl App {
                         && point.x < self.settings.lock().map(|s| s.size[0]).unwrap_or(0) as i32;
                     let panel = stream_panel::is_open();
                     let test = crate::text_size::test_hook().is_some();
-                    if top || self.menu_open || source_picker::is_open() || panel || test {
+                    // A recording's light stays in view while it runs.
+                    let recording = self.recording();
+                    if top || self.menu_open || source_picker::is_open() || panel || test || recording {
                         self.toolbar_seen = Instant::now();
                     }
                     if self.text_size_test_menu.is_some_and(|at| Instant::now() >= at) {
@@ -5518,6 +5534,7 @@ fn run_window(
         text_size_test_menu: None,
         sync,
         files: files::Files::new(),
+        record: record::Record::new(),
         host_menus: Default::default(),
         link_status: status::Status::default(),
         zoom: zoom::Zoom::default(),

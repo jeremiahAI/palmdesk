@@ -107,6 +107,8 @@ pub struct Options {
     pub send_files: Vec<PathBuf>,
     /// Headless: Get Files once the host gives them (its Open dialog answers), waiting for the end.
     pub get_files: bool,
+    /// Headless: record the stream (`--record-at`), waiting for its end.
+    pub record: Option<crate::recording::Headless>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -122,6 +124,7 @@ impl Default for Options {
             initial_messages: vec![],
             send_files: vec![],
             get_files: false,
+            record: None,
         }
     }
 }
@@ -366,6 +369,8 @@ pub enum Command {
     GetFiles,
     /// The files chip's Cancel, Save or Decline.
     Files(crate::transfer::Button),
+    /// Start Recording, Stop, Cancel, or an ending the window saw (this PC going to sleep).
+    Record(crate::recording::Control),
     Redraw,
     RecreateDevice,
     Disconnect,
@@ -407,6 +412,10 @@ pub enum Event {
     Files(crate::transfer::State),
     /// Kind 24: the host's menus, a top level or an answer.
     Menu(serde_json::Value),
+    /// The recording's count or light, at each change and once a second.
+    Recording(crate::recording::Shown),
+    /// A recording ended (or couldn't start): its note and its movies.
+    Recorded(crate::recording::Outcome),
 }
 pub trait Observer {
     fn event(&mut self, event: Event) -> Result<()>;
@@ -506,6 +515,11 @@ where
     let initial_messages = options.initial_messages;
     let (g, n, r) = (gap.clone(), received.clone(), rtt.clone());
     let sound = interactive.as_ref().and_then(|ui| ui.sound.clone());
+    // While a recording takes the sound, kind 43 also goes to the loop, whatever Mute says.
+    let record_sound = Arc::new(AtomicBool::new(false));
+    let rs = record_sound.clone();
+    // Its own queue, so the sound never takes the frames' places in `incoming`.
+    let (sound_in, mut recorded_sound) = mpsc::channel::<Message>(256);
     tasks.0.push(tokio::spawn(async move {
         for message in initial_messages {
             if incoming.send(Ok(message)).await.is_err() {
@@ -517,6 +531,9 @@ where
                 Ok(m) => {
                     if m.kind == kind::AUDIO {
                         // A full queue drops sound rather than holding the picture back.
+                        if rs.load(Ordering::Relaxed) {
+                            let _ = sound_in.try_send(m.clone());
+                        }
                         if let Some(s) = &sound {
                             let _ = s.try_send(m.payload);
                         }
@@ -542,7 +559,9 @@ where
         Ok(())
     }));
     // Preflight's Hello (prepare) already went, offering sound for the stream window it hands to.
-    let plays = preflight || interactive.as_ref().is_some_and(|ui| ui.sound.is_some());
+    let plays = preflight
+        || interactive.as_ref().is_some_and(|ui| ui.sound.is_some())
+        || options.record.is_some_and(|r| r.sound);
     let hello_message = Message::json(kind::HELLO, &hello(plays))?;
     let hello_payload: serde_json::Value = serde_json::from_slice(&hello_message.payload)?;
     if !preflight {
@@ -584,7 +603,11 @@ where
     let mut headless_send = options.send_files;
     let mut headless_get = options.get_files;
     let mut ready_at: Option<f64> = None;
-    loop {
+    let mut recorder: Option<crate::recording::Recorder> = None;
+    let mut recording_shown = crate::recording::Shown::IDLE;
+    let mut headless_record = options.record;
+    // The loop's every way out, an error's included, comes back here so the recording is closed.
+    let looped: Result<()> = async { loop {
         let elapsed = began.elapsed().as_secs_f64();
         if !ready && elapsed > 10. {
             bail!("no window list in 10 s");
@@ -613,7 +636,7 @@ where
                 }
                 // Yield to the receiver between script steps, even without an explicit wait.
                 tokio::task::yield_now().await;
-            } else if !(transfers.busy() || !headless_send.is_empty() || headless_get) {
+            } else if !(transfers.busy() || !headless_send.is_empty() || headless_get || headless_record.is_some() || recorder.is_some()) {
                 break;
             }
         }
@@ -662,12 +685,20 @@ where
                         crate::transfer::Button::Decline=>transfers.decline(),
                         crate::transfer::Button::ShowInFolder=>{},
                     },
+                    Some(Command::Record(crate::recording::Control::Start{sound}))=>if ready && recorder.is_none() {
+                        match crate::recording::Recorder::start(&host.name,sound,params.clone()) {
+                            Ok(r)=>{record_sound.store(sound,Ordering::Relaxed);recorder=Some(r);},
+                            Err(note)=>recorded(&mut interactive,crate::recording::Outcome{note:Some(note),movies:vec![]})?,
+                        }
+                    },
+                    Some(Command::Record(crate::recording::Control::End(ending)))=>end_recording(&mut recorder,ending,&record_sound,&mut interactive)?,
                     Some(Command::SendAudio)=>if ready {
                         settings_token+=1;
                         send(&tx,Message::json(kind::CHANGE_SETTINGS,&serde_json::json!({"token":settings_token,"sendAudio":true}))?).await?;
                     },
                 }
             },
+            Some(m)=recorded_sound.recv()=>if let Some(r)=recorder.as_mut(){r.audio(&m.payload,m.timestamp);},
             m=rx.recv()=>{
                 let m=m.context("session reader stopped")??;
                 match m.kind {
@@ -686,15 +717,27 @@ where
                         transfers.catalog(&catalog);ready_at.get_or_insert(elapsed);
                         if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Catalog(catalog))?;}
                     },
-                    kind::PARAMETER_SETS=>if let Ok(p)=Parameters::parse(&m.payload) && params.as_ref()!=Some(&p) {decoder.configure(&p)?;params=Some(p);need_key=true;},
+                    kind::PARAMETER_SETS=>if let Ok(p)=Parameters::parse(&m.payload) && params.as_ref()!=Some(&p) {
+                        if let Some(r)=recorder.as_mut(){r.parameters(&p);}
+                        decoder.configure(&p)?;params=Some(p);need_key=true;
+                    },
                     kind::FRAME=>{
                         if let Some(s)=selection.as_mut(){s.video_received=true;}
+                        // A frame the reader dropped breaks the chain, the recording's too.
+                        let gapped=gap.swap(false,Ordering::Relaxed);
+                        // Every frame goes to a recording, whatever the decoder makes of it.
+                        if let Some(r)=recorder.as_mut() {
+                            let lost=gapped && r.gap().keyframe;
+                            if r.frame(&m.payload,m.timestamp,m.keyframe).keyframe || lost {
+                                send(&tx,Message::new(kind::KEYFRAME_REQUEST,vec![])).await?;keyframe_requests+=1;
+                            }
+                        }
                         second_frames+=1;ages.push(((wire::now()-m.timestamp)*1000.).max(0.) as i32);
                         times.hello_first_frame_ms.get_or_insert(elapsed*1000.);
                         if m.keyframe {times.first_keyframe_ms.get_or_insert(elapsed*1000.);}
                         // Hosts emit nothing on static screens. Only actual queue loss
                         // or decode failure invalidates the reference chain over TCP.
-                        if gap.swap(false,Ordering::Relaxed) {need_key=true;decoder.reset();decoder_resets+=1;recovery.interrupted(elapsed);}
+                        if gapped {need_key=true;decoder.reset();decoder_resets+=1;recovery.interrupted(elapsed);}
                         if need_key && !m.keyframe {continue;}
                         let Some(p)=&params else {continue;};
                         let start=Instant::now();let result=p.frame(&m.payload).and_then(|mut bytes|{if need_key {let mut all=p.annex_b();all.append(&mut bytes);bytes=all;}decoder.decode(&bytes,m.timestamp)});
@@ -727,12 +770,38 @@ where
                 }
                 send(&tx,Message::new(kind::PING,began.elapsed().as_secs_f64().to_be_bytes().to_vec())).await?;
                 if recovery.ask(elapsed,streaming,rtt.load(Ordering::Relaxed) as f64){send(&tx,Message::new(kind::KEYFRAME_REQUEST,vec![])).await?;keyframe_requests+=1;}
+                if let Some(h)=headless_record && ready && elapsed>=h.at {
+                    match recorder.as_ref().map(|r|r.shown()) {
+                        None=>match crate::recording::Recorder::start(&host.name,h.sound,params.clone()) {
+                            Ok(r)=>{record_sound.store(h.sound,Ordering::Relaxed);recorder=Some(r);},
+                            Err(note)=>{eprintln!("recording note: {note}");headless_record=None;},
+                        },
+                        Some(s) if s.seconds.is_some_and(|t|t>=h.seconds)=>{
+                            headless_record=None;
+                            end_recording(&mut recorder,crate::recording::Ending::Stop,&record_sound,&mut interactive)?;
+                        },
+                        Some(_)=>{},
+                    }
+                }
+                if let Some(r)=recorder.as_mut() {
+                    if r.tick().keyframe {send(&tx,Message::new(kind::KEYFRAME_REQUEST,vec![])).await?;keyframe_requests+=1;}
+                    if let Some(ending)=r.ended().cloned() {headless_record=None;end_recording(&mut recorder,ending,&record_sound,&mut interactive)?;}
+                }
+                let shown=recorder.as_ref().map_or(crate::recording::Shown::IDLE,|r|r.shown());
+                // The light's text changes once a second; the rest at once.
+                if shown.phase!=recording_shown.phase || shown.light()!=recording_shown.light() {
+                    match interactive.as_mut() {
+                        Some(ui)=>ui.observer.event(Event::Recording(shown.clone()))?,
+                        None=>eprintln!("recording: {:?} {}",shown.phase,shown.light()),
+                    }
+                    recording_shown=shown;
+                }
             },
             _=second.tick()=>{
                 let (age,max_age)=sample(&mut ages);let (round,max_round)=sample(&mut rtts);if max_round>=0{rtt.store(max_round as u64,Ordering::Relaxed);}
                 let mut stats=serde_json::json!({"fps":second_frames,"frameAgeMs":age,"frameAgeMaxMs":max_age,"rttMs":round,"rttMaxMs":max_round,"device":crate::identity::computer_name()});second_frames=0;
                 // Test only: report recording as an iPhone does while it records, to check a host's notice.
-                if std::env::var_os("SILL_TEST_RECORDING").is_some(){stats["recording"]=true.into();}
+                if std::env::var_os("SILL_TEST_RECORDING").is_some() || recording_shown.reports() {stats["recording"]=true.into();}
                 send(&tx,Message::json(kind::CLIENT_STATS,&stats)?).await?;
                 if let Some(ui)=interactive.as_mut(){
                     ui.observer.event(Event::Stats(LiveStats {
@@ -782,7 +851,14 @@ where
                 || last_decoded_at.elapsed() < Duration::from_secs(30),
             "no decoded frame for 30 s"
         );
+    } #[allow(unreachable_code)] Ok(()) }.await;
+    // The session's end, however it came, closes the movie and says where it went.
+    if recorder.is_some()
+        && let Err(e) = end_recording(&mut recorder, crate::recording::Ending::SessionEnded, &record_sound, &mut interactive)
+    {
+        tracing::warn!("recording: {e:#}");
     }
+    looped?;
     // A FIFO barrier ensures all scripted input has actually reached the socket before teardown.
     drop(tx);
     tokio::time::timeout(Duration::from_secs(5), &mut tasks.0[0]).await???;
@@ -802,6 +878,33 @@ where
 }
 
 /// `plays`: this session has somewhere to play the host's sound, so the Hello offers it.
+/// A recording's end: its movies closed, and the note shown (or printed, headless).
+fn end_recording(
+    recorder: &mut Option<crate::recording::Recorder>,
+    ending: crate::recording::Ending,
+    record_sound: &AtomicBool,
+    interactive: &mut Option<Interactive<'_>>,
+) -> Result<()> {
+    let Some(r) = recorder.take() else { return Ok(()) };
+    record_sound.store(false, Ordering::Relaxed);
+    let outcome = r.finish(ending);
+    recorded(interactive, outcome)
+}
+fn recorded(interactive: &mut Option<Interactive<'_>>, outcome: crate::recording::Outcome) -> Result<()> {
+    match interactive.as_mut() {
+        Some(ui) => {
+            ui.observer.event(Event::Recording(crate::recording::Shown::IDLE))?;
+            ui.observer.event(Event::Recorded(outcome))
+        }
+        None => {
+            if let Some(note) = &outcome.note {
+                eprintln!("recording note: {note}");
+            }
+            eprintln!("recording movies: {:?}", outcome.movies);
+            Ok(())
+        }
+    }
+}
 fn hello(plays: bool) -> Hello {
     Hello {
         protocol: Some(1),

@@ -75,7 +75,10 @@ impl App {
     }
     pub(super) fn files_end(&mut self) {
         self.files.state = None;
-        self.hide_chip();
+        // A recording's note, saved as the session ended, stays to be read.
+        if self.files.shown.as_ref().is_none_or(|(c, _)| c.id != super::record::CHIP_ID) {
+            self.hide_chip();
+        }
     }
     pub(super) fn files_event(&mut self, state: State) -> Result<()> {
         let shown_before = self
@@ -217,7 +220,7 @@ impl App {
 
     // MARK: The chip
 
-    fn show_chip(&mut self, chip: Chip) {
+    pub(super) fn show_chip(&mut self, chip: Chip) {
         if self.files.surface.is_invalid() || self.reconnecting.is_some() {
             return;
         }
@@ -516,6 +519,10 @@ fn show_in_folder(kept: &[PathBuf]) {
     let mut explorer = std::process::Command::new("explorer.exe");
     match kept {
         [one] => explorer.raw_arg(format!("/select,\"{}\"", one.display())),
+        // A recording's parts are side by side: their folder.
+        [first, ..] if first.parent().is_some_and(|f| f == crate::recording::folder()) => {
+            explorer.arg(crate::recording::folder())
+        }
         _ => explorer.arg(transfer::downloads()),
     };
     if let Err(e) = explorer.spawn() {

@@ -666,6 +666,140 @@ check(PencilSettings.ignoreFingersFootnote == "While Apple Pencil touches the sc
       && PencilSettings.brushOutlineFootnote == "While Apple Pencil hovers, shows the drawing app’s own brush outline under it.", "the words under them")
 check(PenStrokes.palmLinger == 0.5, "the half second the palm rule's words say")
 
+// MARK: A desktop viewer's tablet pen (TabletPen)
+
+do {
+    // Tilt back to angles: every lean and direction the Mac host maps to tilt comes back as it was sent.
+    for alt in stride(from: 0.05, through: Double.pi / 2 - 0.05, by: 0.2) {
+        for az in stride(from: -3.0, through: 3.0, by: 0.5) {
+            let t = PenTablet.tilt(altitude: alt, azimuth: az)
+            guard let back = TabletPen.angles(tiltX: t.x, tiltY: t.y) else { check(false, "no angles for \(t)"); continue }
+            check(abs(back.altitude - alt) < 1e-9, "altitude \(alt) came back \(back.altitude)")
+            let again = PenTablet.tilt(altitude: back.altitude, azimuth: back.azimuth)
+            check(abs(again.x - t.x) < 1e-9 && abs(again.y - t.y) < 1e-9, "tilt \(t) came back \(again)")
+            check(abs(atan2(sin(back.azimuth - az), cos(back.azimuth - az))) < 1e-9, "azimuth \(az) came back \(back.azimuth)")
+        }
+    }
+    let upright = TabletPen.angles(tiltX: 0, tiltY: 0)
+    check(upright.map { near($0.altitude, .pi / 2) && $0.azimuth == 0 } == true, "no tilt is upright: \(String(describing: upright))")
+    check(TabletPen.angles(tiltX: 1, tiltY: 1).map { near($0.altitude, 0) } == true, "a tilt past 1 is flat, never NaN")
+    check(TabletPen.angles(tiltX: .nan, tiltY: 0) == nil, "a tilt that is no number gives no angles")
+    check(TabletPen.reading(x: 0.5, y: 0.5, pressure: 1.7, tiltX: 0, tiltY: 0, time: 0).pressure == 1, "pressure held to 1")
+    check(TabletPen.reading(x: 0.5, y: 0.5, pressure: nil, tiltX: 0, tiltY: 0, time: 0).pressure == nil, "a hover has no pressure")
+
+    func r(_ x: Double, _ p: Double? = nil, at time: Double) -> PenStrokes.Reading {
+        TabletPen.reading(x: x, y: 0.5, pressure: p, tiltX: 0.3, tiltY: 0, time: time)
+    }
+    func phases(_ route: TabletPen.Route) -> [String]? { if case .pen(let m) = route { return m.map(\.phase) } else { return nil } }
+
+    // A stroke as a pen: hover, down, drags with their times, up, then the leave.
+    var pen = TabletPen()
+    check(pen.proximity(entering: true, eraser: false).isEmpty, "coming into range sends nothing by itself")
+    let hover = pen.hover(r(0.1, 0.9, at: 1), penMode: true)
+    check(phases(hover) == ["hover"], "a hover: \(hover)")
+    if case .pen(let m) = hover { check(m[0].samples?[0].p == nil && m[0].samples?[0].t == nil, "a hover carries no pressure or time") }
+    let down = pen.down(r(0.2, 0.25, at: 2), penMode: true)
+    check(phases(down) == ["down"], "the down: \(down)")
+    if case .pen(let m) = down { check(m[0].samples?[0].p == 0.25 && m[0].samples?[0].t == nil && m[0].samples?[0].alt != nil, "the down's pressure and angles, no time") }
+    check(pen.down(r(0.2, 0.3, at: 2.001), penMode: true) == .pen([]), "a second down without an up sends nothing")
+    check(pen.hover(r(0.2, at: 2.002), penMode: true) == .pen([]), "a hover while the tip is down is stale")
+    let drag = pen.drag([r(0.3, 0.5, at: 2.0042), r(0.4, 0.75, at: 2.0083)])
+    if case .pen(let m) = drag {
+        check(m.count == 1 && m[0].phase == "move" && m[0].samples?.map(\.p) == [0.5, 0.75], "the drags as one move: \(m)")
+        check(m[0].samples?.map(\.t) == [4.2, 8.3], "each drag's time since the down: \(String(describing: m[0].samples?.map(\.t)))")
+    } else { check(false, "a pen stroke's drag went as the mouse") }
+    check(pen.drag((0..<70).map { r(0.5, 0.5, at: 3 + Double($0) / 100) }) == .pen(PenStrokes.moves((0..<70).map { r(0.5, 0.5, at: 3 + Double($0) / 100) }, since: 2)),
+          "a long batch splits into moves of 32 at most")
+    let up = pen.up(r(0.4, 0.75, at: 2.0125))
+    if case .pen(let m) = up {
+        check(m.map(\.phase) == ["up"] && m[0].samples?[0].p == nil && m[0].samples?[0].t == 12.5, "the up, no pressure, its time: \(m)")
+    } else { check(false, "a pen stroke's up went as the mouse") }
+    check(pen.stroke == nil && pen.told, "after the up, the host still has the pen in range")
+    check(pen.proximity(entering: false, eraser: false).map(\.phase) == ["leave"], "leaving range: the leave")
+    check(pen.proximity(entering: false, eraser: false).isEmpty, "a second leaving sends nothing")
+    check(pen.gone().isEmpty, "gone with nothing told sends nothing")
+
+    // Pen mode off, or a host that takes no pen: everything is the mouse, and nothing is ever told.
+    var mouse = TabletPen()
+    _ = mouse.proximity(entering: true, eraser: false)
+    check(mouse.hover(r(0.1, at: 1), penMode: false) == .mouse, "a hover without pen mode is the mouse's")
+    check(mouse.down(r(0.1, 0.5, at: 1), penMode: false) == .mouse, "a down without pen mode is the mouse's")
+    check(mouse.drag([r(0.2, 0.5, at: 1.1)]) == .mouse && mouse.hover(r(0.2, at: 1.15), penMode: true) == .mouse, "its drags, and hovers meanwhile, are the mouse's")
+    check(mouse.up(r(0.2, at: 1.2)) == .mouse, "its up is the mouse's")
+    check(!mouse.told && mouse.gone().isEmpty, "the host never heard of a pen")
+    check(mouse.drag([r(0.2, 0.5, at: 2)]) == .mouse && mouse.up(r(0.2, at: 2)) == .mouse, "a drag or an up with no down is the mouse's")
+
+    // The mode is fixed as the tip lands: switched off mid-stroke, the stroke ends as a pen's; switched on, as the mouse's.
+    var fixed = TabletPen()
+    _ = fixed.proximity(entering: true, eraser: false)
+    _ = fixed.down(r(0.1, 0.5, at: 1), penMode: true)
+    check(fixed.hover(r(0.1, at: 1.05), penMode: false) == .pen([]), "pen mode off mid-stroke: a stale hover still goes nowhere")
+    check(phases(fixed.up(r(0.1, at: 1.1))) == ["up"], "pen mode off mid-stroke: the up still goes as a pen's")
+    _ = fixed.down(r(0.1, 0.5, at: 2), penMode: false)
+    check(fixed.up(r(0.1, at: 2.1)) == .mouse, "pen mode on mid-stroke: the up still goes as the mouse's")
+
+    // The eraser end is the mouse (the wire has no eraser); the tip, back in range, is a pen again.
+    var eraser = TabletPen()
+    _ = eraser.proximity(entering: true, eraser: true)
+    check(eraser.hover(r(0.1, at: 1), penMode: true) == .mouse && eraser.down(r(0.1, 0.5, at: 1), penMode: true) == .mouse, "the eraser goes as the mouse")
+    check(eraser.up(r(0.1, at: 1.1)) == .mouse && eraser.proximity(entering: false, eraser: true).isEmpty, "its up too, and its leaving says nothing")
+    _ = eraser.proximity(entering: true, eraser: false)
+    check(phases(eraser.down(r(0.1, 0.5, at: 2), penMode: true)) == ["down"], "the tip after the eraser is a pen")
+
+    // Taken away: a stroke under way is cancelled, then the leave; leaving range mid-stroke the same.
+    var taken = TabletPen()
+    _ = taken.proximity(entering: true, eraser: false)
+    _ = taken.down(r(0.1, 0.5, at: 1), penMode: true)
+    check(taken.gone().map(\.phase) == ["cancel", "leave"], "gone mid-stroke: cancel, then leave")
+    check(taken.stroke == nil && !taken.told && taken.cancelled, "after it, the stroke is cancelled")
+    check(taken.drag([r(0.2, 0.5, at: 1.05)]) == .pen([]) && taken.hover(r(0.2, at: 1.06), penMode: true) == .pen([]),
+          "the cancelled stroke's drags and hovers say nothing, as the pen or the mouse")
+    check(taken.up(r(0.1, at: 1.1)) == .pen([]) && !taken.cancelled, "and its up neither; then it is over")
+    check(phases(taken.hover(r(0.2, at: 1.2), penMode: true)) == ["hover"], "the next hover goes as a pen's")
+    var lost = TabletPen()
+    _ = lost.proximity(entering: true, eraser: false)
+    _ = lost.down(r(0.1, 0.5, at: 1), penMode: true)
+    _ = lost.gone()   // its up went to another window
+    _ = lost.proximity(entering: false, eraser: false)
+    _ = lost.proximity(entering: true, eraser: false)
+    check(!lost.cancelled && phases(lost.hover(r(0.2, at: 2), penMode: true)) == ["hover"], "back in range after a lost up: hovers go again")
+    _ = taken.down(r(0.1, 0.5, at: 2), penMode: true)
+    check(taken.proximity(entering: false, eraser: false).map(\.phase) == ["cancel", "leave"], "out of range mid-stroke: cancel, then leave")
+    var hoverOnly = TabletPen()
+    _ = hoverOnly.proximity(entering: true, eraser: false)
+    _ = hoverOnly.hover(r(0.1, at: 1), penMode: true)
+    check(hoverOnly.gone().map(\.phase) == ["leave"], "gone while hovering: the leave alone")
+
+    // Away from the picture: a hover told before leaves; a stroke under way goes on (clamped) and says no leave.
+    var away = TabletPen()
+    _ = away.proximity(entering: true, eraser: false)
+    _ = away.hover(r(0.1, at: 1), penMode: true)
+    check(away.away().map(\.phase) == ["leave"] && away.away().isEmpty, "a hover off the picture: the leave, once")
+    check(phases(away.hover(r(0.1, at: 1.1), penMode: true)) == ["hover"], "back on the picture: a hover again")
+    _ = away.down(r(0.1, 0.5, at: 1.2), penMode: true)
+    check(away.away().isEmpty && away.stroke == .pen, "off the picture mid-stroke: nothing, the stroke goes on")
+
+    // No proximity seen: which end is near is unknown, so it is the mouse (an eraser never draws).
+    var unknown = TabletPen()
+    check(unknown.hover(r(0.1, at: 1), penMode: true) == .mouse && unknown.down(r(0.1, 0.5, at: 1), penMode: true) == .mouse,
+          "a tablet point before any proximity is the mouse's")
+    check(unknown.up(r(0.1, at: 1.1)) == .mouse && !unknown.told, "to its up, and the host never heard of a pen")
+
+    // What the viewer sends, the Mac host takes as a pen with the tilt it was read with.
+    var round = TabletPen()
+    _ = round.proximity(entering: true, eraser: false)
+    var tablet = PenTablet()
+    var posts: [Post] = []
+    for route in [round.hover(r(0.1, at: 1), penMode: true), round.down(r(0.2, 0.4, at: 2), penMode: true),
+                  round.drag([r(0.3, 0.6, at: 2.01)]), round.up(r(0.3, at: 2.02))] {
+        if case .pen(let m) = route { for input in m { posts += tablet.take(input, from: ipad, now: 2) } }
+    }
+    for input in round.gone() { posts += tablet.take(input, from: ipad, now: 3) }
+    check(!tablet.inProximity && !tablet.tipDown, "the host's pen is up and out of range after the viewer's stroke")
+    check(posts.contains { if case .move(_, let point) = $0 { return point.tipDown && near(point.pressure, 0.6) && abs(point.tiltX - 0.3) < 1e-3 } else { return false } },
+          "the host posts the drag at its pressure and the tablet's own tilt: \(posts)")
+}
+
 // MARK: Random sessions against a model
 
 /// SplitMix64: the same sessions every run.

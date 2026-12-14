@@ -12,7 +12,9 @@ final class StreamView: NSView, NSTextInputClient {
     private var lastViewport: Viewport?
     /// Aa's scale (TextSizeControl): sent in every viewport, nil to leave the host's window alone.
     var textScale: Double? { didSet { if textScale != oldValue { sendViewport() } } }
-    private var videoSize = CGSize.zero
+    private(set) var videoSize = CGSize.zero
+    /// A drawing tablet's pen (StreamView+Pen): its stroke under way and whether the host has it in range.
+    var pen = TabletPen()
     private var cursor = NSCursor.arrow
     private var pointer: CGPoint?
     private var keys = ViewerKeys()
@@ -27,11 +29,11 @@ final class StreamView: NSView, NSTextInputClient {
     private var trackpad = TrackpadCapture()
     /// While zoomed in the view follows the pointer (ViewerZoom's "Following the pointer"): this Mac's
     /// mouse in the view, for the edge push, and the host's own pointer, to keep in sight.
-    private var localMouse: CGPoint?
-    private var followHost = false
+    var localMouse: CGPoint?
+    var followHost = false
     private var followTimer: Timer?
     private var lastTick: CFTimeInterval = 0
-    private var stopped = false
+    private(set) var stopped = false
     private var pendingTextKey: NSEvent?
     private var composing = false
     private var markedSelection = NSRange(location: 0,length: 0)
@@ -158,6 +160,7 @@ final class StreamView: NSView, NSTextInputClient {
     }
     func stop() {
         guard !stopped else { return }
+        penGone()
         stopped = true
         if let keyframe = decoder.lastKeyframe, !pictureIDs.isEmpty { TilePictures.shared.keep(keyframe, for: pictureIDs) }
         followTimer?.invalidate(); followTimer = nil
@@ -178,7 +181,7 @@ final class StreamView: NSView, NSTextInputClient {
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }; closeObserver = nil
         guard let window, !stopped else { releaseKeys(); removeTap(); return }
         focusObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,object: window,queue: .main) { [weak self] _ in
-            self?.releaseKeys(); self?.trackpad = TrackpadCapture()   // its touches' ends may go elsewhere now
+            self?.releaseKeys(); self?.trackpad = TrackpadCapture(); self?.penGone()   // its touches' ends may go elsewhere now
         }
         // The window's owner (ViewerWindows) disconnects the session, which stops the view once the tile's
         // picture is taken (takePicture, then willDisconnect); the closing window only lets go of input now.
@@ -217,7 +220,7 @@ final class StreamView: NSView, NSTextInputClient {
     }
     /// The picture at fit, and where it is drawn at the window's zoom: every point sent to the host maps through the latter.
     private var fitRect: CGRect { ViewerGeometry.rect(in: bounds,video: videoSize) }
-    private var pictureRect: CGRect { zoom.rect(fit: fitRect,bounds: bounds) }
+    var pictureRect: CGRect { zoom.rect(fit: fitRect,bounds: bounds) }
     override func resetCursorRects() { addCursorRect(pictureRect.intersection(bounds),cursor: cursor) }
     override func cursorUpdate(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
@@ -225,7 +228,7 @@ final class StreamView: NSView, NSTextInputClient {
     }
     private func zoomChanged() { needsLayout = true; window?.invalidateCursorRects(for: self) }
     override func mouseExited(with event: NSEvent) { localMouse = nil }
-    private func startFollowing() {
+    func startFollowing() {
         guard followTimer == nil, zoom.zoomed, !stopped else { return }
         lastTick = CACurrentMediaTime()
         let timer = Timer(timeInterval: 1.0/60, repeats: true) { [weak self] _ in self?.followTick() }
@@ -278,6 +281,7 @@ final class StreamView: NSView, NSTextInputClient {
         ViewerGeometry.fraction(convert(event.locationInWindow,from: nil),rect: pictureRect,clamp: clamp)
     }
     private func mouse(_ event: NSEvent,_ action: PointerAction) {
+        if penMouse(event, action) { return }
         window?.makeFirstResponder(self)
         // A button pressed during a stroke (three-finger drag) is a drag, never also a gesture.
         if action == .leftDown || action == .rightDown { trackpad.abandon() }
@@ -289,6 +293,7 @@ final class StreamView: NSView, NSTextInputClient {
         localMouse = convert(event.locationInWindow,from: nil)
         if zoom.zoomed { followHost = false; startFollowing() }
     }
+    override func tabletProximity(with e: NSEvent) { penProximity(e) }
     override func mouseMoved(with e: NSEvent) { mouse(e,.move) }
     override func mouseDragged(with e: NSEvent) { mouse(e,.move) }
     override func rightMouseDragged(with e: NSEvent) { mouse(e,.move) }

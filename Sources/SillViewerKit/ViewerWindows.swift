@@ -311,6 +311,11 @@ enum ViewerStyle {
                     window.sendEvent(event)
                 }
             }
+        case ("pen", let rest):
+            // "pen" or "pen eraser": a drawing tablet's stroke drawn into the stream window (StreamView+Pen),
+            // as AppKit hands a real tablet's events over: CGEvents with a tablet point's pressure and tilt, read
+            // back as NSEvents and given to the view. Nothing is posted to this Mac's event stream.
+            target?.streamView.testPenStroke(eraser: rest == "eraser")
         default: break
         }
         return (target ?? streams.values.first)?.window?.windowNumber
@@ -378,6 +383,18 @@ enum ViewerStyle {
     public func toggleShareClipboard() {
         SillClient.shareClipboard.toggle()
         streams.values.forEach { $0.client.clipboardSwitchesChanged() }
+    }
+    /// Stream › Pen Pressure and Tilt (TabletPen): a drawing tablet's pen as a pen, with pressure and tilt, to a
+    /// host that takes one. Turned off, each window's pen leaves its host at once.
+    public static var penPressure: Bool { StreamView.penPressureOn }
+    public func togglePenPressure() {
+        UserDefaults.standard.set(!Self.penPressure, forKey: PencilSettings.pressureKey)
+        if !Self.penPressure { streams.values.forEach { $0.streamView.penGone() } }
+    }
+    /// The switch's footnote for the active window's host.
+    public var penFootnote: String {
+        let state = active?.client.state
+        return TabletPen.footnote(on: Self.penPressure, hostPencil: state?.hostPencil, host: state?.hostInfo?.name ?? "the host")
     }
     public func toggleIncludeImages() {
         SillClient.includeImages.toggle()

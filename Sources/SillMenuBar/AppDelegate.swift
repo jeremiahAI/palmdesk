@@ -234,6 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     @objc func toggleStreamSettings(_ sender: Any?) { viewer.toggleStreamSettings() }
     @objc func toggleShareClipboard(_ sender: Any?) { viewerNow.toggleShareClipboard() }
     @objc func toggleIncludeImages(_ sender: Any?) { viewerNow.toggleIncludeImages() }
+    @objc func togglePenPressure(_ sender: Any?) { viewerNow.togglePenPressure() }
     @objc func viewerSendFiles(_ sender: Any?) { viewer.sendFiles() }
     @objc func viewerGetFiles(_ sender: Any?) { viewer.getFiles() }
     @objc func viewerZoomIn(_ sender: Any?) { viewer.zoomIn() }
@@ -269,6 +270,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         case #selector(toggleShareClipboard(_:)): item.state = ViewerWindows.shareClipboard ? .on : .off; return true
         case #selector(toggleIncludeImages(_:)):
             item.state = ViewerWindows.includeImages ? .on : .off; return ViewerWindows.shareClipboard
+        case #selector(togglePenPressure(_:)):
+            item.state = ViewerWindows.penPressure ? .on : .off
+            item.toolTip = viewerMade ? viewer.penFootnote : nil
+            return true
         case #selector(viewerZoomOut(_:)), #selector(viewerZoomToFit(_:)): return stream && viewer.zoomed
         case #selector(viewerSendFiles(_:)): return stream && viewer.canSendFiles
         case #selector(viewerGetFiles(_:)): return stream && viewer.canGetFiles

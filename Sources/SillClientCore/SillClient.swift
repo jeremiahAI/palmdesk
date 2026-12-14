@@ -100,6 +100,9 @@ public final class SillClient: ObservableObject {
         @_spi(iOSApp) public var hostMenus = MacMenuState().top
         /// The host's window list's `gestures` (kind 28's generation it takes); nil from a host that takes none.
         public var hostGestures: Int? = nil
+        /// Whether the host takes a pen (kind 45; `WindowList.pencil`), nil from one before it: the Mac viewer's
+        /// tablet pen (TabletPen) goes as a pen only to such a host.
+        public var hostPencil: Int? = nil
     }
     public struct ClipboardNoteText: Equatable {
         public let text: String
@@ -246,6 +249,8 @@ public final class SillClient: ObservableObject {
     /// Modifier bits are exact wire flags; the native UI maps host-specific shortcuts before calling.
     public func sendInput(_ input: InputEvent) { client.sendInput(input) }
     public func sendViewport(_ viewport: Viewport) { client.sendViewport(viewport) }
+    /// One pen message (kind 45), only to a host whose window list says it takes one (`State.hostPencil`).
+    public func sendPen(_ input: PenInput) { client.sendPen(input) }
     public func changeSettings(_ change: HostSettingsChange) { client.changeSettings(change) }
     public func setSoundMuted(_ muted: Bool) { client.setSoundMuted(muted) }
     // The host's menus (StreamClient's Mac's menus section): each completion runs once, on the main queue.
@@ -530,6 +535,7 @@ public final class SillClient: ObservableObject {
         state.lockView = c.lockView
         state.hostMenus = c.menus.top
         state.hostGestures = c.hostGestures
+        state.hostPencil = c.hostPencil
         state.textScaleOffersOff = c.textScaleOffersOff
         state.textScaleSelectable = c.textScaleSelectable
         state.textScaleUnavailableHint = c.textScaleUnavailableHint

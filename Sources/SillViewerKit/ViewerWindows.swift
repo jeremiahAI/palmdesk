@@ -200,6 +200,43 @@ enum ViewerStyle {
     public func toggleExactKeys() { active?.exact.toggle() }
     public func toggleCaptureKeyboard() { active?.capture.toggle() }
     public func toggleFullScreen() { active?.window?.toggleFullScreen(nil) }
+    /// TEST ONLY (the bare SillMenuBar's -SillViewerAfter): one step of the picker's live check. Returns the active
+    /// stream window's number, for `screencapture -l`.
+    public func testStep(_ step: String) -> Int? {
+        let target = active ?? streams.values.first
+        let parts = step.split(separator: " ", maxSplits: 1).map(String.init)
+        switch (parts.first ?? "", parts.count > 1 ? parts[1] : "") {
+        case ("connect", let address):
+            let session = ViewerSession(device: nil)
+            session.address = address
+            open(device: nil, session: session)
+            session.connect()
+        case ("picker", _): target?.pickerOpen.toggle()
+        case ("size", let size):
+            let wh = size.split(separator: "x").compactMap { Double($0) }
+            if wh.count == 2 { target?.window?.setContentSize(NSSize(width: wh[0], height: wh[1])) }
+        case ("type", let text):
+            target?.window?.firstResponder?.insertText(text)
+        case ("key", let name):
+            let keys: [String: (UInt16, String)] = ["up": (126, "\u{F700}"), "down": (125, "\u{F701}"), "left": (123, "\u{F702}"),
+                                                     "right": (124, "\u{F703}"), "return": (36, "\r"), "escape": (53, "\u{1B}")]
+            guard let window = target?.window, let (code, chars) = keys[name] else { break }
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, characters: chars,
+                                                charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) {
+                    window.sendEvent(event)
+                }
+            }
+        default: break
+        }
+        return (target ?? streams.values.first)?.window?.windowNumber
+    }
+    /// Stream › Choose Source…: opens or closes the active window's source picker.
+    public func toggleSourcePicker() {
+        guard let session = active, session.client.state.connected else { return }
+        session.pickerOpen.toggle()
+    }
     public func disconnect() { active?.disconnect() }
     public func zoomIn() { active?.streamView.zoomIn() }
     public func zoomOut() { active?.streamView.zoomOut() }
@@ -251,6 +288,19 @@ enum ViewerStyle {
     @Published var connecting = true
     @Published var disconnecting = false
     @Published var pairing = false
+    /// The source picker is open over the stream (SourcePicker); Capture Keyboard waits while it is.
+    @Published var pickerOpen = false {
+        didSet {
+            guard pickerOpen != oldValue else { return }
+            if pickerOpen { captureBeforePicker = capture; capture = false }
+            else {
+                if captureBeforePicker { capture = true }
+                captureBeforePicker = false
+                window?.makeFirstResponder(streamView)
+            }
+        }
+    }
+    private var captureBeforePicker = false
     var address = ""
     weak var window: NSWindow? { didSet { observeKey() } }
     /// The window list's owner, told when the connection comes or goes (the Devices pane's Streaming badge).
@@ -1029,6 +1079,8 @@ private struct StreamWindowView: View {
                 .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.2), value: client.state.clipboardNote)
                 .frame(maxWidth: .infinity)
                 .padding(.top, titlebarHeight + 8)
+                .zIndex(2)
+                if session.pickerOpen { picker.zIndex(1) }
             } else {
                 VStack(spacing: 18) {
                     if session.connecting {
@@ -1056,8 +1108,12 @@ private struct StreamWindowView: View {
                 PairingSheet(client: client, cancel: { session.pairing = false; session.disconnect() }, submitted: { session.address = $0; session.connecting = true }, initialAddress: session.address)
                     .tint(ViewerStyle.accent).foregroundStyle(.primary)
             }
+            .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: session.pickerOpen)
             .onAppear { if client.state.connected { revealToolbar() } }
-            .onChange(of: client.state.connected) { _, connected in if connected { revealToolbar() } }
+            .onChange(of: client.state.connected) { _, connected in
+                if connected { revealToolbar() } else { session.pickerOpen = false }
+            }
+            .onChange(of: session.pickerOpen) { _, open in if !open { revealToolbar() } }
             .onDisappear { hideTask?.cancel() }
     }
     /// The automatic reconnect under way (SillClient.Reconnect.trying), if any.
@@ -1078,12 +1134,46 @@ private struct StreamWindowView: View {
         return max(0, window.frame.height - window.contentLayoutRect.height)
     }
     private var controls: some View {
-        StreamToolbar(hostName: client.state.hostInfo?.name ?? session.name, windows: client.state.windows,
+        StreamToolbar(hostName: client.state.hostInfo?.name ?? session.name,
+                      source: SourcePickerModel.label(active: client.state.activeSource, windows: client.state.windows,
+                                                      displays: client.state.desktopDisplays, display: client.state.desktopDisplay),
+                      sourceIcon: shownIcon, pickerOpen: session.pickerOpen,
                       rttMs: client.state.stats?.rttMs, exact: $session.exact, capture: $session.capture,
                       sound: client.state.hostSound, muted: client.state.soundMuted,
-                      actions: .init(selectSource: { client.selectSource($0) }, nextDisplay: { client.nextDisplay() },
+                      actions: .init(showSources: { session.pickerOpen.toggle() },
                                      setMuted: { session.setMuted($0) }, setHostSendsAudio: { client.setHostSendsAudio($0) },
                                      fullScreen: { session.window?.toggleFullScreen(nil) }, disconnect: { session.disconnect() }))
+    }
+    /// The shown window's app icon, for the Source button; nil for the Desktop.
+    private var shownIcon: NSImage? {
+        guard case .window(let id) = client.state.activeSource,
+              let window = client.state.windows.first(where: { $0.id == id }) else { return nil }
+        return client.state.icons[window.bundleID]
+    }
+    /// The source picker under the toolbar, over a light scrim that closes it.
+    private var picker: some View {
+        GeometryReader { proxy in
+            let width = min(920, max(min(520, proxy.size.width - 24), proxy.size.width - 48))
+            let top = titlebarHeight + 8 + 52 + 8
+            ZStack(alignment: .top) {
+                Color.black.opacity(0.35).contentShape(Rectangle())
+                    .onTapGesture { session.pickerOpen = false }
+                    .accessibilityHidden(true)
+                SourcePicker(content: .init(hostName: client.state.hostInfo?.name ?? session.name,
+                                            windows: client.state.windows, apps: client.state.apps,
+                                            thumbnails: client.state.thumbnails, icons: client.state.icons,
+                                            active: client.state.activeSource, displays: client.state.desktopDisplays,
+                                            display: client.state.desktopDisplay, locked: client.state.locked),
+                             actions: .init(select: { client.selectSource($0) }, launch: { client.launchApp($0) },
+                                            nextDisplay: { client.nextDisplay() }, close: { session.pickerOpen = false }),
+                             width: width, maxHeight: max(160, proxy.size.height - top - 24))
+                    .padding(.top, top)
+                    .transition(reduceMotion ? .opacity
+                                : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.97, anchor: .top)),
+                                              removal: .opacity.animation(.easeIn(duration: 0.15))))
+            }
+        }
+        .transition(.opacity)
     }
     private func revealToolbar() {
         toolbarVisible = true
@@ -1092,7 +1182,7 @@ private struct StreamWindowView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            if !toolbarHovered { toolbarVisible = false }
+            if !toolbarHovered && !session.pickerOpen { toolbarVisible = false }
         }
     }
 }

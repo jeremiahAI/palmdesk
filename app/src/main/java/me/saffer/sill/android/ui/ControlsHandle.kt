@@ -169,7 +169,7 @@ fun ControlsHandle(
         AnimatedVisibility(open && drag == null, enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f),
             exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.92f),
             modifier = Modifier.offset { IntOffset(ox.roundToInt(), oy.roundToInt()) }) {
-            Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xE6202226))
+            Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xF5202226))
                 .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp)).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val act = { f: () -> Unit -> { open = false; touchedAt = System.currentTimeMillis(); f() } }

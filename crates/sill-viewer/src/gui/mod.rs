@@ -5,6 +5,7 @@ mod effects;
 pub mod flyout;
 mod hook;
 pub mod pairing;
+mod picture;
 mod render;
 pub mod settings;
 mod shell;
@@ -39,7 +40,7 @@ use std::{
     cell::RefCell,
     fs::{File, OpenOptions},
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{
         Arc, Mutex,
@@ -152,6 +153,7 @@ struct Settings {
 }
 struct RefreshedHosts {
     saved: Vec<SavedHost>,
+    previews: Vec<crate::preview::Loaded>,
     local: Vec<std::net::IpAddr>,
     own: Option<String>,
 }
@@ -264,6 +266,24 @@ impl Decoder for PresentDecoder {
     }
     fn adapter(&self) -> &str {
         self.decoder.adapter()
+    }
+}
+/// A session's end keeps a picture of the host's last frame for its tile, if the
+/// host is saved (only a saved host has a tile that shows one). Runs on the
+/// session's own thread; a frame that came out black keeps the older picture.
+fn keep_preview(directory: &Path, store: &HostStore, id: &str, decoder: &mut PresentDecoder) {
+    let saved = store
+        .load()
+        .is_ok_and(|hosts| hosts.iter().any(|h| h.id == id));
+    if !saved {
+        return;
+    }
+    match decoder
+        .rgba()
+        .and_then(|frame| crate::preview::save(directory, id, &frame))
+    {
+        Ok(kept) => tracing::info!(kept, "session-end preview"),
+        Err(e) => tracing::info!("no session-end preview: {e:#}"),
     }
 }
 impl PresentDecoder {
@@ -434,6 +454,8 @@ struct App {
     rows: Vec<Row>,
     found: Vec<Found>,
     saved: Vec<SavedHost>,
+    /// Each saved host's last-screen picture, by id, for its tile.
+    previews: std::collections::HashMap<String, picture::Preview>,
     store_busy: bool,
     store_writing: bool,
     lookup: crate::address::Lookup,
@@ -818,8 +840,19 @@ impl App {
         let id = self.refresh_id;
         let store = self.store();
         let notify = self.notify.clone();
+        let directory = self.directory.clone();
+        let known: std::collections::HashMap<_, _> = self
+            .previews
+            .iter()
+            .map(|(id, p)| (id.clone(), p.modified))
+            .collect();
         std::thread::spawn(move || {
             let result = store.load().map(|saved| RefreshedHosts {
+                previews: crate::preview::scan(
+                    &directory,
+                    &saved.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+                    &known,
+                ),
                 saved,
                 local: discovery::local_addresses(),
                 own: identity::local_host_fingerprint(),
@@ -1160,7 +1193,7 @@ impl App {
                             scale: viewport.scale.unwrap_or(1.),
                             ..Default::default()
                         };
-                        session::run_interactive(
+                        let ended = session::run_interactive(
                             prepared.link,
                             &mut host,
                             Some(&store),
@@ -1171,8 +1204,9 @@ impl App {
                                 observer: &mut bridge,
                             },
                         )
-                        .await?;
-                        Ok(())
+                        .await;
+                        keep_preview(&directory, &store, &host.id, &mut decoder);
+                        ended.map(|_| ())
                     })
                 },
             ));
@@ -2420,10 +2454,16 @@ impl App {
                     if id == self.refresh_id && self.commands.is_none() && !self.closing =>
                 {
                     match result {
-                        Ok(RefreshedHosts { saved, local, own }) => {
+                        Ok(RefreshedHosts {
+                            saved,
+                            previews,
+                            local,
+                            own,
+                        }) => {
                             if !self.store_writing && !self.lookup.pending() {
                                 self.store_busy(false);
                             }
+                            self.take_previews(previews);
                             self.refreshed(saved, local, own)?;
                         }
                         Err(e) => {
@@ -3003,26 +3043,39 @@ impl App {
                 );
                 SelectClipRgn(dc, Some(clip));
                 let tint = if t.dark { 0.3 } else { 0.16 };
-                ui::fill(
-                    dc,
-                    ui::rect(r.left, r.top, r.right - r.left, d(96.)),
-                    fade(ui::mix(p.card, hue, tint + 0.08 * amount)),
-                );
+                let band = ui::rect(r.left, r.top, r.right - r.left, d(96.));
+                ui::fill(dc, band, fade(ui::mix(p.card, hue, tint + 0.08 * amount)));
+                if let Some(picture) = self.preview_of(row) {
+                    // The host's last screen, cropped to fill the band, over a
+                    // hairline in the device's colour.
+                    picture.draw(
+                        dc,
+                        ui::rect(band.left, band.top, band.right - band.left, d(95.)),
+                        enter,
+                    );
+                    ui::fill(
+                        dc,
+                        ui::rect(band.left, band.top + d(95.), band.right - band.left, d(1.)),
+                        fade(ui::mix(p.stroke, hue, 0.5)),
+                    );
+                }
                 let _ = RestoreDC(dc, saved);
                 let _ = DeleteObject(clip.into());
             }
             let host = self.saved.iter().find(|h| Some(&h.id) == row.id.as_ref());
             let lift = (amount * d(3.) as f64) as i32;
-            t.icon(
-                dc,
-                ui::glyph(crate::design::platform(
-                    host.and_then(|h| h.platform_hint()),
-                    &row.name,
-                )),
-                ui::rect(r.left, r.top - lift, r.right - r.left, d(96.)),
-                32.,
-                fade(hue),
-            );
+            if self.preview_of(row).is_none() {
+                t.icon(
+                    dc,
+                    ui::glyph(crate::design::platform(
+                        host.and_then(|h| h.platform_hint()),
+                        &row.name,
+                    )),
+                    ui::rect(r.left, r.top - lift, r.right - r.left, d(96.)),
+                    32.,
+                    fade(hue),
+                );
+            }
             t.text(
                 dc,
                 &row.name,
@@ -3590,6 +3643,12 @@ impl App {
             }
             WM_KILLFOCUS => self.release(),
             WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => self.release(),
+            WM_ACTIVATE if !self.is_stream && !self.closing => {
+                // Coming back from a stream window, whose end may have kept a
+                // new picture for its host's tile.
+                self.refresh()?;
+                return Ok(None);
+            }
             WM_CAPTURECHANGED if self.buttons != 0 && unsafe { GetCapture() } != self.hwnd => {
                 self.release()
             }
@@ -4067,6 +4126,7 @@ fn run_window(
         rows: vec![],
         found: vec![],
         saved: vec![],
+        previews: Default::default(),
         store_busy: false,
         store_writing: false,
         lookup: crate::address::Lookup::default(),

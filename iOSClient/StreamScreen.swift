@@ -228,6 +228,8 @@ struct StreamScreen: View {
     @State private var textScale: Double? = nil
     /// The Aa slider is unfolded (finger down): the bars fade their other buttons meanwhile.
     @State private var scaleOpen = false
+    /// Aa's ruler opened from full screen's controls handle: full screen comes back as it closes.
+    @State private var scaleFromHandle = false
     /// The thumbnail whose traffic-light submenu is open (held for ThumbnailHold's length, 0.5 s unless
     /// changed in Settings; issue #113). The bars clip their content, so the submenu is drawn by this
     /// root, anchored to the thumbnail's frame.
@@ -490,6 +492,9 @@ struct StreamScreen: View {
                                    keyboard: { overlay.toggleKeyboard() },
                                    apps: { withAnimation(.easeOut(duration: 0.18)) { drawerOpen = true } },
                                    zoomToggle: { zoom.toggle() },
+                                   textScaleTitle: TextScale.spoken(at: TextScale.position(of: textScale, offered: client.textScaleOffersOff)),
+                                   textScaleAvailable: client.textScaleSelectable,
+                                   textSize: openTextSizeFromHandle,
                                    exit: { showChrome(by: "the controls handle") },
                                    settings: { openSettings() })
                         .transition(.opacity)
@@ -634,7 +639,9 @@ struct StreamScreen: View {
         }
         // One thing open at a time: the Aa ruler and a thumbnail's traffic lights put Settings away (both are
         // under the pane while it shows). (Opening Settings closes them, the drawer and the keyboard.)
-        .onChange(of: scaleOpen) { _, open in if open { closeSettings(.bar) } }
+        .onChange(of: scaleOpen) { _, open in
+            if open { closeSettings(.bar) } else if scaleFromHandle { scaleFromHandle = false; hideChrome(by: "the Aa ruler closing") }
+        }
         .onChange(of: windowMenu) { _, menu in if menu != nil { closeSettings(.bar) } }
         // Full screen takes the whole screen; otherwise the bottom alone, under the home indicator, as before.
         .ignoresSafeArea(edges: chromeHidden ? .all : .bottom)
@@ -1232,6 +1239,14 @@ struct StreamScreen: View {
     /// fade under Reduce Motion). While it is open the arrangement under it keeps the Larger Picture it opened
     /// with (`largerPictureHeld`): a change of the switch, or of what streams, applies as it closes, so the
     /// layouts under the pane never change, and no viewport goes to the Mac, while it shows.
+    /// The handle's Text Size: the bar comes back with Aa's ruler open (the ruler is the bar's), and full
+    /// screen comes back as the ruler closes.
+    private func openTextSizeFromHandle() {
+        showChrome(by: "the controls handle's Text Size")
+        scaleFromHandle = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { scaleOpen = true }
+    }
+
     private func openSettings() {
         guard !settingsOpen else { return }
         withAnimation(.easeOut(duration: 0.18)) { drawerOpen = false }

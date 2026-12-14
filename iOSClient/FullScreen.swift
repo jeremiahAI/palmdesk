@@ -299,6 +299,10 @@ struct ControlsHandle: View {
     let keyboard: () -> Void
     let apps: () -> Void
     let zoomToggle: () -> Void
+    /// Text size (TextScale): the size it is at, for VoiceOver, and whether it applies (a window streams).
+    let textScaleTitle: String
+    let textScaleAvailable: Bool
+    let textSize: () -> Void
     let exit: () -> Void
     let settings: () -> Void
 
@@ -319,7 +323,7 @@ struct ControlsHandle: View {
         let origin = drag.map { CGPoint(x: $0.x - target.width / 2, y: $0.y - target.height / 2) }
             ?? ControlsHandlePolicy.place(spot, room: room, handle: target, clear: clear, margin: Self.margin)
         let frame = CGRect(origin: origin, size: target)
-        let row = CGSize(width: Self.button * 5 + 16 + 16, height: Self.button + 16)
+        let row = CGSize(width: Self.button * 6 + 4 * 5 + 16, height: Self.button + 16)
         let rowOrigin = ControlsHandlePolicy.rowPlace(spot.edge, handle: frame, row: row, room: room, clear: clear, gap: Self.gap)
         ZStack(alignment: .topLeading) {
             // A tap anywhere else closes the row, and goes no further.
@@ -360,6 +364,9 @@ struct ControlsHandle: View {
                     button("Apps", short: "Apps", symbol: "square.grid.2x2", action: apps)
                     button("Zoom", short: "Zoom", label: ControlsHandlePolicy.zoomLabel(zoomScale), lit: zoomScale > 1.001,
                            hint: zoomScale > 1.001 ? "Back to 1×" : "Zoom to 2×", action: zoomToggle)
+                    // Aa whatever the size, not a second 1× beside Zoom's; the size is in its spoken name.
+                    button("Text Size, \(textScaleTitle)", short: "Text Size", label: "Aa", enabled: textScaleAvailable,
+                           hint: "Changes the window's text size", action: textSize)
                     button("Exit Full Screen", short: "Exit", symbol: "arrow.down.right.and.arrow.up.left", action: exit)
                     button("Settings", short: "Settings", symbol: "slider.horizontal.3", action: settings)
                 }

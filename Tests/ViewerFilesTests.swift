@@ -22,6 +22,9 @@ final class ViewerFilesTests: XCTestCase {
         XCTAssertEqual(inbox.place?("Any Host"), "Downloads", "the host's Activity says Downloads, not the phones' Files › Sill")
         XCTAssertNotEqual(inbox.staging.standardizedFileURL, SillDocuments.incoming.standardizedFileURL,
                           "never the host's own staging: Sill.app is a host too, and staging is cleared before each transfer")
+        let other = ViewerFiles.inbox
+        XCTAssertNotEqual(inbox.staging, other.staging, "two streams receiving at once never share a staging folder")
+        XCTAssertEqual(inbox.staging.deletingLastPathComponent().standardizedFileURL, ViewerFiles.staging.standardizedFileURL)
     }
 
     func testNoChipWithoutATransfer() {

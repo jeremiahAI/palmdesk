@@ -283,10 +283,13 @@ public final class SillClient: ObservableObject {
     }
     /// Get Files: the host shows its own Open panel; what is chosen there comes to Downloads without asking.
     package func getFiles() { client.getFiles() }
-    /// The chip's buttons.
+    /// The chip's buttons. Cancel stops the transfer the chip shows, not one the other way under it.
     package func cancelFiles() {
-        if let out = client.fileOut, !out.isOver { client.cancelFiles() }
-        if let i = client.fileIn, !i.isOver { client.cancelIncoming() }
+        switch DeviceFilesCopy.chip(out: client.fileOut, incoming: client.fileIn) {
+        case .outgoing: client.cancelFiles()
+        case .incoming: client.cancelIncoming()
+        case .none: break
+        }
     }
     package func acceptFiles() { client.acceptIncoming() }
     package func declineFiles() { client.declineIncoming() }

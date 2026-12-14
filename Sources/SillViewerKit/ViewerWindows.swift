@@ -281,7 +281,6 @@ enum ViewerStyle {
     // Files to and from the host (Stream menu; ViewerFiles).
     public var canSendFiles: Bool { active?.client.state.sendFiles == .yes }
     public var canGetFiles: Bool { active?.client.state.getFiles == .yes }
-    public var offersFiles: Bool { active.map { $0.client.state.sendFiles != .hidden || $0.client.state.getFiles != .hidden } ?? false }
     public func sendFiles() { active?.pickFilesToSend() }
     public func getFiles() { active?.client.getFiles() }
     private var active: ViewerSession? { NSApp.keyWindow.flatMap { streams[$0] } }

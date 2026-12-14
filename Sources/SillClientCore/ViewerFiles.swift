@@ -32,9 +32,14 @@ public enum ViewerFiles {
     /// The word `done` tells the host, which its own Activity shows ("Saved in Downloads on ‹Mac›").
     public static let place = "Downloads"
 
+    /// Each stream's own inbox, staged in its own folder under `staging`: several stream windows can receive at once,
+    /// and an inbox clears its staging folder before each transfer. The first in a run clears what an earlier run left.
     @_spi(iOSApp) public static var inbox: DeviceInbox {
-        DeviceInbox(staging: staging, folder: { _ in downloads }, place: { _ in place })
+        _ = clearedLeftovers
+        return DeviceInbox(staging: staging.appendingPathComponent(UUID().uuidString, isDirectory: true),
+                           folder: { _ in downloads }, place: { _ in place })
     }
+    private static let clearedLeftovers: Void = { try? FileManager.default.removeItem(at: staging) }()
 
     // MARK: The chip
 

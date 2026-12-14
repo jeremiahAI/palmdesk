@@ -222,6 +222,11 @@ enum ViewerStyle {
             session.client.pair(code: words[1], address: words[0])
         case ("picker", _): target?.pickerOpen.toggle()
         case ("settings", _): target?.settingsShown.toggle()
+        case ("textsize", let value):
+            // "textsize 1.25" or "textsize off": Aa's pick, as its menu sets it.
+            if value == "off" { target?.textScale = nil } else if let scale = Double(value), TextScale.scales.contains(scale) {
+                target?.textScale = scale
+            }
         case ("size", let size):
             let wh = size.split(separator: "x").compactMap { Double($0) }
             if wh.count == 2 { target?.window?.setContentSize(NSSize(width: wh[0], height: wh[1])) }
@@ -302,6 +307,8 @@ enum ViewerStyle {
     @Published private(set) var renderID = UUID()
     private(set) var device: ViewerDevice?
     @Published var exact = false
+    /// Aa's scale for this window (TextSizeControl); the stream view sends it in each viewport.
+    @Published var textScale: Double? = nil { didSet { streamView.textScale = textScale } }
     @Published var capture = false { didSet { if pickerOpen || settingsShown { capturePause.changedByHand() } } }
     @Published var connecting = true
     @Published var disconnecting = false
@@ -414,6 +421,7 @@ enum ViewerStyle {
         if let id = device?.id { mutedHost = id; client.applySavedMute(host: id) }
         streamView.stop()
         streamView = StreamView(client: client)
+        streamView.textScale = textScale
         renderID = UUID()
         connecting = true
         attemptStatus = client.state.status
@@ -1244,11 +1252,13 @@ private struct StreamWindowView: View {
                       sound: client.state.hostSound, muted: client.state.soundMuted,
                       settings: settingsModel, settingsShown: $session.settingsShown,
                       filesSend: client.state.sendFiles, filesGet: client.state.getFiles,
+                      textSize: ViewerTextSize(scale: session.textScale, state: client.state),
                       actions: .init(showSources: { session.pickerOpen.toggle() },
                                      setMuted: { session.setMuted($0) }, setHostSendsAudio: { client.setHostSendsAudio($0) },
                                      changeSettings: { client.changeSettings($0) },
                                      fullScreen: { session.window?.toggleFullScreen(nil) }, disconnect: { session.disconnect() },
-                                     sendFiles: { session.pickFilesToSend() }, getFiles: { client.getFiles() }))
+                                     sendFiles: { session.pickFilesToSend() }, getFiles: { client.getFiles() },
+                                     setTextScale: { session.textScale = $0 }))
     }
     private var hostName: String { client.state.hostInfo?.name ?? session.name }
     /// The shown window's app icon, for the Source button; nil for the Desktop.

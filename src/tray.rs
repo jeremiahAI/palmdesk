@@ -302,6 +302,7 @@ fn open_flyout(host: Arc<Host>, anchor: Option<RECT>) {
     std::thread::spawn(move || {
         use sill_viewer::gui::flyout::{Content, Device, show};
         let connected: Vec<String> = host.connected.lock().unwrap().values().cloned().collect();
+        let live = host.connected_keys();
         let devices = host
             .identity
             .lock()
@@ -309,7 +310,7 @@ fn open_flyout(host: Arc<Host>, anchor: Option<RECT>) {
             .devices
             .iter()
             .map(|d| Device {
-                connected: connected.contains(&d.name),
+                connected: live.contains(&d.fingerprint),
                 name: d.name.clone(),
             })
             .collect();

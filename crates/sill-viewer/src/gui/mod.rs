@@ -3,6 +3,7 @@ mod cursor;
 pub mod drive;
 mod effects;
 pub mod flyout;
+mod gestures;
 mod hook;
 pub mod pairing;
 mod picture;
@@ -97,6 +98,8 @@ const EXACT: usize = 211;
 const FIT: usize = 220;
 const ONE: usize = 221;
 const STATS: usize = 222;
+/// View → Pinch zooms the host (`gui::gestures`).
+const PINCH_HOST: usize = 244;
 const NEXT_DISPLAY: usize = 225;
 const STOP_RECONNECT: usize = 226;
 /// The toolbar's Stream settings button: the host's settings, from here.
@@ -544,6 +547,14 @@ struct App {
     resize_at: Option<Instant>,
     show_stats: bool,
     stats: serde_json::Value,
+    /// A touchpad's two-finger scroll in progress, and its coast (`gui::gestures`).
+    wheel: crate::gestures::Scroll,
+    /// A pinch going to the host.
+    pinch: crate::gestures::Pinch,
+    /// View → Pinch zooms the host: off, a pinch zooms the picture here.
+    pinch_on_host: bool,
+    /// The host's window list `pinch`: it takes `magnify` and `rotate`.
+    host_pinch: Option<u64>,
     ime: bool,
     ime_high: Option<u16>,
     /// Last left press forwarded to the host, in frame fractions: the IME's stand-in caret.
@@ -1407,6 +1418,7 @@ impl App {
             append(self.view_menu, zoom::ZOOM_OUT, "Zoom out\tCtrl+-")?;
             append(self.view_menu, zoom::ZOOM_FIT, "Zoom to fit\tCtrl+0")?;
             append(self.view_menu, STATS, "Show stats")?;
+            append(self.view_menu, PINCH_HOST, "Pinch zooms the host")?;
             append(
                 self.view_menu,
                 CAPTURE,
@@ -1466,6 +1478,28 @@ impl App {
                         MF_UNCHECKED
                     })
                 .0,
+            );
+            CheckMenuItem(
+                self.view_menu,
+                PINCH_HOST as u32,
+                (MF_BYCOMMAND
+                    | if self.pinch_on_host {
+                        MF_CHECKED
+                    } else {
+                        MF_UNCHECKED
+                    })
+                .0,
+            );
+            // Only a host that takes a pinch can have one.
+            let _ = EnableMenuItem(
+                self.view_menu,
+                PINCH_HOST as u32,
+                MF_BYCOMMAND
+                    | if self.host_pinch.is_some_and(|g| g >= 1) {
+                        MF_ENABLED
+                    } else {
+                        MF_GRAYED
+                    },
             );
             let _ = CheckMenuRadioItem(
                 self.source_menu,
@@ -1822,6 +1856,7 @@ impl App {
         self.unicode_packet = false;
         let events = self.keyboard.release();
         self.events(events);
+        self.gesture_cancel();
         if self.buttons & 1 != 0 {
             self.send(Command::Input(input::pointer(
                 PointerAction::LeftUp,
@@ -2550,6 +2585,11 @@ impl App {
                 self.menu_checks();
                 self.title();
             }
+            PINCH_HOST => {
+                self.gesture_cancel();
+                self.pinch_on_host = !self.pinch_on_host;
+                self.menu_checks();
+            }
             302 | 303
                 if notification == EN_SETFOCUS as usize
                     || notification == EN_KILLFOCUS as usize =>
@@ -2667,6 +2707,12 @@ impl App {
         }
         // A menu rebuild (catalog Null) keeps what the host last said.
         if !catalog.is_null() {
+            let pinch = catalog["pinch"].as_u64();
+            if pinch != self.host_pinch {
+                self.gesture_cancel();
+                self.host_pinch = pinch;
+                self.menu_checks();
+            }
             self.sync_catalog(&catalog);
             self.status_catalog(&catalog);
             let displays = crate::desktop::Displays::from_catalog(&catalog);
@@ -3489,6 +3535,9 @@ impl App {
             _ => None,
         };
         if let Some(action) = action {
+            if matches!(action, PointerAction::LeftDown | PointerAction::RightDown) {
+                self.gesture_cancel();
+            }
             self.send(Command::Input(input::pointer(action, self.xy)));
         }
         if msg == WM_LBUTTONDOWN {
@@ -3508,9 +3557,7 @@ impl App {
             }
         }
         if matches!(msg, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) {
-            let [dx, dy] =
-                crate::interaction::wheel((w.0 >> 16) as i16 as f64, msg == WM_MOUSEHWHEEL);
-            self.send(Command::Input(input::scroll(self.xy, dx, dy)?));
+            self.gesture_wheel(msg, w)?;
         }
         // Middle/X buttons have no representation in the existing host protocol.
         Ok(())
@@ -4236,6 +4283,7 @@ impl App {
                     let _ = ScreenToClient(self.hwnd, &mut point);
                 }
                 if self.is_stream {
+                    self.gesture_tick();
                     self.sync_tick();
                     self.files_tick();
                     self.status_tick();
@@ -4950,6 +4998,10 @@ fn run_window(
         resize_at: None,
         show_stats: false,
         stats: serde_json::Value::Null,
+        wheel: Default::default(),
+        pinch: Default::default(),
+        pinch_on_host: false,
+        host_pinch: None,
         ime: false,
         ime_high: None,
         ime_at: None,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,7 +131,8 @@ fun VideoPanel(
         val anchor = if (focus?.editable == true) KeyboardSlide.anchor(span(focus.field), span(focus.caret), tap, h - keyboard - 2 * margin) else null
         KeyboardSlide.offset(anchor, kept[0], h, keyboard.toDouble(), margin, picture = KeyboardSlide.Span(y(0.0), y(1.0)))
     }
-    kept[0] = slide
+    // Only a composition that is applied moves it on.
+    SideEffect { kept[0] = slide }
     val shown by animateFloatAsState(slide.toFloat(), tween(220), label = "keyboard slide")
     Box(
         modifier.clipToBounds().onSizeChanged { size ->

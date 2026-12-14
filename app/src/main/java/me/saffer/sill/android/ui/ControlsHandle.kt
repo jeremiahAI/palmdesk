@@ -83,7 +83,7 @@ private val ROW_GAP = 8.dp
 /**
  * Full screen's controls handle (iOS: ControlsHandle in FullScreen.swift, the same design): a small
  * see-through pill on an edge. Drag it to any edge and it snaps there, remembered on this device; idle 3 s,
- * it fades. A tap opens a row of Keyboard, Apps, Zoom, Exit Full Screen and Settings; a tap anywhere else
+ * it fades. A tap opens a row of Keyboard, Apps, Zoom, Text Size, Exit Full Screen and Settings; a tap anywhere else
  * closes the row. Kept clear of the gesture bar and the camera cutout.
  */
 @Composable

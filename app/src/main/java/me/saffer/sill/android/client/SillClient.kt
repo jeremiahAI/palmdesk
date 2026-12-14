@@ -591,6 +591,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         hostClipboard = 0; hostKeyRepeat = 0
         lockWhy = null; offConsoleView = false; setShade(null)
         macTextFocus = null
+        lastPress = null
         sound?.stop()
         clipboard?.onSessionEnded()
         recovery.reset(); keyframeCheck?.let(main::removeCallbacks); keyframeCheck = null
@@ -733,6 +734,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         thumbnails.keys.retainAll(ids)
         val was = active
         active = list.active
+        if (active != was) lastPress = null // another source's press is no line here
         desktopDisplays = list.desktopDisplays
         desktopDisplay = list.desktopDisplay
         desktopDisplayNames = list.desktopDisplayNames

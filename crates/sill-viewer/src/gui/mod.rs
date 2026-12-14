@@ -9,6 +9,7 @@ mod picture;
 mod render;
 pub mod settings;
 mod shell;
+pub mod source_picker;
 mod still;
 mod clip;
 mod sync;
@@ -538,6 +539,8 @@ struct App {
     host_nearby: bool,
     /// The host's displays while it has two or more; the Desktop streams when `desktop_active`.
     displays: Option<crate::desktop::Displays>,
+    /// The host's last window list, for the source picker.
+    picker_catalog: serde_json::Value,
     desktop_active: bool,
     /// The host's sound, its Mute, the clipboard both ways and the note under the toolbar.
     sync: sync::Sync,
@@ -2303,13 +2306,8 @@ impl App {
                 });
             }
             MANUAL => self.open_add(None)?,
-            SOURCE_PICKER => {
-                self.release();
-                self.menu_open = true;
-                let hwnd = self.hwnd;
-                let menu = self.source_menu;
-                effects::defer(move || popup(hwnd, menu, None));
-            }
+            SOURCE_PICKER => self.toggle_picker(),
+            source_picker::PICKER_PICK => self.picked(),
             RECONNECT => {
                 tracing::info!("Reconnect clicked");
                 let result = self
@@ -2589,6 +2587,7 @@ impl App {
                     }
                 }
             }
+            self.picker_catalog_changed(&catalog);
         }
         unsafe {
             while GetMenuItemCount(Some(self.source_menu)) > 1 {
@@ -2623,6 +2622,7 @@ impl App {
                 AppendMenuW(self.source_menu, MF_SEPARATOR, 0, None)?;
             }
         }
+        append(self.source_menu, SOURCE_PICKER, "Choose Source…\tCtrl+O")?;
         for (i, (_, title)) in self.sources.iter().enumerate() {
             append(self.source_menu, SOURCE + i + 1, &title.replace('&', "&&"))?;
         }
@@ -2828,6 +2828,9 @@ impl App {
                     event @ (Event::Sound(_) | Event::Clipboard(_) | Event::Receipt(_)) => {
                         self.sync_event(event)?
                     }
+                    Event::Thumbnail(id, jpeg) => source_picker::thumbnail(id, &jpeg),
+                    Event::AppIcon(bundle, png) => source_picker::app_icon(bundle, &png),
+                    Event::Apps(apps) => source_picker::apps(apps),
                 },
                 UiEvent::Ended(g, ended) if g == self.generation => {
                     let Ended {
@@ -2851,6 +2854,7 @@ impl App {
                         self.reconnecting = None;
                     }
                     self.release();
+                    source_picker::forget();
                     self.commands = None;
                     self.sync_end();
 
@@ -4058,7 +4062,7 @@ impl App {
                         && point.y < self.theme.d(100.)
                         && point.x >= 0
                         && point.x < self.settings.lock().map(|s| s.size[0]).unwrap_or(0) as i32;
-                    if top || self.menu_open {
+                    if top || self.menu_open || source_picker::is_open() {
                         self.toolbar_seen = Instant::now();
                     }
                     self.show_toolbar(crate::design::toolbar_visible(
@@ -4164,6 +4168,7 @@ impl App {
                 }
             }
             WM_SIZE => {
+                source_picker::close(false);
                 self.layout()?;
                 self.layout_state()?;
                 if self.ime {
@@ -4754,6 +4759,7 @@ fn run_window(
         reconnecting: None,
         host_nearby: false,
         displays: None,
+        picker_catalog: serde_json::Value::Null,
         desktop_active: false,
         sync,
         display_changed: None,
@@ -4819,6 +4825,9 @@ fn run_window(
                 break;
             }
             ensure!(result != -1, "GetMessageW failed");
+            if source_picker::key(&msg) {
+                continue;
+            }
             let dialog = app.borrow().dialog.as_ref().map(|d| d.hwnd);
             if dialog.is_some() && msg.message == WM_KEYDOWN && matches!(msg.wParam.0, 13 | 27) {
                 invoke(
@@ -4851,6 +4860,7 @@ fn run_window(
                             crate::design::LocalShortcut::Settings => invoke(app, OPEN_SETTINGS),
                             crate::design::LocalShortcut::NextDisplay => invoke(app, NEXT_DISPLAY),
                             crate::design::LocalShortcut::Mute => invoke(app, sync::MUTE_MENU),
+                            crate::design::LocalShortcut::Sources => invoke(app, SOURCE_PICKER),
                             crate::design::LocalShortcut::Page(page) => {
                                 if let Some(i) =
                                     crate::design::Page::ALL.iter().position(|p| *p == page)

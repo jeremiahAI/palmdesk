@@ -176,6 +176,10 @@ impl HostMenus {
                 })
                 .take(MAX_TOP)
                 .collect();
+            // A menu filled while the app wasn't answering (or before it stopped) is asked again.
+            if self.top.as_ref().is_some_and(|t| t.stale != stale) {
+                self.content.clear();
+            }
             self.content.retain(|k, _| k.0 == version);
             self.waiting.retain(|w| w.version == version);
             self.top = Some(Top {
@@ -263,6 +267,9 @@ impl HostMenus {
             return None;
         }
         let id = row.id.clone()?;
+        if row.version != top.version {
+            return Some(Err(CHANGED.into()));
+        }
         if top.stale {
             return Some(Err(top.note.clone().unwrap_or_else(|| CHANGED.into())));
         }
@@ -291,6 +298,10 @@ impl HostMenus {
             self.content.insert(k.clone(), Content::Message(line.clone()));
         }
         done
+    }
+    /// A new popup: the menus that didn't answer, or answered for another tree, are asked again.
+    pub fn reopen(&mut self) {
+        self.content.retain(|_, c| !matches!(c, Content::Message(_)));
     }
     pub fn waiting(&self) -> bool {
         !self.waiting.is_empty()
@@ -452,6 +463,39 @@ mod tests {
         assert!(!rows[2].enabled);
         assert_eq!(rows[4].title, "3 more on the host");
         assert!(m.fetch(4, "2", "File", 0.).is_none(), "known content is not asked again");
+    }
+
+    #[test]
+    fn a_new_popup_asks_again_what_did_not_answer() {
+        let mut m = HostMenus::new();
+        top(&mut m, 5);
+        assert!(m.fetch(5, "2", "File", 0.).is_some());
+        assert_eq!(m.expire(5., 4., "Mac").len(), 1);
+        assert!(m.fetch(5, "2", "File", 6.).is_none(), "the same popup keeps the no-answer line");
+        m.reopen();
+        assert!(m.fetch(5, "2", "File", 7.).is_some(), "a new popup asks again");
+    }
+
+    #[test]
+    fn the_app_answering_again_refills_its_menus() {
+        let mut m = HostMenus::new();
+        m.receive(&json!({"version": 6, "app": "Finder", "stale": true, "note": "Finder isn’t responding.",
+            "menus": [{"id": "2", "title": "File", "submenu": true}]}));
+        assert!(m.fetch(6, "2", "File", 0.).is_none());
+        assert!(matches!(m.content(6, "2", "File"), Some(Content::Rows(_))));
+        m.receive(&json!({"version": 6, "app": "Finder", "menus": [{"id": "2", "title": "File", "submenu": true}]}));
+        assert!(m.fetch(6, "2", "File", 1.).is_some());
+    }
+
+    #[test]
+    fn a_row_of_an_older_tree_is_not_pressed() {
+        let mut m = HostMenus::new();
+        top(&mut m, 7);
+        let row = Row { kind: Kind::Item, id: Some("2.1".into()), title: "New".into(), enabled: true,
+            mark: Mark::Off, key: None, version: 6 };
+        assert_eq!(m.press(&row), Some(Err(CHANGED.into())));
+        let row = Row { version: 7, ..row };
+        assert!(matches!(m.press(&row), Some(Ok(_))));
     }
 
     #[test]

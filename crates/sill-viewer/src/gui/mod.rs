@@ -4254,9 +4254,11 @@ impl App {
             CAPTURE_READY => self.capture_ready()?,
             stream_panel::PICK => self.stream_pick(w.0, l.0 as i64),
             MENU_DONE => {
+                if !self.host_menus_closed(l.0) {
+                    return Ok(Some(LRESULT(0)));
+                }
                 self.menu_open = false;
                 self.menu_exiting = true;
-                self.host_menus_closed();
                 if w.0 != 0 && !self.closing && !self.host_menu_chosen(w.0) {
                     self.command(w.0, 0)?;
                 }
@@ -4473,6 +4475,7 @@ impl App {
             WM_EXITMENULOOP => {
                 self.menu_open = false;
                 self.menu_exiting = true;
+                self.host_menus_exit_loop();
             }
             WM_KILLFOCUS => self.release(),
             WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => {

@@ -12,6 +12,10 @@ use std::collections::HashMap;
 pub(super) const HOST_MENUS: usize = 251;
 /// Popup items: this base plus the row's index in `Menus::rows`.
 const ROW_BASE: usize = 40000;
+/// Rows one popup can choose: ids stay below 65000, under the 16 bits WM_COMMAND carries.
+const ROW_LIMIT: usize = 25000;
+/// Submenus asked for ahead when their menu fills.
+const PREFETCH: usize = 8;
 /// How long a fetch waits for the host.
 const TIMEOUT: f64 = 4.;
 
@@ -31,6 +35,8 @@ pub(super) struct Menus {
     /// The open popup's submenus, and the rows its items press.
     open: HashMap<isize, Source>,
     rows: Vec<Row>,
+    /// Counts the popups: a MENU_DONE carries its popup's, so a late one can't close a newer popup.
+    popup: isize,
     clock: Option<Instant>,
     /// TEST ONLY (`SILL_TEST_HOST_MENUS`): steps "<s> menus|menu TITLE|choose TOP/ITEM", after
     /// the first top level, and when the open test popup closes.
@@ -47,6 +53,14 @@ impl App {
     pub(super) fn host_menus_event(&mut self, v: serde_json::Value) -> Result<()> {
         match self.host_menus.state.receive(&v) {
             Received::Top => {
+                // A popup of an older tree would keep showing "Loading…" for menus the host no
+                // longer answers: it closes, and opens again on the new one.
+                let version = self.host_menus.state.top().map(|t| t.version);
+                if self.host_menus.open.values().any(|s| Some(s.version) != version) {
+                    unsafe {
+                        let _ = EndMenu();
+                    }
+                }
                 self.host_menus_button()?;
                 if self.host_menus.test_since.is_none() {
                     self.host_menus.test_since = Some(Instant::now());
@@ -79,7 +93,14 @@ impl App {
     }
     /// The connection ended or a new one starts: nothing of the last one's menus is kept.
     pub(super) fn host_menus_reset(&mut self) -> Result<()> {
-        self.host_menus = Menus::default();
+        if !self.host_menus.open.is_empty() {
+            unsafe {
+                let _ = EndMenu();
+            }
+        }
+        // The title shown stays until host_menus_button lays the toolbar out without it.
+        let shown = self.host_menus.shown.take();
+        self.host_menus = Menus { shown, ..Default::default() };
         self.host_menus_button()
     }
     /// The toolbar button's title, and its width (0 hides it), from the top level.
@@ -136,12 +157,35 @@ impl App {
     /// The toolbar button: the popup under it.
     pub(super) fn open_host_menus(&mut self) -> Result<()> {
         let Some(top) = self.host_menus.state.top().cloned() else { return Ok(()) };
+        // No menus to show (the button is hidden): nothing opens.
+        if self.host_menus.state.title().is_none() {
+            return Ok(());
+        }
+        // One menu at a time: a click while one is open only closes it.
+        if self.menu_open {
+            return Ok(());
+        }
         let Some(button) = self.toolbar_button(HOST_MENUS) else { return Ok(()) };
         let now = self.menus_now();
+        self.host_menus.state.reopen();
         unsafe {
             let root = CreatePopupMenu()?;
             self.host_menus.open.clear();
             self.host_menus.rows.clear();
+            if let Err(e) = self.build_host_menus(root, &top, now) {
+                self.host_menus.open.clear();
+                let _ = DestroyMenu(root);
+                return Err(e);
+            }
+            let mut r = RECT::default();
+            GetWindowRect(button, &mut r)?;
+            self.popup_host_menu(root, POINT { x: r.left, y: r.bottom + self.theme.d(6.) });
+        }
+        Ok(())
+    }
+    /// The popup's top level: the host's note, then one submenu per enabled menu, each asked for now.
+    unsafe fn build_host_menus(&mut self, root: HMENU, top: &crate::host_menus::Top, now: f64) -> Result<()> {
+        unsafe {
             if let Some(note) = &top.note {
                 AppendMenuW(root, MF_STRING | MF_GRAYED, 0, PCWSTR(wide(&menu_text(note)).as_ptr()))?;
                 if !top.menus.is_empty() {
@@ -152,8 +196,13 @@ impl App {
                 let id = row.id.clone().unwrap_or_default();
                 if row.enabled {
                     let sub = CreatePopupMenu()?;
-                    AppendMenuW(sub, MF_STRING | MF_GRAYED, 0, w!("Loading…"))?;
-                    AppendMenuW(root, MF_POPUP, sub.0 as usize, PCWSTR(wide(&menu_text(&row.title)).as_ptr()))?;
+                    let added = AppendMenuW(sub, MF_STRING | MF_GRAYED, 0, w!("Loading…")).and_then(|_| {
+                        AppendMenuW(root, MF_POPUP, sub.0 as usize, PCWSTR(wide(&menu_text(&row.title)).as_ptr()))
+                    });
+                    if let Err(e) = added {
+                        let _ = DestroyMenu(sub);
+                        return Err(e.into());
+                    }
                     self.host_menus.open.insert(
                         sub.0 as isize,
                         Source { version: row.version, id: id.clone(), title: row.title.clone() },
@@ -169,9 +218,6 @@ impl App {
             if top.menus.is_empty() && top.note.is_none() {
                 AppendMenuW(root, MF_STRING | MF_GRAYED, 0, w!("No Menus"))?;
             }
-            let mut r = RECT::default();
-            GetWindowRect(button, &mut r)?;
-            self.popup_host_menu(root, POINT { x: r.left, y: r.bottom + self.theme.d(6.) });
         }
         Ok(())
     }
@@ -179,6 +225,8 @@ impl App {
     unsafe fn popup_host_menu(&mut self, root: HMENU, at: POINT) {
         self.release();
         self.menu_open = true;
+        self.host_menus.popup += 1;
+        let popup = self.host_menus.popup;
         let hwnd = self.hwnd;
         effects::defer(move || unsafe {
             let cleanup = PopupMenu(root);
@@ -195,16 +243,26 @@ impl App {
                     None,
                 )
                 .0 as usize;
-                let _ = PostMessageW(Some(hwnd), MENU_DONE, WPARAM(command), LPARAM(0));
+                let _ = PostMessageW(Some(hwnd), MENU_DONE, WPARAM(command), LPARAM(popup));
                 let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
             }
             drop(cleanup);
         });
     }
-    /// The popup closed (MENU_DONE): its menus are gone.
-    pub(super) fn host_menus_closed(&mut self) {
+    /// The popup's menu loop ended (WM_EXITMENULOOP, before the popup is destroyed): no answer
+    /// fills its menus after this, and a handle Windows gives out again is not taken for one.
+    pub(super) fn host_menus_exit_loop(&mut self) {
+        self.host_menus.open.clear();
+    }
+    /// A popup closed (MENU_DONE, with the host popup's number, or 0 for the window's other
+    /// menus): false for a host popup that a newer one has replaced, whose choice is dropped.
+    pub(super) fn host_menus_closed(&mut self, popup: isize) -> bool {
+        if popup != 0 && popup != self.host_menus.popup {
+            return false;
+        }
         self.host_menus.open.clear();
         self.host_menus.test_close = None;
+        true
     }
     /// WM_INITMENUPOPUP: one of the popup's submenus opens. True when it is one of the host's.
     pub(super) fn host_menu_opening(&mut self, menu: HMENU) -> bool {
@@ -222,13 +280,16 @@ impl App {
         let content = self.host_menus.state.content(source.version, &source.id, &source.title).cloned();
         let shortcuts = self.host.as_ref().is_none_or(|h| h.key_mode == KeyMode::MacShortcuts);
         unsafe {
-            // Its own submenus go with it: DeleteMenu destroys them.
+            // Its own submenus, and theirs, go with it: DeleteMenu destroys them, and a handle Windows
+            // gives out again must not keep their source.
             while GetMenuItemCount(Some(menu)) > 0 {
                 let sub = GetSubMenu(menu, 0);
                 if !sub.is_invalid() {
-                    self.host_menus.open.remove(&(sub.0 as isize));
+                    forget_submenus(&mut self.host_menus.open, sub);
                 }
-                let _ = DeleteMenu(menu, 0, MF_BYPOSITION);
+                if DeleteMenu(menu, 0, MF_BYPOSITION).is_err() {
+                    break;
+                }
             }
             match content {
                 None => {
@@ -238,6 +299,7 @@ impl App {
                     let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, PCWSTR(wide(&menu_text(&line)).as_ptr()));
                 }
                 Some(Content::Rows(rows)) => {
+                    let mut prefetched = 0;
                     for row in rows {
                         match row.kind {
                             Kind::Separator => {
@@ -250,26 +312,41 @@ impl App {
                                 let flags = if row.enabled { MF_POPUP } else { MF_POPUP | MF_GRAYED };
                                 let Ok(sub) = CreatePopupMenu() else { continue };
                                 let _ = AppendMenuW(sub, MF_STRING | MF_GRAYED, 0, w!("Loading…"));
-                                let _ = AppendMenuW(menu, flags, sub.0 as usize, PCWSTR(wide(&menu_text(&row.title)).as_ptr()));
+                                if AppendMenuW(menu, flags, sub.0 as usize, PCWSTR(wide(&menu_text(&row.title)).as_ptr())).is_err() {
+                                    let _ = DestroyMenu(sub);
+                                    continue;
+                                }
+                                let id = row.id.clone().unwrap_or_default();
                                 self.host_menus.open.insert(
                                     sub.0 as isize,
-                                    Source { version: row.version, id: row.id.clone().unwrap_or_default(), title: row.title.clone() },
+                                    Source { version: row.version, id: id.clone(), title: row.title.clone() },
                                 );
+                                // Asked for now, one level ahead: an open popup doesn't grow when
+                                // rows arrive in it, so the answer should be here before it opens.
+                                if row.enabled && prefetched < PREFETCH {
+                                    prefetched += 1;
+                                    let now = self.menus_now();
+                                    if let Some(fetch) = self.host_menus.state.fetch(row.version, &id, &row.title, now) {
+                                        self.send(Command::Menu(sill_core::wire::kind::FETCH_MENU, fetch));
+                                    }
+                                }
                             }
                             Kind::Item => {
                                 let index = self.host_menus.rows.len();
                                 let mut label = menu_text(&row.title);
                                 if let Some(key) = &row.key {
-                                    label = format!("{label}\t{}", crate::host_menus::pc_key(key, shortcuts));
+                                    label = format!("{label}\t{}", menu_text(&crate::host_menus::pc_key(key, shortcuts)));
                                 }
                                 let mut flags = MF_STRING;
-                                if !row.enabled {
+                                // Command ids are 16 bits: past the last one, rows show but can't be chosen.
+                                if !row.enabled || index >= ROW_LIMIT {
                                     flags |= MF_GRAYED;
                                 }
                                 if row.mark != Mark::Off {
                                     flags |= MF_CHECKED;
                                 }
-                                let _ = AppendMenuW(menu, flags, ROW_BASE + index, PCWSTR(wide(&label).as_ptr()));
+                                let command = if index < ROW_LIMIT { ROW_BASE + index } else { 0 };
+                                let _ = AppendMenuW(menu, flags, command, PCWSTR(wide(&label).as_ptr()));
                                 if row.mark == Mark::Mixed {
                                     // A dash-like bullet for "mixed", as a radio check draws it.
                                     let info = MENUITEMINFOW {
@@ -278,9 +355,12 @@ impl App {
                                         fType: MFT_STRING | MFT_RADIOCHECK,
                                         ..Default::default()
                                     };
-                                    let _ = SetMenuItemInfoW(menu, (ROW_BASE + index) as u32, false, &info);
+                                    let last = GetMenuItemCount(Some(menu)) - 1;
+                                    let _ = SetMenuItemInfoW(menu, last.max(0) as u32, true, &info);
                                 }
-                                self.host_menus.rows.push(row);
+                                if index < ROW_LIMIT {
+                                    self.host_menus.rows.push(row);
+                                }
                             }
                         }
                     }
@@ -290,7 +370,7 @@ impl App {
     }
     /// MENU_DONE with one of the popup's items: pressed on the host. True when it was one.
     pub(super) fn host_menu_chosen(&mut self, id: usize) -> bool {
-        if !(ROW_BASE..ROW_BASE + 25000).contains(&id) {
+        if !(ROW_BASE..ROW_BASE + ROW_LIMIT).contains(&id) {
             return false;
         }
         if let Some(row) = self.host_menus.rows.get(id - ROW_BASE).cloned() {
@@ -376,6 +456,18 @@ impl App {
 /// A host's title in a Windows menu: `&` would underline the next letter.
 fn menu_text(s: &str) -> String {
     s.replace('&', "&&")
+}
+
+/// `menu` and every submenu under it, out of the open menus' sources.
+fn forget_submenus(open: &mut HashMap<isize, Source>, menu: HMENU) {
+    open.remove(&(menu.0 as isize));
+    let count = unsafe { GetMenuItemCount(Some(menu)) };
+    for index in 0..count.max(0) {
+        let sub = unsafe { GetSubMenu(menu, index) };
+        if !sub.is_invalid() {
+            forget_submenus(open, sub);
+        }
+    }
 }
 
 /// TEST ONLY: `SILL_TEST_HOST_MENUS='6 menus; 12 menu File; 18 choose View/as List'`, seconds

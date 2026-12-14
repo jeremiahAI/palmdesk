@@ -34,5 +34,13 @@ check(KeyboardSlide.keysStripFits(room: 852, keyboard: 336, strip: 48), "a phone
 check(!KeyboardSlide.keysStripFits(room: 393, keyboard: 240, strip: 48), "a short room under a tall keyboard: no strip")
 check(KeyboardSlide.keysStripFits(room: 900, keyboard: 450, strip: 150), "exactly a third left: the strip")
 check(!KeyboardSlide.keysStripFits(room: 852, keyboard: 0, strip: 48), "no keyboard: no strip")
+// A 1000-high pane, the picture letterboxed at 300...700, a 400 keyboard (its top at 600).
+let boxed = S(top: 300, bottom: 700)
+check(KeyboardSlide.offset(anchor: nil, current: 0, paneHeight: 1000, keyboard: 400, margin: 12, picture: boxed) == 100, "a letterboxed picture sits on the keyboard")
+check(KeyboardSlide.freeLift(picture: S(top: 100, bottom: 900), paneHeight: 1000, keyboard: 600) == 100, "never past the pane's top")
+check(KeyboardSlide.freeLift(picture: S(top: 0, bottom: 500), paneHeight: 1000, keyboard: 400) == 0, "a picture already clear stays")
+check(KeyboardSlide.offset(anchor: S(top: 760, bottom: 800), current: 0, paneHeight: 1000, keyboard: 400, margin: 12, picture: boxed) == 212, "a field needing more still wins")
+check(KeyboardSlide.offset(anchor: S(top: 350, bottom: 380), current: 0, paneHeight: 1000, keyboard: 400, margin: 12, picture: boxed) == 100, "a field needing less keeps the free lift")
+check(KeyboardSlide.offset(anchor: nil, current: 50, paneHeight: 1000, keyboard: 0, margin: 12, picture: boxed) == 0, "no keyboard, no lift")
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

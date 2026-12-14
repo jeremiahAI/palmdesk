@@ -24,18 +24,28 @@ import CoreGraphics
         return nil
     }
 
+    /// The slide that hides nothing: the picture up through the empty band above it (a letterboxed picture,
+    /// upright) until its bottom sits on the keyboard, never past the pane's top. So the whole picture shows
+    /// above the keyboard whenever it fits, with or without a text field to follow.
+    public static func freeLift(picture: Span?, paneHeight: CGFloat, keyboard: CGFloat) -> CGFloat {
+        guard let picture, keyboard > 0, paneHeight > 0 else { return 0 }
+        return max(0, min(picture.bottom - (paneHeight - keyboard), picture.top))
+    }
+
     /// The slide from `current`: unchanged while the anchor is in view, else the least move that brings it
-    /// back, `margin` clear of the keyboard and of the pane's top; never down, and never more than the
-    /// keyboard covers. No keyboard: none.
-    public static func offset(anchor: Span?, current: CGFloat, paneHeight: CGFloat, keyboard: CGFloat, margin: CGFloat) -> CGFloat {
+    /// back, `margin` clear of the keyboard and of the pane's top; never down, never less than ``freeLift``
+    /// of `picture`, and never more than the keyboard covers. No keyboard: none.
+    public static func offset(anchor: Span?, current: CGFloat, paneHeight: CGFloat, keyboard: CGFloat, margin: CGFloat,
+                              picture: Span? = nil) -> CGFloat {
         guard keyboard > 0, paneHeight > 0 else { return 0 }
         let cap = min(keyboard, paneHeight)
-        guard let anchor else { return min(max(current, 0), cap) }
+        let free = freeLift(picture: picture, paneHeight: paneHeight, keyboard: keyboard)
+        guard let anchor else { return min(max(current, free, 0), cap) }
         let keyboardTop = paneHeight - keyboard
         var o = current
         if anchor.bottom - o > keyboardTop - margin { o = anchor.bottom + margin - keyboardTop }
         if anchor.top - o < margin { o = anchor.top - margin }
-        return min(max(o, 0), cap)
+        return min(max(o, free, 0), cap)
     }
 
     /// The pressed line's span around `y`: about a line of text, a little more below than above.

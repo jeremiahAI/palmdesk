@@ -2119,7 +2119,8 @@ struct StreamScreen: View {
                                    press: client.lastPress.map { KeyboardSlide.pressSpan(y: y(Double($0.y)), margin: m) },
                                    room: panelSize.height - covered - 2 * m)
             : nil
-        kept.value = KeyboardSlide.offset(anchor: anchor, current: kept.value, paneHeight: panelSize.height, keyboard: covered, margin: m)
+        kept.value = KeyboardSlide.offset(anchor: anchor, current: kept.value, paneHeight: panelSize.height, keyboard: covered, margin: m,
+                                          picture: KeyboardSlide.Span(top: y(0), bottom: y(1)))
         return kept.value
     }
 

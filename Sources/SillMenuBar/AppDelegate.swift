@@ -211,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         viewerNow.newConnection()
     }
     @objc func connectSelected(_ sender: Any?) { viewerNow.connectSelected() }
+    @objc func forgetSelected(_ sender: Any?) { viewerNow.forgetSelected() }
     @objc func pairDevice(_ sender: Any?) { model.pairDevice() }
     @objc func checkForUpdates(_ sender: Any?) {
         model.updates.checkNow()
@@ -226,6 +227,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     @objc func toggleExactKeys(_ sender: Any?) { viewer.toggleExactKeys() }
     @objc func toggleCaptureKeyboard(_ sender: Any?) { viewer.toggleCaptureKeyboard() }
     @objc func disconnectViewer(_ sender: Any?) { viewer.disconnect() }
+    @objc func toggleMute(_ sender: Any?) { viewer.toggleMute() }
+    @objc func toggleHostSendsAudio(_ sender: Any?) { viewer.toggleHostSendsAudio() }
+    @objc func toggleShareClipboard(_ sender: Any?) { viewerNow.toggleShareClipboard() }
+    @objc func toggleIncludeImages(_ sender: Any?) { viewerNow.toggleIncludeImages() }
     @objc func viewerZoomIn(_ sender: Any?) { viewer.zoomIn() }
     @objc func viewerZoomOut(_ sender: Any?) { viewer.zoomOut() }
     @objc func viewerZoomToFit(_ sender: Any?) { viewer.zoomToFit() }
@@ -248,6 +253,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         case #selector(toggleExactKeys(_:)): item.state = stream && viewer.exactKeys ? .on : .off; return stream
         case #selector(toggleCaptureKeyboard(_:)): item.state = stream && viewer.capturesKeyboard ? .on : .off; return stream
         case #selector(disconnectViewer(_:)), #selector(viewerZoomIn(_:)): return stream
+        case #selector(toggleMute(_:)):
+            item.state = stream && viewer.hostSound == .sending && viewer.muted ? .on : .off
+            return stream && viewer.hostSound == .sending
+        case #selector(toggleHostSendsAudio(_:)):
+            item.state = stream && viewer.hostSound == .sending ? .on : .off
+            return stream && viewer.hostSound != .none
+        // Preferences for every host: they move with or without a stream window.
+        case #selector(toggleShareClipboard(_:)): item.state = ViewerWindows.shareClipboard ? .on : .off; return true
+        case #selector(toggleIncludeImages(_:)):
+            item.state = ViewerWindows.includeImages ? .on : .off; return ViewerWindows.shareClipboard
         case #selector(viewerZoomOut(_:)), #selector(viewerZoomToFit(_:)): return stream && viewer.zoomed
         case #selector(showSection(_:)):
             item.state = mainWindow?.isShowing == true && mainWindow?.nav.section.rawValue == item.tag ? .on : .off
@@ -259,6 +274,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         case #selector(toggleInspector(_:)):
             item.title = viewerMade && viewer.devicesState.inspector ? "Hide Inspector" : "Show Inspector"; return onDevices
         case #selector(connectSelected(_:)): return onDevices && viewerMade && viewer.hasSelection
+        case #selector(forgetSelected(_:)):
+            let name = onDevices && viewerMade ? viewer.forgettableSelection : nil
+            item.title = name.map { "Forget “\($0)”…" } ?? "Forget Device…"
+            // Only in the main window, and not while a text field types: a stream window gets its own ⌫.
+            return name != nil && NSApp.keyWindow != nil && NSApp.keyWindow === mainWindow?.window
+                && !(NSApp.keyWindow?.firstResponder is NSText)
         case #selector(pairDevice(_:)): return model.presentation.canPair
         case #selector(toggleRemoteAccess(_:)): item.state = model.settings.config.remoteAccess ? .on : .off; return true
         case #selector(toggleSendAudio(_:)): item.state = model.settings.config.sendAudio ? .on : .off; return true

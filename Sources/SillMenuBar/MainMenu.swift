@@ -52,6 +52,11 @@ enum MainMenu {
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
+        // ⌫ with nothing held, off while a text field types (AppDelegate.validateMenuItem), so search keeps it.
+        let forget = edit.addItem(withTitle: "Forget Device…", action: #selector(AppDelegate.forgetSelected(_:)),
+                                  keyEquivalent: String(UnicodeScalar(NSBackspaceCharacter)!))
+        forget.keyEquivalentModifierMask = []
+        edit.addItem(.separator())
         let findItem = edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "")
         let find = NSMenu(title: "Find")
         // performFindPanelAction: with the NSFindPanelAction tags, which a text view with a find
@@ -90,6 +95,16 @@ enum MainMenu {
         dynamic(in: stream, title: "Source", tag: .source, delegate: delegate)
         stream.addItem(withTitle: "Exact Keys", action: #selector(AppDelegate.toggleExactKeys(_:)), keyEquivalent: "")
         stream.addItem(withTitle: "Capture Keyboard", action: #selector(AppDelegate.toggleCaptureKeyboard(_:)), keyEquivalent: "")
+        stream.addItem(.separator())
+        // The host's sound: this window's Mute, and the host's own Send Audio (for every device).
+        stream.addItem(withTitle: "Mute", action: #selector(AppDelegate.toggleMute(_:)), keyEquivalent: "m")
+            .keyEquivalentModifierMask = [.command, .shift]   // not ⌥⌘M: that is Minimize All
+        stream.addItem(withTitle: "Host Sends Audio", action: #selector(AppDelegate.toggleHostSendsAudio(_:)), keyEquivalent: "")
+        stream.addItem(.separator())
+        // The clipboard, for every host: on unless turned off, images off unless turned on (the phones' switches).
+        stream.addItem(withTitle: "Share Clipboard", action: #selector(AppDelegate.toggleShareClipboard(_:)), keyEquivalent: "")
+        stream.addItem(withTitle: "Include Images", action: #selector(AppDelegate.toggleIncludeImages(_:)), keyEquivalent: "")
+            .indentationLevel = 1
         stream.addItem(.separator())
         stream.addItem(withTitle: "Disconnect", action: #selector(AppDelegate.disconnectViewer(_:)), keyEquivalent: "")
 

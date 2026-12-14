@@ -1175,6 +1175,11 @@ import StreamProtocol
     /// What this device sent last, and its clipboard's change count right after: the Mac's echo of it
     /// is not written again (ClipboardPolicy.deviceWrites).
     public var clipboardSent: ClipboardPolicy.Sent?
+    /// The Mac viewer (ViewerSync): the clipboard change this session last sent or wrote from its host, so
+    /// neither goes again; and whether its stream window is key, and when it stopped being.
+    public var clipboardDealt: Int?
+    public var clipboardInFront = true
+    public var clipboardLeftFrontAt: TimeInterval?
     public var clipboardChipExpiry: DispatchWorkItem?
     public var clipboardNoteExpiry: DispatchWorkItem?
     /// The chip is on screen (StreamScreen: nothing open over the stream, no note in its place), its time

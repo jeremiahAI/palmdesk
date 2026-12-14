@@ -68,6 +68,18 @@ enum ViewerDevices {
         let others = hosts.filter { $0.id != host.id && !savedIDs.contains($0.id) }
         return Array(([host] + others).prefix(addressHostsLimit))
     }
+    /// The address hosts without the one forgotten.
+    static func forgetting(_ id: String, in hosts: [AddressHost]) -> [AddressHost] { hosts.filter { $0.id != id } }
+    /// Whether a device has anything to forget: a saved pairing or a remembered address. A device only seen
+    /// nearby has neither.
+    static func canForget(_ device: ViewerDevice, savedIDs: Set<String>) -> Bool {
+        device.address != nil || savedIDs.contains(device.id)
+    }
+    /// Forget's confirmation, under "Forget “‹Name›”?".
+    static func forgetMessage(saved: Bool) -> String {
+        saved ? "This Mac will remove its pairing and saved preview. To connect again, you\u{2019}ll need a new pairing code."
+              : "This Mac will remove its address and saved preview."
+    }
     static func merge(nearby: [ViewerDevice], saved: [ViewerDevice], ownID: String?, allowSelf: Bool) -> [ViewerDevice] {
         var devices: [String: ViewerDevice] = [:]
         for device in saved + nearby where allowSelf || ownID == nil || device.id != ownID {

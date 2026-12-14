@@ -177,6 +177,7 @@ extension StreamClient {
             savedSightings.since[old] = nil
             savedSightings.leftAt[old] = nil
             carryGroup(from: old, to: new)
+            SoundMuteStore().carry(from: old, to: new)   // the Mac viewer's per-host Mute (ViewerSync)
             removePreview(for: old)
         }
         savedMacs.removeAll { retired[$0.macID] != nil }

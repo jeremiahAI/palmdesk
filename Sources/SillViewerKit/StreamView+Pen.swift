@@ -27,7 +27,11 @@ extension StreamView {
         let route: TabletPen.Route
         switch (event.type, action) {
         case (.mouseMoved, _):
-            guard let r = penReading(event, clamp: false, pressure: nil) else { return pen.stroke == .pen }
+            guard let r = penReading(event, clamp: false, pressure: nil) else {
+                // Off the picture: a host told of the pen hears it left; the event goes on as the mouse.
+                pen.away().forEach(client.sendPen)
+                return pen.stroke == .pen || pen.cancelled
+            }
             route = pen.hover(r, penMode: penMode)
         case (.leftMouseDown, _):
             guard let r = penReading(event, clamp: false, pressure: event.pressure) else { return pen.stroke == .pen }
@@ -39,11 +43,19 @@ extension StreamView {
             guard let r = penReading(event, clamp: true, pressure: nil) else { return pen.stroke == .pen }
             route = pen.up(r)
         default:
-            return false
+            // The barrel button (a right or other button) while a pen stroke is down, or the rest of one taken
+            // away: nothing, so no mouse event lands in the middle of the host's pen stroke.
+            return pen.stroke == .pen || pen.cancelled
         }
+        // AppKit merges a run of drags into one event, which would drop a fast stroke's samples: none merged
+        // while a pen stroke is down.
+        NSEvent.isMouseCoalescingEnabled = pen.stroke != .pen
         guard case .pen(let messages) = route else { return false }
         if event.type == .leftMouseDown { window?.makeFirstResponder(self) }
         messages.forEach(client.sendPen)
+        // A zoomed picture follows the pen as it does the mouse.
+        localMouse = convert(event.locationInWindow, from: nil)
+        if zoom.zoomed { followHost = false; startFollowing() }
         return true
     }
 
@@ -54,7 +66,10 @@ extension StreamView {
 
     /// The window lost focus, the source changed or the view stops: a pen stroke under way is cancelled and
     /// the host hears the pen left.
-    func penGone() { pen.gone().forEach(client.sendPen) }
+    func penGone() {
+        pen.gone().forEach(client.sendPen)
+        NSEvent.isMouseCoalescingEnabled = true
+    }
 
     private func penReading(_ event: NSEvent, clamp: Bool, pressure: Float?) -> PenStrokes.Reading? {
         guard let p = ViewerGeometry.fraction(convert(event.locationInWindow, from: nil), rect: pictureRect, clamp: clamp) else { return nil }

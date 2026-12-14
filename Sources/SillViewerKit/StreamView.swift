@@ -29,8 +29,8 @@ final class StreamView: NSView, NSTextInputClient {
     private var trackpad = TrackpadCapture()
     /// While zoomed in the view follows the pointer (ViewerZoom's "Following the pointer"): this Mac's
     /// mouse in the view, for the edge push, and the host's own pointer, to keep in sight.
-    private var localMouse: CGPoint?
-    private var followHost = false
+    var localMouse: CGPoint?
+    var followHost = false
     private var followTimer: Timer?
     private var lastTick: CFTimeInterval = 0
     private(set) var stopped = false
@@ -228,7 +228,7 @@ final class StreamView: NSView, NSTextInputClient {
     }
     private func zoomChanged() { needsLayout = true; window?.invalidateCursorRects(for: self) }
     override func mouseExited(with event: NSEvent) { localMouse = nil }
-    private func startFollowing() {
+    func startFollowing() {
         guard followTimer == nil, zoom.zoomed, !stopped else { return }
         lastTick = CACurrentMediaTime()
         let timer = Timer(timeInterval: 1.0/60, repeats: true) { [weak self] _ in self?.followTick() }

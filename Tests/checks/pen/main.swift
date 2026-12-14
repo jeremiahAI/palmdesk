@@ -721,6 +721,7 @@ do {
 
     // Pen mode off, or a host that takes no pen: everything is the mouse, and nothing is ever told.
     var mouse = TabletPen()
+    _ = mouse.proximity(entering: true, eraser: false)
     check(mouse.hover(r(0.1, at: 1), penMode: false) == .mouse, "a hover without pen mode is the mouse's")
     check(mouse.down(r(0.1, 0.5, at: 1), penMode: false) == .mouse, "a down without pen mode is the mouse's")
     check(mouse.drag([r(0.2, 0.5, at: 1.1)]) == .mouse && mouse.hover(r(0.2, at: 1.15), penMode: true) == .mouse, "its drags, and hovers meanwhile, are the mouse's")
@@ -730,6 +731,7 @@ do {
 
     // The mode is fixed as the tip lands: switched off mid-stroke, the stroke ends as a pen's; switched on, as the mouse's.
     var fixed = TabletPen()
+    _ = fixed.proximity(entering: true, eraser: false)
     _ = fixed.down(r(0.1, 0.5, at: 1), penMode: true)
     check(fixed.hover(r(0.1, at: 1.05), penMode: false) == .pen([]), "pen mode off mid-stroke: a stale hover still goes nowhere")
     check(phases(fixed.up(r(0.1, at: 1.1))) == ["up"], "pen mode off mid-stroke: the up still goes as a pen's")
@@ -746,17 +748,39 @@ do {
 
     // Taken away: a stroke under way is cancelled, then the leave; leaving range mid-stroke the same.
     var taken = TabletPen()
+    _ = taken.proximity(entering: true, eraser: false)
     _ = taken.down(r(0.1, 0.5, at: 1), penMode: true)
     check(taken.gone().map(\.phase) == ["cancel", "leave"], "gone mid-stroke: cancel, then leave")
-    check(taken.stroke == nil && !taken.told && taken.up(r(0.1, at: 1.1)) == .mouse, "after it, the stroke's own up sends nothing as a pen")
+    check(taken.stroke == nil && !taken.told && taken.cancelled, "after it, the stroke is cancelled")
+    check(taken.drag([r(0.2, 0.5, at: 1.05)]) == .pen([]) && taken.hover(r(0.2, at: 1.06), penMode: true) == .pen([]),
+          "the cancelled stroke's drags and hovers say nothing, as the pen or the mouse")
+    check(taken.up(r(0.1, at: 1.1)) == .pen([]) && !taken.cancelled, "and its up neither; then it is over")
+    check(phases(taken.hover(r(0.2, at: 1.2), penMode: true)) == ["hover"], "the next hover goes as a pen's")
     _ = taken.down(r(0.1, 0.5, at: 2), penMode: true)
     check(taken.proximity(entering: false, eraser: false).map(\.phase) == ["cancel", "leave"], "out of range mid-stroke: cancel, then leave")
     var hoverOnly = TabletPen()
+    _ = hoverOnly.proximity(entering: true, eraser: false)
     _ = hoverOnly.hover(r(0.1, at: 1), penMode: true)
     check(hoverOnly.gone().map(\.phase) == ["leave"], "gone while hovering: the leave alone")
 
+    // Away from the picture: a hover told before leaves; a stroke under way goes on (clamped) and says no leave.
+    var away = TabletPen()
+    _ = away.proximity(entering: true, eraser: false)
+    _ = away.hover(r(0.1, at: 1), penMode: true)
+    check(away.away().map(\.phase) == ["leave"] && away.away().isEmpty, "a hover off the picture: the leave, once")
+    check(phases(away.hover(r(0.1, at: 1.1), penMode: true)) == ["hover"], "back on the picture: a hover again")
+    _ = away.down(r(0.1, 0.5, at: 1.2), penMode: true)
+    check(away.away().isEmpty && away.stroke == .pen, "off the picture mid-stroke: nothing, the stroke goes on")
+
+    // No proximity seen: which end is near is unknown, so it is the mouse (an eraser never draws).
+    var unknown = TabletPen()
+    check(unknown.hover(r(0.1, at: 1), penMode: true) == .mouse && unknown.down(r(0.1, 0.5, at: 1), penMode: true) == .mouse,
+          "a tablet point before any proximity is the mouse's")
+    check(unknown.up(r(0.1, at: 1.1)) == .mouse && !unknown.told, "to its up, and the host never heard of a pen")
+
     // What the viewer sends, the Mac host takes as a pen with the tilt it was read with.
     var round = TabletPen()
+    _ = round.proximity(entering: true, eraser: false)
     var tablet = PenTablet()
     var posts: [Post] = []
     for route in [round.hover(r(0.1, at: 1), penMode: true), round.down(r(0.2, 0.4, at: 2), penMode: true),

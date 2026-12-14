@@ -28,6 +28,11 @@ import StreamProtocol
     public private(set) var told = false
     /// The proximity event said the eraser end is the one near the tablet.
     public private(set) var eraser = false
+    /// A proximity event said which end is near: until one has, a tablet point's end is unknown, and it
+    /// goes as the mouse (an eraser must never draw).
+    public private(set) var inRange = false
+    /// A pen stroke taken away while its tip was down (`gone`): the rest of it, to its up, says nothing.
+    public private(set) var cancelled = false
 
     // MARK: Readings
 
@@ -59,16 +64,18 @@ import StreamProtocol
     public mutating func proximity(entering: Bool, eraser: Bool) -> [PenInput] {
         if entering {
             self.eraser = eraser
+            inRange = true
             return []
         }
         self.eraser = false
+        inRange = false
         return gone()
     }
 
     /// The pen moved over the tablet, not touching. While a stroke is down it is stale and goes nowhere.
     public mutating func hover(_ reading: PenStrokes.Reading, penMode: Bool) -> Route {
-        if stroke == .pen { return .pen([]) }
-        guard penMode, !eraser, stroke == nil else { return .mouse }
+        if stroke == .pen || cancelled { return .pen([]) }
+        guard penMode, inRange, !eraser, stroke == nil else { return .mouse }
         told = true
         return .pen([PenStrokes.message(PenInput.hover, PenStrokes.Reading(x: reading.x, y: reading.y,
             altitude: reading.altitude, azimuth: reading.azimuth, time: reading.time))])
@@ -77,7 +84,8 @@ import StreamProtocol
     /// The tip landed. Its mode is the stroke's, to its up.
     public mutating func down(_ reading: PenStrokes.Reading, penMode: Bool) -> Route {
         if stroke == .pen { return .pen([]) }   // a second down without an up: the pen's own, already down
-        let mode: PenStrokes.Mode = penMode && !eraser ? .pen : .mouse
+        cancelled = false
+        let mode: PenStrokes.Mode = penMode && inRange && !eraser ? .pen : .mouse
         stroke = mode
         strokeBegan = reading.time
         guard mode == .pen else { return .mouse }
@@ -90,7 +98,7 @@ import StreamProtocol
         switch stroke {
         case .pen?: return .pen(PenStrokes.moves(readings, since: strokeBegan))
         case .mouse?: return .mouse
-        case nil: return .mouse
+        case nil: return cancelled ? .pen([]) : .mouse
         }
     }
 
@@ -100,6 +108,7 @@ import StreamProtocol
         let began = strokeBegan
         stroke = nil
         strokeBegan = nil
+        if cancelled { cancelled = false; return .pen([]) }
         guard mode == .pen else { return .mouse }
         var lifted = reading
         lifted.pressure = nil
@@ -113,9 +122,15 @@ import StreamProtocol
         var out: [PenInput] = []
         if stroke == .pen { out.append(PenInput(phase: PenInput.cancel)) }
         if stroke == .pen || told { out.append(PenInput(phase: PenInput.leave)) }
-        if stroke == .pen { stroke = nil; strokeBegan = nil }
+        if stroke == .pen { stroke = nil; strokeBegan = nil; cancelled = true }
         told = false
         return out
+    }
+
+    /// A hover away from the picture (the letterbox, the toolbar, outside the window): a host told of the pen
+    /// hears it left, and the event goes on as the mouse.
+    public mutating func away() -> [PenInput] {
+        stroke == .pen ? [] : gone()
     }
 
     /// The switch's words (Stream › Pen Pressure and Tilt, and its footnote): why a pen is the mouse.

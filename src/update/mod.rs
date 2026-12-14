@@ -184,6 +184,8 @@ mod host_worker {
         }
         saved.seen_result_token = Some(res.token.clone());
         let _ = saved.save(data_dir);
+        // The service copied the download before installing it, so the user-side copy is spent.
+        let _ = fs::remove_dir_all(data_dir.join("update"));
         let (line, ok) = res.status_line();
         if ok {
             Some(State::Installed(line))

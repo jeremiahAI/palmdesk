@@ -1326,6 +1326,8 @@ import StreamProtocol
         savedMacs = SavedMacs.decode(UserDefaults.standard.string(forKey: SavedMacs.defaultsKey))
         macGroups = ConnectionList.decodeGroups(UserDefaults.standard.string(forKey: ConnectionList.groupsKey))
         #endif
+        // One record per Mac, whatever an earlier build kept (SavedMacs.duplicatesToRetire).
+        if retireRekeyed(SavedMacs.duplicatesToRetire(savedMacs)) { storeSavedMacs() }
         syncPreviews(to: connectionStyle)
         // Back from the background: the pings stopped while the app was suspended, which is no loss;
         // and the browsers, whose connection to mDNSResponder iOS may have made defunct meanwhile, are

@@ -1086,6 +1086,7 @@ extension StreamClient {
             savedMacs = SavedMacs.replacingNewKey(old: old, new: macID, in: savedMacs)
             if savedMac(old) == nil { carryGroup(from: old, to: macID) }
         }
+        if let saved = savedMac(macID) { retireRekeyed(SavedMacs.retired(by: saved, in: savedMacs)) }
         persistSavedMacs()
         return macID
     }

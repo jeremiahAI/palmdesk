@@ -166,6 +166,26 @@ extension StreamClient {
         storeGroups(ConnectionList.settingGroup(group, for: macID, in: macGroups))
     }
 
+    /// Drops the records of a Mac whose key was made again (SavedMacs.retired(by:) and
+    /// duplicatesToRetire: the same name and a VPN address in common): their pictures and sightings
+    /// go, their groups pass to the record kept. The caller stores the list. False when none.
+    @discardableResult
+    public func retireRekeyed(_ retired: [String: String]) -> Bool {
+        guard !retired.isEmpty else { return false }
+        for (old, new) in retired.sorted(by: { $0.key < $1.key }) {
+            if reconnect?.macID == old { reconnect = nil }
+            savedSightings.since[old] = nil
+            savedSightings.leftAt[old] = nil
+            carryGroup(from: old, to: new)
+            removePreview(for: old)
+        }
+        savedMacs.removeAll { retired[$0.macID] != nil }
+        #if DEBUG
+        print("saved: retired \(retired.keys.sorted()) for the same Mac's newer key")
+        #endif
+        return true
+    }
+
     /// A record retired for a newer one of the same Mac (SavedMacs.superseding, a re-pairing that
     /// replaced a record whose Mac has a new key) gives its group to that one; before the list is
     /// stored, which drops the groups of records no longer saved.
@@ -893,10 +913,10 @@ extension StreamClient {
             print("remote: \(displayName(mac.macID)) lists \(mac.addresses.map(\.host)); VPN addresses remembered: \(kept.isEmpty ? "none" : kept.joined(separator: ", "))")
         }
         #endif
-        if mac != savedMacs[i] {
-            savedMacs[i] = mac
-            persistSavedMacs()
-        }
+        let changed = mac != savedMacs[i]
+        if changed { savedMacs[i] = mac }
+        // A kind 18 signed by this key proves it the Mac's: its records under older keys go.
+        if retireRekeyed(SavedMacs.retired(by: mac, in: savedMacs)) || changed { persistSavedMacs() }
     }
 
     // MARK: Pairing
@@ -1199,6 +1219,7 @@ extension StreamClient {
             session?.macID = macID
         }
         savedMacs = SavedMacs.adding(mac, to: savedMacs)
+        if let saved = savedMac(macID) { retireRekeyed(SavedMacs.retired(by: saved, in: savedMacs)) }
         persistSavedMacs()
         pairing = .paired(displayName(macID))
         #if DEBUG

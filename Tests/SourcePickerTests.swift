@@ -23,6 +23,18 @@ final class SourcePickerTests: XCTestCase {
         XCTAssertEqual(model(.window(4)).sections.map(\.id), ["", "notes", "mail", "safari"])
     }
 
+    func testCaptureKeyboardComesBackAfterThePickerUnlessChangedMeanwhile() {
+        var pause = SourcePickerModel.CapturePause()
+        pause.opened(capture: true)
+        XCTAssertTrue(pause.closed())
+        XCTAssertFalse(pause.closed(), "put back once")
+        pause.opened(capture: false)
+        XCTAssertFalse(pause.closed())
+        pause.opened(capture: true)
+        pause.changedByHand()
+        XCTAssertFalse(pause.closed(), "a choice made while the picker is open stays")
+    }
+
     func testAppsWithoutABundleIDKeepTheirOwnSections() {
         let loose = [WindowInfo(id: 1, title: "One", appName: "Alpha", bundleID: "", width: 800, height: 600),
                      WindowInfo(id: 2, title: "Two", appName: "Beta", bundleID: "", width: 800, height: 600)]

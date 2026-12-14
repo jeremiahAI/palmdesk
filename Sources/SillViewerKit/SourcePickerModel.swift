@@ -125,6 +125,16 @@ struct SourcePickerModel: Equatable {
         }
     }
 
+    /// Capture Keyboard while the picker is open: paused when it opens, put back when it closes, unless it was
+    /// changed by hand in between (that choice stays).
+    struct CapturePause: Equatable {
+        private var saved = false
+        mutating func opened(capture: Bool) { saved = capture }
+        mutating func changedByHand() { saved = false }
+        /// Whether to turn Capture Keyboard back on.
+        mutating func closed() -> Bool { defer { saved = false }; return saved }
+    }
+
     /// VoiceOver's words for a tile, as the phones say them ("Safari window: Inbox, showing now").
     static func spoken(_ window: WindowInfo, showing: Bool) -> String {
         "\(window.appName) window: \(window.title.isEmpty ? "Untitled" : window.title)" + (showing ? ", showing now" : "")

@@ -284,7 +284,7 @@ enum ViewerStyle {
     @Published private(set) var renderID = UUID()
     private(set) var device: ViewerDevice?
     @Published var exact = false
-    @Published var capture = false
+    @Published var capture = false { didSet { if pickerOpen { capturePause.changedByHand() } } }
     @Published var connecting = true
     @Published var disconnecting = false
     @Published var pairing = false
@@ -292,15 +292,14 @@ enum ViewerStyle {
     @Published var pickerOpen = false {
         didSet {
             guard pickerOpen != oldValue else { return }
-            if pickerOpen { captureBeforePicker = capture; capture = false }
+            if pickerOpen { let was = capture; capture = false; capturePause.opened(capture: was) }
             else {
-                if captureBeforePicker { capture = true }
-                captureBeforePicker = false
+                if capturePause.closed() { capture = true }
                 window?.makeFirstResponder(streamView)
             }
         }
     }
-    private var captureBeforePicker = false
+    private var capturePause = SourcePickerModel.CapturePause()
     var address = ""
     weak var window: NSWindow? { didSet { observeKey() } }
     /// The window list's owner, told when the connection comes or goes (the Devices pane's Streaming badge).
@@ -439,7 +438,8 @@ enum ViewerStyle {
         }
     }
     func disconnect() {
-        deadline?.invalidate(); connecting = false; capture = false
+        // The picker first: closing it would put back a Capture Keyboard it paused.
+        deadline?.invalidate(); connecting = false; pickerOpen = false; capture = false
         client.cancelPairing()
         disconnecting = true
         // The tile's picture first: a fresh keyframe, waited for at most 300 ms (StreamView.takePicture).

@@ -98,9 +98,9 @@ struct SourcePicker: View {
             scrollsToFocus = false
             searchFocused = true
         }
-        .onChange(of: filter) { _, _ in
-            let model = self.model
-            if focused.map({ !model.items.contains($0) }) ?? true { focused = model.start(active: content.active) }
+        // The filter, All Apps or the host's list can take the focused tile away; Return never picks a hidden one.
+        .onChange(of: model.items) { _, items in
+            if focused.map({ !items.contains($0) }) ?? true { focused = model.start(active: content.active) }
         }
         .onKeyPress(.escape) { escape(); return .handled }
     }

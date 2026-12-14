@@ -354,7 +354,8 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
             Toggle("Show Keyboard in Text Fields", client.autoKeyboard) { client.changeAutoKeyboard(it) }
             Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs Sill for Mac with text focus; some apps don’t say where their text fields are.")
             Toggle("Fit Window Above Keyboard", client.fitAboveKeyboard) { client.changeFitAboveKeyboard(it) }
-            Note("Held sideways with the keyboard up, ${client.macName}’s window fits the room above it, so text keeps its size.")
+            Note(if (client.fitAboveKeyboard) "Held sideways with the keyboard up, ${client.macName}’s window fits the room above it, so text keeps its size."
+                else "With the keyboard up, the picture slides up just enough to keep the text field you’re typing in above it. Turn this on to resize a window to the room above the keyboard instead.")
             Group("Diagnostics")
             Toggle("Show Stream Stats", client.showHud) { client.setHud(it) }
             Note("Sill ${me.saffer.sill.android.BuildConfig.VERSION_NAME} (${me.saffer.sill.android.BuildConfig.VERSION_CODE})")

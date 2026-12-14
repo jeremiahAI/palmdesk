@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import me.saffer.sill.android.clipboard.ClipboardChip
 import me.saffer.sill.android.clipboard.ClipboardHaptics
@@ -245,21 +246,23 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             update = { s -> s.latched = { latch.mods }; s.spendLatch = { latch.spend() } },
             modifier = Modifier.size(1.dp),
         )
+        // The keyboard up: the Mac's window fits the room above it only with Fit Window Above Keyboard on
+        // and a window streaming; otherwise the picture keeps its size and slides up (KeyboardSlide).
+        val fits = client.fitAboveKeyboard && client.active is StreamSource.Window
+        val keyboardPx = if (imeVisible && !fits) WindowInsets.ime.getBottom(LocalDensity.current) else 0
         when {
             fullScreen -> StreamPicture(client,
-                // The keyboard up in full screen: the picture keeps the room above it, as sideways.
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).then(if (imeVisible) Modifier.imePadding() else Modifier)
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).then(if (imeVisible && fits) Modifier.imePadding() else Modifier)
                     .semantics {
                         contentDescription = "${client.macName}’s picture. Sill’s controls are hidden."
                         onClick("Show Controls") { onFullScreen(false); true }
                     },
-                reportSize = !imeVisible || (client.fitAboveKeyboard && client.active is StreamSource.Window),
-                onTouched = closePanel, chipShown = false, zoom = zoom, composing = sink?.composingText)
+                onTouched = closePanel, chipShown = false, zoom = zoom, composing = sink?.composingText, keyboard = keyboardPx)
             !portrait -> Column(Modifier.fillMaxSize()) {
                 LandscapeBar(bar)
                 StreamPicture(
-                    client, Modifier.weight(1f).fillMaxWidth().then(if (imeVisible) Modifier.imePadding() else Modifier),
-                    reportSize = !imeVisible || (client.fitAboveKeyboard && client.active is StreamSource.Window), onTouched = closePanel, chipCorner = Alignment.TopEnd, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText,
+                    client, Modifier.weight(1f).fillMaxWidth().then(if (imeVisible && fits) Modifier.imePadding() else Modifier),
+                    keyboard = keyboardPx, onTouched = closePanel, chipCorner = Alignment.TopEnd, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText,
                 )
             }
             wide && foldTop != null && foldTop > 160.dp -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -623,10 +626,10 @@ private fun Modifier.holdOrTap(holdMs: Long, onTap: () -> Unit, onHold: () -> Un
 private fun StreamPicture(
     client: SillClient, modifier: Modifier, reportSize: Boolean = true, onTouched: () -> Boolean,
     chipCorner: Alignment = Alignment.BottomEnd, chipShown: Boolean = true,
-    zoom: StreamZoomState, composing: String?,
+    zoom: StreamZoomState, composing: String?, keyboard: Int = 0,
 ) {
     Box(modifier) {
-        VideoPanel(client, Modifier.fillMaxSize(), reportSize = reportSize, onTouched = onTouched, zoom = zoom, composing = composing)
+        VideoPanel(client, Modifier.fillMaxSize(), reportSize = reportSize, onTouched = onTouched, zoom = zoom, composing = composing, keyboard = keyboard)
         // The clipboard's chip in the picture's corner (ClipboardPolicy.chipCorner: under the bar
         // sideways, at the picture's bottom upright), only while nothing is open over the stream.
         val clipboard = client.clipboard as? ClipboardSync

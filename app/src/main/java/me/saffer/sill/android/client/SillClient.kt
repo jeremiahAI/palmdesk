@@ -180,7 +180,11 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** Show Keyboard in Text Fields: the keyboard comes up by itself when the Mac's focus is in a text field (kind 64). */
     var autoKeyboard by mutableStateOf(prefs.getBoolean("autoKeyboard", true)); private set
     fun changeAutoKeyboard(on: Boolean) { noteAction(); autoKeyboard = on; prefs.edit().putBoolean("autoKeyboard", on).apply() }
-    var fitAboveKeyboard by mutableStateOf(prefs.getBoolean("fitAboveKeyboard", true)); private set
+    /** Where this device last pressed, as fractions of the picture: the line the keyboard slide keeps in view when the Mac gives no frames. */
+    var lastPress by mutableStateOf<Pair<Double, Double>?>(null); private set
+    // Off by default: the picture slides above the keyboard instead (KeyboardSlide). Written only when
+    // changed, so a device that never chose moves to sliding and one that chose keeps its choice.
+    var fitAboveKeyboard by mutableStateOf(prefs.getBoolean("fitAboveKeyboard", false)); private set
     fun changeFitAboveKeyboard(on: Boolean) { noteAction(); fitAboveKeyboard = on; prefs.edit().putBoolean("fitAboveKeyboard", on).apply() }
     /** The Mac's last kind 64, and a count of them: a click in a field sends the same focus again, which counts. */
     var macTextFocus by mutableStateOf<TextFocus?>(null); private set
@@ -1044,7 +1048,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** Positions are frame fractions. `trackpad` says the trackpad drew this device's pointer. */
     fun pointer(action: PointerAction, x: Double, y: Double, trackpad: Boolean = false) {
         val s = session ?: return
-        if (action == PointerAction.LEFT_DOWN || action == PointerAction.RIGHT_DOWN) onCaretMayMove?.invoke()
+        if (action == PointerAction.LEFT_DOWN || action == PointerAction.RIGHT_DOWN) { onCaretMayMove?.invoke(); lastPress = x to y }
         noteInput()
         s.sendInput(Input.pointer(action, x, y), isMove = action == PointerAction.MOVE)
         tookPointer(x, y, trackpad)

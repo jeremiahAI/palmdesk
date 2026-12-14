@@ -21,6 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import me.saffer.sill.android.protocol.TextFocus
+import me.saffer.sill.android.ui.input.KeyboardSlide
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +72,9 @@ fun fitRect(panel: IntSize, video: Pair<Int, Int>?): RectF? {
  *
  * `zoom`: the picture's zoom; the stream screen passes one it holds so a turn's other layout keeps it.
  * `composing`: KeyboardSink's `composingText`.
+ * `keyboard`: how many pixels of the panel's bottom the keyboard covers when the picture slides above it
+ * (KeyboardSlide) rather than the panel shrinking; 0 otherwise. The panel keeps its size, so the Mac's
+ * window is never resized for the keyboard.
  */
 @Composable
 fun VideoPanel(
@@ -78,6 +85,7 @@ fun VideoPanel(
     onTouched: () -> Boolean = { false },
     zoom: StreamZoomState = remember { StreamZoomState() },
     composing: String? = null,
+    keyboard: Int = 0,
 ) {
     val density = LocalDensity.current
     var panel by remember { mutableStateOf(IntSize.Zero) }
@@ -106,6 +114,24 @@ fun VideoPanel(
             }
         }
     }
+    // The keyboard slide: kept from frame to frame, since it moves only when the anchor leaves the view.
+    val kept = remember { DoubleArray(1) }
+    val margin = with(density) { 12.dp.toPx().toDouble() }
+    val focus = client.macTextFocus
+    val press = client.lastPress
+    val z = zoom.zoom
+    val slide = run {
+        val r = rect
+        if (keyboard <= 0 || r == null || panel.height <= 0) return@run 0.0
+        val w = panel.width.toDouble(); val h = panel.height.toDouble()
+        fun y(f: Double) = z.zoomed(Pt(0.0, r.top + f * r.height()), w, h).y
+        fun span(f: TextFocus.Frame?) = f?.let { KeyboardSlide.Span(y(it.y), y(it.bottom)) }
+        val tap = press?.let { (_, py) -> KeyboardSlide.Span(y(py) - margin * 1.5, y(py) + margin * 2) }
+        val anchor = if (focus?.editable == true) KeyboardSlide.anchor(span(focus.field), span(focus.caret), tap, h - keyboard - 2 * margin) else null
+        KeyboardSlide.offset(anchor, kept[0], h, keyboard.toDouble(), margin)
+    }
+    kept[0] = slide
+    val shown by animateFloatAsState(slide.toFloat(), tween(220), label = "keyboard slide")
     Box(
         modifier.clipToBounds().onSizeChanged { size ->
             panel = size
@@ -113,6 +139,7 @@ fun VideoPanel(
             if (reportSize && size.width > 0) with(density) { client.setPanel(size.width.toDp().value.toDouble(), size.height.toDp().value.toDouble()) }
         },
     ) {
+        Box(Modifier.fillMaxSize().offset { IntOffset(0, -shown.roundToInt()) }) {
         if (rect != null) {
             val w = with(density) { rect.width().toDp() }
             val h = with(density) { rect.height().toDp() }
@@ -146,6 +173,7 @@ fun VideoPanel(
             )
         }
         PointerSprite(client, rect, zoom)
+        }
         if (rect != null && composing != null) {
             // What the input method composes: the Mac has none of it until it is chosen.
             val top = with(density) { rect.top.toDp() } + 16.dp

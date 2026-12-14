@@ -70,6 +70,8 @@ pub struct AppSettings {
     /// sets it once at start (`door_or_migrate`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub door: Option<crate::door::Config>,
+    /// Settings › General › Check for updates automatically.
+    pub check_updates: bool,
 }
 impl Default for AppSettings {
     fn default() -> Self {
@@ -81,6 +83,7 @@ impl Default for AppSettings {
             away_bitrate: 8_000_000,
             away_capture_scale: 0.75,
             door: None,
+            check_updates: true,
         }
     }
 }

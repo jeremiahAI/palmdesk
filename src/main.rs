@@ -100,6 +100,11 @@ async fn main() -> Result<()> {
         Some("secure-helper") => {
             return tokio::task::spawn_blocking(sill_windows::secure::helper).await?;
         }
+        Some("update-apply") => {
+            return std::thread::spawn(sill_windows::update::apply::run)
+                .join()
+                .map_err(|_| anyhow::anyhow!("update-apply panicked"))?;
+        }
         Some("install") | Some("uninstall") => {
             let uninstall = args[0] == "uninstall";
             ensure!(
@@ -173,6 +178,10 @@ async fn main() -> Result<()> {
             println!("Revoked {}", matches[0]);
         }
         "run" | "pair" => {
+            // A test build for the updater's rollback (docs/UPDATES.md): its host never starts.
+            if option_env!("SILL_UPDATE_TEST_FAIL_START").is_some() {
+                anyhow::bail!("this test build's host does not start (SILL_UPDATE_TEST_FAIL_START)");
+            }
             #[cfg(windows)]
             unsafe {
                 let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
@@ -213,6 +222,8 @@ async fn main() -> Result<()> {
                 let (clipboard_tx, clipboard) =
                     sill_windows::clipboard_windows::start(host.clone());
                 host.clipboard.set(clipboard_tx).ok();
+                let (updater, updater_worker) = sill_windows::update::start(host.clone());
+                host.updater.set(updater).ok();
                 let mut workers = vec![
                     sill_windows::session_lock::start(host.clone()),
                     sill_windows::secure::start(host.clone()),
@@ -222,6 +233,7 @@ async fn main() -> Result<()> {
                     sill_windows::audio_capture::start(host.clone()),
                     features,
                     clipboard,
+                    updater_worker,
                     sill_windows::file_hub::start_for(&host),
                     sill_windows::cursor::start(host.clone()),
                     sill_windows::pointer::start(host.clone()),

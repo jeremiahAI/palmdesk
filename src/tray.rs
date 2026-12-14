@@ -259,6 +259,14 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
                 )?;
             }
             append(menu, MF_SEPARATOR, 0, "")?;
+            if let Some(offer) = host.updater.get().and_then(|u| u.available_offer()) {
+                append(
+                    menu,
+                    MF_STRING,
+                    6,
+                    &format!("Sill {} Is Available\u{2026}", offer.label()),
+                )?;
+            }
             append(menu, MF_STRING, 5, "Settings…")?;
             append(menu, MF_STRING, 2, "Open log folder")?;
             append(menu, MF_SEPARATOR, 0, "")?;
@@ -279,7 +287,7 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
             let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
             match selected {
                 4 => open_connect()?,
-                5 => crate::settings_window::open(host.clone(), crate::settings_window::GENERAL),
+                5 | 6 => crate::settings_window::open(host.clone(), crate::settings_window::GENERAL),
                 1 => open_pairing(host.clone()),
                 2 => {
                     let path = host.identity.lock().unwrap().directory.clone();

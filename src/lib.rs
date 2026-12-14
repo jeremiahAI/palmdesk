@@ -140,6 +140,7 @@ pub mod uia_menus;
 
 pub mod install;
 pub mod service;
+pub mod update;
 pub mod vdd;
 
 #[cfg(windows)]

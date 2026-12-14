@@ -21,6 +21,7 @@ pub fn open(host: Arc<Host>, start: usize) {
         let live = host.clone();
         let refresh: sill_viewer::gui::settings::Refresh =
             Box::new(move |page| match page {
+                GENERAL => Some(general_rows(&live)),
                 STREAMING => Some(streaming_rows(&live)),
                 SCREEN => Some(screen_rows(&live)),
                 PRIVACY => Some(privacy_rows(&live)),
@@ -460,11 +461,189 @@ fn screen_rows(host: &Arc<Host>) -> Vec<Row> {
     rows
 }
 
-fn pages(host: &Arc<Host>) -> Vec<Page> {
-    let settings = host.desired.lock().unwrap().settings.clone();
+fn connected_device_names(host: &Arc<Host>) -> Vec<String> {
+    let live = host.connected_keys();
+    let mut names: Vec<String> = host
+        .identity
+        .lock()
+        .unwrap()
+        .devices
+        .iter()
+        .filter(|d| live.contains(&d.fingerprint))
+        .map(|d| d.name.clone())
+        .collect();
+    for name in host.connected.lock().unwrap().values() {
+        if !names.contains(name) {
+            names.push(name.clone());
+        }
+    }
+    names
+}
+
+fn open_release_page(url: &str) -> anyhow::Result<()> {
+    use windows::{
+        Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+        core::{PCWSTR, w},
+    };
+    crate::update::feed::UrlPolicy::for_compile_env().validate_release_page(url)?;
+    let wide = crate::apps::wide(url);
+    unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(wide.as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
+    }
+    Ok(())
+}
+
+fn general_rows(host: &Arc<Host>) -> Vec<Row> {
     let directory = host.identity.lock().unwrap().directory.clone();
     let app = crate::launch::AppSettings::load(&directory);
     let files = crate::file_hub::Config::from_settings(&app);
+    let mut rows = vec![
+        Row::Toggle {
+            title: "Open the Sill window when you sign in",
+            caption: "Off: Sill starts in the tray".into(),
+            value: !app.start_minimized,
+            enabled: true,
+            confirm: None,
+            change: {
+                let directory = directory.clone();
+                Box::new(move |open| {
+                    let mut app = crate::launch::AppSettings::load(&directory);
+                    app.start_minimized = !open;
+                    app.save(&directory)
+                })
+            },
+        },
+        Row::Toggle {
+            title: "Share files with devices",
+            caption: "Send Files and Get Files on your iPhone and iPad".into(),
+            value: app.share_files,
+            enabled: true,
+            confirm: None,
+            change: {
+                let (host, directory) = (host.clone(), directory.clone());
+                Box::new(move |on| {
+                    let mut app = crate::launch::AppSettings::load(&directory);
+                    app.share_files = on;
+                    app.save(&directory)?;
+                    crate::file_hub::apply(&host, &app);
+                    Ok(())
+                })
+            },
+        },
+        Row::Folder {
+            title: "Save files in",
+            caption: "Get Files on a device opens here too".into(),
+            label: crate::file_hub::place(&files.folder),
+            path: files.folder,
+            needs: Some(1),
+            choose: {
+                let (host, directory) = (host.clone(), directory.clone());
+                Box::new(move |folder| {
+                    crate::file_hub::check_folder(folder)?;
+                    let mut app = crate::launch::AppSettings::load(&directory);
+                    app.files_folder =
+                        (folder != crate::file_hub::default_folder()).then(|| folder.to_path_buf());
+                    app.save(&directory)?;
+                    crate::file_hub::apply(&host, &app);
+                    Ok(crate::file_hub::place(folder))
+                })
+            },
+        },
+        Row::Toggle {
+            title: "Check for updates automatically",
+            caption: "Sill checks GitHub once a day".into(),
+            value: app.check_updates,
+            enabled: true,
+            confirm: None,
+            change: {
+                let (host, directory) = (host.clone(), directory.clone());
+                Box::new(move |on| {
+                    let mut app = crate::launch::AppSettings::load(&directory);
+                    app.check_updates = on;
+                    app.save(&directory)?;
+                    if let Some(updater) = host.updater.get() {
+                        updater.settings_changed();
+                    }
+                    Ok(())
+                })
+            },
+        },
+    ];
+
+    let is_dev_build = crate::update::running_release().is_none();
+    let state = host
+        .updater
+        .get()
+        .map(|u| u.state())
+        .unwrap_or(crate::update::State::Idle);
+    let (status_caption, status_ok) = state.status_display(is_dev_build);
+    rows.push(Row::Status {
+        title: "Update",
+        caption: status_caption,
+        ok: status_ok,
+    });
+    rows.push(Row::Action {
+        title: "Installed version",
+        caption: format!("Sill {}", crate::update::running_label()),
+        button: "Check Now",
+        confirm: None,
+        run: {
+            let host = host.clone();
+            Box::new(move || {
+                if let Some(updater) = host.updater.get() {
+                    updater.check_now();
+                }
+                Ok(())
+            })
+        },
+    });
+    if let Some(offer) = state.offer().cloned() {
+        if !crate::update::manifest::trusted_keys().is_empty() && !state.is_busy() {
+            let names = connected_device_names(host);
+            let confirm = (!names.is_empty()).then(|| {
+                format!(
+                    "Installing it restarts Sill and disconnects {}.",
+                    names.join(", ")
+                )
+            });
+            rows.push(Row::Action {
+                title: "Install the update",
+                caption: format!("Sill {} \u{00b7} Sill restarts", offer.label()),
+                button: "Update Now",
+                confirm,
+                run: {
+                    let host = host.clone();
+                    Box::new(move || {
+                        if let Some(updater) = host.updater.get() {
+                            updater.start_update();
+                        }
+                        Ok(())
+                    })
+                },
+            });
+        }
+        let caption = format!("Sill {} on GitHub", offer.label());
+        let html_url = offer.html_url;
+        rows.push(Row::Action {
+            title: "Release notes",
+            caption,
+            button: "Open Release Page\u{2026}",
+            confirm: None,
+            run: Box::new(move || open_release_page(&html_url)),
+        });
+    }
+    rows
+}
+
+fn pages(host: &Arc<Host>) -> Vec<Page> {
+    let settings = host.desired.lock().unwrap().settings.clone();
     let (available, _, note) = host.virtual_status();
     let toggle = |host: &Arc<Host>, make: fn(&mut ChangeSettings, bool)| {
         let host = host.clone();
@@ -478,59 +657,7 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
         Page {
             title: "General",
             glyph: "\u{e713}",
-            rows: vec![
-                Row::Toggle {
-                    title: "Open the Sill window when you sign in",
-                    caption: "Off: Sill starts in the tray".into(),
-                    value: !app.start_minimized,
-                    enabled: true,
-                    confirm: None,
-                    change: {
-                        let directory = directory.clone();
-                        Box::new(move |open| {
-                            let mut app = crate::launch::AppSettings::load(&directory);
-                            app.start_minimized = !open;
-                            app.save(&directory)
-                        })
-                    },
-                },
-                Row::Toggle {
-                    title: "Share files with devices",
-                    caption: "Send Files and Get Files on your iPhone and iPad".into(),
-                    value: app.share_files,
-                    enabled: true,
-                    confirm: None,
-                    change: {
-                        let (host, directory) = (host.clone(), directory.clone());
-                        Box::new(move |on| {
-                            let mut app = crate::launch::AppSettings::load(&directory);
-                            app.share_files = on;
-                            app.save(&directory)?;
-                            crate::file_hub::apply(&host, &app);
-                            Ok(())
-                        })
-                    },
-                },
-                Row::Folder {
-                    title: "Save files in",
-                    caption: "Get Files on a device opens here too".into(),
-                    label: crate::file_hub::place(&files.folder),
-                    path: files.folder,
-                    needs: Some(1),
-                    choose: {
-                        let host = host.clone();
-                        Box::new(move |folder| {
-                            crate::file_hub::check_folder(folder)?;
-                            let mut app = crate::launch::AppSettings::load(&directory);
-                            app.files_folder =
-                                (folder != crate::file_hub::default_folder()).then(|| folder.to_path_buf());
-                            app.save(&directory)?;
-                            crate::file_hub::apply(&host, &app);
-                            Ok(crate::file_hub::place(folder))
-                        })
-                    },
-                },
-            ],
+            rows: general_rows(host),
         },
         Page { title: "Streaming", glyph: "\u{e714}", rows: streaming_rows(host) },
         Page {

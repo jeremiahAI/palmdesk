@@ -51,6 +51,8 @@ pub mod kind {
     pub const HELLO: u8 = 23;
     pub const AUDIO: u8 = 43;
     pub const KEYFRAME_REQUEST: u8 = 44;
+    pub const GESTURE: u8 = 28;
+    pub const PEN: u8 = 45;
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Message {

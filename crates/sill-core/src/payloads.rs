@@ -52,6 +52,15 @@ pub struct WindowList {
     /// 1: this host shows when a device records the stream (`ClientStats.recording`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recordings: Option<u32>,
+    /// 1: this host takes kind 28's six trackpad gestures (`TrackpadGesture::NAMES`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gestures: Option<u32>,
+    /// 1: this host takes `InputEvent::Magnify` and `InputEvent::Rotate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinch: Option<u32>,
+    /// 1: this host takes kind 45's pen (`PenInput`) with pressure and tilt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pencil: Option<u32>,
 }
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -123,6 +132,14 @@ pub enum ScrollPhase {
     MomentumBegan,
     MomentumEnded,
 }
+/// Where a two-finger pinch or turn is (`InputEvent::Magnify`, `InputEvent::Rotate`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PinchPhase {
+    Began,
+    Changed,
+    Ended,
+}
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InputEvent {
@@ -154,6 +171,137 @@ pub enum InputEvent {
         down: bool,
         modifiers: u64,
     },
+    /// A two-finger pinch at one place: `amount` is the change since the last event as a fraction
+    /// of the size (+0.05 spreads the content 5 % larger), NSEvent.magnification's unit.
+    Magnify {
+        #[serde(rename = "_0")]
+        phase: PinchPhase,
+        x: f64,
+        y: f64,
+        amount: f64,
+    },
+    /// Two fingers turning at one place: `degrees` since the last event, counterclockwise
+    /// positive as the Mac shows it.
+    Rotate {
+        #[serde(rename = "_0")]
+        phase: PinchPhase,
+        x: f64,
+        y: f64,
+        degrees: f64,
+    },
+}
+
+/// Kind 28: a three- or four-finger gesture the device recognized.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TrackpadGesture {
+    pub gesture: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingers: Option<u32>,
+}
+impl TrackpadGesture {
+    pub const SWIPE_UP: &str = "swipeUp";
+    pub const SWIPE_DOWN: &str = "swipeDown";
+    pub const SWIPE_LEFT: &str = "swipeLeft";
+    pub const SWIPE_RIGHT: &str = "swipeRight";
+    pub const PINCH: &str = "pinch";
+    pub const SPREAD: &str = "spread";
+    pub const NAMES: [&str; 6] = [
+        Self::SWIPE_UP,
+        Self::SWIPE_DOWN,
+        Self::SWIPE_LEFT,
+        Self::SWIPE_RIGHT,
+        Self::PINCH,
+        Self::SPREAD,
+    ];
+    pub const GENERATION: u32 = 1;
+}
+
+/// Kind 45: one phase of a pen stroke with its samples (the Mac's Pen.swift).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct PenInput {
+    pub phase: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub samples: Option<Vec<PenSample>>,
+}
+/// One pen reading: position as a fraction of the frame, pressure 0…1, altitude and azimuth in
+/// radians, `t` milliseconds since the stroke's down.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+pub struct PenSample {
+    pub x: f64,
+    pub y: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alt: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub az: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub t: Option<f64>,
+}
+impl PenInput {
+    pub const HOVER: &str = "hover";
+    pub const DOWN: &str = "down";
+    pub const MOVE: &str = "move";
+    pub const UP: &str = "up";
+    pub const CANCEL: &str = "cancel";
+    pub const LEAVE: &str = "leave";
+    pub const PHASES: [&str; 6] = [
+        Self::HOVER,
+        Self::DOWN,
+        Self::MOVE,
+        Self::UP,
+        Self::CANCEL,
+        Self::LEAVE,
+    ];
+    pub const MAX_SAMPLES: usize = 32;
+    pub const GENERATION: u32 = 1;
+    /// The message as a host acts on it, or None for one it skips (Pen.swift's `checked`).
+    pub fn checked(&self) -> Option<PenInput> {
+        if !Self::PHASES.contains(&self.phase.as_str()) {
+            return None;
+        }
+        let given = self.samples.as_deref().unwrap_or_default();
+        if given.len() > Self::MAX_SAMPLES {
+            return None;
+        }
+        if self.phase == Self::LEAVE {
+            return Some(PenInput {
+                phase: self.phase.clone(),
+                samples: None,
+            });
+        }
+        let cleaned = given
+            .iter()
+            .map(PenSample::checked)
+            .collect::<Option<Vec<_>>>()?;
+        let fits = match self.phase.as_str() {
+            Self::MOVE => !cleaned.is_empty(),
+            Self::CANCEL => cleaned.len() <= 1,
+            _ => cleaned.len() == 1,
+        };
+        fits.then(|| PenInput {
+            phase: self.phase.clone(),
+            samples: (!cleaned.is_empty()).then_some(cleaned),
+        })
+    }
+}
+impl PenSample {
+    /// None when a value is not finite; pressure clamped to 0…1, altitude to 0…π/2, time ≥ 0.
+    pub fn checked(&self) -> Option<PenSample> {
+        let finite = |v: Option<f64>| v.is_none_or(f64::is_finite);
+        if !self.x.is_finite()
+            || !self.y.is_finite()
+            || ![self.p, self.alt, self.az, self.t].into_iter().all(finite)
+        {
+            return None;
+        }
+        Some(PenSample {
+            p: self.p.map(|v| v.clamp(0., 1.)),
+            alt: self.alt.map(|v| v.clamp(0., std::f64::consts::FRAC_PI_2)),
+            t: self.t.map(|v| v.max(0.)),
+            ..*self
+        })
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -371,12 +519,85 @@ mod tests {
             json!({"scrollGesture":{"_0":"began","x":0.1,"y":0.2}}),
             json!({"text":{"_0":"hi\n\u{8}"}}),
             json!({"key":{"hidUsage":44,"down":true,"modifiers":1048576}}),
+            json!({"magnify":{"_0":"began","x":0.5,"y":0.5,"amount":0.0}}),
+            json!({"magnify":{"_0":"changed","x":0.5,"y":0.5,"amount":-0.05}}),
+            json!({"rotate":{"_0":"ended","x":0.25,"y":0.75,"degrees":12.5}}),
         ] {
             assert_eq!(
                 to_value(from_value::<InputEvent>(v.clone()).unwrap()).unwrap(),
                 v
             );
         }
+    }
+    #[test]
+    fn swift_pen_and_gesture_shapes() {
+        let v = json!({"phase":"move","samples":[{"x":0.5,"y":0.25,"p":0.75,"alt":1.2,"az":0.3,"t":16.6},{"x":0.51,"y":0.25,"p":0.8}]});
+        let pen: PenInput = from_value(v.clone()).unwrap();
+        assert_eq!(to_value(&pen).unwrap(), v);
+        assert_eq!(pen.checked(), Some(pen.clone()));
+        let leave: PenInput = from_value(json!({"phase":"leave"})).unwrap();
+        assert_eq!(
+            to_value(leave.checked().unwrap()).unwrap(),
+            json!({"phase":"leave"})
+        );
+        for bad in [
+            json!({"phase":"tap","samples":[{"x":0,"y":0}]}),
+            json!({"phase":"down"}),
+            json!({"phase":"down","samples":[{"x":0,"y":0},{"x":0,"y":0}]}),
+            json!({"phase":"move","samples":[]}),
+            json!({"phase":"cancel","samples":[{"x":0,"y":0},{"x":0,"y":0}]}),
+        ] {
+            assert_eq!(from_value::<PenInput>(bad).unwrap().checked(), None);
+        }
+        let many = PenInput {
+            phase: "move".into(),
+            samples: Some(vec![
+                PenSample {
+                    x: 0.,
+                    y: 0.,
+                    p: None,
+                    alt: None,
+                    az: None,
+                    t: None
+                };
+                33
+            ]),
+        };
+        assert_eq!(many.checked(), None);
+        let clamped = PenInput {
+            phase: "down".into(),
+            samples: Some(vec![PenSample {
+                x: 2.,
+                y: -1.,
+                p: Some(3.),
+                alt: Some(9.),
+                az: Some(1.),
+                t: Some(-4.),
+            }]),
+        }
+        .checked()
+        .unwrap();
+        let s = clamped.samples.unwrap()[0];
+        assert_eq!((s.x, s.y, s.p, s.t), (2., -1., Some(1.), Some(0.)));
+        assert_eq!(s.alt, Some(std::f64::consts::FRAC_PI_2));
+        let nan = PenInput {
+            phase: "hover".into(),
+            samples: Some(vec![PenSample {
+                x: f64::NAN,
+                y: 0.,
+                p: None,
+                alt: None,
+                az: None,
+                t: None,
+            }]),
+        };
+        assert_eq!(nan.checked(), None);
+        let g = json!({"gesture":"swipeLeft","fingers":3});
+        assert_eq!(
+            to_value(from_value::<TrackpadGesture>(g.clone()).unwrap()).unwrap(),
+            g
+        );
+        assert!(from_value::<TrackpadGesture>(json!({"gesture":"spread"})).is_ok());
     }
     #[test]
     fn required_settings_and_tokens() {

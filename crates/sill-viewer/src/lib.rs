@@ -3,6 +3,7 @@ pub mod decode;
 pub mod discovery;
 #[cfg(windows)]
 pub mod ffmpeg;
+pub mod gestures;
 pub mod hosts;
 pub mod identity;
 pub mod input;

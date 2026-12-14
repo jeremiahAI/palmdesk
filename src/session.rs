@@ -895,6 +895,9 @@ impl Host {
                 host_version: env!("CARGO_PKG_VERSION").into(),
                 clipboard: Some(2),
                 recordings: Some(crate::recording::GENERATION),
+                gestures: cfg!(windows).then_some(crate::payloads::TrackpadGesture::GENERATION),
+                pinch: cfg!(windows).then_some(1),
+                pencil: cfg!(windows).then_some(crate::payloads::PenInput::GENERATION),
                 files: self.files.get().map(|_| {
                     if !self.files_share.load(Ordering::Acquire) {
                         0
@@ -1209,7 +1212,11 @@ impl Host {
                     LockRequest::Other
                 }
             }
-            28 => LockRequest::Gesture,
+            kind::GESTURE => LockRequest::Gesture,
+            kind::PEN => LockRequest::Input {
+                lets_go: serde_json::from_slice::<crate::payloads::PenInput>(&msg.payload)
+                    .is_ok_and(|p| crate::pen::lets_go(&p)),
+            },
             kind::CLIPBOARD => {
                 if serde_json::from_slice::<serde_json::Value>(&msg.payload).is_ok_and(|v| {
                     v.get("text").is_some_and(|s| !s.is_null())
@@ -2135,6 +2142,17 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
                     #[cfg(windows)] { let desired=host.desired.lock().unwrap(); host.input.get().unwrap().apply(id,desired.source,event,arrived,paired,key_mode)?; }
                     #[cfg(not(windows))] let _=event;
                 }},
+                kind::PEN | kind::GESTURE=>{
+                    #[cfg(windows)] crate::pointer::REMOTE_INPUT_SERIAL.fetch_add(1,Ordering::AcqRel);
+                    *host.input_counts.lock().unwrap().entry(id).or_default()+=1;
+                    let input=if msg.kind==kind::PEN {
+                        serde_json::from_slice::<crate::payloads::PenInput>(&msg.payload).ok().map(crate::input_policy::Input::Pen)
+                    } else {
+                        serde_json::from_slice::<crate::payloads::TrackpadGesture>(&msg.payload).ok().map(crate::input_policy::Input::Gesture)
+                    };
+                    #[cfg(windows)] if let Some(input)=input { let desired=host.desired.lock().unwrap(); host.input.get().unwrap().other(id,desired.source,input,arrived,paired,key_mode)?; }
+                    #[cfg(not(windows))] let _=input;
+                },
                 kind::KEYFRAME_REQUEST=>{if last_key.elapsed()>=Duration::from_secs(1) {last_key=std::time::Instant::now();host.keyframe.store(true,Ordering::Release);#[cfg(windows)] host.secure.request_frame();}},
                 kind::NEXT_DISPLAY=>host.next_display(),
                 #[cfg(windows)]

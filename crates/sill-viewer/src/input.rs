@@ -261,6 +261,12 @@ pub enum Step {
     RecreateDevice {
         recreate_device: bool,
     },
+    /// One message of any kind as given, for what the viewer itself does not send (a device's
+    /// pen, kind 45; a trackpad gesture, kind 28; a pinch, kind 8's `magnify`).
+    Message {
+        message: u8,
+        payload: serde_json::Value,
+    },
 }
 impl Step {
     pub fn label(&self) -> &'static str {
@@ -279,6 +285,7 @@ impl Step {
             Self::ImeCancel { .. } => "ImeCancel",
             Self::Resize { .. } => "Resize",
             Self::RecreateDevice { .. } => "RecreateDevice",
+            Self::Message { .. } => "Message",
         }
     }
 

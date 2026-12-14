@@ -5,7 +5,7 @@ import StreamProtocol
 
 /// What the stream window says of the link and of a locked host, from plain values: the phones' words and rules
 /// (AwayCopy, LinkLine and LockedMac in SillClientCore and StreamProtocol), so a Mac at home and away reads the same
-/// on every device. Tested without a view (Tests/ViewerSettingsTests.swift); drawn without a session
+/// on every device. Tested without a view (Tests/ViewerLinkStatusTests.swift); drawn without a session
 /// (`StreamToolbarPreviews`).
 package struct ViewerLinkStatus: Equatable {
     /// The line under the toolbar: the off-console view's, else the link's while it cannot keep up
@@ -17,8 +17,8 @@ package struct ViewerLinkStatus: Equatable {
     /// host counts this connection as away; nil at home and from a host that sends no `away`.
     package var away: (text: String, spoken: String)?
 
-    package init(host: HostSettingsState?, hostName: String, lockView: Bool) {
-        let mac = hostName.isEmpty ? "the Mac" : hostName
+    package init(host: HostSettingsState?, hostName: String, lockView: Bool, pc: Bool = false) {
+        let mac = hostName.isEmpty ? (pc ? "the PC" : "the Mac") : hostName
         if lockView {
             streamLine = LockedMac.viewLine
             streamLineLines = 3

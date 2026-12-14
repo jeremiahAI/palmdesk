@@ -56,6 +56,8 @@ final class ViewerLinkStatusTests: XCTestCase {
         XCTAssertNil(held?.button, "a device at home keeps the home quality: nothing to pick")
         XCTAssertEqual(ViewerLinkStatus(host: host(away: awayHeld, link: behind), hostName: "Studio", lockView: false).streamLine,
                        "The link to Studio can’t keep up.")
+        XCTAssertEqual(ViewerLinkStatus(host: host(away: awayHeld, link: behind), hostName: "", lockView: false, pc: true).streamLine,
+                       "The link to the PC can’t keep up.", "a PC host with no name yet is the PC, not the Mac")
         let stalled = LinkReport(state: LinkReport.stalled, withheldPerSecond: 0, bitrate: QualityPreset.balanced.rawValue)
         XCTAssertNil(ViewerLinkStatus(host: host(link: stalled), hostName: "Studio", lockView: false).streamLine, "stalled is the host's alone")
         XCTAssertNil(settings(host(link: stalled)).linkCallout)

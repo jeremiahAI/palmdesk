@@ -1199,7 +1199,8 @@ private struct StreamWindowView: View {
     }
     private var linkStatus: ViewerLinkStatus {
         ViewerLinkStatus(host: client.state.connected ? client.state.hostSettings : nil,
-                         hostName: client.state.hostInfo?.name ?? session.name, lockView: client.state.lockView)
+                         hostName: client.state.hostInfo?.name ?? session.name, lockView: client.state.lockView,
+                         pc: client.state.hostOS == "windows")
     }
     /// The line shows while nothing is open over the stream (the phones' rule).
     private var linkLineAllowed: Bool { !session.pickerOpen && !session.settingsShown }

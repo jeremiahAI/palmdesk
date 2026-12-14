@@ -81,22 +81,21 @@ extension StreamView {
 extension StreamView {
     /// TEST ONLY (`-SillViewerAfter '<s> pen'`): a stroke as a tablet draws it, across the picture's middle,
     /// one event every 20 ms: the pen comes into range, hovers, lands at pressure 0.2, drags right as the
-    /// pressure rises to 1 and the tilt turns from right to toward the user, lifts, and leaves. Each event is a
-    /// CGEvent with a tablet point's fields (the ones a Wacom driver and Sidecar set), turned into the NSEvent
-    /// AppKit would deliver and handed to this view's own handler. `eraser`: the eraser end, which goes as
+    /// pressure rises to 1 and the tilt turns from right to toward the user, lifts, and leaves. Each event is the
+    /// window's own mouse event with a tablet point's fields (the ones a Wacom driver and Sidecar set) on its
+    /// CGEvent, read back as the NSEvent AppKit would deliver and handed to this view's own handler. `eraser`: the eraser end, which goes as
     /// the mouse. Prints each event as AppKit reads it.
     func testPenStroke(eraser: Bool) {
         guard let window else { print("pen: no stream window"); return }
         let rect = pictureRect
-        func event(_ type: CGEventType, x: Double, pressure: Double, tilt: CGPoint, buttons: Int64) -> NSEvent? {
-            let inView = CGPoint(x: rect.minX + x * rect.width, y: rect.midY)
-            let inWindow = convert(inView, to: nil)
-            let onScreen = window.convertPoint(toScreen: inWindow)
-            let top = NSScreen.screens.first?.frame.maxY ?? 0
-            guard let cg = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: onScreen.x, y: top - onScreen.y),
-                                   mouseButton: .left) else { return nil }
-            cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
-            cg.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
+        func event(_ type: NSEvent.EventType, x: Double, pressure: Double, tilt: CGPoint, buttons: Int64) -> NSEvent? {
+            // The window's own event first (a CGEvent alone comes back with no window, its location the
+            // screen's), then a tablet point's fields on it.
+            let inWindow = convert(CGPoint(x: rect.minX + x * rect.width, y: rect.midY), to: nil)
+            guard let mouse = NSEvent.mouseEvent(with: type, location: inWindow, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                                 pressure: Float(pressure)),
+                  let cg = mouse.cgEvent else { return nil }
             cg.setIntegerValueField(.mouseEventSubtype, value: Int64(CGEventMouseSubtype.tabletPoint.rawValue))
             cg.setDoubleValueField(.mouseEventPressure, value: pressure)
             cg.setDoubleValueField(.tabletEventPointPressure, value: pressure)

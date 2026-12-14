@@ -14,6 +14,8 @@ struct StreamToolbar: View {
         var changeSettings: (HostSettingsChange) -> Void = { _ in }
         var fullScreen: () -> Void = {}
         var disconnect: () -> Void = {}
+        var sendFiles: () -> Void = {}
+        var getFiles: () -> Void = {}
     }
     let hostName: String
     /// What is shown ("Desktop", "Mail — Inbox"), on the Source button that opens the picker (SourcePicker).
@@ -27,6 +29,8 @@ struct StreamToolbar: View {
     let muted: Bool
     var settings: ViewerSettings
     @Binding var settingsShown: Bool
+    var filesSend = FilePolicy.Offering.hidden
+    var filesGet = FilePolicy.Offering.hidden
     var actions = Actions()
 
     var body: some View {
@@ -58,6 +62,7 @@ struct StreamToolbar: View {
             Toggle(isOn: $capture) { Image(systemName: "keyboard").frame(width: 28, height: 28).contentShape(Rectangle()).accessibilityLabel("Capture keyboard") }.toggleStyle(.button).help("Capture keyboard · Control–Option to release")
             SoundControl(hostName: hostName, sound: sound, muted: muted, actions: actions)
             StreamSettingsButton(model: settings, shown: $settingsShown, change: actions.changeSettings, setMuted: actions.setMuted)
+            FilesControl(hostName: hostName, send: filesSend, get: filesGet, actions: actions)
             Button(action: actions.fullScreen) { Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Full Screen")
             HStack(spacing: 5) {
                 Circle().fill(chipColor).frame(width: 6, height: 6)
@@ -134,13 +139,14 @@ struct ClipboardNoteView: View {
 }
 
 /// TEST ONLY: the toolbar's states and the notes drawn offscreen, for the step's Before | After shots
-/// (the bare SillMenuBar's -SillRenderPreviews).
+/// (the bare SillMenuBar's -SillRenderPreviews), and the files chip's (`files-…`).
 public enum StreamToolbarPreviews {
     @MainActor public static func write(to dir: URL) {
         let host = "Studio"
-        func toolbar(_ sound: HostSound, muted: Bool) -> some View {
+        func toolbar(_ sound: HostSound, muted: Bool, files: FilePolicy.Offering = .hidden) -> some View {
             StreamToolbar(hostName: host, source: "Safari \u{2014} Sill", sourceIcon: nil, rttMs: 4, exact: .constant(false), capture: .constant(false),
-                          sound: sound, muted: muted, settings: settings(.sending), settingsShown: .constant(false))
+                          sound: sound, muted: muted, settings: settings(.sending), settingsShown: .constant(false),
+                          filesSend: files, filesGet: files)
         }
         func settings(_ sound: HostSound, pending: Set<SettingsField> = [], vdAvailable: Bool = true, paired: Bool = true,
                       encoderBusy: Bool = false, older: Bool = false, loading: Bool = false, pc: Bool = false) -> ViewerSettings {
@@ -169,6 +175,18 @@ public enum StreamToolbarPreviews {
             StreamSettingsPanel(model: model).clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ViewerStyle.stroke))
         }
+        func files(_ chip: ViewerFiles.Chip?) -> AnyView {
+            AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false, files: .yes); if let chip { FilesChipView(chip: chip) } })
+        }
+        let pc = "Studio PC"
+        func sent(_ phase: OutgoingFiles.Phase, acked: UInt64 = 0) -> ViewerFiles.Chip? {
+            ViewerFiles.chip(out: OutgoingFiles(serial: 1, phase: phase, names: ["Quarterly notes.txt", "Floor plan.pdf"], total: 2_400_000,
+                                                acked: acked, since: 1), incoming: nil, host: pc)
+        }
+        func got(_ phase: IncomingFiles.Phase, written: UInt64 = 0) -> ViewerFiles.Chip? {
+            ViewerFiles.chip(out: nil, incoming: IncomingFiles(serial: 2, phase: phase, names: ["Invoice 0412.pdf"], total: 1_800_000,
+                                                               written: written, since: 1, asked: phase != .asking), host: pc)
+        }
         let shots: [(String, AnyView)] = [
             ("toolbar-sound", AnyView(toolbar(.sending, muted: false))),
             ("toolbar-muted", AnyView(toolbar(.sending, muted: true))),
@@ -186,6 +204,17 @@ public enum StreamToolbarPreviews {
             ("settings-panel-pc-host", AnyView(panel(settings(.sending, pc: true)))),
             ("note-too-long", AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false)
                 ClipboardNoteView(text: ClipboardPolicy.Copy.tooLong(mac: host), warning: true) })),
+            ("toolbar-files", AnyView(toolbar(.sending, muted: false, files: .yes))),
+            ("files-offering", files(sent(.offering))),
+            ("files-sending", files(sent(.sending, acked: 1_080_000))),
+            ("files-sent", files(sent(.done(FileTransfer(op: "done", transfer: 1, place: "Downloads\\Sill"))))),
+            ("files-folder", files(sent(.stopped(reason: DeviceFilesCopy.folderReason, message: nil, byPeer: false, name: "Photos")))),
+            ("files-off", files(sent(.stopped(reason: FileReason.off.rawValue, message: nil, byPeer: true, name: nil)))),
+            ("files-picking", files(got(.picking))),
+            ("files-asking", files(got(.asking))),
+            ("files-receiving", files(got(.receiving, written: 1_260_000))),
+            ("files-received", files(got(.done(["Invoice 0412.pdf"])))),
+            ("files-receive-lost", files(got(.stopped(reason: FileReason.lost.rawValue, message: nil, byPeer: false, name: nil)))),
         ]
         for (name, view) in shots {
             let framed = view.padding(28).frame(width: 760)

@@ -113,6 +113,10 @@ enum MainMenu {
         stream.addItem(withTitle: "Include Images", action: #selector(AppDelegate.toggleIncludeImages(_:)), keyEquivalent: "")
             .indentationLevel = 1
         stream.addItem(.separator())
+        // Files to and from the host (ViewerFiles): no key equivalents, ⌘O and the like belong to the remote screen.
+        stream.addItem(withTitle: "Send Files…", action: #selector(AppDelegate.viewerSendFiles(_:)), keyEquivalent: "")
+        stream.addItem(withTitle: "Get Files…", action: #selector(AppDelegate.viewerGetFiles(_:)), keyEquivalent: "")
+        stream.addItem(.separator())
         stream.addItem(withTitle: "Disconnect", action: #selector(AppDelegate.disconnectViewer(_:)), keyEquivalent: "")
 
         let hosting = submenu(in: main, title: "Hosting")

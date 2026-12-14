@@ -68,6 +68,12 @@ enum Headless {
         // settings shown or the running stream is printed.
         let setAt = value("--set-at").flatMap(Double.init), setTo = value("--set").map(settingsChange)
         var setSent = false, lastSettings: String?
+        // Files (ViewerFiles): --send-file PATH (repeatable) once the host takes files, --get-files to ask the host
+        // for its own (its Open panel), --accept-files to take a host's unasked offer. Each chip line is printed;
+        // the run waits for each transfer's end. A test sets SILL_TEST_DOWNLOADS so nothing lands in ~/Downloads.
+        let sendPaths = args.indices.filter { args[$0] == "--send-file" && $0 + 1 < args.count }.map { URL(fileURLWithPath: args[$0 + 1]) }
+        let getFiles = args.contains("--get-files"), acceptFiles = args.contains("--accept-files")
+        var sent = sendPaths.isEmpty, asked = !getFiles, lastChip: String?, filesOver = sendPaths.isEmpty && !getFiles
         if let code = value("--code") { client.pair(code: code,address: host) }
         else { try client.connect(address: host) }
         while CACurrentMediaTime()-start < seconds {
@@ -105,6 +111,20 @@ enum Headless {
             if let note = client.state.clipboardNote?.text, note != lastNote { lastNote = note; print("clipboard note: \(note)") }
             // The connect screen's status line once a session has been up: a goodbye's words show here (Disconnect, Remove).
             if requested, client.state.status != lastStatus { lastStatus = client.state.status; print("status: \(client.state.status) (connected: \(client.state.connected))") }
+            if connected != nil {
+                if !sent, client.state.sendFiles == .yes { sent = true; client.sendFiles(sendPaths) }
+                let sendOver = sendPaths.isEmpty || (client.state.filesChip.map { $0.id.hasPrefix("out-") && $0.buttons.isEmpty } ?? false)
+                if sent, !asked, sendOver, client.state.getFiles == .yes {
+                    asked = true; client.getFiles()
+                }
+                if let chip = client.state.filesChip {
+                    let line = [chip.title, chip.detail].compactMap { $0 }.joined(separator: " · ")
+                    if line != lastChip { lastChip = line; print("files chip: \(line)\(chip.buttons.isEmpty ? "" : " [\(chip.buttons.map { "\($0)" }.joined(separator: ", "))]")") }
+                    if acceptFiles, chip.buttons.contains(.accept) { client.acceptFiles() }
+                    let last = getFiles ? chip.id.hasPrefix("in-") : chip.id.hasPrefix("out-")
+                    if sent, asked, last, chip.buttons.isEmpty || chip.buttons == [.showInFinder] { filesOver = true }
+                }
+            }
             if requested && scriptIndex < script.count && now >= nextEvent {
                 client.sendInput(script[scriptIndex].event); scriptIndex += 1
                 if scriptIndex < script.count { nextEvent = now + script[scriptIndex].delay }
@@ -120,7 +140,7 @@ enum Headless {
                 }
             }
             if inputFenceFailed { throw Failure("input receipt fence timed out") }
-            if frameCount >= target && scriptIndex == script.count && inputFenceComplete && !stay { break }
+            if frameCount >= target && scriptIndex == script.count && inputFenceComplete && !stay && filesOver { break }
         }
         defer { client.disconnect() }
         if copy != nil || stay { print("clipboard: viewer pasteboard holds \(Platform.Pasteboard.general.string.map { "\"\($0)\"" } ?? "nothing")") }

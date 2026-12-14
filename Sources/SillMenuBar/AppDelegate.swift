@@ -233,6 +233,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     @objc func toggleStreamSettings(_ sender: Any?) { viewer.toggleStreamSettings() }
     @objc func toggleShareClipboard(_ sender: Any?) { viewerNow.toggleShareClipboard() }
     @objc func toggleIncludeImages(_ sender: Any?) { viewerNow.toggleIncludeImages() }
+    @objc func viewerSendFiles(_ sender: Any?) { viewer.sendFiles() }
+    @objc func viewerGetFiles(_ sender: Any?) { viewer.getFiles() }
     @objc func viewerZoomIn(_ sender: Any?) { viewer.zoomIn() }
     @objc func viewerZoomOut(_ sender: Any?) { viewer.zoomOut() }
     @objc func viewerZoomToFit(_ sender: Any?) { viewer.zoomToFit() }
@@ -267,6 +269,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         case #selector(toggleIncludeImages(_:)):
             item.state = ViewerWindows.includeImages ? .on : .off; return ViewerWindows.shareClipboard
         case #selector(viewerZoomOut(_:)), #selector(viewerZoomToFit(_:)): return stream && viewer.zoomed
+        case #selector(viewerSendFiles(_:)): return stream && viewer.canSendFiles
+        case #selector(viewerGetFiles(_:)): return stream && viewer.canGetFiles
         case #selector(showSection(_:)):
             item.state = mainWindow?.isShowing == true && mainWindow?.nav.section.rawValue == item.tag ? .on : .off
             return true

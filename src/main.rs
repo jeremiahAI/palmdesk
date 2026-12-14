@@ -221,6 +221,7 @@ async fn main() -> Result<()> {
                     sill_windows::audio_capture::start(host.clone()),
                     features,
                     clipboard,
+                    sill_windows::file_hub::start_for(&host),
                     sill_windows::cursor::start(host.clone()),
                     sill_windows::pointer::start(host.clone()),
                     sill_windows::text_focus::start(host.clone()),
@@ -243,6 +244,9 @@ async fn main() -> Result<()> {
             #[cfg(windows)]
             if let Some(input) = host.input.get() {
                 input.stop();
+            }
+            if let Some(files) = host.files.get() {
+                files.quit();
             }
             #[cfg(windows)]
             for worker in workers {

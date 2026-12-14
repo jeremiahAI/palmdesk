@@ -891,6 +891,89 @@ pub fn close_dialog(title: &str) {
     }
 }
 
+// MARK: The host
+
+impl Config {
+    /// The hub's view of Settings › General.
+    pub fn from_settings(settings: &crate::launch::AppSettings) -> Self {
+        let folder = settings.files_folder.clone().unwrap_or_else(default_folder);
+        Self { share: settings.share_files, place: place(&folder), folder }
+    }
+}
+
+/// The host as the hub sees it.
+struct HostEnv {
+    host: std::sync::Weak<crate::session::Host>,
+    directory: PathBuf,
+    /// Each open pick's dialog title, so a pick that ends can close its dialog.
+    titles: std::sync::Arc<std::sync::Mutex<HashMap<u32, String>>>,
+}
+impl Env for HostEnv {
+    fn reading(&self) -> Reading {
+        // A host that has gone reads as off the console: nothing goes through.
+        self.host.upgrade().map_or(Reading::OffConsole, |h| h.lock_snapshot().reading)
+    }
+    fn paired(&self, session: usize) -> bool {
+        self.host.upgrade().is_some_and(|h| h.session_paired(session))
+    }
+    fn free_space(&self, folder: &Path) -> Option<u64> {
+        free_space(folder)
+    }
+    fn pick(&self, hub: Hub, session: usize, transfer: u32, device: &str, folder: &Path) {
+        let title = format!("Send files to {device} \u{2014} Sill");
+        self.titles.lock().unwrap().insert(transfer, title.clone());
+        let (folder, titles) = (folder.to_path_buf(), self.titles.clone());
+        std::thread::spawn(move || {
+            #[cfg(windows)]
+            let paths = open_dialog(&title, &folder);
+            #[cfg(not(windows))]
+            let paths: Option<Vec<PathBuf>> = {
+                let _ = (&title, &folder);
+                None
+            };
+            titles.lock().unwrap().remove(&transfer);
+            hub.picked(session, transfer, paths);
+        });
+    }
+    fn close_pick(&self, transfer: u32) {
+        let title = self.titles.lock().unwrap().remove(&transfer);
+        #[cfg(windows)]
+        if let Some(title) = title {
+            close_dialog(&title);
+        }
+        #[cfg(not(windows))]
+        let _ = title;
+    }
+    fn activity(&self, entry: crate::activity::Entry) {
+        if let Err(e) = crate::activity::record(&self.directory, &entry) {
+            tracing::warn!("activity: {e:#}");
+        }
+    }
+}
+
+/// Starts the hub for a host, from the saved settings.
+pub fn start_for(host: &std::sync::Arc<crate::session::Host>) -> std::thread::JoinHandle<()> {
+    let directory = host.identity.lock().unwrap().directory.clone();
+    let settings = crate::launch::AppSettings::load(&directory);
+    let env = HostEnv { host: std::sync::Arc::downgrade(host), directory, titles: Default::default() };
+    let config = Config::from_settings(&settings);
+    host.files_share.store(config.share, std::sync::atomic::Ordering::Release);
+    let (hub, worker) = Hub::start(env, config);
+    let _ = host.files.set(hub);
+    host.catalog.send_modify(|_| {});
+    worker
+}
+
+/// A change in Settings › General: the hub follows it and devices hear of it in the next list.
+pub fn apply(host: &crate::session::Host, settings: &crate::launch::AppSettings) {
+    let config = Config::from_settings(settings);
+    host.files_share.store(config.share, std::sync::atomic::Ordering::Release);
+    if let Some(hub) = host.files.get() {
+        hub.config(config);
+    }
+    host.catalog.send_modify(|_| {});
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

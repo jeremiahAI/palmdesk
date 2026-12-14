@@ -98,6 +98,8 @@ public final class SillClient: ObservableObject {
         /// The host's menus (kinds 24, 25 and 27; MacMenuState): the streamed app's menu bar as the host last sent it,
         /// for the stream toolbar's Menus pull-down and the menu bar's host menu (HostMenus).
         @_spi(iOSApp) public var hostMenus = MacMenuState().top
+        /// The host's window list's `gestures` (kind 28's generation it takes); nil from a host that takes none.
+        public var hostGestures: Int? = nil
     }
     public struct ClipboardNoteText: Equatable {
         public let text: String
@@ -338,6 +340,10 @@ public final class SillClient: ObservableObject {
     /// Hardware Mission Control/Apps keys use the same capability-gated host actions as iOS gestures.
     public func missionControl() { _ = client.sendGesture(.swipeUp, fingers: 3) }
     public func showApps() { _ = client.sendGesture(.pinch, fingers: 4) }
+    /// A gesture from the stream window (its Gestures menu, or a stroke on this Mac's trackpad), to the host as
+    /// kind 28, on the same terms as the phones' (StreamClient.sendGesture). True when it went.
+    @_spi(iOSApp) @discardableResult
+    public func sendGesture(_ gesture: TrackpadGestures.Gesture, fingers: Int) -> Bool { client.sendGesture(gesture, fingers: fingers) }
     public func nextDisplay() { client.tapDesktop() }
     public func requestKeyframe() { client.sendKeyframeRequest() }
     public var onPointer: ((CGPoint?) -> Void)? {
@@ -506,6 +512,7 @@ public final class SillClient: ObservableObject {
         state.lockShade = c.lockShade
         state.lockView = c.lockView
         state.hostMenus = c.menus.top
+        state.hostGestures = c.hostGestures
         state.textScaleOffersOff = c.textScaleOffersOff
         state.textScaleSelectable = c.textScaleSelectable
         state.textScaleUnavailableHint = c.textScaleUnavailableHint

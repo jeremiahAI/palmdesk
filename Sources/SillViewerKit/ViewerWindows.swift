@@ -253,6 +253,26 @@ enum ViewerStyle {
                 print("choose: \(path) (\(item.id ?? "?"))")
                 target?.client.pressMenuItem(item)
             }
+        case ("gesture", let name):
+            // "gesture NAME": the Gestures menu's item for NAME (swipeUp, pinch…), chosen as a click on it would.
+            guard let target, let entry = TrackpadGestures.menu(hostOS: target.client.state.hostOS).first(where: { $0.gesture.rawValue == name })
+            else { print("gesture: no \(name)"); break }
+            let menu = NSMenu()
+            ViewerGestures.fill(menu, client: target.client)
+            guard let item = menu.items.first(where: { $0.title == entry.title }), item.isEnabled, let action = item.action
+            else { print("gesture: \(entry.title) greyed out"); break }
+            NSApp.sendAction(action, to: item.target, from: item)
+            print("gesture: \(entry.title)")
+        case ("gestures", let hold):
+            // "gestures S": the toolbar's Gestures pull-down, open for S seconds, from its own button.
+            guard let target, let anchor = target.gesturesAnchor else { print("gestures: no Gestures button"); break }
+            target.popUpGestures(under: anchor) { Self.holdMenu($0, seconds: Double(hold) ?? 3, window: target.window) }
+        case ("stroke", let name):
+            // "stroke NAME": a trackpad stroke for NAME replayed through the stream view's recognizer.
+            guard let target, let gesture = TrackpadGestures.Gesture(rawValue: name) else { print("stroke: no \(name)"); break }
+            // Sent only while the window is key, as a real stroke is: say so when it isn't.
+            let key = target.window?.isKeyWindow == true
+            print("stroke: \(name) -> \(target.streamView.testStroke(gesture))\(key ? "" : " (window not key: not sent)")")
         case ("picker", _): target?.pickerOpen.toggle()
         case ("settings", _): target?.settingsShown.toggle()
         case ("source", let value):
@@ -371,6 +391,8 @@ enum ViewerStyle {
     // The host's menus (HostMenus): the menu bar's host menu, after Stream, while a stream window is key.
     /// The host app's name for the menu bar's host menu; nil hides it (no stream key, or no menus from its host).
     public var hostMenusTitle: String? { active.flatMap { HostMenus.title($0.client.state.hostMenus) } }
+    /// Stream › Gestures, filled as it opens: the key stream's host's gestures (ViewerGestures).
+    public func fillGestures(_ menu: NSMenu) { ViewerGestures.fill(menu, client: active?.client) }
     /// The host menu's top level, filled as it opens: the key stream's host's menus.
     public func fillHostMenus(_ menu: NSMenu) {
         guard let session = active else { menu.removeAllItems(); menu.addItem(HostMenus.words("No Stream")); return }
@@ -461,6 +483,20 @@ enum ViewerStyle {
     }
     /// The toolbar's Menus pull-down is open (it returns when it closes).
     @Published var hostMenusOpen = false
+    /// The toolbar's Gestures button, once drawn, and its pull-down open (ViewerGestures).
+    weak var gesturesAnchor: NSView?
+    @Published var gesturesOpen = false
+    func popUpGestures(under anchor: NSView, opened: (NSMenu) -> Void = { _ in }) {
+        let menu = NSMenu()
+        ViewerGestures.fill(menu, client: client)
+        opened(menu)
+        pickerOpen = false
+        settingsShown = false
+        gesturesOpen = true
+        defer { gesturesOpen = false }
+        let y: CGFloat = anchor.isFlipped ? anchor.bounds.maxY + 6 : anchor.bounds.minY - 6
+        menu.popUp(positioning: nil, at: NSPoint(x: anchor.bounds.minX, y: y), in: anchor)
+    }
     init(device: ViewerDevice?) {
         let client = SillClient()
         self.client = client
@@ -1327,6 +1363,7 @@ private struct StreamWindowView: View {
                 revealToolbar()
             }
             .onChange(of: session.hostMenusOpen) { _, _ in revealToolbar() }
+            .onChange(of: session.gesturesOpen) { _, _ in revealToolbar() }
             .onDisappear { hideTask?.cancel(); linkLineCheck?.cancel() }
     }
     private var linkStatus: ViewerLinkStatus {
@@ -1378,6 +1415,9 @@ private struct StreamWindowView: View {
                       filesSend: client.state.sendFiles, filesGet: client.state.getFiles,
                       textSize: ViewerTextSize(scale: session.textScale, state: client.state),
                       hostMenus: HostMenus.title(client.state.hostMenus), hostMenusOpen: session.hostMenusOpen,
+                      gestures: TrackpadGestures.menuEnabled(connected: client.state.connected, hostGestures: client.state.hostGestures,
+                                                             generation: TrackpadGesture.generation),
+                      gesturesOpen: session.gesturesOpen,
                       actions: .init(showSources: { session.pickerOpen.toggle() },
                                      setMuted: { session.setMuted($0) }, setHostSendsAudio: { client.setHostSendsAudio($0) },
                                      changeSettings: { client.changeSettings($0) },
@@ -1385,7 +1425,9 @@ private struct StreamWindowView: View {
                                      sendFiles: { session.pickFilesToSend() }, getFiles: { client.getFiles() },
                                      setTextScale: { session.textScale = $0 },
                                      hostMenus: { session.popUpHostMenus(under: $0) },
-                                     hostMenusAnchor: { session.hostMenusAnchor = $0 }))
+                                     hostMenusAnchor: { session.hostMenusAnchor = $0 },
+                                     gestures: { session.popUpGestures(under: $0) },
+                                     gesturesAnchor: { session.gesturesAnchor = $0 }))
     }
     private var hostName: String { client.state.hostInfo?.name ?? session.name }
     /// The shown window's app icon, for the Source button; nil for the Desktop.
@@ -1433,7 +1475,7 @@ private struct StreamWindowView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            if !toolbarHovered && !session.pickerOpen && !session.settingsShown && !session.hostMenusOpen { toolbarVisible = false }
+            if !toolbarHovered && !session.pickerOpen && !session.settingsShown && !session.hostMenusOpen && !session.gesturesOpen { toolbarVisible = false }
         }
     }
 }

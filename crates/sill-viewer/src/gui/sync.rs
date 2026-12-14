@@ -42,7 +42,7 @@ pub(super) struct Sync {
     worst_rtt: i64,
     /// The host's copy on this PC's clipboard and when it goes.
     expiry: Option<(u32, Instant)>,
-    note: Option<(Note, Instant)>,
+    pub note: Option<(Note, Instant)>,
     pub surface: HWND,
 }
 impl Sync {

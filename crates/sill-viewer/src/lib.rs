@@ -27,6 +27,7 @@ pub mod design;
 pub mod desktop;
 pub mod reconnect;
 pub mod sound;
+pub mod transfer;
 pub mod clipboard;
 #[cfg(windows)]
 pub mod audio_out;

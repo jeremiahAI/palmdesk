@@ -542,7 +542,7 @@ mod platform {
         }
         Ok(())
     }
-    fn install_driver(inf: &Path) -> Result<()> {
+    fn install_driver(inf: &Path, log: &mut dyn FnMut(&str)) -> Result<()> {
         let inf = wide(inf);
         let mut published = [0u16; 32768];
         unsafe {
@@ -623,8 +623,8 @@ mod platform {
             }
             vdd::set_enabled(false)?;
             if reboot.as_bool() {
-                println!(
-                    "Windows reports that a restart is required to finish the driver installation."
+                log(
+                    "Windows reports that a restart is required to finish the driver installation.",
                 );
             }
         }
@@ -841,7 +841,7 @@ mod platform {
             _ => false,
         }
     }
-    fn same_path(a: &Path, b: &Path) -> bool {
+    pub fn same_path(a: &Path, b: &Path) -> bool {
         use windows::Win32::Globalization::{CSTR_EQUAL, CompareStringOrdinal};
         let a = fs::canonicalize(a).unwrap_or_else(|_| a.to_owned());
         let b = fs::canonicalize(b).unwrap_or_else(|_| b.to_owned());
@@ -1033,6 +1033,19 @@ mod platform {
         }
     }
     pub fn execute(uninstall: bool, purge: bool) -> Result<()> {
+        let source = std::env::current_exe()?
+            .parent()
+            .context("build output directory missing")?
+            .to_path_buf();
+        execute_from(uninstall, purge, &source, None, |line| println!("{line}"))
+    }
+    pub fn execute_from(
+        uninstall: bool,
+        purge: bool,
+        source: &Path,
+        port_override: Option<u16>,
+        mut log: impl FnMut(&str),
+    ) -> Result<()> {
         elevated()?; // before creating a file or opening the SCM for writes
         let root = root()?;
         let exe = root.join("sill-windows.exe");
@@ -1041,16 +1054,12 @@ mod platform {
         let _marker = StopMarker(root.join("stop.request"));
         let mut packages = Vec::new();
         for step in plan(uninstall, purge) {
-            println!("{step:?}");
+            log(&format!("{step:?}"));
             let result: Result<()> = (|| {
                 use Step::*;
                 match step {
                     RequireElevation => {}
-                    ValidateViewerRuntime => sill_viewer::runtime::validate(
-                        std::env::current_exe()?
-                            .parent()
-                            .context("build output directory missing")?,
-                    )?,
+                    ValidateViewerRuntime => sill_viewer::runtime::validate(source)?,
                     StopHost => stop_host(&root, &manager)?,
                     StopService => stop_service(&manager)?,
                     CopyFiles => {
@@ -1058,15 +1067,11 @@ mod platform {
                         vdd::secure_directory(&root.join("driver"))?;
                         // Set the protected VDDPATH before the first driver bind.
                         vdd::write_config(crate::vdd::envelope(None, (1920, 1080), 60))?;
-                        let source = std::env::current_exe()?
-                            .parent()
-                            .context("build output directory missing")?
-                            .to_path_buf();
-                        sill_viewer::runtime::validate(&source)?;
+                        sill_viewer::runtime::validate(source)?;
                         let mut files = sill_viewer::runtime::FILES.to_vec();
                         files.push("sill-windows.exe");
                         sill_viewer::runtime::install_payload(
-                            &source,
+                            source,
                             &root,
                             &files,
                             vdd::secure_file,
@@ -1102,11 +1107,17 @@ mod platform {
                             vdd::secure_file(&path)?;
                         }
                     }
-                    InstallDriver => install_driver(&inf)?,
+                    InstallDriver => install_driver(&inf, &mut log)?,
                     DisableDisplay => vdd::set_enabled(false)?,
                     ConfigureService => configure_service(&manager, &exe)?,
                     ConfigureSas => configure_sas(false)?,
-                    Firewall => firewall(&exe)?,
+                    Firewall => {
+                        if let Some(port) = port_override {
+                            firewall_policy(Some(&exe), port)?;
+                        } else {
+                            firewall(&exe)?;
+                        }
+                    }
                     Logon => vdd::registry_string(RUN_KEY, REG_NAME, Some(&logon_command(&exe)))?,
                     StartMenu => start_menu_shortcut(Some(&exe))?,
                     StartService => {
@@ -1192,7 +1203,7 @@ mod platform {
                 )
             })?;
         }
-        println!(
+        log(&format!(
             "Sill Windows {} complete.{}",
             if uninstall { "uninstall" } else { "install" },
             if uninstall {
@@ -1200,7 +1211,7 @@ mod platform {
             } else {
                 " Start the host from the installed path, or sign out and back in."
             }
-        );
+        ));
         Ok(())
     }
 }

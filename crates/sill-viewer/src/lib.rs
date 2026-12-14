@@ -4,6 +4,7 @@ pub mod discovery;
 #[cfg(windows)]
 pub mod ffmpeg;
 pub mod gestures;
+pub mod host_menus;
 pub mod hosts;
 pub mod identity;
 pub mod input;
@@ -11,6 +12,7 @@ pub mod keymap;
 pub mod pair;
 pub mod session;
 pub mod stream_settings;
+pub mod text_size;
 pub mod video;
 
 #[cfg(windows)]

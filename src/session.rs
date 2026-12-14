@@ -118,6 +118,8 @@ pub struct Host {
     #[cfg(windows)]
     pub clipboard:
         std::sync::OnceLock<std::sync::mpsc::SyncSender<crate::clipboard_windows::Request>>,
+    #[cfg(windows)]
+    pub updater: std::sync::OnceLock<Arc<crate::update::Updater>>,
     /// File transfer with devices; unset means this host offers none.
     pub files: std::sync::OnceLock<crate::file_hub::Hub>,
     /// Settings › General › Share files with devices.
@@ -243,6 +245,8 @@ impl Host {
             features: std::sync::OnceLock::new(),
             #[cfg(windows)]
             clipboard: std::sync::OnceLock::new(),
+            #[cfg(windows)]
+            updater: std::sync::OnceLock::new(),
             files: std::sync::OnceLock::new(),
             files_share: AtomicBool::new(false),
             recording: Mutex::new(HashMap::new()),

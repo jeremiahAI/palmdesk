@@ -13,7 +13,7 @@ pub(super) const LOCK_SURFACE: usize = 237;
 pub(super) struct Status {
     line: LinkLine,
     /// The off-console view's line replaces the link's, three lines tall.
-    view: bool,
+    pub(super) view: bool,
     shade: Option<Shade>,
     unlocking_since: Option<Instant>,
     /// Whether the line was last laid out under the clipboard's note, to move it when the note comes or goes.

@@ -270,16 +270,22 @@ pub enum LocalShortcut {
     Page(Page),
     Settings,
     NextDisplay,
+    /// Ctrl+Shift+M mutes the host's sound; Ctrl+M alone still goes to the host.
+    Mute,
 }
 pub fn local_shortcut(
     captured: bool,
     stream: bool,
     vk: u16,
     ctrl: bool,
+    shift: bool,
     alt: bool,
 ) -> Option<LocalShortcut> {
     if captured {
         return None;
+    }
+    if (vk, ctrl, shift, alt) == (0x4d, true, true, false) && stream {
+        return Some(LocalShortcut::Mute);
     }
     match (vk, ctrl, alt) {
         (0x4b, true, false) => Some(LocalShortcut::Connect),
@@ -375,12 +381,12 @@ mod tests {
     #[test]
     fn pages_ease_and_hues() {
         assert_eq!(
-            local_shortcut(false, false, 0x32, true, false),
+            local_shortcut(false, false, 0x32, true, false, false),
             Some(LocalShortcut::Page(Page::ThisPc))
         );
-        assert_eq!(local_shortcut(false, true, 0x32, true, false), None);
+        assert_eq!(local_shortcut(false, true, 0x32, true, false, false), None);
         assert_eq!(
-            local_shortcut(false, false, 0xbc, true, false),
+            local_shortcut(false, false, 0xbc, true, false, false),
             Some(LocalShortcut::Settings)
         );
         assert_eq!(ease_out(0.), 0.);
@@ -497,10 +503,14 @@ mod tests {
                     stream.then_some(LocalShortcut::NextDisplay),
                 ),
             ] {
-                assert_eq!(local_shortcut(false, stream, vk, ctrl, alt), expected);
-                assert_eq!(local_shortcut(true, stream, vk, ctrl, alt), None);
+                assert_eq!(local_shortcut(false, stream, vk, ctrl, false, alt), expected);
+                assert_eq!(local_shortcut(true, stream, vk, ctrl, false, alt), None);
             }
         }
-        assert_eq!(local_shortcut(false, false, 0x4b, true, true), None);
+        assert_eq!(local_shortcut(false, false, 0x4b, true, false, true), None);
+        assert_eq!(local_shortcut(false, true, 0x4d, true, true, false), Some(LocalShortcut::Mute));
+        assert_eq!(local_shortcut(false, false, 0x4d, true, true, false), None);
+        assert_eq!(local_shortcut(false, true, 0x4d, true, false, false), None);
+        assert_eq!(local_shortcut(true, true, 0x4d, true, true, false), None);
     }
 }

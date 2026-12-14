@@ -99,6 +99,9 @@ pub struct SavedHost {
     pub platform: Option<String>,
     #[serde(default)]
     pub key_mode: KeyMode,
+    /// This host's Mute in this viewer, kept across launches. A host never muted plays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub muted: bool,
     pub recognition_key: Option<String>,
     #[serde(default)]
     pub info_issued_at: f64,
@@ -367,6 +370,7 @@ mod tests {
             os: HostOs::Mac,
             platform: None,
             key_mode: KeyMode::MacShortcuts,
+            muted: false,
             recognition_key: None,
             info_issued_at: 0.,
             last_connected: None,
@@ -457,6 +461,7 @@ mod signed_tests {
             os: HostOs::Mac,
             platform: None,
             key_mode: KeyMode::Exact,
+            muted: false,
             recognition_key: None,
             info_issued_at: 0.,
             last_connected: None,

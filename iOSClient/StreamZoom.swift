@@ -34,6 +34,8 @@ import Foundation
 struct StreamZoom: Equatable, Sendable {
     static let minScale: CGFloat = 1
     static let maxScale: CGFloat = 5
+    /// Full screen's Zoom button: the whole picture goes to this.
+    static let step: CGFloat = 2
     /// A stroke that leaves the picture under this is the whole picture again (`settle`): the 1 % or so
     /// between them shows nothing more, and two fingers on a picture that looks whole would otherwise
     /// move it rather than scroll the Mac (`Stroke`).
@@ -52,6 +54,15 @@ struct StreamZoom: Equatable, Sendable {
     mutating func reset() {
         scale = Self.minScale
         offset = .zero
+    }
+
+    /// Full screen's Zoom button: a zoomed picture is the whole one again, the whole one `step`× about the
+    /// pane's middle.
+    mutating func toggle() {
+        if isZoomed { reset(); return }
+        guard pane.width > 0, pane.height > 0 else { return }
+        let middle = CGPoint(x: pane.width / 2, y: pane.height / 2)
+        pinch(factor: Self.step, from: middle, to: middle, in: pane)
     }
 
     /// One step of a pinch in a pane of `size`: the scale times `factor` (kept to 1×–5×), and the point

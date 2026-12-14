@@ -298,7 +298,7 @@ struct ControlsHandle: View {
     let zoomScale: CGFloat
     let keyboard: () -> Void
     let apps: () -> Void
-    let zoomReset: () -> Void
+    let zoomToggle: () -> Void
     let exit: () -> Void
     let settings: () -> Void
 
@@ -358,8 +358,8 @@ struct ControlsHandle: View {
                 HStack(spacing: 4) {
                     button(keyboardUp ? "Hide Keyboard" : "Keyboard", short: "Keyboard", symbol: "keyboard", lit: keyboardUp, action: keyboard)
                     button("Apps", short: "Apps", symbol: "square.grid.2x2", action: apps)
-                    button("Zoom", short: "Zoom", label: ControlsHandlePolicy.zoomLabel(zoomScale), enabled: zoomScale > 1.001,
-                           hint: "Back to 1×", action: zoomReset)
+                    button("Zoom", short: "Zoom", label: ControlsHandlePolicy.zoomLabel(zoomScale), lit: zoomScale > 1.001,
+                           hint: zoomScale > 1.001 ? "Back to 1×" : "Zoom to 2×", action: zoomToggle)
                     button("Exit Full Screen", short: "Exit", symbol: "arrow.down.right.and.arrow.up.left", action: exit)
                     button("Settings", short: "Settings", symbol: "slider.horizontal.3", action: settings)
                 }

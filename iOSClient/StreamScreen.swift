@@ -485,7 +485,7 @@ struct StreamScreen: View {
                     ControlsHandle(room: geo.size, clear: insets, keyboardUp: keyboardShown, zoomScale: zoom.zoom.scale,
                                    keyboard: { overlay.toggleKeyboard() },
                                    apps: { withAnimation(.easeOut(duration: 0.18)) { drawerOpen = true } },
-                                   zoomReset: { zoom.reset() },
+                                   zoomToggle: { zoom.toggle() },
                                    exit: { showChrome(by: "the controls handle") },
                                    settings: { openSettings() })
                         .transition(.opacity)

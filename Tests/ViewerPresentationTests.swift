@@ -36,6 +36,17 @@ final class ViewerPresentationTests: XCTestCase {
         XCTAssertEqual(ViewerDevices.decodeAddressHosts(""), [])
         XCTAssertEqual(ViewerDevices.decodeAddressHosts("not json"), [])
     }
+    func testForgetTakesOnlyThatHostAndOnlyWhatIsSaved() {
+        let t = Date(timeIntervalSince1970: 1_000)
+        let pc = AddressHost(id: "pc", name: "PC", address: "100.64.0.9", lastConnected: t)
+        let studio = AddressHost(id: "studio", name: "Studio", address: "studio.example", lastConnected: t)
+        XCTAssertEqual(ViewerDevices.forgetting("pc", in: [pc, studio]), [studio])
+        XCTAssertEqual(ViewerDevices.forgetting("gone", in: [pc, studio]), [pc, studio])
+        // A pairing or a remembered address can be forgotten; a device only seen nearby has nothing to forget.
+        XCTAssertTrue(ViewerDevices.canForget(ViewerDevice(id: "mac", name: "Mac", nearbyID: "svc"), savedIDs: ["mac"]))
+        XCTAssertTrue(ViewerDevices.canForget(ViewerDevice(id: "pc", name: "PC", address: "100.64.0.9"), savedIDs: []))
+        XCTAssertFalse(ViewerDevices.canForget(ViewerDevice(id: "near", name: "Near", nearbyID: "svc"), savedIDs: ["mac"]))
+    }
     func testAddressRowKeepsItsAddressWhenSeenNearby() {
         let row = ViewerDevice(id: "pc", name: "PC", platform: "windows", address: "100.64.0.9")
         let nearby = ViewerDevice(id: "pc", name: "PC", nearbyID: "service")

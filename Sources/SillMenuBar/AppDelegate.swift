@@ -211,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         viewerNow.newConnection()
     }
     @objc func connectSelected(_ sender: Any?) { viewerNow.connectSelected() }
+    @objc func forgetSelected(_ sender: Any?) { viewerNow.forgetSelected() }
     @objc func pairDevice(_ sender: Any?) { model.pairDevice() }
     @objc func checkForUpdates(_ sender: Any?) {
         model.updates.checkNow()
@@ -273,6 +274,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         case #selector(toggleInspector(_:)):
             item.title = viewerMade && viewer.devicesState.inspector ? "Hide Inspector" : "Show Inspector"; return onDevices
         case #selector(connectSelected(_:)): return onDevices && viewerMade && viewer.hasSelection
+        case #selector(forgetSelected(_:)):
+            let name = onDevices && viewerMade ? viewer.forgettableSelection : nil
+            item.title = name.map { "Forget “\($0)”…" } ?? "Forget Device…"
+            // Only in the main window, and not while a text field types: a stream window gets its own ⌫.
+            return name != nil && NSApp.keyWindow != nil && NSApp.keyWindow === mainWindow?.window
+                && !(NSApp.keyWindow?.firstResponder is NSText)
         case #selector(pairDevice(_:)): return model.presentation.canPair
         case #selector(toggleRemoteAccess(_:)): item.state = model.settings.config.remoteAccess ? .on : .off; return true
         case #selector(toggleSendAudio(_:)): item.state = model.settings.config.sendAudio ? .on : .off; return true

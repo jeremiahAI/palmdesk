@@ -52,6 +52,11 @@ enum MainMenu {
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
+        // ⌫ with nothing held, off while a text field types (AppDelegate.validateMenuItem), so search keeps it.
+        let forget = edit.addItem(withTitle: "Forget Device…", action: #selector(AppDelegate.forgetSelected(_:)),
+                                  keyEquivalent: String(UnicodeScalar(NSBackspaceCharacter)!))
+        forget.keyEquivalentModifierMask = []
+        edit.addItem(.separator())
         let findItem = edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "")
         let find = NSMenu(title: "Find")
         // performFindPanelAction: with the NSFindPanelAction tags, which a text view with a find

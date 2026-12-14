@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import SillHostCore
+import SillClientCore
 import StreamProtocol
 import SillViewerKit
 
@@ -176,6 +177,9 @@ enum DebugHooks {
             }
             return
         }
+        // The bare binary's viewer keeps a test host's 127.0.0.1 after pairing, as `SillViewer test` does, so its
+        // reconnect can be tried against a `SillHost --synthetic --remote=<port>` restarted on this Mac.
+        if CommandLine.arguments.contains("--synthetic") { SillClient.keepsLoopbackForTests = true }
         // -SillAppearance light|dark: the app's appearance whatever the system's, for screenshots.
         if let look = defaults.string(forKey: "SillAppearance") {
             NSApp.appearance = NSAppearance(named: look.lowercased() == "light" ? .aqua : .darkAqua)

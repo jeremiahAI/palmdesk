@@ -28,6 +28,14 @@ public final class SillClient: ObservableObject {
     public enum Pairing: Equatable {
         case idle, working(String), failed(String), paired(String)
     }
+    /// The automatic reconnect after a session ended by itself (ViewerReconnectPolicy).
+    public enum Reconnect: Equatable {
+        /// Dialing again: the stream window keeps its last frame under a "Reconnecting" overlay. The line says
+        /// why ("‹Host› quit Sill. This Mac reconnects when it’s back."); empty while it only dials.
+        case trying(host: String, line: String)
+        /// Given up `ViewerReconnectPolicy.cap` after the loss: the ended screen, with this line.
+        case stopped(host: String, line: String)
+    }
     public struct State {
         public let status: String
         public let connected: Bool
@@ -42,6 +50,7 @@ public final class SillClient: ObservableObject {
         public let pairing: Pairing
         public let pairingHost: String?
         public let stats: Stats?
+        public var reconnect: Reconnect? = nil
         /// The Mac viewer's sound and clipboard (ViewerSync): this session's Mute, what the host says of its
         /// Send Audio, whether it takes the clipboard and images, and the clipboard's note of the moment.
         public var soundMuted = false
@@ -74,6 +83,11 @@ public final class SillClient: ObservableObject {
     /// Read only: never creates or changes the host's identity, and never prompts for its key.
     private static let keychainLocalHost: (id: String?, recognition: Data?) = {
         #if os(macOS)
+        // A test run with a throwaway device key (`SILL_TEST_LOOPBACK=1 SILL_TEST_DEVICE_KEY=memory`, DeviceIdentity)
+        // reads nothing from the login keychain: a rebuilt binary would wait at launch on the keychain's own prompt,
+        // which interactionNotAllowed does not stop.
+        let env = ProcessInfo.processInfo.environment
+        if env["SILL_TEST_LOOPBACK"] == "1" && env["SILL_TEST_DEVICE_KEY"] == "memory" { return (nil, nil) }
         let context = LAContext()
         context.interactionNotAllowed = true
         var key: CFTypeRef?
@@ -100,6 +114,19 @@ public final class SillClient: ObservableObject {
     private let reporter = ClientStatsReporter()
     private var subscription: AnyCancellable?
     private var savedHostsSubscription: AnyCancellable?
+    /// The reconnect this client drives (ViewerReconnectPolicy), main thread only.
+    private var wasConnected = false
+    private var lostAt: Double?
+    private var lostHost = ""
+    /// What the session's end said ("‹Host› quit Sill. …"), shown between dials.
+    private var lostLine = ""
+    private var route: ViewerReconnectPolicy.Route = .none
+    private var addressDials = 0
+    private var stopped: Reconnect?
+    private var reconnectTimers: [DispatchWorkItem] = []
+    /// The address this session's own dial used (`connect(address:)`), for the reconnect of a host saved
+    /// nowhere else. Any other dial clears it.
+    private var typedAddress: String?
 
     public init() {
         let client = StreamClient()
@@ -108,14 +135,15 @@ public final class SillClient: ObservableObject {
             client.excludedHostID = Self.localHost.id
             client.excludedRecognitionKey = Self.localHost.recognition
         }
-        state = Self.snapshot(client)
+        state = Self.snapshot(client, reconnect: nil)
         // Finish the optional renderer's lazy installation before callers attach their frame callbacks.
         _ = client.display
         reporter.attach(to: client)
         subscription = client.objectWillChange.sink { [weak self] in
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                self.state = Self.snapshot(self.client)
+                self.followReconnect()
+                self.state = Self.snapshot(self.client, reconnect: self.reconnectState)
             }
         }
     }
@@ -136,21 +164,39 @@ public final class SillClient: ObservableObject {
     public func startBrowsing() { client.startBrowsing() }
     public func connect(hostID: String) {
         guard let host = client.macs.first(where: { $0.id == hostID }) else { return }
+        beginAttempt(typed: nil)
         client.connect(to: host)
     }
     public func connectSaved(_ macID: String) {
+        beginAttempt(typed: nil)
         if let host = client.macs.first(where: { $0.savedID == macID && $0.route != .remote }) {
             client.connect(to: host)
         } else { client.connectRemotely(macID) }
     }
-    public func pair(code: String, address: String) { client.pairTyped(code: code, address: address, overlay: false) }
+    public func pair(code: String, address: String) {
+        beginAttempt(typed: nil)
+        client.pairTyped(code: code, address: address, overlay: false)
+    }
     public func pair(link: PairLink) {
+        beginAttempt(typed: nil)
         if client.homeAsk?.phase == .shown { client.pairLinkAtHome(link, overlay: false, scanned: false) }
         else { client.pair(link: link, overlay: false) }
     }
-    public func pairHome(code: String) { client.pairHome(code: code) }
+    public func pairHome(code: String) {
+        beginAttempt(typed: nil)
+        client.pairHome(code: code)
+    }
     public func cancelPairing() { client.cancelPairing() }
-    public func disconnect() { client.disconnect() }
+    /// Ends the session, or the reconnect after one: nothing dials this host again until asked.
+    public func disconnect() {
+        endReconnect()
+        stopped = nil
+        client.disconnect()
+        publish()
+    }
+    /// Forget: the saved pairing, its sightings and its group, as the phones' Forget (StreamClient.forget).
+    /// Every other viewer session reads the shorter list (`observeViewerSavedHosts`).
+    public func forget(_ macID: String) { client.forget(macID) }
     public func selectSource(_ source: StreamSource) { client.select(source) }
     public func synchronizeInput(completion: @escaping (Bool) -> Void) { client.synchronizeInput(completion: completion) }
     /// Modifier bits are exact wire flags; the native UI maps host-specific shortcuts before calling.
@@ -201,6 +247,10 @@ public final class SillClient: ObservableObject {
 
     public func connect(address raw: String) throws {
         let address = try AddressParser.parse(raw).get()
+        beginAttempt(typed: raw)
+        dial(address, name: raw)
+    }
+    private func dial(_ address: ParsedAddress, name raw: String) {
         let port = address.port ?? 7455
         let endpoint = NWEndpoint.hostPort(host: .init(address.host), port: .init(rawValue: UInt16(port))!)
         // Port 7455 is the remote (TLS) door. Another port tries TLS first and, if the peer cannot
@@ -265,7 +315,89 @@ public final class SillClient: ObservableObject {
         client.savedMacs.map { ($0.macID, $0.name, $0.lastConnectedAt) }
     }
 
-    private static func snapshot(_ c: StreamClient) -> State {
+    // MARK: The automatic reconnect (ViewerReconnectPolicy)
+
+    /// A dial the person asked for: any reconnect or given-up line before it is over.
+    private func beginAttempt(typed: String?) {
+        endReconnect()
+        stopped = nil
+        typedAddress = typed
+    }
+
+    private var reconnectState: Reconnect? {
+        // The end's own words between dials; none while a dial is under way, whose "Reconnecting to…" the title says.
+        if lostAt != nil, !client.connected { return .trying(host: lostHost, line: ViewerReconnectPolicy.line(lost: lostLine, dialing: client.connection != nil)) }
+        return stopped
+    }
+
+    /// At each change of the client: a session that just ended starts the reconnect GoodbyePolicy allows, and
+    /// one that connected ends it. Main thread.
+    private func followReconnect() {
+        let c = client
+        if c.connected {
+            if lostAt != nil { endReconnect() }
+            stopped = nil
+            wasConnected = true
+            return
+        }
+        if wasConnected {
+            wasConnected = false
+            let r = c.reconnect
+            route = ViewerReconnectPolicy.route(pending: r != nil, saved: r?.macID.flatMap { c.savedMac($0) } != nil,
+                                                bonjourName: r?.bonjourName, typedAddress: typedAddress)
+            guard route != .none else { return }
+            lostAt = ProcessInfo.processInfo.systemUptime
+            lostHost = r?.name ?? c.hostName
+            lostLine = c.status
+            addressDials = 0
+            after(ViewerReconnectPolicy.cap) { [weak self] in self?.giveUp() }
+            if case .address(let raw) = route { scheduleAddressDial(raw) }
+            #if DEBUG
+            print("viewer reconnect: \(lostHost) lost; \(route)")
+            #endif
+            return
+        }
+        // The client's own reconnect ended without a session (a host that removed this device, another key):
+        // its line stays, and the window shows its ended screen.
+        if lostAt != nil, route == .client, c.reconnect == nil, c.connection == nil { endReconnect() }
+    }
+
+    private func scheduleAddressDial(_ raw: String) {
+        after(ViewerReconnectPolicy.addressDelay(failures: addressDials)) { [weak self] in
+            guard let self, self.lostAt != nil, !self.client.connected else { return }
+            if self.client.connection == nil, let address = try? AddressParser.parse(raw).get() {
+                self.addressDials += 1
+                self.dial(address, name: raw)
+            }
+            self.scheduleAddressDial(raw)
+        }
+    }
+
+    private func giveUp() {
+        guard lostAt != nil, !client.connected else { return }
+        let host = lostHost
+        endReconnect()
+        client.disconnect()
+        stopped = .stopped(host: host, line: ViewerReconnectPolicy.stoppedLine(host: host))
+        publish()
+    }
+
+    private func endReconnect() {
+        reconnectTimers.forEach { $0.cancel() }
+        reconnectTimers = []
+        lostAt = nil
+        route = .none
+    }
+
+    private func after(_ seconds: Double, _ body: @escaping () -> Void) {
+        let work = DispatchWorkItem(block: body)
+        reconnectTimers.append(work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    private func publish() { state = Self.snapshot(client, reconnect: reconnectState) }
+
+    private static func snapshot(_ c: StreamClient, reconnect: Reconnect?) -> State {
         let pairing: Pairing
         switch c.pairing {
         case .idle: pairing = .idle
@@ -279,7 +411,7 @@ public final class SillClient: ObservableObject {
                      hosts: c.macs.filter { c.excludedHostID == nil || $0.savedID != c.excludedHostID }.map { Host(id: $0.id, name: $0.name, savedID: $0.savedID, route: $0.route.rawValue, os: $0.os) },
                      windows: c.windows, apps: c.apps, activeSource: c.active, videoSize: c.videoSize,
                      hostSettings: c.settings.host, hostInfo: c.macInfo,
-                     hostOS: c.macInfo?.os ?? c.settings.host?.os ?? "macos", pairing: pairing, pairingHost: c.homeAsk?.name, stats: stats)
+                     hostOS: c.macInfo?.os ?? c.settings.host?.os ?? "macos", pairing: pairing, pairingHost: c.homeAsk?.name, stats: stats, reconnect: reconnect)
         state.soundMuted = c.soundMuted
         state.hostSound = HostSound(hasSound: c.macHasSound, sendAudio: c.settings.displayed?.sendAudio)
         state.hostTakesClipboard = ClipboardPolicy.hostTakes(c.hostClipboard)

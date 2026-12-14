@@ -2238,6 +2238,10 @@ mod tests {
     }
     /// Settings › Privacy's Disconnect ends one device's session with its own goodbye and keeps it paired.
     #[tokio::test]
+    #[cfg_attr(
+        windows,
+        ignore = "run_session needs the input worker, which unit tests don't start on Windows"
+    )]
     async fn disconnect_ends_one_session_with_a_notice_and_keeps_the_pairing() {
         use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
         let host_dir = tempfile::tempdir().unwrap();

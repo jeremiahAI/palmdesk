@@ -1361,7 +1361,7 @@ private struct StreamWindowView: View {
                       sound: client.state.hostSound, muted: client.state.soundMuted,
                       settings: settingsModel, settingsShown: $session.settingsShown,
                       filesSend: client.state.sendFiles, filesGet: client.state.getFiles,
-                      hostMenus: HostMenus.title(client.state.hostMenus),
+                      hostMenus: HostMenus.title(client.state.hostMenus), hostMenusOpen: session.hostMenusOpen,
                       actions: .init(showSources: { session.pickerOpen.toggle() },
                                      setMuted: { session.setMuted($0) }, setHostSendsAudio: { client.setHostSendsAudio($0) },
                                      changeSettings: { client.changeSettings($0) },

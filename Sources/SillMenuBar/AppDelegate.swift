@@ -301,7 +301,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// The menu bar's host menu, after Stream: the key stream's host app's name, or hidden.
     private func refreshHostMenu() {
         guard let item = NSApp.mainMenu?.items.first(where: { $0.identifier == MainMenu.hostMenusItem }) else { return }
-        let title = viewerMade ? viewer.hostMenusTitle : nil
+        // A long app name is shortened, as the toolbar's button truncates it, so the bar's other menus keep their place.
+        let title = (viewerMade ? viewer.hostMenusTitle : nil).map { $0.count > 24 ? String($0.prefix(23)) + "\u{2026}" : $0 }
         item.isHidden = title == nil
         if let title, item.title != title { item.title = title; item.submenu?.title = title }
     }

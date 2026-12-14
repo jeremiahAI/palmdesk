@@ -27,3 +27,9 @@ shortcut drawn as Ctrl+Shift+A; the Desktop shows no button. The choice was not 
 window was not the PC's front window). The PC host listed Probe but not File, whose only item is Close Window.
 Gates: `swift build -c release`, `Tests/checks/run-all.sh` all passed.
 
+Code review (high): one tab stop per menu, so shortcuts line up whatever a title's width (seen on the loopback
+fixture's Probe); the Menus button lit while its pull-down is open (from `hostMenusOpen`); the menu bar's host
+menu title shortened past 24 characters. Not fixed here: `MacMenuState` sends back the cleaned title (at most 100
+characters, trimmed) in kinds 27 and 25, which a PC host, comparing exactly, refuses for a longer title; shared with
+the phones, so it is its own change (the Windows viewer keeps the host's title since its PR 24).
+

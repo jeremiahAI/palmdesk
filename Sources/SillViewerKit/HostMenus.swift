@@ -98,15 +98,17 @@ import AppKit
         case .message(let text):
             menu.addItem(Self.words(text))
         case .sections(let sections, _):
+            // One tab stop for the whole menu, so the shortcuts line up whatever each title's width.
+            let tab = Self.tabStop(sections.joined().filter { $0.key?.isEmpty == false }.map(\.title))
             for (index, section) in sections.enumerated() {
                 if index > 0 { menu.addItem(.separator()) }
-                for row in section { menu.addItem(item(row)) }
+                for row in section { menu.addItem(item(row, tab: tab)) }
             }
             if menu.items.isEmpty { menu.addItem(Self.words("No Items")) }
         }
     }
 
-    private func item(_ row: MacMenuState.Row) -> NSMenuItem {
+    private func item(_ row: MacMenuState.Row, tab: CGFloat) -> NSMenuItem {
         switch row.kind {
         case .note:
             return Self.words(row.title)
@@ -125,7 +127,7 @@ import AppKit
             case .on: item.state = .on
             case .mixed: item.state = .mixed
             }
-            if let key = row.key, !key.isEmpty { item.attributedTitle = Self.titled(row.title, key: key) }
+            if let key = row.key, !key.isEmpty { item.attributedTitle = Self.titled(row.title, key: key, tab: tab) }
             return item
         }
     }
@@ -147,13 +149,19 @@ import AppKit
         return item
     }
 
+    /// The right tab stop for a menu whose rows with shortcuts have these titles: past the widest, at least 220.
+    static func tabStop(_ titles: [String]) -> CGFloat {
+        let font = NSFont.menuFont(ofSize: 0)
+        let widest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return max(220, widest + 120)
+    }
+
     /// The title with the host's shortcut drawn at the right, in the menu's own font and the secondary color, as
     /// AppKit draws a key equivalent.
-    static func titled(_ title: String, key: String) -> NSAttributedString {
+    static func titled(_ title: String, key: String, tab: CGFloat) -> NSAttributedString {
         let font = NSFont.menuFont(ofSize: 0)
         let style = NSMutableParagraphStyle()
-        let width = (title as NSString).size(withAttributes: [.font: font]).width
-        style.tabStops = [NSTextTab(textAlignment: .right, location: max(220, width + 120))]
+        style.tabStops = [NSTextTab(textAlignment: .right, location: tab)]
         let out = NSMutableAttributedString(string: title, attributes: [.font: font, .paragraphStyle: style])
         out.append(NSAttributedString(string: "\t" + key, attributes: [.font: font, .paragraphStyle: style,
                                                                      .foregroundColor: NSColor.secondaryLabelColor]))

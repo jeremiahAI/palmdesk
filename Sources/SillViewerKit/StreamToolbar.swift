@@ -39,6 +39,8 @@ struct StreamToolbar: View {
     var filesGet = FilePolicy.Offering.hidden
     /// The host app's name on the Menus pull-down (HostMenus.title); nil hides it.
     var hostMenus: String? = nil
+    /// The Menus pull-down is open: its button stays lit, as Source's does while the picker shows.
+    var hostMenusOpen = false
     var actions = Actions()
 
     var body: some View {
@@ -62,7 +64,7 @@ struct StreamToolbar: View {
             }
             .help("Choose what to show · \u{2303}\u{2318}K")
             .accessibilityLabel("Source: \(source)")
-            if let hostMenus { HostMenusButton(title: hostMenus, open: actions.hostMenus, drawn: actions.hostMenusAnchor) }
+            if let hostMenus { HostMenusButton(title: hostMenus, shown: hostMenusOpen, open: actions.hostMenus, drawn: actions.hostMenusAnchor) }
             Divider().frame(height: 20)
             Picker("Keys", selection: $exact) {
                 Text("Shortcuts").tag(false)
@@ -84,17 +86,15 @@ struct StreamToolbar: View {
 /// pull-down (HostMenus). AppKit's menu rather than SwiftUI's `Menu`, which has no callback when a submenu opens.
 private struct HostMenusButton: View {
     let title: String
+    let shown: Bool
     let open: (NSView) -> Void
     var drawn: (NSView) -> Void = { _ in }
     @State private var anchor: NSView?
-    @State private var shown = false
 
     var body: some View {
         Button {
             guard let anchor else { return }
-            shown = true
             open(anchor)
-            shown = false
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "filemenu.and.selection").frame(width: 16, height: 16)

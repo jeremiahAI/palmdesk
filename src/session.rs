@@ -1303,7 +1303,7 @@ impl Host {
         let door = self.door_config();
         let addresses: Vec<String> = addresses
             .iter()
-            .filter(|a| a.parse().is_ok_and(|ip| door.admits(crate::door::origin(ip))))
+            .filter(|a| a.parse().is_ok_and(|ip| door.admits(crate::door::own_origin(ip))))
             .cloned()
             .collect();
         let open = OpenPairing {
@@ -1344,12 +1344,15 @@ async fn bind(port: u16) -> std::io::Result<(TcpListener, Option<TcpListener>)> 
     tracing::info!("Listening on 0.0.0.0:{port}; IPv6={}", v6.is_some());
     Ok((v4, v6))
 }
+fn busy_note(wanted: u16, port: u16) -> String {
+    format!("Port {wanted} is in use by another app, so Sill still listens on port {port}. Sill tries again every 30 seconds.")
+}
 /// Windows Firewall's Sill rule follows the port: the service (LocalSystem) rewrites it for the installed host.
 /// A note when it couldn't; none when it did, or when the installed rule already allows this port.
 async fn follow_firewall(port: u16) -> Option<String> {
     #[cfg(windows)]
     {
-        if crate::install::firewall_port() == Some(port) {
+        if tokio::task::spawn_blocking(crate::install::firewall_port).await.ok().flatten() == Some(port) {
             return None;
         }
         let answer = tokio::time::timeout(
@@ -1380,14 +1383,36 @@ async fn follow_firewall(port: u16) -> Option<String> {
 pub async fn listen(host: Arc<Host>) -> Result<()> {
     let config = tls::config(&host.identity.lock().unwrap())?;
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
-    let mut port = host.door_config().remote_port;
-    let (mut listener, mut ipv6) = bind(port)
-        .await
-        .with_context(|| format!("TCP {port} is occupied; use 'pair' to open pairing on the running host"))?;
-    host.port.store(port, Ordering::Release);
-    host.set_door_note(follow_firewall(port).await);
+    let chosen = host.door_config().remote_port;
     // A port that couldn't be bound yet, and when it was last tried.
     let mut retry: Option<(u16, Instant)> = None;
+    // A chosen port another app took while Sill was off: listen on 7455 so Settings stays open to change it, and
+    // keep trying the chosen one.
+    let (mut port, (mut listener, mut ipv6)) = match bind(chosen).await {
+        Ok(bound) => (chosen, bound),
+        Err(e) if chosen != crate::door::DEFAULT_PORT => {
+            tracing::warn!(port = chosen, "door port unavailable at start: {e}");
+            retry = Some((chosen, Instant::now()));
+            let port = crate::door::DEFAULT_PORT;
+            let bound = bind(port)
+                .await
+                .with_context(|| format!("TCP {port} is occupied; use 'pair' to open pairing on the running host"))?;
+            (port, bound)
+        }
+        Err(e) => {
+            return Err(anyhow::Error::from(e))
+                .with_context(|| format!("TCP {chosen} is occupied; use 'pair' to open pairing on the running host"));
+        }
+    };
+    host.port.store(port, Ordering::Release);
+    host.set_door_note(match retry {
+        Some(_) => Some(busy_note(chosen, port)),
+        None => follow_firewall(port).await,
+    });
+    // This PC's own addresses for judging a source, refreshed at most every 5 seconds.
+    let mut own: (Vec<std::net::IpAddr>, Option<Instant>) = (vec![], None);
+    // Refused sources since the last log line, which is written at most every 10 seconds.
+    let mut refused: (u32, Option<Instant>) = (0, None);
     let admission = Arc::new(tokio::sync::Semaphore::new(10));
     #[cfg(windows)]
     let discovery = crate::discovery::Discovery::start(host.clone());
@@ -1432,9 +1457,7 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
                         Err(e) => {
                             tracing::warn!(port = wanted, "door port unavailable: {e}");
                             retry = Some((wanted, Instant::now()));
-                            host.set_door_note(Some(format!(
-                                "Port {wanted} is in use by another app, so Sill still listens on port {port}. Sill tries again every 30 seconds."
-                            )));
+                            host.set_door_note(Some(busy_note(wanted, port)));
                         }
                     }
                 }
@@ -1453,10 +1476,16 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
             }
         };
         // Before TLS, so a source the door doesn't serve gets no byte.
-        let own: Vec<std::net::IpAddr> = if_addrs::get_if_addrs().unwrap_or_default().iter().map(|a| a.ip()).collect();
-        let origin = crate::door::origin_from(address.ip(), &own);
+        if own.1.is_none_or(|at| at.elapsed() >= Duration::from_secs(5)) {
+            own = (crate::own_ips(), Some(Instant::now()));
+        }
+        let origin = crate::door::origin_from(address.ip(), &own.0);
         if !host.door_config().admits(origin) {
-            tracing::info!(peer=%address, ?origin, "connection refused: Remote access or internet access is off");
+            refused.0 += 1;
+            if refused.1.is_none_or(|at| at.elapsed() >= Duration::from_secs(10)) {
+                tracing::info!(peer=%address, ?origin, count=refused.0, "connection refused: Remote access or internet access is off");
+                refused = (0, Some(Instant::now()));
+            }
             continue;
         }
         let Ok(permit) = admission.clone().try_acquire_owned() else {
@@ -1854,7 +1883,7 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     peer: std::net::IpAddr,
     was_paired: bool,
 ) -> Result<()> {
-    let own: Vec<std::net::IpAddr> = if_addrs::get_if_addrs().unwrap_or_default().iter().map(|a| a.ip()).collect();
+    let own = crate::own_ips();
     let origin = crate::door::origin_from(peer, &own);
     let hello = tokio::time::timeout(
         Duration::from_secs(4),

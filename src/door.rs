@@ -56,6 +56,15 @@ pub fn origin_from(ip: IpAddr, own: &[IpAddr]) -> Origin {
     }
 }
 
+/// Where one of this PC's own addresses is reached from: its VPN ones over the VPN, any other (a global IPv6 or IPv4
+/// on its adapter included) from this PC's own network.
+pub fn own_origin(ip: IpAddr) -> Origin {
+    match origin(ip) {
+        Origin::Vpn => Origin::Vpn,
+        _ => Origin::Home,
+    }
+}
+
 /// The door's switches, as `app.json` keeps them (camelCase, beside the app's other settings).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -209,6 +218,8 @@ mod tests {
         assert_eq!(origin_from(ip("2001:db8:1:3::9"), &own), Origin::Internet);
         assert_eq!(origin_from(ip("100.101.102.103"), &own), Origin::Vpn);
         assert_eq!(origin_from(ip("8.8.8.8"), &own), Origin::Internet);
+        assert_eq!(own_origin(ip("2001:db8:1:2::20")), Origin::Home);
+        assert_eq!(own_origin(ip("100.101.102.103")), Origin::Vpn);
     }
 
     #[test]

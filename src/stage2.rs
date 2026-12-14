@@ -140,7 +140,7 @@ pub fn mac_info(
 ) -> Result<Value> {
     let mut list: Vec<Value> = vec![];
     for host in addresses {
-        let origin = host.parse().map(crate::door::origin).unwrap_or(crate::door::Origin::Internet);
+        let origin = host.parse().map(crate::door::own_origin).unwrap_or(crate::door::Origin::Internet);
         match origin {
             crate::door::Origin::Home => list.push(json!({"host":host,"port":port,"kind":"lan","via":"Windows"})),
             crate::door::Origin::Vpn if door.remote_access => {
@@ -442,14 +442,14 @@ mod tests {
         };
         let off = info(&crate::door::Config::default());
         assert_eq!((off["remoteAccess"].as_bool(), off["remotePort"].as_u64()), (Some(false), Some(7460)));
-        assert_eq!(hosts(&off), vec![("192.168.1.20".into(), 7460, "Windows".into())]);
+        assert_eq!(hosts(&off), vec![("192.168.1.20".into(), 7460, "Windows".into()), ("2001:db8::7".into(), 7460, "Windows".into())], "its own global IPv6 serves its own network");
         let mut door = crate::door::Config { remote_access: true, remote_port: 7460, ..Default::default() };
-        assert_eq!(hosts(&info(&door)).len(), 2);
+        assert_eq!(hosts(&info(&door)).len(), 3);
         door.internet_access = true;
         door.remote_address_name = "home.example.net:17455".into();
         let on = info(&door);
         assert_eq!(on["internet"], true);
-        assert_eq!(&hosts(&on)[2..], &[("home.example.net".into(), 17455, "Address name".into()), ("2001:db8::3".into(), 7460, "IPv6".into())]);
+        assert_eq!(&hosts(&on)[3..], &[("home.example.net".into(), 17455, "Address name".into()), ("2001:db8::3".into(), 7460, "IPv6".into())]);
     }
     #[test]
     fn current_addresses_filter_loopback_link_local_and_prioritize_tailscale() {

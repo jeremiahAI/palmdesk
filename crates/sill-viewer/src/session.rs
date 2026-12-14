@@ -32,11 +32,52 @@ impl std::fmt::Display for PairingNeeded {
     }
 }
 impl std::error::Error for PairingNeeded {}
+/// The host ended the session with a goodbye (kind 22) other than a revoked pairing.
+#[derive(Debug)]
+pub struct HostGoodbye {
+    pub reason: String,
+    pub message: String,
+    pub reconnect: bool,
+}
+impl std::fmt::Display for HostGoodbye {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "host goodbye: {} {}", self.reason, self.message)
+    }
+}
+impl std::error::Error for HostGoodbye {}
 pub fn goodbye(reason: &str, message: &str) -> anyhow::Error {
+    goodbye_from(reason, message, false)
+}
+fn goodbye_from(reason: &str, message: &str, reconnect: bool) -> anyhow::Error {
     if matches!(reason, "removed" | "pairing" | "unpaired") {
         PairingNeeded.into()
     } else {
-        anyhow::anyhow!("host goodbye: {reason} {message}")
+        HostGoodbye {
+            reason: reason.into(),
+            message: message.into(),
+            reconnect,
+        }
+        .into()
+    }
+}
+/// How a session's result reads to the reconnect policy.
+pub fn ending(result: &Result<()>) -> crate::reconnect::Ending {
+    use crate::reconnect::Ending;
+    match result {
+        Ok(()) => Ending::Deliberate,
+        Err(e) if e.is::<PairingNeeded>() => Ending::Goodbye {
+            reason: "removed".into(),
+            message: None,
+            reconnect: false,
+        },
+        Err(e) => match e.downcast_ref::<HostGoodbye>() {
+            Some(g) => Ending::Goodbye {
+                reason: g.reason.clone(),
+                message: (!g.message.is_empty()).then(|| g.message.clone()),
+                reconnect: g.reconnect,
+            },
+            None => Ending::Dropped,
+        },
     }
 }
 pub struct Options {
@@ -281,6 +322,8 @@ pub enum Command {
     Viewport(Viewport),
     Source(StreamSource),
     KeyMode(crate::keymap::KeyMode),
+    /// Kind 47: the Desktop moves to the host's next display.
+    NextDisplay,
     Redraw,
     RecreateDevice,
     Disconnect,
@@ -519,6 +562,7 @@ where
                         // a repeated pick. Startup monitoring ends at its first video.
                         if times.hello_first_frame_ms.is_none(){selection=Some(StartupSelection::new(s));}
                     },
+                    Some(Command::NextDisplay)=>if ready {send(&tx,Message::new(kind::NEXT_DISPLAY,vec![])).await?;},
                     Some(Command::KeyMode(mode))=>{host.key_mode=mode;if let Some(s)=store {s.upsert(host.clone())?;}},
                 }
             },
@@ -560,7 +604,7 @@ where
                     kind::CURSOR_SHAPE=>{if let Ok(shape)=CursorShape::decode(&m.payload) && let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Cursor(shape))?;}},
                     kind::PING=>send(&tx,Message::new(kind::PONG,m.payload)).await?,
                     kind::PONG=>if m.payload.len()==8 {let sent=f64::from_be_bytes(m.payload[..].try_into()?);let now=began.elapsed().as_secs_f64();if sent.is_finite() && sent<=now{rtts.push(((now-sent)*1000.).round() as i32);}},
-                    kind::GOODBYE=>{let g:serde_json::Value=serde_json::from_slice(&m.payload).unwrap_or_default();return Err(goodbye(g["reason"].as_str().unwrap_or(""),g["message"].as_str().unwrap_or("")));},
+                    kind::GOODBYE=>{let g:serde_json::Value=serde_json::from_slice(&m.payload).unwrap_or_default();return Err(goodbye_from(g["reason"].as_str().unwrap_or(""),g["message"].as_str().unwrap_or(""),g["reconnect"].as_bool().unwrap_or(false)));},
                     _=>{}
                 }
             },
@@ -653,7 +697,11 @@ pub async fn prepare(mut link: TlsLink<tokio::net::TcpStream>) -> Result<Prepare
                 let g: serde_json::Value =
                     serde_json::from_slice(&message.payload).unwrap_or_default();
                 let reason = g["reason"].as_str().unwrap_or("");
-                return Err(goodbye(reason, g["message"].as_str().unwrap_or("")));
+                return Err(goodbye_from(
+                    reason,
+                    g["message"].as_str().unwrap_or(""),
+                    g["reconnect"].as_bool().unwrap_or(false),
+                ));
             }
             let ready = message.kind == kind::WINDOW_LIST;
             messages.push(message);
@@ -786,5 +834,31 @@ mod end_tests {
             assert!(super::goodbye(r, "").is::<super::PairingNeeded>());
         }
         assert!(!super::goodbye("error", "DXGI_ERROR_DEVICE_REMOVED").is::<super::PairingNeeded>());
+    }
+    #[test]
+    fn endings_keep_the_goodbye_reason_and_its_reconnect() {
+        use crate::reconnect::Ending;
+        assert_eq!(super::ending(&Ok(())), Ending::Deliberate);
+        assert_eq!(
+            super::ending(&Err(anyhow::anyhow!("connection silent"))),
+            Ending::Dropped
+        );
+        assert!(matches!(
+            super::ending(&Err(super::goodbye("unpaired", ""))),
+            Ending::Goodbye {
+                reconnect: false,
+                ..
+            }
+        ));
+        assert_eq!(
+            super::ending(&Err(
+                super::goodbye_from("quit", "", true).context("session")
+            )),
+            Ending::Goodbye {
+                reason: "quit".into(),
+                message: None,
+                reconnect: true
+            }
+        );
     }
 }

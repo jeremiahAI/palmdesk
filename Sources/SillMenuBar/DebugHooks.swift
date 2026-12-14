@@ -178,7 +178,6 @@ enum DebugHooks {
         }
         // The bare binary's viewer keeps a test host's 127.0.0.1 after pairing, as `SillViewer test` does, so its
         // reconnect can be tried against a `SillHost --synthetic --pairing` restarted on this Mac.
-        // (Its throwaway device key is DeviceIdentity.testKeyDirectory's own: the viewer may read the key before this.)
         if CommandLine.arguments.contains("--synthetic") { SillClient.keepsLoopbackForTests = true }
         // -SillAppearance light|dark: the app's appearance whatever the system's, for screenshots.
         if let look = defaults.string(forKey: "SillAppearance") {

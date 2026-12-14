@@ -25,43 +25,6 @@ import StreamProtocol
     private static let lock = NSLock()
     private static var cached: RemoteIdentity?
 
-    /// TEST ONLY: a throwaway device key kept as a file in this folder instead of the Keychain, so a test,
-    /// synthetic or dev run never asks for the login keychain (each rebuilt binary is a new signature it would
-    /// ask about again). Set by `SILL_TEST_DEVICE_KEY_DIR=<dir>`, or by `SILL_TEST_LOOPBACK=1` in a folder of the
-    /// user's temporary directory, as does a test host's `--synthetic` (the bare `SillMenuBar --synthetic`, whose
-    /// viewer reads it at launch); `SillViewer test` sets it too. Normal runs leave it nil and use the Keychain.
-    public static var testKeyDirectory: URL? = {
-        let env = ProcessInfo.processInfo.environment
-        if let dir = env["SILL_TEST_DEVICE_KEY_DIR"], !dir.isEmpty { return URL(fileURLWithPath: dir, isDirectory: true) }
-        let test = env["SILL_TEST_LOOPBACK"] == "1" || CommandLine.arguments.contains("--synthetic")
-        return test ? defaultTestKeyDirectory : nil
-    }()
-    public static var defaultTestKeyDirectory: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("sill-test-device-key", isDirectory: true)
-    }
-    private static var testKeyFile: URL? { testKeyDirectory?.appendingPathComponent("device-key.x963") }
-
-    /// The test key from its file, made there the first time. Never the Keychain.
-    private static func testKey(_ file: URL, make: Bool) throws -> SecKey? {
-        let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-                                         kSecAttrKeyClass as String: kSecAttrKeyClassPrivate]
-        if let data = try? Data(contentsOf: file),
-           let key = SecKeyCreateWithData(data as CFData, attributes as CFDictionary, nil) { return key }
-        guard make else { return nil }
-        var error: Unmanaged<CFError>?
-        guard let key = SecKeyCreateRandomKey([kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-                                               kSecAttrKeySizeInBits as String: 256] as CFDictionary, &error),
-              let data = SecKeyCopyExternalRepresentation(key, &error) as Data? else {
-            throw IdentityError("the test key couldn’t be made: \(error.map { $0.takeRetainedValue().localizedDescription } ?? "?")")
-        }
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        try data.write(to: file, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        print("device key: a test key in \(file.deletingLastPathComponent().path), not the Keychain")
-        return key
-    }
-
     private static var currentTag: Data {
         #if DEBUG
         if usesSecureEnclave { return secureEnclaveTag }
@@ -75,10 +38,7 @@ import StreamProtocol
     public static func existing() -> RemoteIdentity? {
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
-        if let file = testKeyFile {
-            cached = (try? testKey(file, make: false)).flatMap { $0 }.flatMap { RemoteIdentity(privateKey: $0) }
-            return cached
-        }
+        if usesTestKey { cached = testIdentity(); return cached }
         guard case (let key?, .found) = read(currentTag) else { return nil }
         cached = RemoteIdentity(privateKey: key)
         return cached
@@ -92,12 +52,9 @@ import StreamProtocol
     public static func loadOrCreate() throws -> RemoteIdentity {
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
-        if let file = testKeyFile {
-            guard let key = try testKey(file, make: true), let id = RemoteIdentity(privateKey: key) else {
-                throw IdentityError("the test key couldn’t make a certificate")
-            }
-            cached = id
-            return id
+        if usesTestKey {
+            guard let id = testIdentity() else { throw IdentityError("no test key") }
+            cached = id; return id
         }
         let (stored, answer) = read(currentTag)
         let key: SecKey
@@ -128,7 +85,6 @@ import StreamProtocol
     /// clearing the saved Macs on it would lose pairings the key still serves
     /// (DeviceKeyPolicy.clearsSavedMacs).
     public static func knownMissing() -> Bool {
-        if testKeyDirectory != nil { return false }    // a test key proves nothing about the real one
         var tags = [tag]
         #if DEBUG
         tags.append(secureEnclaveTag)
@@ -140,7 +96,6 @@ import StreamProtocol
     public static func forget() {
         lock.lock(); defer { lock.unlock() }
         cached = nil
-        if let file = testKeyFile { try? FileManager.default.removeItem(at: file); return }
         let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: currentTag]
         SecItemDelete(query as CFDictionary)
     }
@@ -213,6 +168,19 @@ import StreamProtocol
     /// A new key, kept in the Keychain and given back by it (DeviceKeyPolicy.made): one the next
     /// launch would not find would pair this launch alone, then the launch clears the saved Mac,
     /// and the Mac lists this device once more at every pairing (#140).
+    /// TEST ONLY: a loopback test (`SILL_TEST_LOOPBACK=1 SILL_TEST_DEVICE_KEY=memory`) pairs with a
+    /// key that lives in memory for the run, so a rebuilt binary never asks the Keychain (whose prompt for a
+    /// new build's signature lands on the screen of the person at the Mac).
+    private static let usesTestKey: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        return env["SILL_TEST_LOOPBACK"] == "1" && env["SILL_TEST_DEVICE_KEY"] == "memory"
+    }()
+    private static func testIdentity() -> RemoteIdentity? {
+        let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+                                         kSecAttrKeySizeInBits as String: 256]
+        return SecKeyCreateRandomKey(attributes as CFDictionary, nil).flatMap(RemoteIdentity.init(privateKey:))
+    }
+
     private static func makeKey() throws -> SecKey {
         var privateAttributes: [String: Any] = [
             kSecAttrIsPermanent as String: true,

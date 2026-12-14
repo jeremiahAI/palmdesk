@@ -29,10 +29,10 @@ no way to remove a saved host. Now:
 Test rig: the bare `SillMenuBar --synthetic` now keeps a test host's 127.0.0.1 after pairing (DebugHooks), so its
 viewer can stream from `SillHost --synthetic --remote=<port>` with `SILL_TEST_REMOTE_DIR`, and that host can be
 stopped and started again. Test runs no longer touch the login keychain (asked for on 2026-12-14: each rebuilt
-binary raised "wants to sign using key … in your keychain"): `DeviceIdentity.testKeyDirectory` keeps a throwaway
-P-256 key as a file, chosen by `SILL_TEST_DEVICE_KEY_DIR`, `SILL_TEST_LOOPBACK=1`, `SillViewer test` or the bare
-`SillMenuBar --synthetic`; normal runs keep the Keychain. Such a run also skips `SillClient.keychainLocalHost`'s
-read of the host's key, which hung a rebuilt binary at launch on the keychain's own prompt. `SillViewer test` against a synthetic remote door now pairs
+binary raised "wants to sign using key … in your keychain"): `SILL_TEST_LOOPBACK=1 SILL_TEST_DEVICE_KEY=memory` gives
+the viewer a throwaway in-memory device key (DeviceIdentity, the same lines as mac-viewer-sound-clipboard's, so the
+two branches merge clean), and this branch adds that such a run skips `SillClient.keychainLocalHost`'s read of the
+host's key, which hung a rebuilt binary at launch on the keychain's own prompt. Normal runs keep the Keychain. `SillViewer test` against a synthetic remote door now pairs
 and connects in 150 ms (18.5 s before, most of it the keychain).
 
 Verified: unit tests for the route after each goodbye, the back-off and the cap, forgetting address hosts and what

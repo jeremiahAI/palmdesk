@@ -3,17 +3,20 @@ pub mod decode;
 pub mod discovery;
 #[cfg(windows)]
 pub mod ffmpeg;
+pub mod gestures;
 pub mod hosts;
 pub mod identity;
 pub mod input;
 pub mod keymap;
 pub mod pair;
 pub mod session;
+pub mod stream_settings;
 pub mod video;
 
 #[cfg(windows)]
 pub mod gui;
 pub mod interaction;
+pub mod zoom;
 
 pub mod address;
 pub mod instance;
@@ -23,3 +26,15 @@ pub mod runtime;
 pub mod options;
 
 pub mod design;
+pub mod desktop;
+pub mod reconnect;
+pub mod sound;
+pub mod transfer;
+pub mod clipboard;
+#[cfg(windows)]
+pub mod audio_out;
+pub mod source_picker;
+pub mod link_status;
+
+pub mod preview;
+pub mod qr;

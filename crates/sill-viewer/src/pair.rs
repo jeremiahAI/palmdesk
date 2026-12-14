@@ -130,6 +130,7 @@ async fn exchange(
                 os: HostOs::Mac,
                 platform: None,
                 key_mode: KeyMode::MacShortcuts,
+                muted: false,
                 recognition_key: None,
                 info_issued_at: 0.,
                 last_connected: None,

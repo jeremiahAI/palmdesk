@@ -31,7 +31,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<(String, HashMap<
             return Ok(("help".into(), HashMap::new()));
         }
         ensure!(key.starts_with("--"), "expected --option");
-        let value = if matches!(key.as_str(), "--json" | "--dev-self" | "--fullscreen") {
+        let value = if matches!(key.as_str(), "--json" | "--dev-self" | "--fullscreen" | "--get-files") {
             "true".into()
         } else {
             args.next()
@@ -56,6 +56,7 @@ pub async fn run(args: Vec<String>) -> Result<()> {
         {
             logging()?;
             return if command == "gui" {
+                sill_viewer::gui::this_pc::provide(sill_windows::settings_window::this_pc);
                 sill_viewer::gui::run(sill_viewer::gui::Options::parse(flags)?)
             } else {
                 sill_viewer::gui::drive::run(flags)
@@ -66,7 +67,7 @@ pub async fn run(args: Vec<String>) -> Result<()> {
     }
     if matches!(command.as_str(), "--help" | "help") {
         println!(
-            "sill-windows view [--host <addr|name|id>] [--source desktop|window:<title>] [--fullscreen] [--stats-file path] [--dev-self]\nsill-windows viewer drive --script input.json [--title <prefix>]\nsill-windows viewer list [--seconds 3] [--dev-self]\nsill-windows viewer pair --host <addr> --code <12 digits>\nsill-windows viewer test --host <addr|name|id> [--frames 120] [--fps 60|120] [--source desktop|window:<title>] [--png out.png] [--script input.json] [--decoder auto|hw|sw] [--width 1280 --height 720] [--json]"
+            "sill-windows view [--host <addr|name|id>] [--source desktop|window:<title>] [--fullscreen] [--stats-file path] [--dev-self]\nsill-windows viewer drive --script input.json [--title <prefix>]\nsill-windows viewer list [--seconds 3] [--dev-self]\nsill-windows viewer pair --host <addr> --code <12 digits>\nsill-windows viewer test --host <addr|name|id> [--frames 120] [--fps 60|120] [--source desktop|window:<title>] [--png out.png] [--script input.json] [--decoder auto|hw|sw] [--width 1280 --height 720] [--send-files a;b] [--get-files] [--json]"
         );
         return Ok(());
     }
@@ -144,6 +145,15 @@ pub async fn run(args: Vec<String>) -> Result<()> {
                 options.source = s;
             }
             options.png = flags.remove("--png").map(Into::into);
+            // Files to send, `;` between paths; Get Files waits for the host's Open dialog.
+            if let Some(paths) = flags.remove("--send-files") {
+                options.send_files = paths
+                    .split(';')
+                    .filter(|p| !p.is_empty())
+                    .map(Into::into)
+                    .collect();
+            }
+            options.get_files = flags.remove("--get-files").is_some();
             if let Some(path) = flags.remove("--script") {
                 options.script = serde_json::from_slice(&std::fs::read(path)?)?;
             }

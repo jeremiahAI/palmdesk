@@ -23,6 +23,126 @@ pub fn tile_rect(index: usize, width: i32, dpi: u32, scroll: i32) -> Rect {
         height: px(156., dpi),
     }
 }
+/// The main window's sections, in pane order. Names match the Mac app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Devices,
+    ThisPc,
+    Activity,
+}
+impl Page {
+    pub const ALL: [Page; 3] = [Page::Devices, Page::ThisPc, Page::Activity];
+    pub fn title(self) -> &'static str {
+        match self {
+            Page::Devices => "Devices",
+            Page::ThisPc => "This PC",
+            Page::Activity => "Activity",
+        }
+    }
+    /// Segoe Fluent Icons code point.
+    pub fn glyph(self) -> &'static str {
+        match self {
+            Page::Devices => "\u{e772}",
+            Page::ThisPc => "\u{e977}",
+            Page::Activity => "\u{e81c}",
+        }
+    }
+}
+/// Widths, in DIPs, of the navigation pane and the device details pane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shell {
+    pub pane: f64,
+    /// Narrow windows collapse the pane to an icon rail.
+    pub rail: bool,
+    pub details: f64,
+}
+pub fn shell(width: f64, selected: bool, stream: bool) -> Shell {
+    if stream {
+        return Shell {
+            pane: 0.,
+            rail: false,
+            details: 0.,
+        };
+    }
+    let rail = width < 760.;
+    let pane = if rail {
+        56.
+    } else if width >= 1400. {
+        280.
+    } else {
+        240.
+    };
+    // Details dock only when the grid keeps room for two tiles beside them.
+    let details = if selected && width - pane - 320. >= 420. {
+        320.
+    } else {
+        0.
+    };
+    Shell {
+        pane,
+        rail,
+        details,
+    }
+}
+/// "13 Dec 2026" (UTC) for a Unix time, as a tooltip or details value.
+pub fn absolute_date(unix: f64) -> String {
+    // Howard Hinnant's civil_from_days.
+    let z = (unix / 86400.).floor() as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    format!("{day} {} {year}", MONTHS[(month - 1) as usize])
+}
+/// wParam of the tray's `SillOpenSettings` message that opens Pair a device instead.
+pub const OPEN_PAIRING: usize = 100;
+/// Settings › Streaming presets, as host values.
+pub const FRAME_RATES: [u32; 3] = [30, 60, 120];
+pub const QUALITIES: [(&str, u32); 3] = [("Low", 8_000_000), ("Standard", 15_000_000), ("High", 40_000_000)];
+pub const SCALES: [(&str, f64); 3] = [("Half", 0.5), ("\u{be}", 0.75), ("Full", 1.)];
+/// The preset nearest a host value, so a value set elsewhere still shows a choice.
+pub fn nearest(values: &[f64], value: f64) -> usize {
+    (0..values.len())
+        .min_by(|a, b| {
+            (values[*a] - value)
+                .abs()
+                .total_cmp(&(values[*b] - value).abs())
+        })
+        .unwrap_or(0)
+}
+/// The pairing dialog's countdown: its text, and whether time is short.
+pub fn countdown(remaining_secs: u64) -> (String, bool) {
+    let s = remaining_secs.min(5999);
+    (format!("{}:{:02}", s / 60, s % 60), s < 60)
+}
+/// "123456789012" as "1234 5678 9012"; other lengths pass through.
+pub fn group_code(code: &str) -> String {
+    if code.len() == 12 && code.is_ascii() {
+        format!("{} {} {}", &code[..4], &code[4..8], &code[8..])
+    } else {
+        code.into()
+    }
+}
+/// Cubic ease-out over 0..=1; values outside clamp.
+pub fn ease_out(t: f64) -> f64 {
+    let t = t.clamp(0., 1.);
+    1. - (1. - t).powi(3)
+}
+/// A stable colour slot for a device, so it keeps its colour across launches.
+pub fn device_hue(key: &str, slots: usize) -> usize {
+    let hash = key.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x100000001b3)
+    });
+    (hash % slots.max(1) as u64) as usize
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RttColor {
     Unknown,
@@ -38,18 +158,38 @@ pub fn rtt_color(ms: Option<f64>) -> RttColor {
         _ => RttColor::Red,
     }
 }
-pub fn state_line(nearby: bool, last_connected: Option<f64>, now: f64) -> String {
-    if nearby {
-        return "● Nearby".into();
+/// Where a device stands, as the Devices grid shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    Nearby,
+    NeedsPairing,
+    /// Not seen on this network; days since the last connection, if any.
+    Offline(Option<u64>),
+}
+pub fn presence(
+    nearby: bool,
+    needs_pairing: bool,
+    last_connected: Option<f64>,
+    now: f64,
+) -> Presence {
+    match (nearby, needs_pairing) {
+        (true, true) => Presence::NeedsPairing,
+        (true, false) => Presence::Nearby,
+        (false, _) => {
+            Presence::Offline(last_connected.map(|when| ((now - when).max(0.) / 86400.) as u64))
+        }
     }
-    let Some(when) = last_connected else {
-        return "Saved".into();
-    };
-    let days = ((now - when).max(0.) / 86400.) as u64;
-    match days {
-        0 => "Remote · last connected today".into(),
-        1 => "Remote · last connected 1 day ago".into(),
-        n => format!("Remote · last connected {n} days ago"),
+}
+impl Presence {
+    pub fn label(self) -> String {
+        match self {
+            Self::Nearby => "Nearby".into(),
+            Self::NeedsPairing => "Needs pairing".into(),
+            Self::Offline(None) => "Offline".into(),
+            Self::Offline(Some(0)) => "Offline · today".into(),
+            Self::Offline(Some(1)) => "Offline · yesterday".into(),
+            Self::Offline(Some(n)) => format!("Offline · {n} days ago"),
+        }
     }
 }
 pub fn toolbar_visible(
@@ -127,20 +267,45 @@ pub enum LocalShortcut {
     Connect,
     Add,
     Close,
+    Page(Page),
+    Settings,
+    NextDisplay,
+    /// Ctrl+Shift+M mutes the host's sound; Ctrl+M alone still goes to the host.
+    Mute,
+    /// Ctrl+O in a stream window: the source picker.
+    Sources,
+    /// Ctrl+= / Ctrl+- / Ctrl+0 (or the number pad's) in a stream window, with the keyboard released:
+    /// the window's own zoom. Captured, those keys are the host's, as on the Mac.
+    ZoomIn,
+    ZoomOut,
+    ZoomFit,
 }
 pub fn local_shortcut(
     captured: bool,
     stream: bool,
     vk: u16,
     ctrl: bool,
+    shift: bool,
     alt: bool,
 ) -> Option<LocalShortcut> {
     if captured {
         return None;
     }
+    if (vk, ctrl, shift, alt) == (0x4d, true, true, false) && stream {
+        return Some(LocalShortcut::Mute);
+    }
     match (vk, ctrl, alt) {
         (0x4b, true, false) => Some(LocalShortcut::Connect),
         (0x4e, true, false) if !stream => Some(LocalShortcut::Add),
+        (0x31..=0x33, true, false) if !stream => {
+            Some(LocalShortcut::Page(Page::ALL[(vk - 0x31) as usize]))
+        }
+        (0xbc, true, false) if !stream => Some(LocalShortcut::Settings),
+        (0x44, true, false) if stream => Some(LocalShortcut::NextDisplay),
+        (0x4f, true, false) if stream => Some(LocalShortcut::Sources),
+        (0xbb | 0x6b, true, false) if stream => Some(LocalShortcut::ZoomIn),
+        (0xbd | 0x6d, true, false) if stream => Some(LocalShortcut::ZoomOut),
+        (0x30 | 0x60, true, false) if stream => Some(LocalShortcut::ZoomFit),
         (0x57, true, false) | (0x73, false, true) => Some(LocalShortcut::Close),
         _ => None,
     }
@@ -195,20 +360,66 @@ mod tests {
         }
     }
     #[test]
+    fn shell_collapses_and_docks_details_by_width() {
+        assert_eq!(shell(1200., true, true).pane, 0.);
+        let narrow = shell(700., true, false);
+        assert!(narrow.rail && narrow.pane == 56. && narrow.details == 0.);
+        let default = shell(960., false, false);
+        assert!(!default.rail && default.pane == 240. && default.details == 0.);
+        assert_eq!(shell(960., true, false).details, 0.);
+        assert_eq!(shell(1000., true, false).details, 320.);
+        assert_eq!(shell(1600., true, false).pane, 280.);
+    }
+    #[test]
+    fn settings_presets_pick_the_nearest() {
+        let rates: Vec<f64> = FRAME_RATES.iter().map(|r| *r as f64).collect();
+        assert_eq!(nearest(&rates, 60.), 1);
+        assert_eq!(nearest(&rates, 100.), 2);
+        let bitrates: Vec<f64> = QUALITIES.iter().map(|q| q.1 as f64).collect();
+        assert_eq!(nearest(&bitrates, 15_000_000.), 1);
+        assert_eq!(nearest(&bitrates, 1_000_000.), 0);
+        assert_eq!(nearest(&[], 1.), 0);
+    }
+    #[test]
+    fn pairing_countdown_and_code() {
+        assert_eq!(countdown(300), ("5:00".into(), false));
+        assert_eq!(countdown(60), ("1:00".into(), false));
+        assert_eq!(countdown(59), ("0:59".into(), true));
+        assert_eq!(countdown(0), ("0:00".into(), true));
+        assert_eq!(group_code("123456789012"), "1234 5678 9012");
+        assert_eq!(group_code("1234"), "1234");
+    }
+    #[test]
+    fn pages_ease_and_hues() {
+        assert_eq!(
+            local_shortcut(false, false, 0x32, true, false, false),
+            Some(LocalShortcut::Page(Page::ThisPc))
+        );
+        assert_eq!(local_shortcut(false, true, 0x32, true, false, false), None);
+        assert_eq!(
+            local_shortcut(false, false, 0xbc, true, false, false),
+            Some(LocalShortcut::Settings)
+        );
+        assert_eq!(ease_out(0.), 0.);
+        assert_eq!(ease_out(2.), 1.);
+        assert!(ease_out(0.5) > 0.5);
+        assert_eq!(device_hue("MacBook Pro", 8), device_hue("MacBook Pro", 8));
+        assert!(device_hue("x", 8) < 8);
+        assert_eq!(absolute_date(0.), "1 Jan 1970");
+        assert_eq!(absolute_date(1_797_120_000.), "13 Dec 2026");
+        assert_eq!(absolute_date(951_782_400.), "29 Feb 2000");
+    }
+    #[test]
     fn host_state_copy() {
-        assert_eq!(state_line(true, None, 0.), "● Nearby");
-        assert_eq!(state_line(false, None, 0.), "Saved");
+        let line = |nearby, pairing, last, now| presence(nearby, pairing, last, now).label();
+        assert_eq!(line(true, false, None, 0.), "Nearby");
+        assert_eq!(line(true, true, Some(0.), 0.), "Needs pairing");
+        assert_eq!(line(false, true, None, 0.), "Offline");
+        assert_eq!(line(false, false, Some(100.), 0.), "Offline · today");
+        assert_eq!(line(false, false, Some(0.), 86400.), "Offline · yesterday");
         assert_eq!(
-            state_line(false, Some(100.), 0.),
-            "Remote · last connected today"
-        );
-        assert_eq!(
-            state_line(false, Some(0.), 86400.),
-            "Remote · last connected 1 day ago"
-        );
-        assert_eq!(
-            state_line(false, Some(0.), 172800.),
-            "Remote · last connected 2 days ago"
+            line(false, false, Some(0.), 172800.),
+            "Offline · 2 days ago"
         );
     }
     #[test]
@@ -296,11 +507,33 @@ mod tests {
                         Some(LocalShortcut::Add)
                     },
                 ),
+                (
+                    0x44,
+                    true,
+                    false,
+                    stream.then_some(LocalShortcut::NextDisplay),
+                ),
             ] {
-                assert_eq!(local_shortcut(false, stream, vk, ctrl, alt), expected);
-                assert_eq!(local_shortcut(true, stream, vk, ctrl, alt), None);
+                assert_eq!(local_shortcut(false, stream, vk, ctrl, false, alt), expected);
+                assert_eq!(local_shortcut(true, stream, vk, ctrl, false, alt), None);
             }
         }
-        assert_eq!(local_shortcut(false, false, 0x4b, true, true), None);
+        assert_eq!(local_shortcut(false, false, 0x4b, true, false, true), None);
+        assert_eq!(local_shortcut(false, true, 0x4d, true, true, false), Some(LocalShortcut::Mute));
+        assert_eq!(local_shortcut(false, false, 0x4d, true, true, false), None);
+        assert_eq!(local_shortcut(false, true, 0x4d, true, false, false), None);
+        assert_eq!(local_shortcut(true, true, 0x4d, true, true, false), None);
+        assert_eq!(
+            local_shortcut(false, true, 0x4f, true, false, false),
+            Some(LocalShortcut::Sources)
+        );
+        assert_eq!(local_shortcut(false, false, 0x4f, true, false, false), None);
+        assert_eq!(local_shortcut(false, true, 0xbb, true, false, false), Some(LocalShortcut::ZoomIn));
+        assert_eq!(local_shortcut(false, true, 0x6d, true, false, false), Some(LocalShortcut::ZoomOut));
+        assert_eq!(local_shortcut(false, true, 0x30, true, false, false), Some(LocalShortcut::ZoomFit));
+        assert_eq!(local_shortcut(true, true, 0x30, true, false, false), None, "captured, Ctrl+0 is the host's");
+        assert_eq!(local_shortcut(false, false, 0xbb, true, false, false), None);
+        assert_eq!(local_shortcut(false, true, 0x30, false, false, false), None);
+        assert_eq!(local_shortcut(true, true, 0x4f, true, false, false), None);
     }
 }

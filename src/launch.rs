@@ -51,16 +51,36 @@ pub fn frees_console(args: &[String], console_processes: u32) -> bool {
     app_launch && console_processes == 1
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     /// On by default: the login start shows only the tray icon.
     pub start_minimized: bool,
+    /// On by default, like the Mac: devices send files here, and Get Files picks from here.
+    pub share_files: bool,
+    /// Where files from devices are kept; unset means `Downloads\Sill`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files_folder: Option<std::path::PathBuf>,
+    /// Settings › Screen & Lock.
+    pub privacy: crate::privacy::Config,
+    /// The quality while every connected device is away from home (the home one is in settings.json).
+    pub away_bitrate: u32,
+    pub away_capture_scale: f64,
+    /// Settings › Privacy & Security and Remote Access (`door::Config`). Unset in a file from before them: the host
+    /// sets it once at start (`door_or_migrate`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub door: Option<crate::door::Config>,
 }
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             start_minimized: true,
+            share_files: true,
+            files_folder: None,
+            privacy: crate::privacy::Config::default(),
+            away_bitrate: 8_000_000,
+            away_capture_scale: 0.75,
+            door: None,
         }
     }
 }
@@ -75,6 +95,19 @@ impl AppSettings {
     }
     pub fn save(&self, directory: &Path) -> anyhow::Result<()> {
         crate::identity::atomic_write(&directory.join(FILE), &serde_json::to_vec_pretty(self)?)
+    }
+    /// The door's settings, within bounds.
+    pub fn door(&self) -> crate::door::Config {
+        self.door.clone().unwrap_or_default().clamped()
+    }
+    /// The door's settings, set once for a host from before them: one that already had paired devices kept every
+    /// device reaching it through Tailscale, so Remote access starts on there; a new host starts as the Mac does.
+    pub fn door_or_migrate(&mut self, had_paired_devices: bool) -> (crate::door::Config, bool) {
+        let migrated = self.door.is_none();
+        if migrated {
+            self.door = Some(crate::door::Config { remote_access: had_paired_devices, ..Default::default() });
+        }
+        (self.door(), migrated)
     }
 }
 
@@ -105,9 +138,14 @@ mod platform {
         let mut list = [0u32; 4];
         unsafe { GetConsoleProcessList(&mut list) }
     }
+    /// Also points stdin, stdout and stderr at nothing: their old console handles are dead, and the next file
+    /// opened (`host.log`) can get the same handle value, so a stray print would land in the log.
     pub fn free_console() {
         unsafe {
             let _ = FreeConsole();
+            for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+                let _ = SetStdHandle(which, HANDLE::default());
+            }
         }
     }
 }
@@ -132,6 +170,7 @@ mod tests {
         let minimized = AppSettings::default();
         let shown = AppSettings {
             start_minimized: false,
+            ..Default::default()
         };
         assert_eq!(
             decide(&login, false, &minimized),
@@ -179,6 +218,7 @@ mod tests {
         assert!(AppSettings::load(dir.path()).start_minimized);
         let off = AppSettings {
             start_minimized: false,
+            ..Default::default()
         };
         off.save(dir.path()).unwrap();
         assert_eq!(AppSettings::load(dir.path()), off);
@@ -188,5 +228,17 @@ mod tests {
                 .contains("\"startMinimized\": false"),
             true
         );
+    }
+    #[test]
+    fn the_door_starts_as_the_mac_except_remote_access_for_a_host_with_devices() {
+        let mut fresh = AppSettings::default();
+        let (door, migrated) = fresh.door_or_migrate(false);
+        assert!(migrated && !door.remote_access && door.require_pairing && door.remote_port == 7455);
+        let mut old: AppSettings = serde_json::from_str(r#"{"startMinimized":true}"#).unwrap();
+        let (door, migrated) = old.door_or_migrate(true);
+        assert!(migrated && door.remote_access && !door.internet_access);
+        let saved: AppSettings = serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
+        let mut saved = saved;
+        assert_eq!(saved.door_or_migrate(false), (door, false), "set once, then kept");
     }
 }

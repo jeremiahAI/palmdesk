@@ -906,6 +906,8 @@ impl Translator {
                 vec![]
             }
             E::ScrollGesture { .. } => vec![],
+            // The secure desktop takes no touch: a pinch or a turn there does nothing.
+            E::Magnify { .. } | E::Rotate { .. } => vec![],
         }
     }
 }

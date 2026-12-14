@@ -223,6 +223,64 @@ mod platform {
     const REG_NAME: PCWSTR = w!("SillWindows");
     const SAS_KEY: PCWSTR = w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System");
     const SAS_VALUE: PCWSTR = w!("SoftwareSASGeneration");
+    /// What the installer set up, as (title, detail, ok), for This PC's checklist.
+    /// Each check only reads; none needs elevation.
+    pub fn readiness() -> Vec<(&'static str, &'static str, bool)> {
+        use windows::Win32::System::Registry::*;
+        let service = unsafe {
+            OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT).is_ok_and(|manager| {
+                let manager = Sc(manager);
+                OpenServiceW(manager.0, w!("SillWindowsService"), SERVICE_QUERY_STATUS)
+                    .map(Sc)
+                    .is_ok()
+            })
+        };
+        let firewall = (|| -> Result<bool> {
+            use windows::Win32::{NetworkManagement::WindowsFirewall::*, System::Com::*};
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+                let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER)?;
+                Ok(policy.Rules()?.Item(&windows::core::BSTR::from("SillWindows")).is_ok())
+            }
+        })()
+        .unwrap_or(false)
+            && firewall_port() == Some(saved_port());
+        let logon = unsafe {
+            let mut size = 0u32;
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                RUN_KEY,
+                REG_NAME,
+                RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+                None,
+                None,
+                Some(&mut size),
+            ) == ERROR_SUCCESS
+        };
+        let sas = matches!(software_sas_policy(), Ok(Some(1 | 3)));
+        vec![
+            (
+                "Sill service",
+                if service { "Works at the sign-in screen and with UAC" } else { "Install Sill as Administrator to add it" },
+                service,
+            ),
+            (
+                "Firewall",
+                if firewall { "Devices can reach Sill\u{2019}s port" } else { "Devices on the network may be blocked" },
+                firewall,
+            ),
+            (
+                "Starts when you sign in",
+                if logon { "Sill is ready after a restart" } else { "Start Sill yourself after a restart" },
+                logon,
+            ),
+            (
+                "Ctrl+Alt+Del from devices",
+                if sas { "Devices can open the security screen" } else { "Only this PC's keyboard can" },
+                sas,
+            ),
+        ]
+    }
     pub fn software_sas_policy() -> Result<Option<u32>> {
         use windows::Win32::System::Registry::*;
         let mut value = 0u32;
@@ -664,7 +722,33 @@ mod platform {
         }
         Ok(())
     }
-    fn firewall_policy(exe: Option<&Path>) -> Result<()> {
+    /// The port Settings chose (app.json), else 7455.
+    pub fn saved_port() -> u16 {
+        crate::identity::default_directory()
+            .map(|d| crate::launch::AppSettings::load(&d).door().remote_port)
+            .unwrap_or(crate::door::DEFAULT_PORT)
+    }
+    /// The one port the SillWindows rule allows, if there is such a rule with a single port.
+    pub fn firewall_port() -> Option<u16> {
+        use windows::Win32::{NetworkManagement::WindowsFirewall::*, System::Com::*};
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER).ok()?;
+            let rule = policy.Rules().ok()?.Item(&windows::core::BSTR::from("SillWindows")).ok()?;
+            rule.LocalPorts().ok()?.to_string().trim().parse().ok()
+        }
+    }
+    /// The service moves the rule to a new port for the installed host, scoped to the installed executable as the
+    /// installer makes it.
+    pub fn set_firewall_port(port: u16) -> Result<()> {
+        anyhow::ensure!((1024..=65535).contains(&port), "port {port} is outside 1024 to 65535");
+        if firewall_port() == Some(port) {
+            return Ok(());
+        }
+        let exe = std::env::current_exe()?;
+        firewall_policy(Some(&exe), port)
+    }
+    fn firewall_policy(exe: Option<&Path>, port: u16) -> Result<()> {
         use windows::{
             Win32::{NetworkManagement::WindowsFirewall::*, System::Com::*},
             core::BSTR,
@@ -730,7 +814,7 @@ mod platform {
                     exe.to_str().context("non-Unicode install path")?,
                 ))?;
                 rule.SetProtocol(6)?;
-                rule.SetLocalPorts(&BSTR::from("7455"))?;
+                rule.SetLocalPorts(&BSTR::from(port.to_string()))?;
                 rule.SetDirection(NET_FW_RULE_DIR_IN)?;
                 rule.SetProfiles(NET_FW_PROFILE2_ALL.0)?;
                 rule.SetAction(NET_FW_ACTION_ALLOW)?;
@@ -741,10 +825,10 @@ mod platform {
         Ok(())
     }
     fn remove_rule() -> Result<()> {
-        firewall_policy(None)
+        firewall_policy(None, crate::door::DEFAULT_PORT)
     }
     fn firewall(exe: &Path) -> Result<()> {
-        firewall_policy(Some(exe))
+        firewall_policy(Some(exe), saved_port())
     }
     /// Installer-only marker under Program Files (ordinary users cannot create it).
     /// Hosts running from a checkout do not watch it, preserving development hosts.

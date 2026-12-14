@@ -25,13 +25,63 @@ use windows::{
 pub struct Request {
     pub arrived: crate::lock_policy::Snapshot,
     pub session: usize,
+    /// The device is away from home: images to it are held to 2 MiB.
+    pub away: bool,
     pub clip: Option<Clipboard>,
     pub output: tokio::sync::mpsc::Sender<Message>,
     pub done: tokio::sync::oneshot::Sender<()>,
 }
 struct Subscriber {
     policy: ClipboardSubscription,
+    away: bool,
     output: tokio::sync::mpsc::Sender<Message>,
+}
+/// Where an image to send came from: a device's (never re-encoded: sent only to a device whose cap it fits),
+/// or this PC's clipboard (a PNG, or a DIB), fitted to each cap once.
+enum Source {
+    Device(Vec<u8>),
+    Encoded(Vec<u8>),
+    Dib(image::DynamicImage),
+}
+struct Image {
+    source: Source,
+    fitted: HashMap<bool, Option<String>>,
+}
+impl Image {
+    fn new(source: Source) -> Self {
+        Self {
+            source,
+            fitted: HashMap::new(),
+        }
+    }
+    /// The image as base64 within the cap for a device at home (`away` false) or away, if any fits.
+    fn for_device(&mut self, away: bool) -> Option<String> {
+        let cap = crate::clip_image::image_cap(away);
+        self.fitted
+            .entry(away)
+            .or_insert_with(|| {
+                let bytes = match &self.source {
+                    Source::Device(bytes) => (bytes.len() <= cap).then(|| bytes.clone()),
+                    Source::Encoded(bytes) => crate::clip_image::fitted(bytes, cap),
+                    Source::Dib(image) => crate::clip_image::fitted_image(image, false, cap),
+                };
+                if bytes.is_none() {
+                    tracing::debug!(away, "clipboard image does not fit");
+                }
+                bytes.map(|b| STANDARD.encode(b))
+            })
+            .clone()
+    }
+}
+/// What this PC's clipboard holds for the devices: text, or else an image.
+struct Copied {
+    text: Clipboard,
+    image: Option<Image>,
+}
+impl Copied {
+    fn has_content(&self) -> bool {
+        self.text.has_content() || self.image.is_some()
+    }
 }
 struct Board;
 impl Drop for Board {
@@ -52,7 +102,8 @@ unsafe fn get_bytes(format: u32) -> Result<Vec<u8>> {
         let h = GetClipboardData(format)?;
         let h = HGLOBAL(h.0);
         let n = GlobalSize(h);
-        ensure!(n <= 32 * 1024 * 1024 && n > 0, "clipboard allocation size");
+        // An 8K screenshot as a 32-bit DIB is 133 MB.
+        ensure!(n <= 256 * 1024 * 1024 && n > 0, "clipboard allocation size");
         let ptr = GlobalLock(h);
         ensure!(!ptr.is_null(), "clipboard lock");
         let bytes = std::slice::from_raw_parts(ptr as *const u8, n).to_vec();
@@ -68,7 +119,7 @@ fn marker() -> &'static [u8; 16] {
     static MARKER: std::sync::OnceLock<[u8; 16]> = std::sync::OnceLock::new();
     MARKER.get_or_init(rand::random)
 }
-fn read(hwnd: HWND, images: bool, host: &Host) -> std::result::Result<Clipboard, ReadError> {
+fn read(hwnd: HWND, images: bool, host: &Host) -> std::result::Result<Copied, ReadError> {
     if host.lock_snapshot().reading.protected() {
         return Err(ReadError::Locked);
     }
@@ -78,13 +129,17 @@ fn read(hwnd: HWND, images: bool, host: &Host) -> std::result::Result<Clipboard,
     }
     read_open(images).map_err(ReadError::Rejected)
 }
-fn read_open(images: bool) -> Result<Clipboard> {
+fn read_open(images: bool) -> Result<Copied> {
+    let nothing = || Copied {
+        text: Clipboard::default(),
+        image: None,
+    };
     unsafe {
         let own = RegisterClipboardFormatW(w!("SillClipboardOrigin"));
         if IsClipboardFormatAvailable(own).is_ok()
             && get_bytes(own).is_ok_and(|b| b.get(..16) == Some(marker().as_slice()))
         {
-            return Ok(Clipboard::default());
+            return Ok(nothing());
         }
         if IsClipboardFormatAvailable(13).is_ok() {
             let bytes = get_bytes(13)?;
@@ -100,80 +155,48 @@ fn read_open(images: bool) -> Result<Clipboard> {
             };
             clip.validate()?;
             if clip.has_content() {
-                return Ok(clip);
+                return Ok(Copied {
+                    text: clip,
+                    image: None,
+                });
             }
         }
         if images {
+            // An app's own PNG keeps transparency; a JFIF is a photo as it was; else the DIB every app gives.
             let png_format = RegisterClipboardFormatW(w!("PNG"));
             if IsClipboardFormatAvailable(png_format).is_ok() {
                 let bytes = get_bytes(png_format)?;
                 ensure!(
-                    bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    crate::clip_image::image_type(&bytes) == Some("png"),
                     "clipboard PNG header"
                 );
-                let clip = Clipboard {
-                    image: Some(STANDARD.encode(bytes)),
-                    ..Default::default()
-                };
-                clip.validate()?;
-                return Ok(clip);
+                return Ok(Copied {
+                    text: Clipboard::default(),
+                    image: Some(Image::new(Source::Encoded(bytes))),
+                });
+            }
+            let jfif = RegisterClipboardFormatW(w!("JFIF"));
+            if IsClipboardFormatAvailable(jfif).is_ok()
+                && let Ok(bytes) = get_bytes(jfif)
+                && crate::clip_image::image_type(&bytes) == Some("jpeg")
+            {
+                return Ok(Copied {
+                    text: Clipboard::default(),
+                    image: Some(Image::new(Source::Encoded(bytes))),
+                });
             }
             // CF_DIB is a packed BITMAPINFO, without the 14-byte BMP file header.
             if IsClipboardFormatAvailable(8).is_ok() {
                 let dib = get_bytes(8)?;
-                let png = dib_png(&dib)?;
-                let clip = Clipboard {
-                    image: Some(STANDARD.encode(png)),
-                    ..Default::default()
-                };
-                clip.validate()?;
-                return Ok(clip);
+                let image = crate::clip_image::dib_image(&dib)?;
+                return Ok(Copied {
+                    text: Clipboard::default(),
+                    image: Some(Image::new(Source::Dib(image))),
+                });
             }
         }
     }
-    Ok(Clipboard::default())
-}
-fn dib_png(dib: &[u8]) -> Result<Vec<u8>> {
-    use image::ImageDecoder;
-    ensure!(dib.len() >= 40, "short clipboard DIB");
-    let header = u32::from_le_bytes(dib[0..4].try_into()?) as usize;
-    let bits = u16::from_le_bytes(dib[14..16].try_into()?);
-    let compression = u32::from_le_bytes(dib[16..20].try_into()?);
-    let used = u32::from_le_bytes(dib[32..36].try_into()?) as usize;
-    let colors = if used > 0 {
-        used
-    } else if bits <= 8 {
-        1usize << bits
-    } else {
-        0
-    };
-    let offset = 14usize
-        .checked_add(header)
-        .and_then(|n| n.checked_add(colors.checked_mul(4)?))
-        .and_then(|n| {
-            n.checked_add(if header == 40 && compression == 3 {
-                12
-            } else {
-                0
-            })
-        })
-        .ok_or_else(|| anyhow::anyhow!("DIB size overflow"))?;
-    ensure!(header >= 40 && offset <= dib.len() + 14, "bad DIB offset");
-    let mut bmp = b"BM".to_vec();
-    bmp.extend(((dib.len() + 14) as u32).to_le_bytes());
-    bmp.extend([0u8; 4]);
-    bmp.extend((offset as u32).to_le_bytes());
-    bmp.extend(dib);
-    let mut decoder = image::codecs::bmp::BmpDecoder::new(std::io::Cursor::new(&bmp))?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(8192);
-    limits.max_image_height = Some(8192);
-    limits.max_alloc = Some(128 * 1024 * 1024);
-    decoder.set_limits(limits)?;
-    let image = image::DynamicImage::from_decoder(decoder)?;
-    let mut png = std::io::Cursor::new(vec![]);
-    image.write_to(&mut png, image::ImageFormat::Png)?;
-    Ok(png.into_inner())
+    Ok(nothing())
 }
 unsafe fn put_bytes(format: u32, bytes: &[u8]) -> Result<()> {
     unsafe {
@@ -205,37 +228,17 @@ fn write(
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>()
     });
-    let png = clip
+    let image = clip
         .image
         .as_ref()
         .map(|s| STANDARD.decode(s))
         .transpose()?;
-    if let Some(png) = &png {
-        ensure!(
-            png.starts_with(b"\x89PNG\r\n\x1a\n"),
-            "clipboard image must be PNG"
-        );
-    }
-    let dib = png
-        .as_ref()
-        .map(|bytes| -> Result<Vec<u8>> {
-            let mut reader = image::ImageReader::with_format(
-                std::io::Cursor::new(bytes),
-                image::ImageFormat::Png,
-            );
-            let mut limits = image::Limits::default();
-            limits.max_image_width = Some(8192);
-            limits.max_image_height = Some(8192);
-            limits.max_alloc = Some(128 * 1024 * 1024);
-            reader.limits(limits);
-            let image = reader.decode()?;
-            let mut bmp = std::io::Cursor::new(vec![]);
-            image.write_to(&mut bmp, image::ImageFormat::Bmp)?;
-            let bytes = bmp.into_inner();
-            ensure!(bytes.len() > 14, "PNG conversion produced no DIB");
-            Ok(bytes[14..].to_vec())
-        })
-        .transpose()?;
+    let image_kind = image.as_deref().map(crate::clip_image::image_type);
+    ensure!(
+        image_kind.is_none_or(|k| k.is_some()),
+        "clipboard image must be PNG or JPEG"
+    );
+    let dib = image.as_deref().map(crate::clip_image::dib).transpose()?;
     let _board = open(hwnd)?;
     ensure!(
         host.lock_snapshot() == arrived && !arrived.reading.protected(),
@@ -246,8 +249,13 @@ fn write(
         if let Some(bytes) = text {
             put_bytes(13, &bytes)?;
         }
-        if let Some(bytes) = png {
-            put_bytes(RegisterClipboardFormatW(w!("PNG")), &bytes)?;
+        if let Some(bytes) = &image {
+            let format = if image_kind == Some(Some("png")) {
+                w!("PNG")
+            } else {
+                w!("JFIF")
+            };
+            put_bytes(RegisterClipboardFormatW(format), bytes)?;
         }
         if let Some(bytes) = dib {
             put_bytes(8, &bytes)?;
@@ -305,6 +313,7 @@ pub fn start(host: Arc<Host>) -> (SyncSender<Request>, std::thread::JoinHandle<(
                                 .entry(request.session)
                                 .or_insert_with(|| Subscriber {
                                     policy: Default::default(),
+                                    away: request.away,
                                     output: request.output,
                                 });
                         match sub.policy.receive(&clip, Instant::now()) {
@@ -333,7 +342,20 @@ pub fn start(host: Arc<Host>) -> (SyncSender<Request>, std::thread::JoinHandle<(
                                             let bytes = clip.text.as_ref().map_or(0, String::len)
                                                 + clip.image.as_ref().map_or(0, String::len);
                                             tracing::info!(bytes, "clipboard in");
-                                            forward(&subscribers, Some(request.session), &clip);
+                                            let image = clip
+                                                .image
+                                                .as_ref()
+                                                .and_then(|s| STANDARD.decode(s).ok())
+                                                .map(|b| Image::new(Source::Device(b)));
+                                            let text = Clipboard {
+                                                text: clip.text.clone(),
+                                                ..Default::default()
+                                            };
+                                            forward(
+                                                &subscribers,
+                                                Some(request.session),
+                                                Copied { text, image },
+                                            );
                                         }
                                         Err(e) => tracing::warn!("clipboard write: {e:#}"),
                                     }
@@ -379,17 +401,14 @@ pub fn start(host: Arc<Host>) -> (SyncSender<Request>, std::thread::JoinHandle<(
                             attempted_sequence = current;
                         }
                         match read(hwnd, subscribers.values().any(|s| s.policy.images), &host) {
-                            Ok(clip) => {
+                            Ok(copied) => {
                                 progress.complete(current, false);
                                 sequence = current;
                                 changed = false;
-                                if clip.has_content() {
-                                    forward(&subscribers, None, &clip);
-                                    tracing::info!(
-                                        bytes = clip.text.as_ref().map_or(0, String::len)
-                                            + clip.image.as_ref().map_or(0, String::len),
-                                        "clipboard out"
-                                    );
+                                if copied.has_content() {
+                                    let image = copied.image.is_some();
+                                    let bytes = forward(&subscribers, None, copied);
+                                    tracing::info!(bytes, image, "clipboard out");
                                 }
                             }
                             Err(ReadError::Rejected(e)) => {
@@ -422,22 +441,41 @@ pub fn start(host: Arc<Host>) -> (SyncSender<Request>, std::thread::JoinHandle<(
     });
     (tx, worker)
 }
-fn forward(subscribers: &HashMap<usize, Subscriber>, from: Option<usize>, clip: &Clipboard) {
+/// Sends a copy to every other subscriber: its text, or its image to those that take images and whose
+/// cap it fits (fitted once per cap). The most bytes of JSON sent to one.
+fn forward(
+    subscribers: &HashMap<usize, Subscriber>,
+    from: Option<usize>,
+    mut copied: Copied,
+) -> usize {
+    let mut most = 0;
     for (id, sub) in subscribers {
         if Some(*id) == from || !sub.policy.active {
             continue;
         }
-        let mut clip = clip.clone();
+        let mut clip = copied.text.clone();
         clip.stop = None;
         clip.accepts = None;
-        if !sub.policy.images {
-            clip.image = None;
+        clip.image = None;
+        if sub.policy.images
+            && let Some(image) = copied.image.as_mut()
+        {
+            clip.image = image.for_device(sub.away);
         }
+        let cap = if clip.image.is_some() {
+            sill_core::wire::CLIPBOARD_CAP
+        } else {
+            CONTROL_CAP
+        };
         if clip.has_content()
             && let Ok(message) = Message::json(kind::CLIPBOARD, &clip)
-            && message.payload.len() <= CONTROL_CAP
+            && message.payload.len() <= cap
         {
-            let _ = sub.output.try_send(message);
+            most = most.max(message.payload.len());
+            if sub.output.try_send(message).is_err() {
+                tracing::debug!(session = id, "clipboard: device queue full");
+            }
         }
     }
+    most
 }

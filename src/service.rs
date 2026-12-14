@@ -73,6 +73,8 @@ pub enum Request {
     SecureOn,
     SecureOff,
     SendSas,
+    /// Windows Firewall's Sill rule follows the installed host's port (Settings › Remote Access).
+    Firewall { port: u16 },
     Status,
     Version,
 }
@@ -96,12 +98,16 @@ impl Request {
             .ok_or_else(|| anyhow::anyhow!("request must be an object"))?;
         let keys: &[&str] = match request {
             Self::DisplayOn { .. } => &["command", "width", "height", "fps"],
+            Self::Firewall { .. } => &["command", "port"],
             _ => &["command"],
         };
         ensure!(
             object.len() == keys.len() && object.keys().all(|key| keys.contains(&key.as_str())),
             "unknown or missing request fields"
         );
+        if let Self::Firewall { port } = request {
+            ensure!((1024..=65535).contains(&port), "port 1024..65535 required");
+        }
         if let Self::DisplayOn { width, height, fps } = request {
             ensure!(
                 Mode { width, height, fps }.valid(),
@@ -271,7 +277,7 @@ mod platform {
                 };
             if matches!(
                 request,
-                Request::SecureOn | Request::SecureOff | Request::SendSas
+                Request::SecureOn | Request::SecureOff | Request::SendSas | Request::Firewall { .. }
             ) {
                 crate::secure::verify_broker_server(HANDLE(pipe.as_raw_handle()))?;
             }
@@ -448,6 +454,12 @@ mod platform {
                         secure_pid: None,
                     });
                 }
+                Request::Firewall { port } => {
+                    // Only the installed host (same executable, on the console) moves the rule; it stays scoped to
+                    // that executable, so no other program gains a port.
+                    tokio::task::spawn_blocking(move || crate::install::set_firewall_port(port)).await??;
+                    tracing::info!(port, "firewall rule moved");
+                }
                 Request::Status | Request::Version => {}
             }
             Ok(self.response(None))
@@ -524,7 +536,7 @@ mod platform {
                     let mut session = None;
                     if matches!(
                         request,
-                        Request::SecureOn | Request::SecureOff | Request::SendSas
+                        Request::SecureOn | Request::SecureOff | Request::SendSas | Request::Firewall { .. }
                     ) {
                         let (verified_pid, verified_session) = crate::secure::verify_client(
                             HANDLE(server.as_raw_handle()),
@@ -542,7 +554,7 @@ mod platform {
                     if cleanup_pending
                         && !matches!(
                             request,
-                            Request::SecureOn | Request::SecureOff | Request::SendSas
+                            Request::SecureOn | Request::SecureOff | Request::SendSas | Request::Firewall { .. }
                         ) =>
                 {
                     broker.response(Some("driver cleanup pending; retry".into()))
@@ -674,6 +686,7 @@ mod tests {
             Request::SecureOn,
             Request::SecureOff,
             Request::SendSas,
+            Request::Firewall { port: 7460 },
         ] {
             let line = format!("{}\n", serde_json::to_string(&r).unwrap());
             assert_eq!(Request::parse(line.as_bytes()).unwrap(), r);
@@ -683,6 +696,9 @@ mod tests {
             "{\"command\":\"status\",\"path\":\"x\"}\n",
             "{\"command\":\"status\"}",
             "{\"command\":\"status\"}\n{}\n",
+            "{\"command\":\"firewall\",\"port\":80}\n",
+            "{\"command\":\"firewall\"}\n",
+            "{\"command\":\"firewall\",\"port\":7460,\"exe\":\"x\"}\n",
         ] {
             assert!(Request::parse(bad.as_bytes()).is_err());
         }

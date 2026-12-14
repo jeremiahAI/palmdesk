@@ -15,8 +15,27 @@ pub struct Palette {
     pub text: COLORREF,
     pub muted: COLORREF,
     pub accent: COLORREF,
+    /// Status: reachable, needs the user, failed. Used only for state, never decoration.
+    pub ok: COLORREF,
+    pub warn: COLORREF,
+    pub error: COLORREF,
+    pub dark: bool,
 }
+/// Device identity colours: one per device, stable by id. Cool and pink hues
+/// only: warm ones turn brown when tinted into a dark card. Light mode
+/// deepens them for contrast on white.
+pub const HUES: [u32; 8] = [
+    0x7aa2ff, 0x4fd1b5, 0xb08cff, 0xf27aa8, 0x8fd16a, 0x5cc8f0, 0xe58bff, 0x8f8cff,
+];
 impl Palette {
+    pub fn hue(&self, slot: usize) -> COLORREF {
+        let c = rgb(HUES[slot % HUES.len()]);
+        if self.dark {
+            c
+        } else {
+            mix(c, COLORREF(0), 0.3)
+        }
+    }
     pub fn new(dark: bool) -> Self {
         let values = if dark {
             [
@@ -28,6 +47,12 @@ impl Palette {
             ]
         };
         let [bg, card, stroke, band, text, muted, accent] = values.map(rgb);
+        let [ok, warn, error] = if dark {
+            [0x64cd89, 0xe6b95c, 0xf07178]
+        } else {
+            [0x0f7b0f, 0x9d5d00, 0xc42b1c]
+        }
+        .map(rgb);
         let mut palette = Self {
             bg,
             card,
@@ -36,6 +61,10 @@ impl Palette {
             text,
             muted,
             accent,
+            ok,
+            warn,
+            error,
+            dark,
         };
         if !dark {
             unsafe {
@@ -212,6 +241,23 @@ impl Theme {
             let _ = DeleteObject(f.into());
         }
     }
+    /// Codes and addresses: Consolas, with extra space between characters.
+    pub fn mono(&self, dc: HDC, s: &str, r: RECT, size: f64, color: COLORREF, spacing: i32) {
+        unsafe {
+            let old = SetTextCharacterExtra(dc, spacing);
+            self.draw_face(
+                dc,
+                s,
+                r,
+                size,
+                600,
+                color,
+                DT_SINGLELINE | DT_VCENTER,
+                "Consolas",
+            );
+            SetTextCharacterExtra(dc, old);
+        }
+    }
     pub fn icon(&self, dc: HDC, s: &str, r: RECT, size: f64, color: COLORREF) {
         self.draw_face(
             dc,
@@ -267,6 +313,30 @@ pub fn rounded(dc: HDC, r: RECT, radius: i32, width: i32, color: COLORREF, strok
         SelectObject(dc, op);
         let _ = DeleteObject(b.into());
         let _ = DeleteObject(p.into());
+    }
+}
+/// GDI draws hard pixel edges. `smooth` copies what is under `r` at 4× size, lets `draw` paint there
+/// (it gets the scaled DC, the scaled rectangle at 0,0 and the scale), then shrinks it back with halftone
+/// filtering, so round shapes come out antialiased on whatever background they sit on.
+pub fn smooth(dc: HDC, r: RECT, draw: impl FnOnce(HDC, RECT, i32)) {
+    const K: i32 = 4;
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    unsafe {
+        let mem = CreateCompatibleDC(Some(dc));
+        let bitmap = CreateCompatibleBitmap(dc, w * K, h * K);
+        let old = SelectObject(mem, bitmap.into());
+        let _ = StretchBlt(mem, 0, 0, w * K, h * K, Some(dc), r.left, r.top, w, h, SRCCOPY);
+        draw(mem, rect(0, 0, w * K, h * K), K);
+        let mode = SetStretchBltMode(dc, HALFTONE);
+        let _ = SetBrushOrgEx(dc, 0, 0, None);
+        let _ = StretchBlt(dc, r.left, r.top, w, h, Some(mem), 0, 0, w * K, h * K, SRCCOPY);
+        SetStretchBltMode(dc, STRETCH_BLT_MODE(mode));
+        SelectObject(mem, old);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(mem);
     }
 }
 pub fn mix(a: COLORREF, b: COLORREF, t: f64) -> COLORREF {

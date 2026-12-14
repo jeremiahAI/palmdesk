@@ -3,9 +3,13 @@ use crate::{
         KeyMode, PlacementIntent, allowed_without_source, disposable_motion, held_modifier,
         hid_for_mode, is_modifier, modifier_keys, scroll_delta, should_focus,
     },
-    payloads::{InputEvent, PointerAction, ScrollPhase, StreamSource, Viewport},
+    payloads::{
+        InputEvent, PenInput, PointerAction, ScrollPhase, StreamSource, TrackpadGesture, Viewport,
+    },
     sizer,
 };
+
+pub use crate::input_policy::Input;
 use anyhow::{Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 use windows::Win32::{
@@ -36,18 +40,77 @@ fn check_gate(inputs: &[INPUT]) -> Result<()> {
         }
     });
     if !ups_only {
-        GATE.with(|s| {
-            if let Some((h, g)) = s.borrow().as_ref() {
-                ensure!(
-                    h.upgrade()
-                        .is_some_and(|h| h.lock_snapshot() == *g && !g.reading.protected()),
-                    "PC locked during input"
-                );
-            }
-            Ok(())
-        })?;
+        gate_open()?;
     }
     Ok(())
+}
+/// The PC has not locked since the event being injected arrived.
+fn gate_open() -> Result<()> {
+    GATE.with(|s| {
+        if let Some((h, g)) = s.borrow().as_ref() {
+            ensure!(
+                h.upgrade()
+                    .is_some_and(|h| h.lock_snapshot() == *g && !g.reading.protected()),
+                "PC locked during input"
+            );
+        }
+        Ok(())
+    })
+}
+/// PenTablet's posts, injected; only an up and a leave go without a source or an open gate.
+fn inject_pen(
+    synthetic: &mut crate::synthetic::Synthetic,
+    posts: Vec<crate::pen::Post>,
+    source: StreamSource,
+) -> Result<()> {
+    use crate::pen::Post;
+    let rect = (!matches!(source, StreamSource::None {}))
+        .then(|| sizer::source_rect(source).ok())
+        .flatten();
+    let mut first = Ok(());
+    for post in posts {
+        let lets_go = matches!(post, Post::Up(_) | Post::Leave);
+        let sent = (|| {
+            if !lets_go {
+                gate_open()?;
+                ensure!(rect.is_some(), "no picture for the pen");
+            }
+            tracing::debug!(?post, "pen");
+            synthetic.pen(post, rect)
+        })();
+        // A let-go is tried whatever failed before it, so the pen never stays down.
+        if let Err(e) = sent {
+            if first.is_ok() {
+                first = Err(e);
+            }
+            if !lets_go {
+                break;
+            }
+        }
+    }
+    first
+}
+fn inject_touch(
+    synthetic: &mut crate::synthetic::Synthetic,
+    touches: Vec<crate::pinch::Touch>,
+) -> Result<()> {
+    for touch in touches {
+        if !matches!(touch, crate::pinch::Touch::Up(_)) {
+            gate_open()?;
+        }
+        tracing::debug!(?touch, "touch");
+        synthetic.touch(touch)?;
+    }
+    Ok(())
+}
+fn picture_area(source: StreamSource) -> Result<crate::pinch::Area> {
+    let r = sizer::source_rect(source)?;
+    Ok(crate::pinch::Area {
+        left: r.left as f64,
+        top: r.top as f64,
+        width: (r.right - r.left) as f64,
+        height: (r.bottom - r.top) as f64,
+    })
 }
 fn send_batch(inputs: &[INPUT]) -> Result<()> {
     #[cfg(test)]
@@ -307,6 +370,8 @@ impl Injector {
                 self.scroll_y = 0.;
             }
             InputEvent::ScrollGesture { .. } => {}
+            // The input thread turns these into touch contacts before an Injector sees them.
+            InputEvent::Magnify { .. } | InputEvent::Rotate { .. } => {}
             InputEvent::Text { text } => {
                 tracing::debug!(units = text.encode_utf16().count(), "text event");
                 let mods: BTreeSet<u16> = self
@@ -388,6 +453,22 @@ impl Injector {
             }
         }
         Ok(())
+    }
+    /// A trackpad gesture as its Windows shortcut, pressed and let go at once.
+    pub fn gesture(&mut self, source: StreamSource, gesture: &TrackpadGesture) -> Result<()> {
+        if matches!(source, StreamSource::None {}) {
+            return Ok(());
+        }
+        let Some(keys) = crate::pinch::chord(gesture) else {
+            return Ok(());
+        };
+        tracing::debug!(gesture = gesture.gesture, "gesture");
+        let inputs: Vec<INPUT> = keys
+            .iter()
+            .map(|k| key_input(*k, true))
+            .chain(keys.iter().rev().map(|k| key_input(*k, false)))
+            .collect();
+        send_batch(&inputs)
     }
     pub fn release_all(&mut self) {
         let mut keys: Vec<_> = std::mem::take(&mut self.keys)
@@ -473,7 +554,7 @@ enum Command {
     Event {
         session: usize,
         source: StreamSource,
-        event: InputEvent,
+        event: Input,
         cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
         arrived: crate::lock_policy::Snapshot,
         paired: bool,
@@ -555,13 +636,40 @@ impl InputThread {
                     BTreeMap::<usize, (crate::input_policy::CadChord, Arc<AtomicBool>)>::new();
                 let mut sizer = sizer::Sizer::default();
                 let mut lock_epoch = host.lock_snapshot().epoch;
+                // One pen and one pair of fingers for the PC, whichever session holds them.
+                let mut tablet = crate::pen::PenTablet::default();
+                let mut fingers = crate::pinch::TwoFingers::default();
+                let mut synthetic = crate::synthetic::Synthetic::default();
+                let mut pen_source = StreamSource::None {};
+                let mut pen_epoch = lock_epoch;
+                let mut gestures_at = BTreeMap::<usize, Vec<f64>>::new();
+                let started = std::time::Instant::now();
                 loop {
                     let gate = host.lock_snapshot();
                     reset_epoch(&mut lock_epoch, gate.epoch, &mut injectors, &mut cad);
+                    if pen_epoch != gate.epoch {
+                        pen_epoch = gate.epoch;
+                        let _ = inject_pen(&mut synthetic, tablet.release_all(), pen_source);
+                        let _ = inject_touch(&mut synthetic, fingers.release(None));
+                    }
+                    let _ = inject_pen(
+                        &mut synthetic,
+                        tablet.idle(started.elapsed().as_secs_f64()),
+                        pen_source,
+                    );
                     // Drop cancelled injectors even when no more commands arrive. The session
                     // admission map and data queue are both bounded independently.
                     stage.poll(&mut sizer);
+                    for (session, _) in injectors
+                        .iter()
+                        .filter(|(_, (_, cancelled))| cancelled.load(Ordering::Acquire))
+                    {
+                        let _ =
+                            inject_pen(&mut synthetic, tablet.device_left(*session), pen_source);
+                        let _ = inject_touch(&mut synthetic, fingers.release(Some(*session)));
+                    }
                     injectors.retain(|_, (_, cancelled)| !cancelled.load(Ordering::Acquire));
+                    gestures_at.retain(|session, _| injectors.contains_key(session));
                     cad.retain(|_, (_, cancelled)| !cancelled.load(Ordering::Acquire));
                     let input = match receiver.recv_timeout(std::time::Duration::from_millis(25)) {
                         Ok(Some(input)) => input,
@@ -590,15 +698,21 @@ impl InputThread {
                                 (crate::input_policy::CadChord::default(), cancelled.clone())
                             });
                             if arrived.epoch != gate.epoch {
-                                if matches!(event, InputEvent::Key { down: false, .. }) {
-                                    chord.filter(&event, false);
+                                if let Input::Event(e @ InputEvent::Key { down: false, .. }) =
+                                    &event
+                                {
+                                    chord.filter(e, false);
                                 }
                                 continue;
                             }
                             let authorized = paired
                                 && host.session_paired(session)
                                 && gate.reading != crate::lock_policy::Reading::OffConsole;
-                            match chord.filter(&event, authorized) {
+                            let cad = match &event {
+                                Input::Event(e) => chord.filter(e, authorized),
+                                _ => crate::input_policy::CadAction::Pass,
+                            };
+                            match cad {
                                 crate::input_policy::CadAction::Request => {
                                     if !gate.reading.protected()
                                         && let Some((injector, _)) = injectors.get_mut(&session)
@@ -616,7 +730,15 @@ impl InputThread {
                                     && host.session_paired(session)
                                     && crate::lock_policy::allowed(gate.reading).secure_picture
                                 {
-                                    host.secure.input(session, event, gate, key_mode);
+                                    // The secure desktop takes a pen as the mouse, and no gesture.
+                                    let event = match event {
+                                        Input::Event(e) => Some(e),
+                                        Input::Pen(p) => crate::pen::pointer_event(&p),
+                                        Input::Gesture(_) => None,
+                                    };
+                                    if let Some(event) = event {
+                                        host.secure.input(session, event, gate, key_mode);
+                                    }
                                 }
                                 continue;
                             }
@@ -631,12 +753,85 @@ impl InputThread {
                                 (injector, cancelled)
                             });
                             GATE.with(|s| *s.borrow_mut() = Some((Arc::downgrade(&host), gate)));
-                            if let Err(e) = injector.apply(source, &event) {
-                                if disposable_motion(&event) {
-                                    tracing::debug!("pointer position: {e:#}");
-                                } else {
-                                    tracing::warn!(session, "input event skipped: {e:#}");
-                                    injector.release_all();
+                            match &event {
+                                Input::Event(
+                                    e @ (InputEvent::Magnify { .. } | InputEvent::Rotate { .. }),
+                                ) => {
+                                    let began = matches!(
+                                        e,
+                                        InputEvent::Magnify {
+                                            phase: crate::payloads::PinchPhase::Began,
+                                            ..
+                                        } | InputEvent::Rotate {
+                                            phase: crate::payloads::PinchPhase::Began,
+                                            ..
+                                        }
+                                    );
+                                    let sent = (|| {
+                                        if began && !fingers.active() {
+                                            let _ = focus(source, false);
+                                        }
+                                        let area = picture_area(source)?;
+                                        inject_touch(&mut synthetic, fingers.take(e, session, area))
+                                    })();
+                                    if let Err(e) = sent {
+                                        tracing::warn!(session, "pinch skipped: {e:#}");
+                                        let _ = inject_touch(
+                                            &mut synthetic,
+                                            fingers.release(Some(session)),
+                                        );
+                                    }
+                                }
+                                Input::Event(e) => {
+                                    if let Err(error) = injector.apply(source, e) {
+                                        if disposable_motion(e) {
+                                            tracing::debug!("pointer position: {error:#}");
+                                        } else {
+                                            tracing::warn!(
+                                                session,
+                                                "input event skipped: {error:#}"
+                                            );
+                                            injector.release_all();
+                                        }
+                                    }
+                                }
+                                Input::Pen(p) => {
+                                    if matches!(source, StreamSource::None {})
+                                        && !crate::pen::lets_go(p)
+                                    {
+                                        continue;
+                                    }
+                                    if p.phase == PenInput::DOWN && !tablet.tip_down() {
+                                        let _ = focus(source, false);
+                                    }
+                                    if !matches!(source, StreamSource::None {}) {
+                                        pen_source = source;
+                                    }
+                                    let posts =
+                                        tablet.take(p, session, started.elapsed().as_secs_f64());
+                                    if let Err(e) = inject_pen(&mut synthetic, posts, pen_source) {
+                                        if p.phase == PenInput::HOVER
+                                            || p.phase == PenInput::MOVE && !tablet.tip_down()
+                                        {
+                                            tracing::debug!("pen position: {e:#}");
+                                        } else {
+                                            tracing::warn!(session, "pen skipped: {e:#}");
+                                            let _ = inject_pen(
+                                                &mut synthetic,
+                                                tablet.release_all(),
+                                                pen_source,
+                                            );
+                                        }
+                                    }
+                                }
+                                Input::Gesture(g) => {
+                                    let recent = gestures_at.entry(session).or_default();
+                                    let now = started.elapsed().as_secs_f64();
+                                    if !crate::pinch::gesture_allowed(recent, now) {
+                                        tracing::debug!(session, "gesture over the rate");
+                                    } else if let Err(e) = injector.gesture(source, g) {
+                                        tracing::warn!(session, "gesture skipped: {e:#}");
+                                    }
                                 }
                             }
                         }
@@ -689,6 +884,9 @@ impl InputThread {
                     }
                 }
                 // Release keys before restoring placement; both happen on this thread.
+                let _ = inject_pen(&mut synthetic, tablet.release_all(), pen_source);
+                let _ = inject_touch(&mut synthetic, fingers.release(None));
+                drop(synthetic);
                 drop(injectors);
                 stage.stop(&mut sizer);
                 sizer.restore();
@@ -714,6 +912,57 @@ impl InputThread {
         paired: bool,
         key_mode: KeyMode,
     ) -> Result<()> {
+        let coalesce = crate::input_policy::event_coalesce(session, source, &event);
+        let bytes = std::mem::size_of::<Command>()
+            + match &event {
+                InputEvent::Text { text } => text.capacity(),
+                _ => 0,
+            };
+        self.submit(
+            session,
+            source,
+            Input::Event(event),
+            coalesce,
+            bytes,
+            arrived,
+            paired,
+            key_mode,
+        )
+    }
+    /// Kind 45 and kind 28, in order with kind 8: never coalesced, every sample is a stroke's.
+    pub fn other(
+        &self,
+        session: usize,
+        source: StreamSource,
+        input: Input,
+        arrived: crate::lock_policy::Snapshot,
+        paired: bool,
+        key_mode: KeyMode,
+    ) -> Result<()> {
+        let bytes = std::mem::size_of::<Command>()
+            + match &input {
+                Input::Pen(p) => p.samples.as_ref().map_or(0, |s| {
+                    s.capacity() * std::mem::size_of::<crate::payloads::PenSample>()
+                }),
+                Input::Gesture(g) => g.gesture.capacity(),
+                Input::Event(_) => 0,
+            };
+        self.submit(
+            session, source, input, None, bytes, arrived, paired, key_mode,
+        )
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn submit(
+        &self,
+        session: usize,
+        source: StreamSource,
+        event: Input,
+        coalesce: Option<crate::input_policy::Coalesce>,
+        bytes: usize,
+        arrived: crate::lock_policy::Snapshot,
+        paired: bool,
+        key_mode: KeyMode,
+    ) -> Result<()> {
         let cancelled = {
             let mut sessions = self.sessions.lock().unwrap();
             ensure!(
@@ -722,12 +971,6 @@ impl InputThread {
             );
             sessions.entry(session).or_default().clone()
         };
-        let coalesce = crate::input_policy::event_coalesce(session, source, &event);
-        let bytes = std::mem::size_of::<Command>()
-            + match &event {
-                InputEvent::Text { text } => text.capacity(),
-                _ => 0,
-            };
         self.sender.send(
             Command::Event {
                 session,

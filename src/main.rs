@@ -96,6 +96,7 @@ async fn main() -> Result<()> {
     #[cfg(windows)]
     match args.first().map(String::as_str) {
         Some("service") => return sill_windows::service::run(),
+        Some("curtain") => return sill_windows::curtain::helper(&args),
         Some("secure-helper") => {
             return tokio::task::spawn_blocking(sill_windows::secure::helper).await?;
         }
@@ -198,7 +199,7 @@ async fn main() -> Result<()> {
             }
             let host = Host::new(id, computer_name());
             if command == "pair" || args.iter().any(|a| a == "--pair") {
-                session::write_pairing_response(&host)?;
+                print!("{}", session::write_pairing_response(&host)?);
             }
             #[cfg(windows)]
             let _console = sill_windows::tray::ConsoleHandler::register(&host)?;
@@ -221,10 +222,12 @@ async fn main() -> Result<()> {
                     sill_windows::audio_capture::start(host.clone()),
                     features,
                     clipboard,
+                    sill_windows::file_hub::start_for(&host),
                     sill_windows::cursor::start(host.clone()),
                     sill_windows::pointer::start(host.clone()),
                     sill_windows::text_focus::start(host.clone()),
                     sill_windows::features::addresses(host.clone()),
+                    sill_windows::curtain::start(host.clone()),
                 ];
                 // A hidden top-level window receives WM_ENDSESSION even when
                 // the visible tray icon is disabled.
@@ -243,6 +246,9 @@ async fn main() -> Result<()> {
             #[cfg(windows)]
             if let Some(input) = host.input.get() {
                 input.stop();
+            }
+            if let Some(files) = host.files.get() {
+                files.quit();
             }
             #[cfg(windows)]
             for worker in workers {

@@ -38,9 +38,7 @@ import StreamProtocol
     public static func existing() -> RemoteIdentity? {
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
-        #if DEBUG
         if usesTestKey { cached = testIdentity(); return cached }
-        #endif
         guard case (let key?, .found) = read(currentTag) else { return nil }
         cached = RemoteIdentity(privateKey: key)
         return cached
@@ -54,12 +52,10 @@ import StreamProtocol
     public static func loadOrCreate() throws -> RemoteIdentity {
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
-        #if DEBUG
         if usesTestKey {
             guard let id = testIdentity() else { throw IdentityError("no test key") }
             cached = id; return id
         }
-        #endif
         let (stored, answer) = read(currentTag)
         let key: SecKey
         switch DeviceKeyPolicy.load(answer) {
@@ -172,8 +168,7 @@ import StreamProtocol
     /// A new key, kept in the Keychain and given back by it (DeviceKeyPolicy.made): one the next
     /// launch would not find would pair this launch alone, then the launch clears the saved Mac,
     /// and the Mac lists this device once more at every pairing (#140).
-    #if DEBUG
-    /// TEST ONLY: a debug loopback test (`SILL_TEST_LOOPBACK=1 SILL_TEST_DEVICE_KEY=memory`) pairs with a
+    /// TEST ONLY: a loopback test (`SILL_TEST_LOOPBACK=1 SILL_TEST_DEVICE_KEY=memory`) pairs with a
     /// key that lives in memory for the run, so a rebuilt binary never asks the Keychain (whose prompt for a
     /// new build's signature lands on the screen of the person at the Mac).
     private static let usesTestKey: Bool = {
@@ -185,7 +180,6 @@ import StreamProtocol
                                          kSecAttrKeySizeInBits as String: 256]
         return SecKeyCreateRandomKey(attributes as CFDictionary, nil).flatMap(RemoteIdentity.init(privateKey:))
     }
-    #endif
 
     private static func makeKey() throws -> SecKey {
         var privateAttributes: [String: Any] = [

@@ -40,7 +40,7 @@ encoder host on 127.0.0.1 with its own pasteboard: sound played, `--mute-at` sto
 (muted)") and `--unmute-at` started it; the viewer's copy reached the host's pasteboard with the sent note; the
 host's copy reached the viewer's own pasteboard with the copied note and was not sent back. New test hooks
 (docs/SILL-VIEWER.md, Headless testing): `--mute-at`, `--unmute-at`, `--copy`, `--stay`; `SILL_TEST_PASTEBOARD`
-for the viewer under `SILL_TEST_LOOPBACK=1`; `SILL_TEST_DEVICE_KEY=memory` in debug builds (a rebuilt binary's
+for the viewer under `SILL_TEST_LOOPBACK=1`; `SILL_TEST_DEVICE_KEY=memory` with `SILL_TEST_LOOPBACK=1`, release builds too (a rebuilt binary's
 Keychain prompt otherwise lands on the screen of the person at the Mac).
 
 **Untested.** The stream window itself against a real host (the installed Sill.app was streaming to a phone, and a

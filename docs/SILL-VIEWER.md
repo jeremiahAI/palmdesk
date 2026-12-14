@@ -97,8 +97,8 @@ Sound and clipboard: `--mute-at <s>` and `--unmute-at <s>` (seconds after connec
 (put on the viewer's pasteboard a second after connecting and sent as a key stream window sends it)
 and `--stay` (all of `--seconds`, looking at the pasteboard once a second as the window does).
 With `SILL_TEST_LOOPBACK=1`, `SILL_TEST_PASTEBOARD=<name>` gives the viewer a pasteboard of its own
-(as a `--synthetic` host takes it), and in a debug build `SILL_TEST_DEVICE_KEY=memory` pairs with a
-key kept in memory, so a rebuilt binary never asks the Keychain. Each run is then a new device: give
+(as a `--synthetic` host takes it), and `SILL_TEST_DEVICE_KEY=memory` (with it, in Sill.app's bare
+binary too) pairs with a key kept in memory, so a rebuilt binary never asks the Keychain. Each run is then a new device: give
 it a fresh host's code.
 
 ```sh

@@ -114,6 +114,8 @@ struct Window {
     refresh: Option<Refresh>,
     /// Timer ticks (25 ms) since the page last refreshed.
     since_refresh: u32,
+    /// How far the page's rows are scrolled up, in pixels.
+    scroll: i32,
 }
 
 thread_local! {
@@ -200,6 +202,7 @@ pub fn show_live(pages: Vec<Page>, start: usize, refresh: Option<Refresh>) -> Re
             editing: None,
             refresh,
             since_refresh: 0,
+            scroll: 0,
         };
         window.knobs = window.goals();
         WINDOW.with(|w| *w.borrow_mut() = Some(window));
@@ -271,10 +274,37 @@ impl Window {
         let top: f64 = self.rows()[..i].iter().map(|r| Self::height(r) + 8.).sum();
         ui::rect(
             left,
-            d(88. + top),
+            d(88. + top) - self.scroll,
             d(WIDTH) - left - d(32.),
             d(Self::height(&self.rows()[i])),
         )
+    }
+    /// The top of the rows' area: rows scroll under the page title, never over it.
+    fn rows_top(&self) -> i32 {
+        self.d(80.)
+    }
+    /// The farthest the rows scroll: the last card's bottom, with a margin, at the window's bottom.
+    fn max_scroll(&self) -> i32 {
+        let content: f64 = self.rows().iter().map(|r| Self::height(r) + 8.).sum();
+        (self.d(88. + content + 16.) - self.d(HEIGHT)).max(0)
+    }
+    fn scroll_to(&mut self, scroll: i32) {
+        let next = scroll.clamp(0, self.max_scroll());
+        if next != self.scroll {
+            self.finish_rename(true);
+            self.scroll = next;
+            self.invalidate();
+        }
+    }
+    /// Scrolls just enough that row `i` shows whole.
+    fn reveal_row(&mut self, i: usize) {
+        let card = self.card(i);
+        let (top, bottom) = (self.rows_top() + self.d(8.), self.d(HEIGHT) - self.d(16.));
+        if card.top < top {
+            self.scroll_to(self.scroll - (top - card.top));
+        } else if card.bottom > bottom {
+            self.scroll_to(self.scroll + (card.bottom - bottom));
+        }
     }
     /// Whether a row takes clicks: a disabled toggle, or a folder whose toggle is off, does not.
     fn live(&self, i: usize) -> bool {
@@ -324,6 +354,9 @@ impl Window {
         if let Some(i) = (0..self.pages.len()).find(|i| inside(self.item(*i))) {
             return Some((i, None));
         }
+        if y < self.rows_top() {
+            return None;
+        }
         (0..self.rows().len())
             .find(|i| inside(self.control(*i)) && self.live(*i))
             .and_then(|i| {
@@ -359,6 +392,7 @@ impl Window {
         self.finish_rename(false);
         self.page = page;
         self.error = None;
+        self.scroll = 0;
         self.knobs = self.goals();
         self.reveal = if ui::animations() { 0. } else { 1. };
         self.invalidate();
@@ -459,9 +493,9 @@ impl Window {
             },
             _ => Ok(()),
         };
-        let device = matches!(self.pages[page].rows.get(i), Some(Row::Device { .. }));
         self.error = result.err().map(|e| (i, format!("{e:#}")));
-        if device && self.error.is_none() {
+        // A page that follows the host shows what a change brought at once: a device gone, or rows a toggle opens.
+        if self.error.is_none() {
             self.reload();
         }
         if !ui::animations() {
@@ -502,6 +536,7 @@ impl Window {
         }
         let Some(rows) = self.refresh.as_ref().and_then(|r| r(self.page)) else { return };
         let count = rows.len();
+        let kinds: Vec<_> = self.rows().iter().map(std::mem::discriminant).collect();
         self.pages[self.page].rows = rows;
         if let Some((r, _)) = &self.error
             && *r >= count
@@ -512,7 +547,18 @@ impl Window {
         if self.focus.is_some_and(|f| f >= pages + count) {
             self.focus = None;
         }
-        self.knobs = self.goals();
+        // A control that is still the same kind of row keeps sliding from where it was; new ones start in place.
+        let goals = self.goals();
+        let old = std::mem::take(&mut self.knobs);
+        self.knobs = goals
+            .iter()
+            .enumerate()
+            .map(|(i, g)| match (old.get(i), kinds.get(i)) {
+                (Some(k), Some(kind)) if *kind == std::mem::discriminant(&self.rows()[i]) => *k,
+                _ => *g,
+            })
+            .collect();
+        self.scroll = self.scroll.min(self.max_scroll());
         self.invalidate();
     }
     /// Rename… : a field over the device's name, its text selected.
@@ -629,6 +675,9 @@ impl Window {
             },
             _ => return false,
         }
+        if let Some(f) = self.focus.filter(|f| *f >= self.pages.len()) {
+            self.reveal_row(f - self.pages.len());
+        }
         self.invalidate();
         true
     }
@@ -733,6 +782,10 @@ impl Window {
             DT_SINGLELINE | DT_VCENTER,
         );
         let pages = self.pages.len();
+        let saved = unsafe { SaveDC(dc) };
+        unsafe {
+            let _ = IntersectClipRect(dc, d(PANE), self.rows_top(), w, h);
+        }
         for (i, row) in self.rows().iter().enumerate() {
             let mut card = self.card(i);
             card.top += rise;
@@ -904,6 +957,18 @@ impl Window {
                 }
             }
         }
+        // A thin bar at the right edge says there is more, and where in it the page is.
+        let max = self.max_scroll();
+        if max > 0 {
+            let track = h - self.rows_top() - d(16.);
+            let length = (track as f64 * f64::from(h) / f64::from(h + max)) as i32;
+            let top = self.rows_top() + d(8.) + ((track - length) as f64 * f64::from(self.scroll) / f64::from(max)) as i32;
+            let bar = ui::rect(w - d(10.), top, d(4.), length);
+            ui::rounded(dc, bar, d(4.), 0, ui::mix(p.bg, p.text, 0.25), ui::mix(p.bg, p.text, 0.25));
+        }
+        unsafe {
+            let _ = RestoreDC(dc, saved);
+        }
     }
 }
 
@@ -1027,6 +1092,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             }) {
                 return LRESULT(brush.0 as isize);
             }
+        }
+        WM_MOUSEWHEEL => {
+            let delta = i32::from((w.0 >> 16) as u16 as i16);
+            with(|s| {
+                let step = s.d(56.) * delta / 120;
+                s.scroll_to(s.scroll - step);
+                // The pointer now rests on another row.
+                s.hover = None;
+                s.hover_segment = None;
+            });
+            return LRESULT(0);
         }
         WM_TIMER => {
             with(|s| s.tick());

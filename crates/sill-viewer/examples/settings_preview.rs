@@ -1,5 +1,5 @@
 //! Settings with sample pages: `settings_preview [page] [off]`; `off` turns file sharing off.
-//! Privacy's devices work: Rename renames, Disconnect turns the iPad's dot off, Remove takes a row away.
+//! Screen & Lock's switches open and close their own rows. Privacy's devices work: Rename renames, Disconnect turns the iPad's dot off, Remove takes a row away.
 #[cfg(windows)]
 fn main() -> anyhow::Result<()> {
     use sill_viewer::gui::settings::{Page, Row, show_live};
@@ -36,6 +36,30 @@ fn main() -> anyhow::Result<()> {
         rows.push(Row::Action { title: "Remove all paired devices", caption: "Each device must pair again to connect".into(), button: "Remove all…", confirm: Some("Remove every paired device?".into()), run: Box::new(|| Err(anyhow::anyhow!("Couldn't save the device list"))) });
         rows
     }
+    // Darken, Only while away, Lock: the switches whose rows come and go.
+    type Screen = Rc<RefCell<[bool; 3]>>;
+    let screen: Screen = Rc::new(RefCell::new([true, false, true]));
+    fn screen_rows(state: &Screen) -> Vec<Row> {
+        let flip = |k: usize| {
+            let state = state.clone();
+            Box::new(move |on: bool| { state.borrow_mut()[k] = on; Ok(()) }) as Box<dyn Fn(bool) -> anyhow::Result<()>>
+        };
+        let [darken, away, lock] = *state.borrow();
+        let mut rows = vec![Row::Toggle { title: "Darken this PC\u{2019}s screen", caption: "Devices still see the desktop".into(), value: darken, enabled: true, change: flip(0) }];
+        if darken {
+            rows.push(Row::Toggle { title: "Only while a device is away from home", caption: "Through Tailscale or over the internet".into(), value: away, enabled: true, change: flip(1) });
+            rows.push(Row::Toggle { title: "A key or click on this PC locks it", caption: "Off: they still reach its apps, unseen".into(), value: true, enabled: true, change: Box::new(ok::<_>) });
+            rows.push(Row::Choice { title: "Stay dark after the last device leaves", caption: "Then its screen shows again".into(), options: vec!["5 sec", "30 sec"], selected: 0, change: Box::new(ok::<_>) });
+            rows.push(Row::Toggle { title: "Stay dark 30 seconds if a connection drops", caption: "Time for the device to come back".into(), value: true, enabled: true, change: Box::new(ok::<_>) });
+        }
+        rows.push(Row::Toggle { title: "Lock this PC when the last device leaves", caption: "As Windows-L does".into(), value: lock, enabled: true, change: flip(2) });
+        if lock {
+            rows.push(Row::Toggle { title: "Turn off its display too", caption: "A key or a click wakes it".into(), value: true, enabled: true, change: Box::new(ok::<_>) });
+            rows.push(Row::Toggle { title: "Only after a device away from home", caption: "Not when only devices at home were connected".into(), value: false, enabled: true, change: Box::new(ok::<_>) });
+            rows.push(Row::Choice { title: "Wait before locking", caption: "A device back by then keeps it unlocked".into(), options: vec!["5 sec", "30 sec"], selected: 1, change: Box::new(ok::<_>) });
+        }
+        rows
+    }
     let pages = vec![
         Page { title: "General", glyph: "\u{e713}", rows: vec![
             Row::Toggle { title: "Open the Sill window when you sign in", caption: "Off: Sill starts in the tray".into(), value: true, enabled: true, change: Box::new(ok::<_>) },
@@ -46,6 +70,8 @@ fn main() -> anyhow::Result<()> {
             Row::Choice { title: "Frame rate", caption: "Frames per second".into(), options: vec!["30", "60", "120"], selected: 1, change: Box::new(ok::<_>) },
             Row::Choice { title: "Quality", caption: "Up to 8, 15 or 40 Mbps per stream".into(), options: vec!["Low", "Standard", "High"], selected: 1, change: Box::new(ok::<_>) },
             Row::Choice { title: "Resolution", caption: "Share of this display's pixels to send".into(), options: vec!["Half", "\u{be}", "Full"], selected: 2, change: Box::new(ok::<_>) },
+            Row::Choice { title: "Quality away from home", caption: "Through Tailscale or over the internet".into(), options: vec!["Low", "Standard", "High"], selected: 0, change: Box::new(ok::<_>) },
+            Row::Choice { title: "Resolution away from home", caption: "Through Tailscale or over the internet".into(), options: vec!["Half", "\u{be}", "Full"], selected: 1, change: Box::new(ok::<_>) },
             Row::Toggle { title: "Prioritize speed", caption: "Lower latency, softer detail".into(), value: false, enabled: true, change: Box::new(ok::<_>) },
             Row::Toggle { title: "Send audio", caption: "Play this PC's sound on the device".into(), value: true, enabled: true, change: Box::new(ok::<_>) },
         ]},
@@ -53,10 +79,15 @@ fn main() -> anyhow::Result<()> {
             Row::Toggle { title: "Virtual display", caption: "Stream a display that only your devices see".into(), value: false, enabled: false, change: Box::new(ok::<_>) },
             Row::Status { title: "Display driver", caption: "Run sill-windows install as Administrator to add it".into(), ok: false },
         ]},
+        Page { title: "Screen & Lock", glyph: "\u{e7e8}", rows: screen_rows(&screen) },
         Page { title: "Privacy & Security", glyph: "\u{e72e}", rows: privacy(&devices) },
     ];
     let live = devices.clone();
-    show_live(pages, start, Some(Box::new(move |page| (page == 3).then(|| privacy(&live)))))
+    show_live(pages, start, Some(Box::new(move |page| match page {
+        3 => Some(screen_rows(&screen)),
+        4 => Some(privacy(&live)),
+        _ => None,
+    })))
 }
 #[cfg(not(windows))]
 fn main() {}

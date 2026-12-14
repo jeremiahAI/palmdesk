@@ -51,7 +51,7 @@ pub fn frees_console(args: &[String], console_processes: u32) -> bool {
     app_launch && console_processes == 1
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     /// On by default: the login start shows only the tray icon.
@@ -61,6 +61,11 @@ pub struct AppSettings {
     /// Where files from devices are kept; unset means `Downloads\Sill`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files_folder: Option<std::path::PathBuf>,
+    /// Settings › Screen & Lock.
+    pub privacy: crate::privacy::Config,
+    /// The quality while every connected device is away from home (the home one is in settings.json).
+    pub away_bitrate: u32,
+    pub away_capture_scale: f64,
 }
 impl Default for AppSettings {
     fn default() -> Self {
@@ -68,6 +73,9 @@ impl Default for AppSettings {
             start_minimized: true,
             share_files: true,
             files_folder: None,
+            privacy: crate::privacy::Config::default(),
+            away_bitrate: 8_000_000,
+            away_capture_scale: 0.75,
         }
     }
 }

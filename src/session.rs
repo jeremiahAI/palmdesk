@@ -142,7 +142,24 @@ pub struct Host {
     catalog_revision: AtomicU64,
     #[cfg(windows)]
     pub secure: crate::secure::Bridge,
+    /// Who is connected and from where, for the privacy rules and the away quality.
+    pub presence: Mutex<crate::privacy::Presence>,
+    privacy: Mutex<crate::privacy::Config>,
+    /// Why the cover can't go up, when it can't.
+    curtain_note: Mutex<Option<String>>,
+    /// The quality not streaming now (the away pair at home, the home pair away).
+    quality: Mutex<Quality>,
+    away_switch: Mutex<()>,
 }
+/// The stream's other quality: `desired.settings` holds the pair streaming now, this the other one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Quality {
+    pub away_active: bool,
+    pub bitrate: u32,
+    pub capture_scale: f64,
+}
+/// One stream quality: (bitrate per stream, capture scale).
+pub type Pair = (u32, f64);
 impl Host {
     pub fn new(id: Identity, name: String) -> Arc<Self> {
         let settings = std::fs::read(id.directory.join("settings.json"))
@@ -150,7 +167,18 @@ impl Host {
             .and_then(|b| serde_json::from_slice::<Settings>(&b).ok())
             .filter(Settings::valid)
             .unwrap_or_default();
+        let app = crate::launch::AppSettings::load(&id.directory);
+        let quality = Quality {
+            away_active: false,
+            bitrate: app.away_bitrate.clamp(500_000, 150_000_000),
+            capture_scale: if (0.5..=2.).contains(&app.away_capture_scale) { app.away_capture_scale } else { 0.75 },
+        };
         Arc::new(Self {
+            presence: Mutex::new(crate::privacy::Presence::default()),
+            privacy: Mutex::new(app.privacy),
+            curtain_note: Mutex::new(None),
+            quality: Mutex::new(quality),
+            away_switch: Mutex::new(()),
             identity: Mutex::new(id),
             name,
             pairing: Mutex::new(None),
@@ -573,14 +601,123 @@ impl Host {
     pub fn virtual_status(&self) -> (bool, bool, Option<String>) {
         self.virtual_status.lock().unwrap().clone()
     }
+    /// Saves the home quality in settings.json, whichever streams now, and the away quality in app.json.
     pub fn persist_settings(&self) -> Result<()> {
         let _write = self.settings_write.lock().unwrap();
-        let settings = self.desired.lock().unwrap().settings.clone();
+        let quality = *self.quality.lock().unwrap();
+        let mut settings = self.desired.lock().unwrap().settings.clone();
+        let away = if quality.away_active {
+            let away = (settings.bitrate, settings.capture_scale);
+            (settings.bitrate, settings.capture_scale) = (quality.bitrate, quality.capture_scale);
+            away
+        } else {
+            (quality.bitrate, quality.capture_scale)
+        };
         let directory = self.identity.lock().unwrap().directory.clone();
         identity::atomic_write(
             &directory.join("settings.json"),
             &serde_json::to_vec_pretty(&settings)?,
-        )
+        )?;
+        let mut app = crate::launch::AppSettings::load(&directory);
+        if (app.away_bitrate, app.away_capture_scale) != away {
+            (app.away_bitrate, app.away_capture_scale) = away;
+            app.save(&directory)?;
+        }
+        Ok(())
+    }
+    /// (away streaming now, the home quality, the away quality).
+    pub fn qualities(&self) -> (bool, Pair, Pair) {
+        let quality = *self.quality.lock().unwrap();
+        let now = {
+            let s = &self.desired.lock().unwrap().settings;
+            (s.bitrate, s.capture_scale)
+        };
+        let other = (quality.bitrate, quality.capture_scale);
+        if quality.away_active { (true, other, now) } else { (false, now, other) }
+    }
+    /// Settings on this PC: the home (`away` false) or away quality. The one streaming now changes at once and
+    /// reaches devices; the other is kept for when it streams.
+    pub fn set_quality(&self, away: bool, bitrate: Option<u32>, capture_scale: Option<f64>) -> Result<()> {
+        let _switch = self.away_switch.lock().unwrap();
+        if self.quality.lock().unwrap().away_active == away {
+            return self.change_settings_here(ChangeSettings { bitrate, capture_scale, ..Default::default() });
+        }
+        {
+            let mut quality = self.quality.lock().unwrap();
+            if let Some(b) = bitrate {
+                quality.bitrate = b.clamp(500_000, 150_000_000);
+            }
+            if let Some(s) = capture_scale.filter(|s| (0.5..=2.).contains(s)) {
+                quality.capture_scale = s;
+            }
+        }
+        self.persist_settings()
+    }
+    /// A session said HELLO: counted for privacy and the away quality before its catalog and settings go out.
+    pub fn arrive(&self, id: usize, away: bool) {
+        self.presence.lock().unwrap().arrive(id, away);
+        self.update_away();
+    }
+    pub fn depart(&self, id: usize, departure: crate::privacy::Departure) {
+        self.presence.lock().unwrap().depart(id, departure);
+        self.update_away();
+    }
+    /// Streams the away quality while every connected device is away from home, the home one otherwise.
+    fn update_away(&self) {
+        let _switch = self.away_switch.lock().unwrap();
+        let devices = self.presence.lock().unwrap().away();
+        let current = self.quality.lock().unwrap().away_active;
+        let wanted = crate::privacy::away_wanted(&devices, current);
+        if wanted == current {
+            return;
+        }
+        let now = {
+            let s = &self.desired.lock().unwrap().settings;
+            (s.bitrate, s.capture_scale)
+        };
+        let next = {
+            let mut quality = self.quality.lock().unwrap();
+            let next = (quality.bitrate, quality.capture_scale);
+            (quality.bitrate, quality.capture_scale) = now;
+            quality.away_active = wanted;
+            next
+        };
+        self.apply_settings(&ChangeSettings { bitrate: Some(next.0), capture_scale: Some(next.1), ..Default::default() });
+        if wanted {
+            tracing::info!(
+                "Away from home: every connected device is away; streaming at {} ({} Mbps). The home quality stays {}.",
+                quality_title(next),
+                next.0 / 1_000_000,
+                quality_title(now)
+            );
+        } else {
+            tracing::info!("Home quality again: a device connected at home; streaming at {}.", quality_title(next));
+        }
+        if let Ok(message) = self.settings_message(None) {
+            self.publish("settings", message);
+        }
+    }
+    pub fn privacy_config(&self) -> crate::privacy::Config {
+        self.privacy.lock().unwrap().clone()
+    }
+    /// Settings › Screen & Lock: applied by the privacy thread within its next beat, and saved in app.json.
+    pub fn set_privacy(&self, change: impl FnOnce(&mut crate::privacy::Config)) -> Result<()> {
+        let _write = self.settings_write.lock().unwrap();
+        let config = {
+            let mut config = self.privacy.lock().unwrap();
+            change(&mut config);
+            config.clone()
+        };
+        let directory = self.identity.lock().unwrap().directory.clone();
+        let mut app = crate::launch::AppSettings::load(&directory);
+        app.privacy = config;
+        app.save(&directory)
+    }
+    pub fn curtain_note(&self) -> Option<String> {
+        self.curtain_note.lock().unwrap().clone()
+    }
+    pub fn set_curtain_note(&self, note: Option<String>) {
+        *self.curtain_note.lock().unwrap() = note;
     }
     pub fn client_stats(&self, session: usize, stats: &ClientStats) {
         let desired = self.desired.lock().unwrap().settings.bitrate;
@@ -1222,7 +1359,7 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
                             drain_peer(&mut tls).await;
                             tracing::info!(peer=%address, "session closed: unpaired or revoked device (removed)");
                         } else {
-                            run_session(h.clone(), tls, fingerprint).await?;
+                            run_session(h.clone(), tls, fingerprint, address.ip()).await?;
                         }
                     }
                     _ => anyhow::bail!("unsupported ALPN"),
@@ -1245,6 +1382,41 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
     tasks.abort_all();
     while tasks.join_next().await.is_some() {}
     Ok(())
+}
+/// "Low \u{b7} \u{be}": the presets nearest a quality, as Settings names them.
+pub fn quality_title((bitrate, scale): Pair) -> String {
+    use sill_viewer::design::{QUALITIES, SCALES};
+    let q = QUALITIES.iter().min_by_key(|q| q.1.abs_diff(bitrate)).map_or("", |q| q.0);
+    let s = SCALES.iter().min_by(|a, b| (a.1 - scale).abs().total_cmp(&(b.1 - scale).abs())).map_or("", |s| s.0);
+    format!("{q} \u{b7} {s}")
+}
+/// A session a device ended itself (its connection closed cleanly while it was still heard), not one that dropped.
+fn departure(result: &Result<()>, last_heard: Duration) -> crate::privacy::Departure {
+    use crate::privacy::Departure;
+    match result {
+        Ok(()) => Departure::Leave,
+        Err(e)
+            if last_heard < Duration::from_secs(2)
+                && e.chain().any(|c| {
+                    c.downcast_ref::<std::io::Error>()
+                        .is_some_and(|io| io.kind() == std::io::ErrorKind::UnexpectedEof)
+                }) =>
+        {
+            Departure::Leave
+        }
+        Err(_) => Departure::Drop,
+    }
+}
+/// Ends a session's presence however run_session returns.
+struct Arrival {
+    host: Arc<Host>,
+    id: usize,
+    departure: crate::privacy::Departure,
+}
+impl Drop for Arrival {
+    fn drop(&mut self) {
+        self.host.depart(self.id, self.departure);
+    }
 }
 pub fn write_pairing_response(host: &Host) -> Result<()> {
     let text = host.open_pairing(&crate::host_addresses())?;
@@ -1474,6 +1646,7 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     host: Arc<Host>,
     mut stream: tokio_rustls::server::TlsStream<T>,
     fp: [u8; 32],
+    peer: std::net::IpAddr,
 ) -> Result<()> {
     let hello = tokio::time::timeout(
         Duration::from_secs(4),
@@ -1482,7 +1655,11 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     .await??;
     ensure!(hello.kind == kind::HELLO, "expected HELLO");
     let hello: Hello = serde_json::from_slice(&hello.payload)?;
-    tracing::info!(device=?hello.device, platform=?hello.platform, keys=?hello.keys, "session started");
+    let away = crate::privacy::is_away(peer);
+    tracing::info!(device=?hello.device, platform=?hello.platform, keys=?hello.keys, away, "session started");
+    let id = host.next_session.fetch_add(1, Ordering::Relaxed);
+    host.arrive(id, away);
+    let mut arrival = Arrival { host: host.clone(), id, departure: crate::privacy::Departure::Drop };
     #[cfg(windows)]
     let key_mode = hello.key_mode();
     let mut catalog = host.catalog.subscribe();
@@ -1515,7 +1692,6 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
         )
         .await??;
     }
-    let id = host.next_session.fetch_add(1, Ordering::Relaxed);
     #[cfg(windows)]
     let mut input_failure = host
         .input
@@ -1747,7 +1923,7 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     if let Err(e) = &result {
         tracing::warn!(session = id, "session closed: {e:#}");
     }
-
+    arrival.departure = departure(&result, last_received.elapsed());
     result
 }
 
@@ -2155,7 +2331,7 @@ mod tests {
                 .accept(server_io)
                 .await
                 .unwrap();
-            run_session(server_host, tls, device.fingerprint).await
+            run_session(server_host, tls, device.fingerprint, std::net::Ipv6Addr::LOCALHOST.into()).await
         });
         let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
             .connect("sill".try_into().unwrap(), client_io)
@@ -2276,7 +2452,7 @@ mod tests {
         let server_host = host.clone();
         let task = tokio::spawn(async move {
             let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
-            run_session(server_host, tls, device.fingerprint).await
+            run_session(server_host, tls, device.fingerprint, std::net::Ipv6Addr::LOCALHOST.into()).await
         });
         let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
             .connect("sill".try_into().unwrap(), client_io)
@@ -2341,7 +2517,7 @@ mod tests {
         let server_host = host.clone();
         let task = tokio::spawn(async move {
             let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
-            run_session(server_host, tls, device.fingerprint).await
+            run_session(server_host, tls, device.fingerprint, std::net::Ipv6Addr::LOCALHOST.into()).await
         });
         let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
             .connect("sill".try_into().unwrap(), client_io)

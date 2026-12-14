@@ -21,7 +21,7 @@ const SS_NOTIFY: u32 = 0x100;
 pub(super) struct Files {
     pub state: Option<State>,
     /// The chip on screen, and since when (an ended transfer's chip goes after `RESULT_LIFETIME`).
-    shown: Option<(Chip, Instant)>,
+    pub(super) shown: Option<(Chip, Instant)>,
     /// The Open dialog for Send Files is up (on a thread of its own).
     picking: Arc<AtomicBool>,
     /// Laid out under the clipboard's note, which was showing.

@@ -39,6 +39,8 @@ enum Target {
     Scale(usize),
     Rate(usize),
     Switch(Field),
+    /// The link callout's button: the host's suggestion.
+    Suggest,
 }
 struct Panel {
     hwnd: HWND,
@@ -152,7 +154,26 @@ struct Geometry {
     switches: RECT,
     switch_rows: Vec<(Field, RECT)>,
     footer: RECT,
+    /// The link's callout card, and its button when it has one.
+    link: Option<(RECT, Option<RECT>)>,
     height: i32,
+}
+/// The link callout: its text, then its button, in an orange card (the phones' callout).
+const LINK_TEXT: f64 = 40.;
+fn link_card(t: &Theme, view: &View, y: i32) -> Option<(RECT, Option<RECT>)> {
+    let c = view.link_callout.as_ref()?;
+    let d = |n| t.d(n);
+    let h = d(12.) + d(LINK_TEXT) + if c.button.is_some() { d(36.) } else { 0 };
+    let card = ui::rect(d(16.), y, d(WIDTH) - d(32.), h);
+    let button = c.button.as_ref().map(|_| ui::rect(card.left + d(38.), card.top + d(8.) + d(LINK_TEXT), d(170.), d(28.)));
+    Some((card, button))
+}
+/// The away line's height under the title, when the host counts this connection as away.
+fn away_band(t: &Theme, view: &View) -> i32 {
+    if view.away_line.is_some() { t.d(20.) } else { 0 }
+}
+fn footer_height(t: &Theme, view: &View, base: f64) -> i32 {
+    t.d(base) + if view.away_note.is_some() { t.d(70.) } else { 0 }
 }
 fn switches(view: &View) -> Vec<(Field, &Switch)> {
     let mut rows = vec![(Field::PrioritizeSpeed, &view.prioritize_speed)];
@@ -167,13 +188,17 @@ fn switches(view: &View) -> Vec<(Field, &Switch)> {
 fn geometry(t: &Theme, view: &View) -> Geometry {
     let d = |n| t.d(n);
     let w = d(WIDTH);
-    let mut y = d(72.);
+    let mut y = d(72.) + away_band(t, view);
     let callouts = y;
     y += view.callouts.len() as i32 * (d(CALLOUT) + d(8.));
+    let link = if view.phase == Phase::Ready { link_card(t, view, y) } else { None };
+    if let Some((card, _)) = link {
+        y = card.bottom + d(8.);
+    }
     if view.phase != Phase::Ready {
         let picture = ui::rect(d(16.), y, w - d(32.), d(96.));
         let footer = ui::rect(d(20.), picture.bottom + d(12.), w - d(40.), d(36.));
-        return Geometry { callouts, picture, switches: picture, switch_rows: vec![], footer, height: footer.bottom + d(16.) };
+        return Geometry { callouts, picture, switches: picture, switch_rows: vec![], footer, link, height: footer.bottom + d(16.) };
     }
     let picture = ui::rect(d(16.), y, w - d(32.), d(ROW) * 3);
     y = picture.bottom + d(12.);
@@ -184,8 +209,8 @@ fn geometry(t: &Theme, view: &View) -> Geometry {
         .enumerate()
         .map(|(i, (f, _))| (*f, ui::rect(card.left, card.top + i as i32 * d(SWITCH_ROW), card.right - card.left, d(SWITCH_ROW))))
         .collect();
-    let footer = ui::rect(d(20.), card.bottom + d(12.), w - d(40.), d(48.));
-    Geometry { callouts, picture, switches: card, switch_rows, footer, height: footer.bottom + d(16.) }
+    let footer = ui::rect(d(20.), card.bottom + d(12.), w - d(40.), footer_height(t, view, 48.));
+    Geometry { callouts, picture, switches: card, switch_rows, footer, link, height: footer.bottom + d(16.) }
 }
 fn size(t: &Theme, view: &View) -> (i32, i32) {
     (t.d(WIDTH), geometry(t, view).height)
@@ -221,6 +246,11 @@ impl Panel {
         let g = geometry(&self.theme, &self.view);
         if let Some((_, t)) = controls(&self.theme, &self.view, &g).into_iter().find(|(r, _)| inside(r)) {
             return Some(t);
+        }
+        if let Some((_, Some(button))) = g.link
+            && inside(&button)
+        {
+            return Some(Target::Suggest);
         }
         // A whole switch row toggles, as Windows Settings' rows do.
         let rows = switches(&self.view);
@@ -274,6 +304,15 @@ fn run(hwnd: HWND, owner: HWND, theme: &Theme, v: &View, target: Target) {
                 pick(owner, f, Value1::Switch(!s.on));
             }
         }
+        // The suggestion as the phones send it: the quality, and the resolution if it changes.
+        Target::Suggest => {
+            if let Some((_, bitrate, scale)) = v.link_callout.as_ref().and_then(|c| c.button.clone()) {
+                pick(owner, Field::Bitrate, Value1::Number(bitrate as f64));
+                if let Some(scale) = scale {
+                    pick(owner, Field::CaptureScale, Value1::Number(scale));
+                }
+            }
+        }
         Target::Quality => unsafe {
             let Ok(menu) = CreatePopupMenu() else { return };
             for (i, (bitrate, label)) in v.qualities.iter().enumerate() {
@@ -311,12 +350,29 @@ fn paint(t: &Theme, view: &View, hover: Option<Target>, dc: HDC) {
         _ => view.host_name.clone(),
     };
     t.text(dc, &sub, ui::rect(d(46.), d(42.), w - d(62.), d(18.)), 12., 400, p.muted, DT_SINGLELINE | DT_END_ELLIPSIS);
+    // Away from home: the quality the host streams at for this connection, under the title (a globe).
+    if let Some(line) = &view.away_line {
+        t.icon(dc, "\u{e774}", ui::rect(d(46.), d(62.), d(16.), d(18.)), 11., p.accent);
+        t.text(dc, line, ui::rect(d(66.), d(62.), w - d(82.), d(18.)), 12., 400, p.muted, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
     // Callouts: the encoder busy, a refused change.
     for (i, text) in view.callouts.iter().enumerate() {
         let r = ui::rect(d(16.), g.callouts + i as i32 * (d(CALLOUT) + d(8.)), w - d(32.), d(CALLOUT));
         ui::rounded(dc, r, d(8.), d(1.), ui::mix(p.card, p.warn, 0.12), ui::mix(p.stroke, p.warn, 0.4));
         t.icon(dc, "\u{e7ba}", ui::rect(r.left + d(10.), r.top, d(20.), r.bottom - r.top), 14., p.warn);
         t.text(dc, text, ui::rect(r.left + d(38.), r.top + d(8.), r.right - r.left - d(48.), r.bottom - r.top - d(12.)), 12., 400, p.text, DT_WORDBREAK | DT_END_ELLIPSIS);
+    }
+    // The link can't keep up: what the host says, and its suggestion as a button.
+    if let (Some((card, button)), Some(c)) = (g.link, &view.link_callout) {
+        ui::rounded(dc, card, d(8.), d(1.), ui::mix(p.card, p.warn, 0.12), ui::mix(p.stroke, p.warn, 0.4));
+        t.icon(dc, "\u{e7ba}", ui::rect(card.left + d(10.), card.top + d(8.), d(20.), d(LINK_TEXT)), 14., p.warn);
+        t.text(dc, &c.text, ui::rect(card.left + d(38.), card.top + d(10.), card.right - card.left - d(48.), d(LINK_TEXT)), 12., 400, p.text, DT_WORDBREAK | DT_END_ELLIPSIS);
+        if let (Some(b), Some((title, _, _))) = (button, &c.button) {
+            let hot = hover == Some(Target::Suggest);
+            let fill = if hot { ui::mix(p.accent, p.text, 0.15) } else { p.accent };
+            ui::rounded(dc, b, d(5.), 0, fill, fill);
+            t.text(dc, title, b, 12., 600, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        }
     }
     if view.phase != Phase::Ready {
         let card = g.picture;
@@ -420,7 +476,12 @@ fn paint(t: &Theme, view: &View, hover: Option<Target>, dc: HDC) {
         let dot = if s.on { ink } else if s.enabled { ui::mix(p.card, p.text, 0.7) } else { p.stroke };
         ui::rounded(dc, ui::rect(x, y, size, size), size, 0, dot, dot);
     }
-    t.text(dc, &view.footer, g.footer, 11., 400, p.muted, DT_WORDBREAK);
+    let mut footer = view.footer.clone();
+    if let Some(note) = &view.away_note {
+        footer.push_str("\n\n");
+        footer.push_str(note);
+    }
+    t.text(dc, &footer, g.footer, 11., 400, p.muted, DT_WORDBREAK);
 }
 
 /// The panel drawn off screen into an RGBA picture, for evidence and previews: no window, no desktop.

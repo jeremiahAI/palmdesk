@@ -13,6 +13,7 @@ pub mod source_picker;
 mod still;
 mod clip;
 mod sync;
+pub mod status;
 pub mod stream_panel;
 mod files;
 pub mod this_pc;
@@ -180,6 +181,8 @@ enum UiEvent {
     Session(u64, Event),
     Ended(u64, Box<Ended>),
     Frame(u64, [u32; 2]),
+    /// A keyframe was presented while "Unlocking…" waited for one.
+    Keyframe(u64),
     Stats(u64, serde_json::Value),
     /// The dial's discovery listed the host on this network.
     Nearby(u64, bool),
@@ -242,6 +245,8 @@ struct PresentDecoder {
     counts: Rc<RefCell<Counts>>,
     notify: Notify,
     generation: u64,
+    /// Set by the window while "Unlocking…" waits: the next keyframe presented says so, once.
+    want_keyframe: Arc<AtomicBool>,
 }
 impl Decoder for PresentDecoder {
     fn configure(&mut self, p: &Parameters) -> Result<()> {
@@ -251,6 +256,7 @@ impl Decoder for PresentDecoder {
     }
     fn decode(&mut self, b: &[u8], ts: f64) -> Result<usize> {
         let start = Instant::now();
+        let keyframe = self.want_keyframe.load(Ordering::Acquire) && crate::link_status::annex_b_keyframe(b);
         let result = self.decoder.decode(b, ts);
         self.counts
             .borrow_mut()
@@ -274,6 +280,9 @@ impl Decoder for PresentDecoder {
             if let Err(e) = self.present(&frame, settings) {
                 drop(frame);
                 return self.presentation_error(e).map(|_| 0);
+            }
+            if keyframe && self.want_keyframe.swap(false, Ordering::AcqRel) {
+                self.notify.send(UiEvent::Keyframe(self.generation));
             }
         }
         Ok(n)
@@ -549,6 +558,8 @@ struct App {
     /// The host's sound, its Mute, the clipboard both ways and the note under the toolbar.
     sync: sync::Sync,
     files: files::Files,
+    /// The link's line under the toolbar and a locked host's cover (`status`).
+    link_status: status::Status,
     /// When the display indicator last changed number, for its accent flash.
     display_changed: Option<Instant>,
     /// Stream settings: the host's kind 16, this window's unanswered picks, and what the panel shows.
@@ -1193,6 +1204,8 @@ impl App {
         self.title();
         self.sync_start(&host)?;
         self.files_start()?;
+        self.status_start()?;
+        let want_keyframe = self.link_status.want_keyframe.clone();
         let muted = self.sync.muted.clone();
         let notify = self.notify.clone();
         let directory = self.directory.clone();
@@ -1248,6 +1261,7 @@ impl App {
                             counts: counts.clone(),
                             notify: notify.clone(),
                             generation,
+                            want_keyframe: want_keyframe.clone(),
                         };
                         let stats = stats_path
                             .map(|p| OpenOptions::new().create(true).append(true).open(p))
@@ -1506,11 +1520,11 @@ impl App {
             let ms = self.stats["rtt_ms"].as_i64().unwrap_or(-1);
             set_text(
                 rtt,
-                &if ms >= 0 {
+                &(if ms >= 0 {
                     format!("Round-trip latency: {ms} ms")
                 } else {
                     "Round-trip latency unknown".into()
-                },
+                } + &self.away_tag().map(|a| format!(" · {a}")).unwrap_or_default()),
             );
         }
     }
@@ -1739,7 +1753,7 @@ impl App {
         let d = |n| self.theme.d(n);
         let shows_display = self.desktop_active && self.displays.is_some();
         let widths = [
-            78,
+            if self.away_tag().is_some() { 122 } else { 78 },
             if shows_display { 56 } else { 0 },
             78,
             56,
@@ -2637,6 +2651,7 @@ impl App {
         // A menu rebuild (catalog Null) keeps what the host last said.
         if !catalog.is_null() {
             self.sync_catalog(&catalog);
+            self.status_catalog(&catalog);
             let displays = crate::desktop::Displays::from_catalog(&catalog);
             let active = crate::desktop::desktop_active(&catalog);
             let moved =
@@ -2844,6 +2859,7 @@ impl App {
                         }
                     }
                 }
+                UiEvent::Keyframe(g) if g == self.generation => self.status_keyframe(),
                 UiEvent::Frame(g, size) if g == self.generation => {
                     if self.reconnecting.take().is_some() {
                         tracing::info!("reconnected");
@@ -2931,6 +2947,8 @@ impl App {
                                 ));
                             }
                             self.refresh_stream_panel();
+                            self.status_tick();
+                            self.layout_toolbar(self.toolbar_visible)?;
                         }
                     }
                     Event::Files(state) => self.files_event(state)?,
@@ -2962,6 +2980,7 @@ impl App {
                     self.commands = None;
                     self.sync_end();
                     self.files_end();
+                    self.status_end();
 
                     self.layout_toolbar(false)?;
                     self.frame = [0, 0];
@@ -3743,6 +3762,9 @@ impl App {
             self.paint_chip(dc, r);
             return;
         }
+        if self.paint_status(draw.hwndItem, dc, r) {
+            return;
+        }
         if self.toolbar.contains(&draw.hwndItem) {
             let bg = ui::rgb(0x292c32);
             ui::fill(dc, r, bg);
@@ -3829,10 +3851,21 @@ impl App {
                         Amber => p.warn,
                         Red => p.error,
                     };
+                    // "Away" before the round trip while the host counts this connection as away.
+                    let left = if self.away_tag().is_some() {
+                        let tag = ui::rect(0, d(5.), d(40.), r.bottom - d(10.));
+                        let wash = ui::mix(bg, p.accent, 0.22);
+                        ui::rounded(dc, tag, d(4.), d(1.), wash, ui::mix(bg, p.accent, 0.6));
+                        t.text(dc, "Away", tag, 10., 600, p.accent, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                        d(44.)
+                    } else {
+                        0
+                    };
+                    let r = ui::rect(left, 0, r.right - left, r.bottom);
                     t.text(
                         dc,
                         "●",
-                        ui::rect(0, 0, d(14.), r.bottom),
+                        ui::rect(r.left, 0, d(14.), r.bottom),
                         9.,
                         400,
                         color,
@@ -3846,7 +3879,7 @@ impl App {
                     t.text(
                         dc,
                         &label,
-                        ui::rect(d(16.), 0, r.right - d(16.), r.bottom),
+                        ui::rect(r.left + d(16.), 0, r.right - r.left - d(16.), r.bottom),
                         12.,
                         400,
                         p.text,
@@ -4176,6 +4209,7 @@ impl App {
                 if self.is_stream {
                     self.sync_tick();
                     self.files_tick();
+                    self.status_tick();
                     let top = self.buttons == 0
                         && self.in_front()
                         && point.y >= 0
@@ -4295,6 +4329,7 @@ impl App {
                 source_picker::close(false);
                 self.layout()?;
                 self.layout_state()?;
+                self.layout_status();
                 if self.ime {
                     self.place_ime();
                 }
@@ -4887,6 +4922,7 @@ fn run_window(
         desktop_active: false,
         sync,
         files: files::Files::new(),
+        link_status: status::Status::default(),
         display_changed: None,
         ledger: Default::default(),
         ledger_since: Instant::now(),

@@ -15,6 +15,16 @@ public struct SoundMuteStore {
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
     public func muted(host: String) -> Bool { defaults.bool(forKey: Self.prefix + host) }
     public func set(_ muted: Bool, host: String) { defaults.set(muted, forKey: Self.prefix + host) }
+    /// Forget: the host's Mute goes with its pairing.
+    public func forget(host: String) { defaults.removeObject(forKey: Self.prefix + host) }
+    /// A record retired for the same Mac's newer key (StreamClient.retireRekeyed): its Mute passes to the record
+    /// kept, unless that one has its own.
+    public func carry(from old: String, to new: String) {
+        if let muted = defaults.object(forKey: Self.prefix + old) as? Bool, defaults.object(forKey: Self.prefix + new) == nil {
+            set(muted, host: new)
+        }
+        forget(host: old)
+    }
 }
 
 /// What the host says about its sound, for the stream toolbar's speaker and the Stream menu.

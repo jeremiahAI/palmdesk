@@ -437,6 +437,7 @@ extension ViewerDevices {
             defaults.set(encodeAddressHosts(forgetting(device.id, in: hosts)), forKey: addressHostsKey)
         }
         defaults.removeObject(forKey: "ViewerPlatform-\(device.id)")
+        SoundMuteStore().forget(host: device.id)
         TilePictures.shared.forget(device.id)
     }
 

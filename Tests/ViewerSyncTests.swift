@@ -27,6 +27,22 @@ final class ViewerSyncTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "Sill.soundMuted"), "never the phones' one global key")
     }
 
+    func testMuteGoesWithForgetAndFollowsANewKey() {
+        let store = SoundMuteStore(defaults: defaults)
+        store.set(true, host: "A")
+        store.forget(host: "A")
+        XCTAssertNil(defaults.object(forKey: SoundMuteStore.prefix + "A"), "Forget leaves no Mute behind")
+        // The same Mac under a newer key keeps its Mute; the retired record's key goes.
+        store.set(true, host: "old")
+        store.carry(from: "old", to: "new")
+        XCTAssertTrue(store.muted(host: "new"))
+        XCTAssertNil(defaults.object(forKey: SoundMuteStore.prefix + "old"))
+        // A record kept with a Mute of its own keeps it.
+        store.set(true, host: "old2"); store.set(false, host: "new2")
+        store.carry(from: "old2", to: "new2")
+        XCTAssertFalse(store.muted(host: "new2"))
+    }
+
     func testHostSound() {
         XCTAssertEqual(HostSound(hasSound: false, sendAudio: true), .none)
         XCTAssertEqual(HostSound(hasSound: true, sendAudio: nil), .none)

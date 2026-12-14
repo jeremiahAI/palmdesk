@@ -8,14 +8,110 @@ use std::sync::Arc;
 
 /// Settings pages, in pane order.
 pub const GENERAL: usize = 0;
+pub const PRIVACY: usize = 3;
 
-/// Opens Settings on its own thread; an open window comes forward instead.
+/// Opens Settings on its own thread; an open window comes forward instead. Privacy & Security's devices follow the
+/// host live: one connecting, leaving, renamed or removed shows within a second.
 pub fn open(host: Arc<Host>, start: usize) {
     std::thread::spawn(move || {
-        if let Err(e) = sill_viewer::gui::settings::show(pages(&host), start) {
+        let live = host.clone();
+        let refresh: sill_viewer::gui::settings::Refresh =
+            Box::new(move |page| (page == PRIVACY).then(|| privacy_rows(&live)));
+        if let Err(e) = sill_viewer::gui::settings::show_live(pages(&host), start, Some(refresh)) {
             tracing::error!("settings window: {e:#}");
         }
     });
+}
+
+/// A paired device's caption: what it watches while connected, else when it paired.
+pub fn device_caption(connected: bool, watching: Option<&str>, paired_at: f64, now: f64) -> String {
+    if connected {
+        return match watching {
+            Some(title) => format!("Watching {title}"),
+            None => "Connected \u{b7} nothing chosen yet".into(),
+        };
+    }
+    let days = ((now - paired_at) / 86_400.).floor().max(0.) as u64;
+    match days {
+        0 => "Paired today".into(),
+        1 => "Paired yesterday".into(),
+        n => format!("Paired {n} days ago"),
+    }
+}
+
+/// Privacy & Security: Pair a device, each paired device (connected ones first) with Rename…, Disconnect and Remove…,
+/// then Remove all.
+fn privacy_rows(host: &Arc<Host>) -> Vec<Row> {
+    let mut devices = host.identity.lock().unwrap().devices.clone();
+    let live = host.connected_keys();
+    let watching = host.watching();
+    let now = sill_core::wire::now();
+    devices.sort_by(|a, b| {
+        live.contains(&b.fingerprint)
+            .cmp(&live.contains(&a.fingerprint))
+            .then(b.paired_at.total_cmp(&a.paired_at))
+    });
+    let mut rows = vec![Row::Action {
+        title: "Pair a device",
+        caption: "Show a code for your Mac or phone".into(),
+        button: "Pair\u{2026}",
+        confirm: None,
+        run: {
+            let host = host.clone();
+            Box::new(move || {
+                crate::tray::open_pairing(host.clone());
+                Ok(())
+            })
+        },
+    }];
+    if devices.is_empty() {
+        rows.push(Row::Status { title: "Paired devices", caption: "No device can connect yet".into(), ok: true });
+    }
+    for device in devices {
+        let connected = live.contains(&device.fingerprint);
+        let key = device.fingerprint.clone();
+        rows.push(Row::Device {
+            caption: device_caption(connected, watching.as_deref(), device.paired_at, now),
+            name: device.name,
+            connected,
+            rename: {
+                let (host, key) = (host.clone(), key.clone());
+                Box::new(move |name| host.rename_device(&key, name))
+            },
+            disconnect: {
+                let (host, key) = (host.clone(), key.clone());
+                Box::new(move || {
+                    host.disconnect_device(&key);
+                    Ok(())
+                })
+            },
+            remove: {
+                let host = host.clone();
+                Box::new(move || host.remove_device(&key))
+            },
+        });
+    }
+    if rows.len() > 2 {
+        rows.push(Row::Action {
+            title: "Remove all paired devices",
+            caption: "Each device must pair again to connect".into(),
+            button: "Remove all\u{2026}",
+            confirm: Some(
+                "Remove every paired device? Connected devices are disconnected, and each must pair again.".into(),
+            ),
+            run: {
+                let host = host.clone();
+                Box::new(move || {
+                    let devices = host.identity.lock().unwrap().devices.clone();
+                    for device in devices {
+                        host.remove_device(&device.fingerprint)?;
+                    }
+                    Ok(())
+                })
+            },
+        });
+    }
+    rows
 }
 
 fn pages(host: &Arc<Host>) -> Vec<Page> {
@@ -24,7 +120,6 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
     let app = crate::launch::AppSettings::load(&directory);
     let files = crate::file_hub::Config::from_settings(&app);
     let (available, _, note) = host.virtual_status();
-    let paired = host.identity.lock().unwrap().devices.len();
     let change = |host: &Arc<Host>, make: fn(&mut ChangeSettings, usize)| {
         let host = host.clone();
         Box::new(move |value: usize| {
@@ -159,53 +254,7 @@ fn pages(host: &Arc<Host>) -> Vec<Page> {
                 },
             ],
         },
-        Page {
-            title: "Privacy & Security",
-            glyph: "\u{e72e}",
-            rows: vec![
-                Row::Status {
-                    title: "Paired devices",
-                    caption: match paired {
-                        0 => "No device can connect yet".into(),
-                        1 => "1 device can connect to this PC".into(),
-                        n => format!("{n} devices can connect to this PC"),
-                    },
-                    ok: true,
-                },
-                Row::Action {
-                    title: "Pair a device",
-                    caption: "Show a code for your Mac or phone".into(),
-                    button: "Pair…",
-                    confirm: None,
-                    run: {
-                        let host = host.clone();
-                        Box::new(move || {
-                            crate::tray::open_pairing(host.clone());
-                            Ok(())
-                        })
-                    },
-                },
-                Row::Action {
-                    title: "Remove all paired devices",
-                    caption: "Each device must pair again to connect".into(),
-                    button: "Remove all…",
-                    confirm: Some(
-                        "Remove every paired device? Connected devices are disconnected, and each must pair again."
-                            .into(),
-                    ),
-                    run: {
-                        let host = host.clone();
-                        Box::new(move || {
-                            let devices = host.identity.lock().unwrap().devices.clone();
-                            for device in devices {
-                                host.remove_device(&device.fingerprint)?;
-                            }
-                            Ok(())
-                        })
-                    },
-                },
-            ],
-        },
+        Page { title: "Privacy & Security", glyph: "\u{e72e}", rows: privacy_rows(host) },
     ]
 }
 
@@ -226,5 +275,21 @@ pub fn this_pc() -> sill_viewer::gui::this_pc::Status {
             .map(|e| Event { at: e.at, kind: e.kind, title: e.title, detail: e.detail, ok: e.ok, outgoing: e.outgoing })
             .collect(),
         folder: crate::identity::default_directory().ok(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::device_caption;
+
+    #[test]
+    fn a_device_caption_says_what_it_watches_or_when_it_paired() {
+        let now = 1_000_000.;
+        assert_eq!(device_caption(true, Some("Notepad"), 0., now), "Watching Notepad");
+        assert_eq!(device_caption(true, None, 0., now), "Connected \u{b7} nothing chosen yet");
+        assert_eq!(device_caption(false, None, now - 60., now), "Paired today");
+        assert_eq!(device_caption(false, None, now - 90_000., now), "Paired yesterday");
+        assert_eq!(device_caption(false, Some("Notepad"), now - 5. * 86_400., now), "Paired 5 days ago");
+        assert_eq!(device_caption(false, None, now + 10., now), "Paired today");
     }
 }

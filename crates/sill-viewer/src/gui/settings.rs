@@ -56,7 +56,19 @@ pub enum Row {
         /// A folder chosen in the picker: checks and keeps it, and returns its label.
         choose: Box<dyn Fn(&std::path::Path) -> Result<String>>,
     },
+    /// One paired device: its name (a green dot while it is connected), a caption, Disconnect while connected, and
+    /// a More menu with Rename… (in place), Disconnect and Remove… (asked first).
+    Device {
+        name: String,
+        caption: String,
+        connected: bool,
+        rename: Box<dyn Fn(&str) -> Result<()>>,
+        disconnect: Box<dyn Fn() -> Result<()>>,
+        remove: Box<dyn Fn() -> Result<()>>,
+    },
 }
+/// A page's rows again, from the host's state now (`None`: this page does not change by itself).
+pub type Refresh = Box<dyn Fn(usize) -> Option<Vec<Row>>>;
 pub struct Page {
     pub title: &'static str,
     pub glyph: &'static str,
@@ -71,6 +83,13 @@ const ROW: f64 = 76.;
 const TALL: f64 = 124.;
 const CHANGE: f64 = 96.;
 const OPEN: f64 = 72.;
+/// A device row's segments: Rename… (0), Disconnect (1) and Remove… (2) run; More (3) opens a menu of all three.
+/// The row shows Disconnect while the device is connected, then More, as Windows' own device cards do.
+const DEVICE_BUTTONS: [(usize, &str, f64); 2] = [(1, "Disconnect", 100.), (MORE, "\u{e712}", 40.)];
+const MORE: usize = 3;
+const GAP: f64 = 8.;
+/// The rename field's control id.
+const RENAME: i32 = 401;
 
 struct Window {
     hwnd: HWND,
@@ -90,6 +109,11 @@ struct Window {
     reveal: f64,
     knobs: Vec<f64>,
     error: Option<(usize, String)>,
+    /// The device row being renamed, and its field.
+    editing: Option<(usize, HWND)>,
+    refresh: Option<Refresh>,
+    /// Timer ticks (25 ms) since the page last refreshed.
+    since_refresh: u32,
 }
 
 thread_local! {
@@ -105,6 +129,12 @@ fn with<T>(f: impl FnOnce(&mut Window) -> T) -> Option<T> {
 
 /// Shows Settings and returns when it closes. An open one comes forward instead.
 pub fn show(pages: Vec<Page>, start: usize) -> Result<()> {
+    show_live(pages, start, None)
+}
+
+/// As `show`, with the current page's rows rebuilt by `refresh` about once a second and after each device action, so
+/// a device connecting or leaving shows at once.
+pub fn show_live(pages: Vec<Page>, start: usize, refresh: Option<Refresh>) -> Result<()> {
     unsafe {
         if let Ok(existing) = FindWindowW(w!("SillSettings"), PCWSTR::null())
             && !existing.is_invalid()
@@ -167,6 +197,9 @@ pub fn show(pages: Vec<Page>, start: usize) -> Result<()> {
             reveal: 1.,
             knobs: vec![],
             error: None,
+            editing: None,
+            refresh,
+            since_refresh: 0,
         };
         window.knobs = window.goals();
         WINDOW.with(|w| *w.borrow_mut() = Some(window));
@@ -175,6 +208,15 @@ pub fn show(pages: Vec<Page>, start: usize) -> Result<()> {
         let _ = SetForegroundWindow(hwnd);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            // The rename field: Return saves, Esc puts the name back.
+            if msg.message == WM_KEYDOWN
+                && matches!(VIRTUAL_KEY(msg.wParam.0 as u16), VK_RETURN | VK_ESCAPE)
+                && with(|s| s.editing.is_some_and(|(_, edit)| edit == msg.hwnd)) == Some(true)
+            {
+                let save = VIRTUAL_KEY(msg.wParam.0 as u16) == VK_RETURN;
+                with(|s| s.finish_rename(save));
+                continue;
+            }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
@@ -204,6 +246,21 @@ impl Window {
     fn item(&self, i: usize) -> RECT {
         let d = |n| self.d(n);
         ui::rect(d(10.), d(72.) + i as i32 * d(44.), d(PANE - 20.), d(40.))
+    }
+    /// A device row's buttons, right to left from its control's left edge: (segment, rect, label).
+    fn device_buttons(&self, i: usize) -> Vec<(usize, RECT, &'static str)> {
+        let Row::Device { connected, .. } = &self.rows()[i] else { return vec![] };
+        let c = self.control(i);
+        let mut x = c.left;
+        let mut out = vec![];
+        for (k, label, width) in DEVICE_BUTTONS {
+            if k == 1 && !connected {
+                continue;
+            }
+            out.push((k, ui::rect(x, c.top, self.d(width), c.bottom - c.top), label));
+            x += self.d(width + GAP);
+        }
+        out
     }
     fn height(row: &Row) -> f64 {
         if matches!(row, Row::Folder { .. }) { TALL } else { ROW }
@@ -244,6 +301,11 @@ impl Window {
             Row::Choice { options, .. } => (d(76.) * options.len() as i32, d(32.)),
             Row::Action { .. } => (d(150.), d(32.)),
             Row::Status { .. } => (d(24.), d(24.)),
+            Row::Device { connected, .. } => {
+                let shown = DEVICE_BUTTONS.iter().filter(|(k, _, _)| *k != 1 || *connected);
+                let (sum, n) = shown.fold((0., 0.), |(sum, n), (_, _, w)| (sum + w, n + 1.));
+                (d(sum + GAP * (n - 1.)), d(32.))
+            }
             Row::Folder { .. } => {
                 let w = d(CHANGE) + d(8.) + d(OPEN);
                 return ui::rect(card.right - d(20.) - w, card.top + d(72.), w, d(32.));
@@ -277,6 +339,9 @@ impl Window {
                         x if x >= self.d(CHANGE + 8.) => Some(1),
                         _ => return None,
                     },
+                    Row::Device { .. } => {
+                        Some(self.device_buttons(i).into_iter().find(|(_, b, _)| inside(*b)).map(|(k, _, _)| k)?)
+                    }
                     _ => None,
                 };
                 Some((self.pages.len() + i, segment))
@@ -291,6 +356,7 @@ impl Window {
         if page == self.page || page >= self.pages.len() {
             return;
         }
+        self.finish_rename(false);
         self.page = page;
         self.error = None;
         self.knobs = self.goals();
@@ -306,6 +372,22 @@ impl Window {
         }
         let i = target - pages;
         if !self.live(i) {
+            return;
+        }
+        let device = matches!(self.rows()[i], Row::Device { .. });
+        // More asks which; the device's focused button is the one Enter presses.
+        let segment = if device { segment.map(|_| self.device_segment(i, segment)) } else { segment };
+        let segment = if device && segment == Some(MORE) {
+            match self.device_menu(i) {
+                Some(picked) => Some(picked),
+                None => return,
+            }
+        } else {
+            segment
+        };
+        // Rename… puts a field over the name; nothing runs until it is saved.
+        if device && segment.unwrap_or(0) == 0 {
+            self.start_rename(i);
             return;
         }
         let hwnd = self.hwnd;
@@ -357,12 +439,134 @@ impl Window {
                     Ok(())
                 }
             }
+            Row::Device { name, disconnect, remove, .. } => match segment.unwrap_or(0) {
+                0 => Ok(()),
+                1 => disconnect(),
+                _ => {
+                    let text = super::wide(&format!(
+                        "Remove {name}? It is disconnected if it is connected, and must pair again to connect."
+                    ));
+                    let go = unsafe {
+                        MessageBoxW(
+                            Some(hwnd),
+                            PCWSTR(text.as_ptr()),
+                            w!("Sill Settings"),
+                            MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
+                        ) == IDOK
+                    };
+                    if go { remove() } else { Ok(()) }
+                }
+            },
             _ => Ok(()),
         };
+        let device = matches!(self.pages[page].rows.get(i), Some(Row::Device { .. }));
         self.error = result.err().map(|e| (i, format!("{e:#}")));
+        if device && self.error.is_none() {
+            self.reload();
+        }
         if !ui::animations() {
             self.knobs = self.goals();
         }
+        self.invalidate();
+    }
+    /// The device button a segment means: itself when the row shows it, else the row's first button.
+    fn device_segment(&self, i: usize, segment: Option<usize>) -> usize {
+        let shown: Vec<usize> = self.device_buttons(i).into_iter().map(|(k, _, _)| k).collect();
+        segment.filter(|k| shown.contains(k)).unwrap_or(shown.first().copied().unwrap_or(MORE))
+    }
+    /// More's menu, under its button: Rename…, Disconnect while connected, and Remove…. The segment picked, if any.
+    fn device_menu(&self, i: usize) -> Option<usize> {
+        let Row::Device { connected, .. } = &self.rows()[i] else { return None };
+        let (_, button, _) = self.device_buttons(i).into_iter().find(|(k, _, _)| *k == MORE)?;
+        unsafe {
+            let menu = CreatePopupMenu().ok()?;
+            let _ = AppendMenuW(menu, MF_STRING, 1, w!("Rename\u{2026}"));
+            if *connected {
+                let _ = AppendMenuW(menu, MF_STRING, 2, w!("Disconnect"));
+            }
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            let _ = AppendMenuW(menu, MF_STRING, 3, w!("Remove\u{2026}"));
+            let mut at = POINT { x: button.right, y: button.bottom + self.d(4.) };
+            let _ = ClientToScreen(self.hwnd, &mut at);
+            let picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTALIGN, at.x, at.y, Some(0), self.hwnd, None).0;
+            let _ = DestroyMenu(menu);
+            (1..=3).contains(&picked).then(|| picked as usize - 1)
+        }
+    }
+    /// Rebuilds the current page's rows from the host (a device connected, left, was renamed or removed); kept while
+    /// a name is being typed.
+    fn reload(&mut self) {
+        self.since_refresh = 0;
+        if self.editing.is_some() {
+            return;
+        }
+        let Some(rows) = self.refresh.as_ref().and_then(|r| r(self.page)) else { return };
+        let count = rows.len();
+        self.pages[self.page].rows = rows;
+        if let Some((r, _)) = &self.error
+            && *r >= count
+        {
+            self.error = None;
+        }
+        let pages = self.pages.len();
+        if self.focus.is_some_and(|f| f >= pages + count) {
+            self.focus = None;
+        }
+        self.knobs = self.goals();
+        self.invalidate();
+    }
+    /// Rename… : a field over the device's name, its text selected.
+    fn start_rename(&mut self, i: usize) {
+        self.finish_rename(false);
+        let Row::Device { name, .. } = &self.rows()[i] else { return };
+        let card = self.card(i);
+        let d = |n| self.d(n);
+        let r = ui::rect(card.left + d(34.), card.top + d(12.), self.control(i).left - card.left - d(54.), d(28.));
+        let text = super::wide(name);
+        unsafe {
+            let Ok(edit) = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("EDIT"),
+                PCWSTR(text.as_ptr()),
+                WS_CHILD | WS_VISIBLE | WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+                r.left,
+                r.top,
+                r.right - r.left,
+                r.bottom - r.top,
+                Some(self.hwnd),
+                Some(HMENU(RENAME as usize as *mut _)),
+                None,
+                None,
+            ) else {
+                return;
+            };
+            SendMessageW(edit, WM_SETFONT, Some(WPARAM(self.theme.body.0 as usize)), Some(LPARAM(1)));
+            SendMessageW(edit, 0x00C5 /* EM_SETLIMITTEXT */, Some(WPARAM(64)), Some(LPARAM(0)));
+            SendMessageW(edit, 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1)));
+            let _ = SetFocus(Some(edit));
+            self.editing = Some((i, edit));
+        }
+        self.invalidate();
+    }
+    /// Ends a rename: `save` keeps what was typed (Return, or the field losing focus), else the name stays.
+    fn finish_rename(&mut self, save: bool) {
+        let Some((i, edit)) = self.editing.take() else { return };
+        let typed = unsafe {
+            let mut buffer = [0u16; 80];
+            let n = GetWindowTextW(edit, &mut buffer);
+            String::from_utf16_lossy(&buffer[..n.max(0) as usize])
+        };
+        unsafe {
+            let _ = DestroyWindow(edit);
+            let _ = SetFocus(Some(self.hwnd));
+        }
+        if save
+            && let Some(Row::Device { name, rename, .. }) = self.pages[self.page].rows.get(i)
+            && typed.trim() != name
+        {
+            self.error = rename(typed.trim()).err().map(|e| (i, format!("{e:#}")));
+        }
+        self.reload();
         self.invalidate();
     }
     fn key(&mut self, key: VIRTUAL_KEY) -> bool {
@@ -391,8 +595,8 @@ impl Window {
             VK_SPACE | VK_RETURN => {
                 if let Some(f) = self.focus {
                     let pages = self.pages.len();
-                    let folder = f >= pages && matches!(self.rows()[f - pages], Row::Folder { .. });
-                    self.activate(f, folder.then_some(self.key_segment));
+                    let segments = f >= pages && matches!(self.rows()[f - pages], Row::Folder { .. } | Row::Device { .. });
+                    self.activate(f, segments.then_some(self.key_segment));
                 }
             }
             VK_LEFT | VK_RIGHT => {
@@ -401,6 +605,14 @@ impl Window {
                     && matches!(self.rows()[f - pages], Row::Folder { .. })
                 {
                     self.key_segment = usize::from(key == VK_RIGHT);
+                } else if let Some(f) = self.focus.filter(|f| *f >= pages)
+                    && matches!(self.rows()[f - pages], Row::Device { .. })
+                {
+                    // Left and Right move between the row's buttons.
+                    let shown: Vec<usize> = self.device_buttons(f - pages).iter().map(|(k, _, _)| *k).collect();
+                    let at = shown.iter().position(|k| *k == self.key_segment).unwrap_or(0);
+                    let next = if key == VK_RIGHT { (at + 1).min(shown.len() - 1) } else { at.saturating_sub(1) };
+                    self.key_segment = shown[next];
                 } else if let Some(f) = self.focus.filter(|f| *f >= pages)
                     && let Row::Choice { selected, options, .. } = &self.rows()[f - pages]
                 {
@@ -421,6 +633,10 @@ impl Window {
         true
     }
     fn tick(&mut self) {
+        self.since_refresh += 1;
+        if self.since_refresh >= 40 {
+            self.reload();
+        }
         let animate = ui::animations();
         let step = |old: f64, goal: f64, rate: f64| {
             let next = if animate { old + (goal - old) * rate } else { goal };
@@ -531,6 +747,16 @@ impl Window {
                 | Row::Status { title, caption, .. }
                 | Row::Action { title, caption, .. }
                 | Row::Folder { title, caption, .. } => (*title, caption.as_str()),
+                Row::Device { name, caption, .. } => (name.as_str(), caption.as_str()),
+            };
+            // A device's name and caption start after its dot: green while connected, an outline otherwise.
+            let indent = if let Row::Device { connected, .. } = row {
+                let dot = ui::rect(card.left + d(20.), card.top + d(22.), d(8.), d(8.));
+                let (fill, edge) = if *connected { (p.ok, p.ok) } else { (p.card, ui::mix(p.card, p.text, 0.45)) };
+                ui::rounded(dc, dot, d(8.), d(1.), fade(fill), fade(edge));
+                d(14.)
+            } else {
+                0
             };
             // A row that is off keeps its place but steps back.
             let live = self.live(i);
@@ -539,21 +765,25 @@ impl Window {
             let text_width = if matches!(row, Row::Folder { .. }) {
                 card.right - card.left - d(40.)
             } else {
-                self.control(i).left - card.left - d(40.)
+                self.control(i).left - card.left - d(40.) - indent
             };
-            t.text(
-                dc,
-                title,
-                ui::rect(card.left + d(20.), card.top + d(16.), text_width, d(22.)),
-                14.,
-                600,
-                fade(p.text),
-                DT_SINGLELINE | DT_END_ELLIPSIS,
-            );
+            let renaming = self.editing.is_some_and(|(r, _)| r == i);
+            // The rename field covers the name; DrawTextW must not get an empty string, so the name isn't drawn.
+            if !renaming {
+                t.text(
+                    dc,
+                    title,
+                    ui::rect(card.left + d(20.) + indent, card.top + d(16.), text_width, d(22.)),
+                    14.,
+                    600,
+                    fade(p.text),
+                    DT_SINGLELINE | DT_END_ELLIPSIS,
+                );
+            }
             t.text(
                 dc,
                 error.unwrap_or(caption),
-                ui::rect(card.left + d(20.), card.top + d(40.), text_width, d(20.)),
+                ui::rect(card.left + d(20.) + indent, card.top + d(40.), text_width, d(20.)),
                 12.,
                 400,
                 fade(if error.is_some() { p.error } else { p.muted }),
@@ -637,6 +867,21 @@ impl Window {
                         let fill = if lit { ui::mix(p.card, p.accent, 0.14) } else { p.band };
                         ui::rounded(dc, b, d(6.), d(1.), fade(fill), fade(p.stroke));
                         t.text(dc, word, b, 13., 500, fade(p.text), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    }
+                }
+                Row::Device { .. } => {
+                    for (k, mut b, word) in self.device_buttons(i) {
+                        b.top += rise;
+                        b.bottom += rise;
+                        let lit = focus && k == self.device_segment(i, Some(self.key_segment))
+                            || self.hover_segment == Some((pages + i, k));
+                        let fill = if lit { ui::mix(p.card, p.accent, 0.14) } else { p.band };
+                        ui::rounded(dc, b, d(6.), d(1.), fade(fill), fade(p.stroke));
+                        if k == MORE {
+                            t.icon(dc, word, b, 14., fade(p.text));
+                        } else {
+                            t.text(dc, word, b, 13., 500, fade(p.text), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                        }
                     }
                 }
                 Row::Action { button, confirm, .. } => {
@@ -766,6 +1011,21 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         WM_KEYDOWN => {
             if with(|s| s.key(VIRTUAL_KEY(w.0 as u16))) == Some(true) {
                 return LRESULT(0);
+            }
+        }
+        // The rename field: saved when it loses focus; drawn in the card's colours.
+        WM_COMMAND if (w.0 & 0xffff) as i32 == RENAME && ((w.0 >> 16) & 0xffff) as u32 == EN_KILLFOCUS => {
+            with(|s| s.finish_rename(true));
+            return LRESULT(0);
+        }
+        WM_CTLCOLOREDIT => {
+            if let Some(brush) = with(|s| unsafe {
+                let dc = HDC(w.0 as *mut _);
+                SetTextColor(dc, s.theme.palette.text);
+                SetBkColor(dc, s.theme.palette.card);
+                s.theme.field
+            }) {
+                return LRESULT(brush.0 as isize);
             }
         }
         WM_TIMER => {

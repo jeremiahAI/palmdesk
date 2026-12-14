@@ -405,6 +405,7 @@ All optional fields omitted when `nil` (`SP/Remote.swift:208-240`, `AND/protocol
 | `"pairingRequired"` | — | **No** | `"<name> now asks devices to pair. Pair this device again."` |
 | `"remoteOff"` | — | Only if `homeOf(mac) != null` (on LAN) | `"Remote Access is off on <name>."` |
 | `"internetOff"` | — | Only if `homeOf(mac) != null` (on LAN) | `"<name> no longer takes connections from the internet."` |
+| `"disconnected"` (a host's Disconnect: the device stays paired) | — | **No** (`reconnect: false`, by the generic branch below) | the host's `message`: `"<name> ended this session. Tap it to connect again."` |
 | `"update"`, `"restarting"`, or any other string | — | `g.reconnect == true` | `SafeText.label(g.message, 300)` or `"<name> ended the session."` |
 
 - **Swift vs. Kotlin diff:** Swift defines named constants `"update"` and `"restarting"` (`SP/Remote.swift:235-239`); Android handles both via the generic `else` branch, which honors `message` and `reconnect == true` identically. Always include `message` and explicit `reconnect` (`false` for `"update"`, `true` for `"restarting"`).

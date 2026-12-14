@@ -107,6 +107,8 @@ pub struct Host {
     pub events: broadcast::Sender<Message>,
     pub state: Mutex<HashMap<String, Message>>,
     pub connected: Mutex<HashMap<usize, String>>,
+    /// Sessions Disconnect ended: each says goodbye "disconnected" at its next turn and closes.
+    dismissed: Mutex<std::collections::HashSet<usize>>,
     pub input_counts: Mutex<HashMap<usize, u64>>,
     controls: Mutex<HashMap<usize, (String, tokio::sync::mpsc::Sender<Message>)>>,
     #[cfg(windows)]
@@ -189,6 +191,7 @@ impl Host {
             events: broadcast::channel(64).0,
             state: Mutex::new(HashMap::new()),
             connected: Mutex::new(HashMap::new()),
+            dismissed: Mutex::new(std::collections::HashSet::new()),
             input_counts: Mutex::new(HashMap::new()),
             controls: Mutex::new(HashMap::new()),
             #[cfg(windows)]
@@ -259,6 +262,52 @@ impl Host {
         self.closing.send_modify(|n| *n += 1);
         tracing::info!("paired device removed");
         Ok(())
+    }
+    /// Settings' Rename: this PC's own name for a paired device, cleaned as a pairing's name is.
+    pub fn rename_device(&self, fingerprint: &str, name: &str) -> Result<()> {
+        let name = pairing::safe_text(name, 64);
+        ensure!(!name.is_empty(), "Type a name for this device");
+        let mut identity = self.identity.lock().unwrap();
+        let previous = identity.devices.clone();
+        let Some(device) = identity.devices.iter_mut().find(|d| d.fingerprint == fingerprint) else {
+            anyhow::bail!("This device is no longer paired");
+        };
+        device.name = name;
+        if let Err(e) = identity.save_devices() {
+            identity.devices = previous;
+            return Err(e);
+        }
+        tracing::info!("paired device renamed");
+        Ok(())
+    }
+    /// Settings' Disconnect: every session of this paired device ends with goodbye "disconnected" (no reconnect by
+    /// itself); it stays paired. Returns how many sessions it had.
+    pub fn disconnect_device(&self, fingerprint: &str) -> usize {
+        let ids: Vec<usize> =
+            self.controls.lock().unwrap().iter().filter(|(_, (k, _))| k == fingerprint).map(|(id, _)| *id).collect();
+        self.dismissed.lock().unwrap().extend(ids.iter().copied());
+        if !ids.is_empty() {
+            self.closing.send_modify(|n| *n += 1);
+        }
+        tracing::info!(sessions = ids.len(), "paired device disconnected");
+        ids.len()
+    }
+    /// The paired keys with a session now.
+    pub fn connected_keys(&self) -> std::collections::HashSet<String> {
+        self.controls.lock().unwrap().values().map(|(k, _)| k.clone()).collect()
+    }
+    /// What every connected device watches: a window's title, "Desktop", or `None` before one is chosen.
+    pub fn watching(&self) -> Option<String> {
+        match self.desired.lock().unwrap().source {
+            StreamSource::Window { id } => Some(
+                self.catalog.borrow().iter().find(|w| w.id == id).map_or_else(|| "a window".into(), |w| w.title.clone()),
+            ),
+            StreamSource::Desktop {} => Some("Desktop".into()),
+            StreamSource::None {} => None,
+        }
+    }
+    fn dismissed(&self, session: usize) -> bool {
+        self.dismissed.lock().unwrap().contains(&session)
     }
     pub fn publish(&self, key: &str, message: Message) {
         if message.payload.len() > crate::stage2::CONTROL_CAP {
@@ -1222,6 +1271,17 @@ async fn drain_peer(reader: &mut (impl tokio::io::AsyncRead + Unpin)) {
     .await;
 }
 
+/// Settings' Disconnect: Android and Apple devices show `message` for a reason they do not know, and wait for a tap.
+fn disconnected_message(host_name: &str) -> Result<Message> {
+    Message::json(
+        kind::GOODBYE,
+        &Goodbye {
+            reason: "disconnected".into(),
+            message: Some(format!("{host_name} ended this session. Tap it to connect again.")),
+            reconnect: false,
+        },
+    )
+}
 fn goodbye_message(revoked: bool) -> Result<Message> {
     Message::json(
         kind::GOODBYE,
@@ -1254,6 +1314,7 @@ impl Drop for SessionGuard {
             self.host.state.lock().unwrap().remove("focus");
         }
         self.host.connected.lock().unwrap().remove(&self.id);
+        self.host.dismissed.lock().unwrap().remove(&self.id);
         self.host.input_counts.lock().unwrap().remove(&self.id);
         self.host.controls.lock().unwrap().remove(&self.id);
         if let Some(files) = self.host.files.get() {
@@ -1553,6 +1614,11 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
                     return Ok::<_,anyhow::Error>(());
                 },
                 _=closing.changed()=>{
+                    if host.dismissed(id) {
+                        queue_control(&control, disconnected_message(&host.name)?).await?;
+                        tracing::info!(session=id, reason="disconnected", "session closing");
+                        return Ok::<_,anyhow::Error>(());
+                    }
                     let revoked=!host.identity.lock().unwrap().paired(&fp);
                     if revoked || host.shutdown.load(Ordering::Acquire) {
                         queue_control(&control, goodbye_message(revoked)?).await?;
@@ -1560,6 +1626,12 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
                     }
                 },
                 _=upkeep.tick()=>{
+                    // A Disconnect between this session's registration and its subscribing to `closing` set no change it saw.
+                    if host.dismissed(id) {
+                        queue_control(&control, disconnected_message(&host.name)?).await?;
+                        tracing::info!(session=id, reason="disconnected", "session closing");
+                        return Ok::<_,anyhow::Error>(());
+                    }
                     let revoked=!host.identity.lock().unwrap().paired(&fp);
                     if revoked || host.shutdown.load(Ordering::Acquire) {
                         queue_control(&control, goodbye_message(revoked)?).await?;
@@ -2169,6 +2241,62 @@ mod tests {
         task.await.unwrap().unwrap();
         assert!(!host.has_sessions());
         assert_eq!(host.desired.lock().unwrap().source, StreamSource::None {});
+    }
+    /// Settings › Privacy's Disconnect ends one device's session with its own goodbye and keeps it paired.
+    #[tokio::test]
+    #[cfg_attr(
+        windows,
+        ignore = "run_session needs the input worker, which unit tests don't start on Windows"
+    )]
+    async fn disconnect_ends_one_session_with_a_notice_and_keeps_the_pairing() {
+        use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+        let host_dir = tempfile::tempdir().unwrap();
+        let device_dir = tempfile::tempdir().unwrap();
+        let mut identity = identity::load(host_dir.path()).unwrap();
+        let device = identity::load(device_dir.path()).unwrap();
+        let key = identity::encode(&device.fingerprint);
+        identity.add_device(&device.fingerprint, "Tablet".into(), None).unwrap();
+        let server_config = tls::config(&identity).unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(CertificateDer::from(identity.certificate.clone())).unwrap();
+        let host = Host::new(identity, "my-pc".into());
+        let mut client_config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_client_auth_cert(
+            vec![CertificateDer::from(device.certificate)],
+            PrivatePkcs8KeyDer::from(device.private_key).into(),
+        )
+        .unwrap();
+        client_config.alpn_protocols = vec![b"sill/1".to_vec()];
+        let (server_io, client_io) = tokio::io::duplex(64 * 1024);
+        let server_host = host.clone();
+        let task = tokio::spawn(async move {
+            let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
+            run_session(server_host, tls, device.fingerprint).await
+        });
+        let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
+            .connect("sill".try_into().unwrap(), client_io)
+            .await
+            .unwrap();
+        Message::json(kind::HELLO, &serde_json::json!({"appVersion":"0.6.2","build":"8","protocol":1,"device":"Tablet"})).unwrap().write(&mut client).await.unwrap();
+        next_kind(&mut client, kind::HOST_SETTINGS).await;
+        assert!(host.connected_keys().contains(&key));
+        assert_eq!(host.disconnect_device("not-paired"), 0);
+        assert_eq!(host.disconnect_device(&key), 1);
+        let goodbye: Goodbye = serde_json::from_slice(&next_kind(&mut client, kind::GOODBYE).await.payload).unwrap();
+        assert_eq!(goodbye.reason, "disconnected");
+        assert!(!goodbye.reconnect);
+        assert_eq!(goodbye.message.as_deref(), Some("my-pc ended this session. Tap it to connect again."));
+        assert!(Message::read(&mut client, 4 << 20).await.is_err());
+        task.await.unwrap().unwrap();
+        assert!(!host.has_sessions());
+        assert!(host.connected_keys().is_empty());
+        assert!(host.identity.lock().unwrap().devices.iter().any(|d| d.fingerprint == key));
+        assert!(host.dismissed.lock().unwrap().is_empty());
     }
     /// A device sends a file to the PC over the real session: TLS, framing, the hub, the store, the lock.
     #[tokio::test]

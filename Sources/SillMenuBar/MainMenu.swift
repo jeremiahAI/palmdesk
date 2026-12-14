@@ -104,6 +104,10 @@ enum MainMenu {
             .keyEquivalentModifierMask = [.command, .shift]   // not ⌥⌘M: that is Minimize All
         stream.addItem(withTitle: "Host Sends Audio", action: #selector(AppDelegate.toggleHostSendsAudio(_:)), keyEquivalent: "")
         stream.addItem(.separator())
+        // The host's stream settings, as a phone's Settings panel sets them (the toolbar's popover). No key
+        // equivalent: ⌘-keys belong to the remote screen.
+        stream.addItem(withTitle: "Stream Settings…", action: #selector(AppDelegate.toggleStreamSettings(_:)), keyEquivalent: "")
+        stream.addItem(.separator())
         // The clipboard, for every host: on unless turned off, images off unless turned on (the phones' switches).
         stream.addItem(withTitle: "Share Clipboard", action: #selector(AppDelegate.toggleShareClipboard(_:)), keyEquivalent: "")
         stream.addItem(withTitle: "Include Images", action: #selector(AppDelegate.toggleIncludeImages(_:)), keyEquivalent: "")

@@ -1435,6 +1435,13 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
             _=closing.changed()=>{if host.shutdown.load(Ordering::Acquire) {break;} None},
             _=maintenance.tick()=>{
                 if host.shutdown.load(Ordering::Acquire) { break; }
+                {
+                    let mut pairing = host.pairing.lock().unwrap();
+                    if pairing.as_ref().is_some_and(|w| w.expired(Instant::now())) {
+                        *pairing = None;
+                        tracing::info!(reason = "expired", "pairing ended");
+                    }
+                }
                 let mut id=host.identity.lock().unwrap();
                 match Identity::read_devices(&id.directory) {Ok(devices)=>id.devices=devices,Err(e)=>tracing::warn!("devices reload: {e:#}")}
                 let request=id.directory.join("pair.request");
@@ -1547,7 +1554,9 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
                                     answer = PairResult::failure("closed");
                                 }
                             }
-                            log_pair_result(&answer);
+                            if log_pair_result(&answer) {
+                                *pairing = None;
+                            }
                             answer
                         };
                         tokio::time::timeout(
@@ -1627,15 +1636,18 @@ impl Drop for Arrival {
         self.host.depart(self.id, self.departure);
     }
 }
-/// Whether pairing ended, by a paired device or a closed window, or one attempt was refused; only the outcome.
-fn log_pair_result(answer: &PairResult) {
+/// Logs only the outcome of one pairing attempt; true when it ended the open window (a device paired, five wrong
+/// codes, or the five minutes were up).
+fn log_pair_result(answer: &PairResult) -> bool {
     match (answer.ok, answer.reason.as_deref()) {
         (true, _) => tracing::info!("pairing ended: device paired"),
-        (false, Some(reason @ ("closed" | "expired" | "stopped"))) => {
-            tracing::info!(reason, "pairing ended")
+        (false, Some(reason @ ("expired" | "stopped"))) => tracing::info!(reason, "pairing ended"),
+        (false, reason) => {
+            tracing::info!(reason = reason.unwrap_or("unknown"), "pairing attempt refused");
+            return false;
         }
-        (false, reason) => tracing::info!(reason = reason.unwrap_or("unknown"), "pairing attempt refused"),
     }
+    true
 }
 /// Opens pairing and leaves its text in `pairing.dat` for the `pair` command that asked; returns the text.
 pub fn write_pairing_response(host: &Host) -> Result<String> {
@@ -2190,6 +2202,17 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_pairing_window_ends_on_a_paired_device_five_wrong_codes_or_expiry_only() {
+        let paired = PairResult { ok: true, ..PairResult::default() };
+        assert!(log_pair_result(&paired));
+        for reason in ["expired", "stopped"] {
+            assert!(log_pair_result(&PairResult::failure(reason)), "{reason}");
+        }
+        for reason in ["code", "busy", "closed"] {
+            assert!(!log_pair_result(&PairResult::failure(reason)), "{reason}");
+        }
+    }
     fn batch(key: bool) -> Vec<Message> {
         let mut m = Message::new(kind::FRAME, vec![1]);
         m.keyframe = key;

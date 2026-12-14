@@ -1,5 +1,14 @@
 package me.saffer.sill.android.ui
 
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import me.saffer.sill.android.ui.input.KeyboardSlide
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.activity.compose.BackHandler
@@ -152,11 +161,13 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
     LaunchedEffect(client.active) { sink?.forgetTyped() }
     DisposableEffect(Unit) { onDispose { client.onCaretMayMove = null } }
     var keyboardWanted by remember { mutableStateOf(false) }
+    /** Full screen's keys strip asked for by its button, where it does not fit by itself (a phone sideways). */
+    var keysAsked by remember { mutableStateOf(false) }
     // The keyboard the Mac's focus brought up (kind 64), which focus leaving the field puts away again;
     // one the person brought up stays until they put it away.
     var keyboardByFocus by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
-    LaunchedEffect(imeVisible) { if (!imeVisible) { keyboardWanted = false; keyboardByFocus = false } }
+    LaunchedEffect(imeVisible) { if (!imeVisible) { keyboardWanted = false; keyboardByFocus = false; keysAsked = false } }
     // A panel takes the keyboard (HardwareKeyboardPolicy's takers): its keys reach nothing on the Mac, and
     // Esc falls through to Back, which closes it. Once it closes, hardware keys go to the Mac again.
     LaunchedEffect(overlay, sink) {
@@ -254,14 +265,14 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // Full screen: esc, tab, the modifiers and the arrows on top of the keyboard, where they fit; the
         // picture slides above them too.
         val imePx = WindowInsets.ime.getBottom(density)
-        val stripPx = with(density) { 52.dp.roundToPx() }
-        val keysOnKeyboard = fullScreen && imeVisible &&
-            KeyboardSlide.keysStripFits(constraints.maxHeight.toDouble(), imePx.toDouble(), stripPx.toDouble())
+        val stripPx = with(density) { KEY_STRIP.roundToPx() }
+        val stripFits = KeyboardSlide.keysStripFits(constraints.maxHeight.toDouble(), imePx.toDouble(), stripPx.toDouble())
+        val keysOnKeyboard = fullScreen && imeVisible && (stripFits || keysAsked)
         val keyboardPx = if (imeVisible && !fits) imePx + (if (keysOnKeyboard) stripPx else 0) else 0
         when {
             fullScreen -> StreamPicture(client,
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)
-                    .then(if (imeVisible && fits) Modifier.imePadding().padding(bottom = if (keysOnKeyboard) 52.dp else 0.dp) else Modifier)
+                    .then(if (imeVisible && fits) Modifier.imePadding().padding(bottom = if (keysOnKeyboard) KEY_STRIP else 0.dp) else Modifier)
                     .semantics {
                         contentDescription = "${client.macName}’s picture. Sill’s controls are hidden."
                         onClick("Show Controls") { onFullScreen(false); true }
@@ -335,7 +346,18 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         if (keysOnKeyboard) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().background(SillColors.bar)
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
-                KeyRow(client, latch, full = true, onKeyboard = { toggleKeyboard() }, keyboardUp = true)
+                KeyStrip(client, latch, onKeyboard = { toggleKeyboard() }, onClose = if (stripFits) null else ({ keysAsked = false }))
+            }
+        } else if (fullScreen && imeVisible) {
+            // No room for the strip: a button for it on the keyboard's top right.
+            Box(Modifier.align(Alignment.BottomEnd).imePadding()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(end = 12.dp, bottom = 8.dp).size(44.dp).clip(CircleShape)
+                .background(Color(0xE6202226)).border(1.dp, Color(0x33FFFFFF), CircleShape)
+                .clickable(onClickLabel = "Show esc, tab, the modifiers and the arrows") { keysAsked = true }
+                .semantics { contentDescription = "Keys" },
+                contentAlignment = Alignment.Center) {
+                Text("⌘", fontSize = 18.sp, color = Color.White)
             }
         }
 
@@ -702,6 +724,65 @@ private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: 
             CapIcon(Icons.Filled.Keyboard, if (keyboardUp) "Hide the keyboard" else "Show the keyboard", lit = keyboardUp, onClick = onKeyboard)
             if (client.active == StreamSource.Desktop) CapIcon(Icons.Filled.Search, "Spotlight") { client.press(Keys.SPACE, KeyMods.COMMAND); latch.spend() }
         }
+    }
+}
+
+private val KEY_STRIP = 56.dp
+
+/**
+ * Full screen's keys on top of the keyboard: esc and tab, the four modifiers, the four arrows, in groups,
+ * each cap at least 48 dp wide with room around it; on a narrow phone the row scrolls sideways, its far
+ * edge fading to say there is more. `onClose`, where the strip was asked for by its button, puts it away.
+ */
+@Composable
+private fun KeyStrip(client: SillClient, latch: Latch, onKeyboard: () -> Unit, onClose: (() -> Unit)?) {
+    val scroll = rememberScrollState()
+    Row(
+        Modifier.fillMaxWidth().height(KEY_STRIP)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                if (scroll.value < scroll.maxValue) {
+                    val fade = 32.dp.toPx()
+                    drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                        topLeft = Offset(size.width - fade, 0f), blendMode = BlendMode.DstIn)
+                }
+            }
+            .horizontalScroll(scroll).padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val press = { key: Int -> { client.press(key, latch.mods); latch.spend() } }
+        StripCap("esc", onClick = press(Keys.ESCAPE))
+        StripCap("tab", onClick = press(Keys.TAB))
+        Spacer(Modifier.width(6.dp))
+        StripCap("ctrl", lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
+        StripCap("opt", lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
+        StripCap("cmd", lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
+        StripCap("shift", lit = latch.mods and KeyMods.SHIFT != 0L) { latch.toggle(KeyMods.SHIFT) }
+        Spacer(Modifier.width(6.dp))
+        StripCap(icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft, label = "Left", onClick = press(Keys.LEFT))
+        StripCap(icon = Icons.Filled.KeyboardArrowDown, label = "Down", onClick = press(Keys.DOWN))
+        StripCap(icon = Icons.Filled.KeyboardArrowUp, label = "Up", onClick = press(Keys.UP))
+        StripCap(icon = Icons.AutoMirrored.Filled.KeyboardArrowRight, label = "Right", onClick = press(Keys.RIGHT))
+        Spacer(Modifier.width(6.dp))
+        StripCap(icon = Icons.Filled.Keyboard, label = "Hide the keyboard", lit = true, onClick = onKeyboard)
+        if (onClose != null) {
+            StripCap(icon = Icons.Filled.Close, label = "Hide the keys", onClick = onClose)
+        }
+    }
+}
+
+@Composable
+private fun StripCap(label: String, icon: ImageVector? = null, lit: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.widthIn(min = 48.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp))
+            .background(if (lit) SillColors.accent else SillColors.surfaceHigh).clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val tint = if (lit) Color(0xFF0B1A3D) else Color.White
+        if (icon != null) Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp))
+        else Text(label, fontSize = 15.sp, color = tint, fontWeight = FontWeight.Medium)
     }
 }
 

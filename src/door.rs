@@ -47,6 +47,15 @@ pub fn origin(ip: IpAddr) -> Origin {
     }
 }
 
+/// `origin`, knowing this PC's own addresses: a global IPv6 address in the same /64 as one of them is a
+/// device on this PC's own network (native IPv6 at home), so it is home, as the away quality counts it.
+pub fn origin_from(ip: IpAddr, own: &[IpAddr]) -> Origin {
+    match origin(ip) {
+        Origin::Internet if !crate::privacy::is_away_from(ip, own) => Origin::Home,
+        o => o,
+    }
+}
+
 /// The door's switches, as `app.json` keeps them (camelCase, beside the app's other settings).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -191,6 +200,15 @@ mod tests {
         for internet in ["8.8.8.8", "100.128.0.1", "100.63.0.1", "2001:4860::8888"] {
             assert_eq!(origin(ip(internet)), Origin::Internet, "{internet}");
         }
+    }
+
+    #[test]
+    fn a_global_ipv6_on_this_pcs_own_network_is_home() {
+        let own = [ip("192.168.1.20"), ip("2001:db8:1:2::20")];
+        assert_eq!(origin_from(ip("2001:db8:1:2::9"), &own), Origin::Home);
+        assert_eq!(origin_from(ip("2001:db8:1:3::9"), &own), Origin::Internet);
+        assert_eq!(origin_from(ip("100.101.102.103"), &own), Origin::Vpn);
+        assert_eq!(origin_from(ip("8.8.8.8"), &own), Origin::Internet);
     }
 
     #[test]

@@ -1453,7 +1453,8 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
             }
         };
         // Before TLS, so a source the door doesn't serve gets no byte.
-        let origin = crate::door::origin(address.ip());
+        let own: Vec<std::net::IpAddr> = if_addrs::get_if_addrs().unwrap_or_default().iter().map(|a| a.ip()).collect();
+        let origin = crate::door::origin_from(address.ip(), &own);
         if !host.door_config().admits(origin) {
             tracing::info!(peer=%address, ?origin, "connection refused: Remote access or internet access is off");
             continue;
@@ -1853,7 +1854,8 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     peer: std::net::IpAddr,
     was_paired: bool,
 ) -> Result<()> {
-    let origin = crate::door::origin(peer);
+    let own: Vec<std::net::IpAddr> = if_addrs::get_if_addrs().unwrap_or_default().iter().map(|a| a.ip()).collect();
+    let origin = crate::door::origin_from(peer, &own);
     let hello = tokio::time::timeout(
         Duration::from_secs(4),
         Message::read(&mut stream, wire::CLIENT_CAP),
@@ -1861,7 +1863,6 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     .await??;
     ensure!(hello.kind == kind::HELLO, "expected HELLO");
     let hello: Hello = serde_json::from_slice(&hello.payload)?;
-    let own: Vec<std::net::IpAddr> = if_addrs::get_if_addrs().unwrap_or_default().iter().map(|a| a.ip()).collect();
     let away = crate::privacy::is_away_from(peer, &own);
     tracing::info!(device=?hello.device, platform=?hello.platform, keys=?hello.keys, away, "session started");
     let id = host.next_session.fetch_add(1, Ordering::Relaxed);

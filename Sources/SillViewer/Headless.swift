@@ -3,7 +3,7 @@ import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 import QuartzCore
-import SillClientCore
+@_spi(iOSApp) import SillClientCore
 import SillViewerKit
 import StreamProtocol
 
@@ -57,6 +57,12 @@ enum Headless {
         }
         client.onParameterSets = { sets in DispatchQueue.main.async { decoder.apply(sets) } }
         client.onFrame = { data,key in DispatchQueue.main.async { decoder.enqueue(data,keyframe: key) } }
+        // The Mac viewer's sound and clipboard (ViewerSync): --mute-at / --unmute-at seconds after connecting,
+        // --copy TEXT put on this viewer's pasteboard and sent as its window would, --stay for all of --seconds.
+        let muteAt = value("--mute-at").flatMap(Double.init), unmuteAt = value("--unmute-at").flatMap(Double.init)
+        let copy = value("--copy"), stay = args.contains("--stay")
+        let muteStore = SoundMuteStore(defaults: UserDefaults(suiteName: "SillViewer.headless")!)
+        var muted = false, unmuted = false, copied = false, lastNote: String?, nextLook = 0.0
         if let code = value("--code") { client.pair(code: code,address: host) }
         else { try client.connect(address: host) }
         while CACurrentMediaTime()-start < seconds {
@@ -69,6 +75,19 @@ enum Headless {
                 client.selectSource(source)
                 nextEvent = now + (script.first?.delay ?? 0)
             }
+            if let connected {
+                let since = (now-start) - connected/1000
+                if let muteAt, !muted, since >= muteAt { muted = true; client.setMuted(true, host: "headless", store: muteStore) }
+                if let unmuteAt, !unmuted, since >= unmuteAt { unmuted = true; client.setMuted(false, host: "headless", store: muteStore) }
+                if let copy, !copied, client.state.hostTakesClipboard, since >= 1 {
+                    copied = true
+                    Platform.Pasteboard.general.setItems([["public.utf8-plain-text": copy]], options: [:])
+                    client.clipboardMayHaveChanged()
+                }
+            }
+            // As the stream window looks once a second while it is key: a host's copy written here never goes back.
+            if stay && copied && now >= nextLook { nextLook = now + 1; client.clipboardMayHaveChanged() }
+            if let note = client.state.clipboardNote?.text, note != lastNote { lastNote = note; print("clipboard note: \(note)") }
             if requested && scriptIndex < script.count && now >= nextEvent {
                 client.sendInput(script[scriptIndex].event); scriptIndex += 1
                 if scriptIndex < script.count { nextEvent = now + script[scriptIndex].delay }
@@ -84,9 +103,10 @@ enum Headless {
                 }
             }
             if inputFenceFailed { throw Failure("input receipt fence timed out") }
-            if frameCount >= target && scriptIndex == script.count && inputFenceComplete { break }
+            if frameCount >= target && scriptIndex == script.count && inputFenceComplete && !stay { break }
         }
         defer { client.disconnect() }
+        if copy != nil || stay { print("clipboard: viewer pasteboard holds \(Platform.Pasteboard.general.string.map { "\"\($0)\"" } ?? "nothing")") }
         guard let connected, let first, frameCount >= target, scriptIndex == script.count, inputFenceComplete, let last else { throw Failure("timed out: \(frameCount)/\(target) frames, \(scriptIndex)/\(script.count) inputs") }
         if let path = value("--png") {
             let ci = CIImage(cvPixelBuffer: last)

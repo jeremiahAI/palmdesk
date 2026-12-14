@@ -91,6 +91,16 @@ enum MainMenu {
         stream.addItem(withTitle: "Exact Keys", action: #selector(AppDelegate.toggleExactKeys(_:)), keyEquivalent: "")
         stream.addItem(withTitle: "Capture Keyboard", action: #selector(AppDelegate.toggleCaptureKeyboard(_:)), keyEquivalent: "")
         stream.addItem(.separator())
+        // The host's sound: this window's Mute, and the host's own Send Audio (for every device).
+        stream.addItem(withTitle: "Mute", action: #selector(AppDelegate.toggleMute(_:)), keyEquivalent: "m")
+            .keyEquivalentModifierMask = [.command, .shift]   // not ⌥⌘M: that is Minimize All
+        stream.addItem(withTitle: "Host Sends Audio", action: #selector(AppDelegate.toggleHostSendsAudio(_:)), keyEquivalent: "")
+        stream.addItem(.separator())
+        // The clipboard, for every host: on unless turned off, images off unless turned on (the phones' switches).
+        stream.addItem(withTitle: "Share Clipboard", action: #selector(AppDelegate.toggleShareClipboard(_:)), keyEquivalent: "")
+        stream.addItem(withTitle: "Include Images", action: #selector(AppDelegate.toggleIncludeImages(_:)), keyEquivalent: "")
+            .indentationLevel = 1
+        stream.addItem(.separator())
         stream.addItem(withTitle: "Disconnect", action: #selector(AppDelegate.disconnectViewer(_:)), keyEquivalent: "")
 
         let hosting = submenu(in: main, title: "Hosting")

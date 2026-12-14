@@ -8,6 +8,7 @@ import me.saffer.sill.android.net.ConnectionList.Style
 import me.saffer.sill.android.net.HomeMac
 import me.saffer.sill.android.net.SavedMac
 import me.saffer.sill.android.net.SavedMacs
+import me.saffer.sill.android.protocol.MacAddress
 import me.saffer.sill.android.ui.macEntries
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -189,5 +190,55 @@ class ConnectionListTest {
         val revoked = macEntries(listOf(m3.copy(revoked = true)), emptyList()).single()
         assertEquals("Removed this device. Pair it again.", revoked.word)
         assertEquals("Remote", macEntries(listOf(m3.copy(typedAddresses = listOf("203.0.113.5:7455"))), emptyList()).single().word)
+    }
+
+    // MARK: One Mac, one record
+
+    private val tsV4 = MacAddress("100.101.102.103", null, "vpn", "tailscale")
+    private val tsV6 = MacAddress("fd7a:115c:a1e0::1234:5678", null, "vpn", "tailscale")
+    private val lan = MacAddress("192.168.1.20", null, "lan", "en0")
+
+    private fun record(id: String, key: Int, name: String = "MacBook Pro", addresses: List<MacAddress> = listOf(tsV4, tsV6, lan),
+                       typed: List<String> = emptyList(), paired: Double = 1.0, connected: Double? = null, port: Int = 7455) = SavedMac(
+        macID = id, fingerprint = ByteArray(32) { key.toByte() }, name = name, recognitionKey = null, remotePort = port,
+        addresses = addresses, typedAddresses = typed, infoIssuedAt = 0.0, lastWorked = null, pairedAt = paired, lastConnectedAt = connected,
+    )
+
+    @Test fun oneMacUnderTwoKeysIsTheSameNameAndATailscaleAddressInCommon() {
+        val a = record("A", 1)
+        assertTrue(C.sameMacRekeyed(a, record("B", 2, addresses = listOf(tsV6))))
+        assertTrue("the name in another case, with spaces", C.sameMacRekeyed(a, record("B", 2, name = " macbook pro ")))
+        assertTrue("a record just paired has only the address it dialed",
+            C.sameMacRekeyed(a, record("B", 2, addresses = emptyList(), typed = listOf("100.101.102.103:7455"))))
+        assertTrue("a bracketed IPv6 typed", C.sameMacRekeyed(a, record("B", 2, addresses = emptyList(), typed = listOf("[FD7A:115C:A1E0::1234:5678]:7455"))))
+        assertFalse("the same key is the same record, never a duplicate", C.sameMacRekeyed(a, record("B", 1)))
+        assertFalse("another name", C.sameMacRekeyed(a, record("B", 2, name = "Mac mini")))
+        assertFalse("only a LAN address in common: two Macs of one name on one Wi-Fi",
+            C.sameMacRekeyed(record("A", 1, addresses = listOf(lan)), record("B", 2, addresses = listOf(lan))))
+        assertFalse("a Tailscale-range address the Mac lists as LAN is not its VPN one",
+            C.sameMacRekeyed(record("A", 1, addresses = listOf(tsV4.copy(kind = "lan"))), record("B", 2, addresses = listOf(tsV4.copy(kind = "lan")))))
+        assertFalse("a second host on the same Mac, on another port", C.sameMacRekeyed(a, record("B", 2, port = 7465)))
+        assertFalse("another Tailscale machine", C.sameMacRekeyed(a, record("B", 2, addresses = listOf(MacAddress("100.64.0.9", null, "vpn", "tailscale")))))
+    }
+
+    @Test fun aPairingRetiresTheMacsOlderKeysOnly() {
+        val paired = record("NEW", 9, addresses = emptyList(), typed = listOf("100.101.102.103:7455"), paired = 50.0)
+        val saved = listOf(paired, record("OLD1", 1, connected = 40.0), record("OLD2", 2), record("MINI", 3, name = "Mac mini"),
+            record("OTHER", 4, addresses = listOf(lan)))
+        assertEquals(mapOf("OLD1" to "NEW", "OLD2" to "NEW"), C.retiredBy(paired, saved))
+        assertEquals(emptyMap<String, String>(), C.retiredBy(paired, listOf(paired)))
+    }
+
+    @Test fun aLaunchKeepsEachMacsRecordLastProvenItsOwn() {
+        // The tablet's three MacBook Pro records: paired 7–9 Dec, only the current key reached 13 Dec.
+        val current = record("6SFM", 3, paired = 9.0, connected = 13.0)
+        val saved = listOf(record("OLD1", 1, paired = 7.0, connected = 8.0), current, record("OLD2", 2, paired = 8.0, connected = 9.0),
+            record("MINI", 4, name = "Mac mini", connected = 1.0))
+        assertEquals(mapOf("OLD1" to "6SFM", "OLD2" to "6SFM"), C.duplicatesToRetire(saved))
+        assertEquals("one record a Mac: nothing to do", emptyMap<String, String>(), C.duplicatesToRetire(listOf(current, saved[3])))
+        assertEquals("a pairing counts as proof: never connected since, it still wins over an older connection",
+            mapOf("OLD1" to "NEW"), C.duplicatesToRetire(listOf(record("OLD1", 1, connected = 8.0), record("NEW", 9, paired = 10.0))))
+        val tie = C.duplicatesToRetire(listOf(record("B", 2, paired = 5.0), record("A", 1, paired = 5.0)))
+        assertEquals("a tie is broken the same way on every launch", mapOf("B" to "A"), tie)
     }
 }

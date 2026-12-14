@@ -103,6 +103,9 @@ class SavedMacs(context: Context) {
     fun remove(macID: String) = save(all().filter { it.macID != macID })
 
     @Synchronized
+    fun removeAll(macIDs: Set<String>) { if (macIDs.isNotEmpty()) save(all().filter { it.macID !in macIDs }) }
+
+    @Synchronized
     fun clear() = save(emptyList())
 
     /**

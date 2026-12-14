@@ -80,8 +80,11 @@ fun ConnectScreen(client: SillClient) {
     // A Mac forgotten anywhere (here, a DEBUG extra, a re-pairing) leaves no group and no picture behind.
     val savedIDs = client.savedMacs.map { it.macID }.toSet()
     LaunchedEffect(savedIDs) {
-        val kept = ConnectionList.keepingSaved(groups, savedIDs)
-        if (kept != groups) { groups = kept; prefs.groups = kept }
+        // From the store, not this screen's copy: a retired record's group may just have moved to the Mac's newer one.
+        val stored = prefs.groups
+        val kept = ConnectionList.keepingSaved(stored, savedIDs)
+        if (kept != groups) groups = kept
+        if (kept != stored) prefs.groups = kept
         MacSnapshots.prune(context, savedIDs)
     }
 

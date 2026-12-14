@@ -188,6 +188,57 @@ object ConnectionList {
         return next
     }
 
+    // MARK: One Mac, one record
+
+    /**
+     * The Tailscale addresses a saved record names: the Mac's own listed as `vpn`, and any typed or
+     * dialed one in Tailscale's ranges (a record just paired has only what was dialed until the Mac's
+     * kind 18 lists its addresses). Lowercased, IPv6 without brackets.
+     */
+    fun tailscaleHosts(mac: SavedMac): Set<String> {
+        val listed = mac.addresses.filter { it.kind == "vpn" }.map { it.host }
+        val typed = mac.typedAddresses.mapNotNull { Endpoint.parse(it, mac.remotePort)?.host }.filter(Endpoint::isTailscale)
+        return (listed + typed).map { it.trim().removePrefix("[").removeSuffix("]").lowercase() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    /**
+     * Whether two saved records are one Mac under two keys: the same name, a Tailscale address in
+     * common, and different fingerprints. A Mac whose key was made again (reinstalled, or a build that
+     * keeps its key elsewhere) can never be reached by the old record's pin, so it is only a dead tile.
+     * Tailscale gives each machine its own addresses, so a shared one is the same machine; two Macs
+     * with one name on a LAN share none and both stay. A second host on the same machine (a test host
+     * on another port) is its own and stays too.
+     */
+    fun sameMacRekeyed(a: SavedMac, b: SavedMac): Boolean {
+        if (a.fingerprint.contentEquals(b.fingerprint) || a.remotePort != b.remotePort) return false
+        if (!a.name.trim().equals(b.name.trim(), ignoreCase = true)) return false
+        return tailscaleHosts(a).any { it in tailscaleHosts(b) }
+    }
+
+    /**
+     * The records `keep` retires, now that it is proven the Mac's (paired with, or its signed kind 18
+     * read): every other record of the same Mac under an older key. Mac ID retired → `keep`'s.
+     */
+    fun retiredBy(keep: SavedMac, saved: List<SavedMac>): Map<String, String> =
+        saved.filter { it.macID != keep.macID && sameMacRekeyed(keep, it) }.associate { it.macID to keep.macID }
+
+    /**
+     * A launch's cleanup of the records an earlier build left: of each Mac's records the one last
+     * proven its (the latest of its last connection and its pairing) stays, the others go. Mac ID
+     * retired → the Mac ID kept.
+     */
+    fun duplicatesToRetire(saved: List<SavedMac>): Map<String, String> {
+        val newestFirst = saved.sortedWith(
+            compareByDescending<SavedMac> { maxOf(it.lastConnectedAt ?: 0.0, it.pairedAt) }.thenBy { it.macID })
+        val kept = mutableListOf<SavedMac>()
+        val retired = LinkedHashMap<String, String>()
+        for (mac in newestFirst) {
+            val owner = kept.firstOrNull { sameMacRekeyed(it, mac) }
+            if (owner != null) retired[mac.macID] = owner.macID else kept.add(mac)
+        }
+        return retired
+    }
+
     /** Only the groups of Macs still saved. */
     fun keepingSaved(groups: Map<String, String>, savedMacIDs: Set<String>): Map<String, String> =
         groups.filterKeys { it in savedMacIDs }

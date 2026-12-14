@@ -596,6 +596,9 @@ where
                         script_at = Instant::now() + Duration::from_millis(*wait_ms);
                     }
                     Step::Png { png } => decoder.rgba()?.save(std::path::Path::new(png))?,
+                    Step::Message { message, payload } => {
+                        send(&tx, Message::json(*message, payload)?).await?;
+                    }
                     _ => {
                         for e in step.events(&mut xy, host.os, host.key_mode)? {
                             send(&tx, crate::input::message(&e)?).await?;

@@ -95,6 +95,7 @@ impl Renderer {
         frame: &DecodedFrame,
         size: [u32; 2],
         fit: bool,
+        zoom: crate::zoom::ViewZoom,
     ) -> Result<Option<FrameRect>> {
         if size.contains(&0) {
             return Ok(None);
@@ -115,7 +116,7 @@ impl Renderer {
                 return Ok(None);
             }
             let back: ID3D11Texture2D = self.chain.GetBuffer(0)?;
-            let rect = self.video.blit(frame, &back, size, fit)?;
+            let rect = self.video.blit(frame, &back, size, fit, zoom)?;
             self.chain
                 .Present(
                     0,
@@ -154,6 +155,7 @@ impl VideoProcessor {
         back: &ID3D11Texture2D,
         size: [u32; 2],
         fit: bool,
+        zoom: crate::zoom::ViewZoom,
     ) -> Result<FrameRect> {
         unsafe {
             if self.output_size != size {
@@ -280,37 +282,16 @@ impl VideoProcessor {
                 right: size[0] as i32,
                 bottom: size[1] as i32,
             };
-            let mut source = RECT {
-                left: 0,
-                top: 0,
-                right: w as i32,
-                bottom: h as i32,
-            };
-            let rect = FrameRect::layout(size, input, fit);
-            let mut dest = RECT {
-                left: rect.x as i32,
-                top: rect.y as i32,
-                right: (rect.x + rect.width) as i32,
-                bottom: (rect.y + rect.height) as i32,
-            };
-            if !fit {
-                // Clip 1:1 explicitly: video processor destination rectangles stay in bounds.
-                source.left = (-dest.left).max(0);
-                source.top = (-dest.top).max(0);
-                source.right = w as i32 - (dest.right - size[0] as i32).max(0);
-                source.bottom = h as i32 - (dest.bottom - size[1] as i32).max(0);
-                dest.left = dest.left.max(0);
-                dest.top = dest.top.max(0);
-                dest.right = dest.right.min(size[0] as i32);
-                dest.bottom = dest.bottom.min(size[1] as i32);
-            }
-            if source.left >= source.right
-                || source.top >= source.bottom
-                || dest.left >= dest.right
-                || dest.top >= dest.bottom
-            {
+            let rect = zoom.rect(
+                FrameRect::layout(size, input, fit),
+                [size[0] as f64, size[1] as f64],
+            );
+            // Clipped to the target explicitly: video processor rectangles stay in bounds.
+            let Some((s, d)) = crate::zoom::blit(rect, size, input) else {
                 return Ok(rect);
-            }
+            };
+            let source = RECT { left: s[0], top: s[1], right: s[2], bottom: s[3] };
+            let dest = RECT { left: d[0], top: d[1], right: d[2], bottom: d[3] };
             context.VideoProcessorSetOutputTargetRect(processor, true, Some(&target));
             context.VideoProcessorSetOutputBackgroundColor(
                 processor,
@@ -439,6 +420,7 @@ mod tests {
         frame: &DecodedFrame,
         size: [u32; 2],
         fit: bool,
+        zoom: crate::zoom::ViewZoom,
     ) -> Result<Vec<u8>> {
         unsafe {
             let desc = D3D11_TEXTURE2D_DESC {
@@ -461,7 +443,7 @@ mod tests {
                 .d3d
                 .CreateTexture2D(&desc, None, Some(&mut target))?;
             let target = target.context("test output")?;
-            video.blit(frame, &target, size, fit)?;
+            video.blit(frame, &target, size, fit, zoom)?;
             let desc = D3D11_TEXTURE2D_DESC {
                 Usage: D3D11_USAGE_STAGING,
                 BindFlags: 0,
@@ -499,7 +481,7 @@ mod tests {
         let frame = decoder.latest_frame().context("decoded picture")?;
         let reference = decoder.rgba()?;
         let mut video = VideoProcessor::new(device);
-        let rgba = render(&mut video, &frame, [1280, 720], true)?;
+        let rgba = render(&mut video, &frame, [1280, 720], true, Default::default())?;
         let mut difference = 0u64;
         let mut samples = 0;
         for y in (10..710).step_by(37) {
@@ -513,14 +495,33 @@ mod tests {
         }
         let error = difference as f64 / samples as f64;
         assert!(error < 8., "video processor color difference {error:.2}");
-        let fit = render(&mut video, &frame, [640, 640], true)?;
+        let fit = render(&mut video, &frame, [640, 640], true, Default::default())?;
         assert_eq!(&fit[..3], &[0, 0, 0]);
         assert!(
             fit[(320 * 640 + 320) * 4..(320 * 640 + 320) * 4 + 3]
                 .iter()
                 .any(|v| *v > 10)
         );
-        let crop = render(&mut video, &frame, [640, 360], false)?;
+        // The window's zoom draws the picture's middle half at 2×: each window pixel is the
+        // picture's pixel at half its place, offset by a quarter of the picture.
+        let mut zoom = crate::zoom::ViewZoom::default();
+        let fit_rect = FrameRect::layout([1280, 720], [1280, 720], true);
+        zoom.zoom_to(2., [640., 360.], fit_rect, [1280., 720.]);
+        let zoomed = render(&mut video, &frame, [1280, 720], true, zoom)?;
+        let (mut difference, mut samples) = (0u64, 0);
+        for y in (10..710).step_by(37) {
+            for x in (10..1270).step_by(43) {
+                let i = (y * 1280 + x) * 4;
+                let j = ((180 + y / 2) * 1280 + 320 + x / 2) * 4;
+                for channel in 0..3 {
+                    difference += zoomed[i + channel].abs_diff(reference.bytes[j + channel]) as u64;
+                    samples += 1;
+                }
+            }
+        }
+        let error = difference as f64 / samples as f64;
+        assert!(error < 12., "zoomed picture difference {error:.2}");
+        let crop = render(&mut video, &frame, [640, 360], false, Default::default())?;
         let i = (180 * 640 + 320) * 4;
         let j = (360 * 1280 + 640) * 4;
         for channel in 0..3 {

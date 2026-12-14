@@ -15,6 +15,7 @@ pub mod video;
 #[cfg(windows)]
 pub mod gui;
 pub mod interaction;
+pub mod zoom;
 
 pub mod address;
 pub mod instance;

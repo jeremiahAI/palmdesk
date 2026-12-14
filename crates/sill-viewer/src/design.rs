@@ -274,6 +274,11 @@ pub enum LocalShortcut {
     Mute,
     /// Ctrl+O in a stream window: the source picker.
     Sources,
+    /// Ctrl+= / Ctrl+- / Ctrl+0 (or the number pad's) in a stream window, with the keyboard released:
+    /// the window's own zoom. Captured, those keys are the host's, as on the Mac.
+    ZoomIn,
+    ZoomOut,
+    ZoomFit,
 }
 pub fn local_shortcut(
     captured: bool,
@@ -298,6 +303,9 @@ pub fn local_shortcut(
         (0xbc, true, false) if !stream => Some(LocalShortcut::Settings),
         (0x44, true, false) if stream => Some(LocalShortcut::NextDisplay),
         (0x4f, true, false) if stream => Some(LocalShortcut::Sources),
+        (0xbb | 0x6b, true, false) if stream => Some(LocalShortcut::ZoomIn),
+        (0xbd | 0x6d, true, false) if stream => Some(LocalShortcut::ZoomOut),
+        (0x30 | 0x60, true, false) if stream => Some(LocalShortcut::ZoomFit),
         (0x57, true, false) | (0x73, false, true) => Some(LocalShortcut::Close),
         _ => None,
     }
@@ -520,6 +528,12 @@ mod tests {
             Some(LocalShortcut::Sources)
         );
         assert_eq!(local_shortcut(false, false, 0x4f, true, false, false), None);
+        assert_eq!(local_shortcut(false, true, 0xbb, true, false, false), Some(LocalShortcut::ZoomIn));
+        assert_eq!(local_shortcut(false, true, 0x6d, true, false, false), Some(LocalShortcut::ZoomOut));
+        assert_eq!(local_shortcut(false, true, 0x30, true, false, false), Some(LocalShortcut::ZoomFit));
+        assert_eq!(local_shortcut(true, true, 0x30, true, false, false), None, "captured, Ctrl+0 is the host's");
+        assert_eq!(local_shortcut(false, false, 0xbb, true, false, false), None);
+        assert_eq!(local_shortcut(false, true, 0x30, false, false, false), None);
         assert_eq!(local_shortcut(true, true, 0x4f, true, false, false), None);
     }
 }

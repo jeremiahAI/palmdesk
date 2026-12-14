@@ -18,6 +18,7 @@ pub mod stream_panel;
 mod files;
 pub mod this_pc;
 mod ui;
+mod zoom;
 
 use crate::{
     decode::{Device, HevcDecoder, Mode},
@@ -165,6 +166,8 @@ struct Settings {
     fit: bool,
     repaint: bool,
     dpi: f64,
+    /// The window's own zoom of the picture (`zoom`): the renderer draws through it.
+    zoom: crate::zoom::ViewZoom,
 }
 struct RefreshedHosts {
     saved: Vec<SavedHost>,
@@ -380,12 +383,13 @@ impl PresentDecoder {
             .renderer
             .as_mut()
             .context("missing renderer")?
-            .present(frame, settings.size, settings.fit)?
+            .present(frame, settings.size, settings.fit, settings.zoom)?
             .is_some()
         {
             if let Ok(mut current) = self.settings.lock()
                 && current.size == settings.size
                 && current.fit == settings.fit
+                && current.zoom == settings.zoom
             {
                 current.repaint = false;
             }
@@ -560,6 +564,8 @@ struct App {
     files: files::Files,
     /// The link's line under the toolbar and a locked host's cover (`status`).
     link_status: status::Status,
+    /// The window's zoom of the picture and its level's pill (`zoom`).
+    zoom: zoom::Zoom,
     /// When the display indicator last changed number, for its accent flash.
     display_changed: Option<Instant>,
     /// Stream settings: the host's kind 16, this window's unanswered picks, and what the panel shows.
@@ -1205,6 +1211,7 @@ impl App {
         self.sync_start(&host)?;
         self.files_start()?;
         self.status_start()?;
+        self.zoom_start()?;
         let want_keyframe = self.link_status.want_keyframe.clone();
         let muted = self.sync.muted.clone();
         let notify = self.notify.clone();
@@ -1396,6 +1403,9 @@ impl App {
             self.view_menu = CreatePopupMenu()?;
             append(self.view_menu, FIT, "Fit")?;
             append(self.view_menu, ONE, "1:1")?;
+            append(self.view_menu, zoom::ZOOM_IN, "Zoom in\tCtrl+=")?;
+            append(self.view_menu, zoom::ZOOM_OUT, "Zoom out\tCtrl+-")?;
+            append(self.view_menu, zoom::ZOOM_FIT, "Zoom to fit\tCtrl+0")?;
             append(self.view_menu, STATS, "Show stats")?;
             append(
                 self.view_menu,
@@ -1872,8 +1882,13 @@ impl App {
             fit: true,
             repaint: true,
             dpi: 1.,
+            zoom: Default::default(),
         });
-        FrameRect::layout(s.size, self.frame, s.fit)
+        // Every point sent to the host maps through the picture as drawn, zoomed or not.
+        s.zoom.rect(
+            FrameRect::layout(s.size, self.frame, s.fit),
+            [s.size[0] as f64, s.size[1] as f64],
+        )
     }
     /// Anchor the IME's composition and candidate windows to the stand-in caret: the last
     /// left press sent to the host, else the pointer. The protocol carries no remote caret.
@@ -2520,6 +2535,7 @@ impl App {
                     s.fit = id == FIT;
                     s.repaint = true;
                 }
+                self.zoom_reset();
                 self.menu_checks();
                 self.update_cursor();
                 self.send(Command::Redraw);
@@ -2528,6 +2544,7 @@ impl App {
                 }
             }
             RECREATE_DEVICE => self.send(Command::RecreateDevice),
+            zoom::ZOOM_IN | zoom::ZOOM_OUT | zoom::ZOOM_FIT => self.zoom_command(id),
             STATS => {
                 self.show_stats = !self.show_stats;
                 self.menu_checks();
@@ -2870,6 +2887,10 @@ impl App {
                     }
                     let resized = self.frame != size;
                     self.frame = size;
+                    if resized {
+                        self.zoom_reset();
+                        self.layout_zoom();
+                    }
                     if resized && self.ime {
                         self.place_ime();
                     }
@@ -3415,6 +3436,11 @@ impl App {
                 }
             }
         }
+        // Ctrl+wheel (a touchpad's pinch) zooms this window's view, and the wheel pans it while
+        // zoomed: neither reaches the host.
+        if matches!(msg, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) && self.zoom_wheel(msg, w, point) {
+            return Ok(());
+        }
         let rect = self.rect();
         let inside = rect.fractions(point.x as f64, point.y as f64);
         if msg == WM_LBUTTONDOWN && !self.capture.load(Ordering::Acquire) {
@@ -3763,6 +3789,9 @@ impl App {
             return;
         }
         if self.paint_status(draw.hwndItem, dc, r) {
+            return;
+        }
+        if self.paint_zoom(draw.hwndItem, dc, r) {
             return;
         }
         if self.toolbar.contains(&draw.hwndItem) {
@@ -4210,6 +4239,16 @@ impl App {
                     self.sync_tick();
                     self.files_tick();
                     self.status_tick();
+                    let over_toolbar = self.toolbar_visible && {
+                        let mut r = RECT::default();
+                        let mut screen = point;
+                        unsafe {
+                            let _ = GetWindowRect(self.toolbar_panel, &mut r);
+                            let _ = ClientToScreen(self.hwnd, &mut screen);
+                        }
+                        screen.x >= r.left && screen.x < r.right && screen.y >= r.top && screen.y < r.bottom
+                    };
+                    self.zoom_tick(point, over_toolbar);
                     let top = self.buttons == 0
                         && self.in_front()
                         && point.y >= 0
@@ -4330,6 +4369,7 @@ impl App {
                 self.layout()?;
                 self.layout_state()?;
                 self.layout_status();
+                self.layout_zoom();
                 if self.ime {
                     self.place_ime();
                 }
@@ -4887,6 +4927,7 @@ fn run_window(
             fit: true,
             repaint: true,
             dpi: 1.,
+            zoom: Default::default(),
         })),
         capture: Arc::new(AtomicBool::new(false)),
         capture_on_frame: false,
@@ -4923,6 +4964,7 @@ fn run_window(
         sync,
         files: files::Files::new(),
         link_status: status::Status::default(),
+        zoom: zoom::Zoom::default(),
         display_changed: None,
         ledger: Default::default(),
         ledger_since: Instant::now(),
@@ -5026,6 +5068,9 @@ fn run_window(
                             crate::design::LocalShortcut::NextDisplay => invoke(app, NEXT_DISPLAY),
                             crate::design::LocalShortcut::Mute => invoke(app, sync::MUTE_MENU),
                             crate::design::LocalShortcut::Sources => invoke(app, SOURCE_PICKER),
+                            crate::design::LocalShortcut::ZoomIn => invoke(app, zoom::ZOOM_IN),
+                            crate::design::LocalShortcut::ZoomOut => invoke(app, zoom::ZOOM_OUT),
+                            crate::design::LocalShortcut::ZoomFit => invoke(app, zoom::ZOOM_FIT),
                             crate::design::LocalShortcut::Page(page) => {
                                 if let Some(i) =
                                     crate::design::Page::ALL.iter().position(|p| *p == page)

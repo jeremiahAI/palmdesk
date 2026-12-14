@@ -83,8 +83,8 @@ if CommandLine.arguments.dropFirst().first == "E10" {
         let deadline = CACurrentMediaTime() + 2
         while !test(), CACurrentMediaTime() < deadline { Thread.sleep(forTimeInterval: 0.002) }
     }
-    func budgetEncoder() -> HEVCEncoder {
-        FakeVT.reset(plan: { _, _, _, _ in .returnAfter(0.001) }, frameBytes: frameBytes)
+    func budgetEncoder(firstIsKey: Bool = false) -> HEVCEncoder {
+        FakeVT.reset(plan: { _, _, _, _ in .returnAfter(0.001) }, frameBytes: frameBytes, firstIsKey: firstIsKey)
         let enc = makeEncoder(software: true)
         enc.setRateTarget(target)
         // The gauge is installed after the target and admission settings, under the encoder lock.
@@ -136,7 +136,7 @@ if CommandLine.arguments.dropFirst().first == "E10" {
             expect(calls[1].at - calls[0].at >= 0.15, "pending picture waits for byte debt")
             expect(calls[1].forced == keyframe, "next admitted picture carries the requested keyframe")
         }
-        expect(outputs.keyframes == (keyframe ? 2 : 1), "requested recovery is encoded as a keyframe")
+        expect(outputs.keyframes == (keyframe ? 1 : 0), "requested recovery is encoded as a keyframe")
         Thread.sleep(forTimeInterval: 0.3)
         expect(FakeVT.callsOf(session).count == 2, "pending picture is encoded only once")
         enc.retireRate()
@@ -166,6 +166,26 @@ if CommandLine.arguments.dropFirst().first == "E10" {
         expect(counts["enc.budgetDrop"] == nil && counts["enc.rateDrop"] == nil && counts["rate.fps"] == nil,
                "rate off adds no budget or rate stats")
         expect(printed.isEmpty, "rate off adds no stdout")
+        enc.retireRate()
+    }
+    // A keyframe's debt holds back at most one frame interval: at a low target, paying off its
+    // 16 KB (256 ms here) would withhold every capture behind it, a stall on the device.
+    do {
+        let enc = budgetEncoder(firstIsKey: true)
+        let session = FakeVT.lastSession
+        let outputs = Outputs()
+        enc.onEncoded = { _, key, _ in outputs.add(key: key) }
+        send(enc, 1)
+        waitFor { outputs.all.count == 1 }
+        expect(outputs.keyframes == 1, "the session's first frame is a keyframe")
+        send(enc, 2)
+        waitFor { outputs.all.count == 2 }
+        let calls = FakeVT.callsOf(session)
+        expect(calls.count == 2 && calls[1].at - calls[0].at < 0.1,
+               "a keyframe's debt withholds at most one frame interval")
+        send(enc, 3)
+        Thread.sleep(forTimeInterval: 0.08)
+        expect(FakeVT.callsOf(session).count == 2, "a delta's debt still withholds the next capture")
         enc.retireRate()
     }
     // Long idle time must not bank enough credit for a burst of oversized frames.

@@ -855,7 +855,13 @@ final class HEVCEncoder {
             outputMeter.record(bytes: bytes, keyframe: keyframe, at: now)
             if !rateRetired, rateTarget != nil {
                 drainRateBudgetLocked(now: now)
+                let before = rateDebt
                 rateDebt += Double(bytes)
+                // A keyframe holds back at most one frame interval more: paying it off at a low
+                // target would withhold every capture for hundreds of ms, each one a stall.
+                if keyframe, let target = rateTarget {
+                    rateDebt = min(rateDebt, max(before, 0) + target / 8 / Double(max(1, admissionFPS)))
+                }
             }
         }
         let outcome = mailbox.returned(id, now: now)

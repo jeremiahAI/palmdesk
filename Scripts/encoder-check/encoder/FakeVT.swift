@@ -98,6 +98,9 @@ enum FakeVT {
     /// One engine: a frame's time starts when the frame before it is done. Else each frame's time
     /// starts at its call and they overlap.
     static var serialEngine = false
+    /// A session's first output is a keyframe (VideoToolbox's own). Byte-budget checks turn it off
+    /// so their debt comes from deltas: a keyframe's debt is capped at one frame interval.
+    static var firstIsKey = true
     static var calls: [Call] = []
     static var outputs: [Output] = []
     static var specifications: [Int: [String: Bool]] = [:]
@@ -117,9 +120,9 @@ enum FakeVT {
     private static var sessionCount = 0
 
     static func reset(plan p: @escaping (_ session: Int, _ call: Int, _ seq: Int, _ software: Bool) -> Behavior = { _, _, _, _ in .returnAfter(0.009) },
-                      serial: Bool = false, frameBytes: Int = 8) {
+                      serial: Bool = false, frameBytes: Int = 8, firstIsKey: Bool = true) {
         lock.run {
-            self.frameBytes = max(8, frameBytes)
+            self.frameBytes = max(8, frameBytes); self.firstIsKey = firstIsKey
             plan = p; serialEngine = serial; calls = []; outputs = []; maxHeld = [:]; invalidated = [:]; createDelay = 0
             beforeHandler = nil; afterHandler = nil
         }
@@ -192,7 +195,7 @@ final class VTCompressionSession {
                 if !call.acks.isEmpty { acknowledgedLTR = true }
                 return acknowledgedLTR
             }
-            let key = forced || n == 1 || (call.refresh && !hasAck)
+            let key = forced || (n == 1 && FakeVT.lock.run { FakeVT.firstIsKey }) || (call.refresh && !hasAck)
             let (due, count) = lock.run { () -> (CFTimeInterval, Int) in
                 held[n] = pb
                 var due = now + d
@@ -263,7 +266,8 @@ final class VTCompressionSession {
 
 // MARK: - The VideoToolbox names HEVCEncoder.swift uses
 
-struct VTEncodeInfoFlags: OptionSet { let rawValue: UInt32; init(rawValue: UInt32) { self.rawValue = rawValue } }
+struct VTEncodeInfoFlags: OptionSet { let rawValue: UInt32; init(rawValue: UInt32) { self.rawValue = rawValue }
+    static let asynchronous = VTEncodeInfoFlags(rawValue: 1 << 0); static let frameDropped = VTEncodeInfoFlags(rawValue: 1 << 1) }
 typealias VTCompressionOutputHandler = (OSStatus, VTEncodeInfoFlags, CMSampleBuffer?) -> Void
 
 @discardableResult

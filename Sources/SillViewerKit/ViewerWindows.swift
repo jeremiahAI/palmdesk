@@ -222,6 +222,13 @@ enum ViewerStyle {
             session.client.pair(code: words[1], address: words[0])
         case ("picker", _): target?.pickerOpen.toggle()
         case ("settings", _): target?.settingsShown.toggle()
+        case ("source", let value):
+            // "source desktop" or "source <part of a window's title>": the source picked directly, no keys sent.
+            guard let client = target?.client else { break }
+            if value.lowercased() == "desktop" { client.selectSource(.desktop) }
+            else if let window = client.state.windows.first(where: { $0.title.localizedCaseInsensitiveContains(value) }) {
+                client.selectSource(.window(window.id))
+            } else { print("SillViewerAfter: no window titled “\(value)”") }
         case ("textsize", let value):
             // "textsize 1.25" or "textsize off": Aa's pick, as its menu sets it.
             if value == "off" { target?.textScale = nil } else if let scale = Double(value), TextScale.scales.contains(scale) {

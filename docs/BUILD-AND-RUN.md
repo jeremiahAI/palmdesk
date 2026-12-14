@@ -140,7 +140,7 @@ after pairing, as `SillViewer test` does, so a stream window's reconnect can be 
 neither its device key nor this Mac's host identity),
 `-SillLogFile <path>`, `-SillSetAfter '<s> key=value[,key=value][; <s> …]'`,
 `-SillQuitAfter <s>`, `-SillRenderPreviews <dir>` (panes, cards, glyphs, the viewer's toolbar and source picker,
-menu.txt; no permission needed), TEST ONLY `-SillViewerAfter '<s> connect <host:port>|pair <host:port> <code>|picker|settings|size WxH|textsize S|off|type TEXT|key up|down|left|right|return|escape[; …]'`
+menu.txt; no permission needed), TEST ONLY `-SillViewerAfter '<s> connect <host:port>|pair <host:port> <code>|picker|settings|source desktop|TITLE|size WxH|textsize S|off|type TEXT|key up|down|left|right|return|escape[; …]'`
 (drives a viewer stream window with real key events and prints its window number, for `screencapture -l`), and for the Settings window's height
 `-SillSettingsAfter '<s> <tab>|close|report|end|height=<points>[; …]'` (opens it,
 then prints its frame, the pane's whole height and how much shows),

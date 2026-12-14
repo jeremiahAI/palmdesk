@@ -275,6 +275,7 @@ import StreamProtocol
                 renderPointer()
             }
             if active != oldValue {
+                lastPress = nil                    // another source's press is no line here
                 ClientUIHooks.idleUpdate()          // auto-lock (PR #230)
                 ClientUIHooks.pictureUpdate()      // Picture in Picture's offer (#291)
             }
@@ -4066,6 +4067,7 @@ import StreamProtocol
         hostProtocol = nil
         hostGestures = nil
         macTextFocus = nil
+        lastPress = nil
         hostPinch = nil
         hostPencil = nil
         hostKeyRepeat = nil

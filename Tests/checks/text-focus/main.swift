@@ -61,6 +61,13 @@ check(d.sample(none, at: 16) == nil, "second loss waits")
 check(d.sample(none, at: 16.121) == none, "stable focus loss sends none")
 d = TextFocusDebouncer()
 check(d.sample(none, at: 20) == nil && d.sample(none, at: 20.121) == none, "new lifetime resends baseline after withholding")
+// A tap's reading told outside the debounce (the I-beam guess): focus gone without a tap is still sent.
+d = TextFocusDebouncer()
+_ = d.sample(none, at: 30); _ = d.sample(none, at: 30.121)
+d.adopt(text)
+check(d.sample(none, at: 31) == nil && d.sample(none, at: 31.121) == none, "adopted tap reading: focus leaving is sent")
+d = TextFocusDebouncer(); d.adopt(text)
+check(d.sample(text, at: 40) == nil && d.remaining(at: 40) == nil, "adopted tap reading: the same reading is not repeated")
 // After a device's tap: AX's answer wins; the I-beam decides only where AX has none.
 check(TextFocusPolicy.afterTap(ax: text, pointerIsIBeam: false) == text, "tap: AX field without an I-beam is a field")
 check(TextFocusPolicy.afterTap(ax: none, pointerIsIBeam: true) == none, "tap: AX says no field, an I-beam over static text is ignored")

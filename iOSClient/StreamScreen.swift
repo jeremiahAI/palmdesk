@@ -482,6 +482,14 @@ struct StreamScreen: View {
                         .position(x: geo.size.width / 2, y: room.midY)
                         .transition(.opacity)
                 }
+                // Aa's ruler opened from the handle has no finger on it to lift: a tap on the picture folds
+                // it, and full screen comes back (onChange of scaleOpen).
+                if scaleOpen, scaleFromHandle {
+                    Color.black.opacity(0.001)
+                        .contentShape(Rectangle())
+                        .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { scaleOpen = false } }
+                        .accessibilityHidden(true)
+                }
                 // Full screen's keys strip on top of the keyboard, or its ⌘ button where it does not fit.
                 keysOnKeyboard(hidden: hidden, geo: geo, insets: insets)
                 // The controls handle while hidden (ControlsHandle): not during the swipe in, whose preview

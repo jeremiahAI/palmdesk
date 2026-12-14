@@ -175,7 +175,13 @@ final class TextFocusWatcher {
                 let ax = self.readForTap()
                 let focus = TextFocusPolicy.afterTap(ax: ax, pointerIsIBeam: pointerIsIBeam())
                 if ax == nil { HostLog.shared.append("Text focus: no answer from Accessibility; I-beam \(focus.editable ? "yes" : "no")") }
-                if TextFocusPolicy.sendsAfterTap(focus, lastRead: last) { reply(focus) }
+                if TextFocusPolicy.sendsAfterTap(focus, lastRead: last) {
+                    // Taken as the watcher's state, so focus leaving without a tap (an I-beam guess most of
+                    // all) is still sent when the poll sees it.
+                    self.debounce.adopt(focus)
+                    self.current = focus
+                    reply(focus)
+                }
                 else if !last { read(at: TextFocusPolicy.secondRead - TextFocusPolicy.firstRead, last: true) }
             }
         }
@@ -251,7 +257,8 @@ final class TextFocusWatcher {
     }
 
     /// The insertion point's rect: the selected range's bounds (an empty range answers a caret-wide
-    /// rect in Cocoa, Chromium and WebKit). Only a range and a rect are read, never the text.
+    /// rect in Cocoa, Chromium and WebKit). Besides ranges and rects, only the one character before the
+    /// caret is read, here on the Mac and never sent, to tell a caret just after a line break.
     private func caretFrame(of element: AXUIElement) -> CGRect? {
         guard let range = attribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(range) == AXValueGetTypeID() else { return nil }
         var bounds: CFTypeRef?

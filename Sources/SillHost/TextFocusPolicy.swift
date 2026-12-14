@@ -70,6 +70,13 @@ struct TextFocusDebouncer {
         return value
     }
 
+    /// What a device was just told outside the debounce (its tap's reading): taken as sent, so the poll's
+    /// next different reading (focus gone without a tap) goes out to it in the usual way.
+    mutating func adopt(_ value: TextFocus) {
+        candidate = value
+        lastSent = value
+    }
+
     func remaining(at now: Double) -> Double? {
         guard candidate != nil, candidate != lastSent else { return nil }
         return max(0, Self.delay - (now - since))

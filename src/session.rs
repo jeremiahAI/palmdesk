@@ -2172,6 +2172,10 @@ mod tests {
     }
     /// A device sends a file to the PC over the real session: TLS, framing, the hub, the store, the lock.
     #[tokio::test]
+    #[cfg_attr(
+        windows,
+        ignore = "run_session needs the input worker, which unit tests don't start on Windows"
+    )]
     async fn a_device_sends_a_file_over_the_session_and_the_lock_refuses_the_next() {
         use crate::files::{self, Transfer};
         use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};

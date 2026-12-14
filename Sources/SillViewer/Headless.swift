@@ -62,7 +62,7 @@ enum Headless {
         let muteAt = value("--mute-at").flatMap(Double.init), unmuteAt = value("--unmute-at").flatMap(Double.init)
         let copy = value("--copy"), stay = args.contains("--stay")
         let muteStore = SoundMuteStore(defaults: UserDefaults(suiteName: "SillViewer.headless")!)
-        var muted = false, unmuted = false, copied = false, lastNote: String?, lastStatus: String?, nextLook = 0.0
+        var muted = false, unmuted = false, copied = false, lastNote: String?, lastLink: String?, lastStatus: String?, nextLook = 0.0
         // The Stream Settings popover's picks (StreamSettingsPanel): --set-at SECONDS fps=120,scale=1,bitrate=N,speed=1,vd=0
         // sends one change that many seconds after connecting, as the popover's controls do, and every change of the
         // settings shown or the running stream is printed.
@@ -109,6 +109,12 @@ enum Headless {
             // As the stream window looks once a second while it is key: a host's copy written here never goes back.
             if stay && copied && now >= nextLook { nextLook = now + 1; client.clipboardMayHaveChanged() }
             if let note = client.state.clipboardNote?.text, note != lastNote { lastNote = note; print("clipboard note: \(note)") }
+            // The stream window's link line, away line and lock cover (StreamStatus.swift), as each changes.
+            if requested {
+                let status = ViewerLinkStatus(host: client.state.hostSettings, hostName: client.state.hostInfo?.name ?? "", lockView: client.state.lockView)
+                let line = "link: line=\(status.streamLine ?? "none") away=\(status.away?.text ?? "none") cover=\(client.state.lockShade.map { LockedMac.title(mac: client.state.hostInfo?.name ?? "", shade: $0) } ?? "none") picker=\(client.state.locked.map { "\($0)" } ?? "unlocked")"
+                if line != lastLink { lastLink = line; print(String(format: "%.1f s ", now - start) + line) }
+            }
             // The connect screen's status line once a session has been up: a goodbye's words show here (Disconnect, Remove).
             if requested, client.state.status != lastStatus { lastStatus = client.state.status; print("status: \(client.state.status) (connected: \(client.state.connected))") }
             if connected != nil {

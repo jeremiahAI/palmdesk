@@ -23,6 +23,8 @@ struct StreamToolbar: View {
     let sourceIcon: NSImage?
     var pickerOpen = false
     let rttMs: Int?
+    /// The away line while the host counts this connection as away (ViewerLinkStatus.away): "Away" on the chip.
+    var away: (text: String, spoken: String)? = nil
     @Binding var exact: Bool
     @Binding var capture: Bool
     let sound: HostSound
@@ -64,21 +66,10 @@ struct StreamToolbar: View {
             StreamSettingsButton(model: settings, shown: $settingsShown, change: actions.changeSettings, setMuted: actions.setMuted)
             FilesControl(hostName: hostName, send: filesSend, get: filesGet, actions: actions)
             Button(action: actions.fullScreen) { Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Full Screen")
-            HStack(spacing: 5) {
-                Circle().fill(chipColor).frame(width: 6, height: 6)
-                Text(rttMs.map { "\($0) ms" } ?? "— ms").font(.caption.monospacedDigit())
-            }.accessibilityLabel("Round trip time")
+            LinkChip(rttMs: rttMs, away: away)
             Button(action: actions.disconnect) { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Disconnect").accessibilityLabel("Disconnect")
         }.buttonStyle(.borderless).padding(.horizontal, 18).padding(.vertical, 12)
             .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
-    }
-    private var chipColor: Color {
-        switch ConnectionQuality(rtt: rttMs) {
-        case .unknown: return .gray
-        case .green: return .green
-        case .amber: return .orange
-        case .red: return .red
-        }
     }
 }
 
@@ -143,13 +134,27 @@ struct ClipboardNoteView: View {
 public enum StreamToolbarPreviews {
     @MainActor public static func write(to dir: URL) {
         let host = "Studio"
-        func toolbar(_ sound: HostSound, muted: Bool, files: FilePolicy.Offering = .hidden) -> some View {
-            StreamToolbar(hostName: host, source: "Safari \u{2014} Sill", sourceIcon: nil, rttMs: 4, exact: .constant(false), capture: .constant(false),
+        func toolbar(_ sound: HostSound, muted: Bool, rtt: Int = 4, away: AwayQuality? = nil,
+                     files: FilePolicy.Offering = .hidden) -> some View {
+            StreamToolbar(hostName: host, source: "Safari \u{2014} Sill", sourceIcon: nil, rttMs: rtt,
+                          away: AwayCopy.headerLine(away), exact: .constant(false), capture: .constant(false),
                           sound: sound, muted: muted, settings: settings(.sending), settingsShown: .constant(false),
                           filesSend: files, filesGet: files)
         }
+        // Fake signals: away from home with every device away (the away quality runs), away with a device at home,
+        // and a link that cannot carry Pro (the host suggests Balanced).
+        let awayRunning = AwayQuality(homeBitrate: QualityPreset.pro.rawValue, homeCaptureScale: 2, awayBitrate: QualityPreset.balanced.rawValue,
+                                      awayCaptureScale: 2, thisConnectionAway: true, awayRunning: true)
+        let awayHeld = AwayQuality(homeBitrate: QualityPreset.pro.rawValue, homeCaptureScale: 2, awayBitrate: QualityPreset.low.rawValue,
+                                   awayCaptureScale: 1, thisConnectionAway: true, awayRunning: false)
+        let behind = LinkReport(state: LinkReport.behind, withheldPerSecond: 21, bitrate: QualityPreset.balanced.rawValue, carriedKbps: 6_100,
+                                suggestedBitrate: QualityPreset.low.rawValue, suggestedCaptureScale: 1)
+        let behindAtHome = LinkReport(state: LinkReport.behind, withheldPerSecond: 21, bitrate: QualityPreset.pro.rawValue, carriedKbps: 9_400,
+                                      suggestedBitrate: QualityPreset.balanced.rawValue)
+        let lowest = LinkReport(state: LinkReport.behind, withheldPerSecond: 30, bitrate: QualityPreset.low.rawValue)
         func settings(_ sound: HostSound, pending: Set<SettingsField> = [], vdAvailable: Bool = true, paired: Bool = true,
-                      encoderBusy: Bool = false, older: Bool = false, loading: Bool = false, pc: Bool = false) -> ViewerSettings {
+                      encoderBusy: Bool = false, older: Bool = false, loading: Bool = false, pc: Bool = false,
+                      away: AwayQuality? = nil, link: LinkReport? = nil) -> ViewerSettings {
             var state = HostSettingsState(settings: StreamSettings(maxFPS: 120, bitrate: QualityPreset.high.rawValue, captureScale: 2,
                                                                    prioritizeSpeed: false, virtualDisplay: false, directWireless: true,
                                                                    sendAudio: sound == .none ? nil : sound == .sending,
@@ -158,6 +163,15 @@ public enum StreamToolbarPreviews {
                                           virtualDisplayNote: nil,
                                           softwareEncoder: encoderBusy, sessionPaired: paired)
             state.virtualDesktopState = VirtualDesktopState(available: true, shown: false)
+            state.away = away
+            state.link = link
+            if let away, away.thisConnectionAway, away.awayRunning {
+                state.settings.bitrate = away.awayBitrate; state.settings.captureScale = away.awayCaptureScale
+            }
+            if let link { state.settings.bitrate = link.bitrate }
+            if let away, away.thisConnectionAway, !away.awayRunning {
+                state.settings.bitrate = away.awayBitrate; state.settings.captureScale = away.awayCaptureScale
+            }
             if pc {
                 state.os = "windows"
                 state.settings = StreamSettings(maxFPS: 60, bitrate: 15_000_000, captureScale: 0.75, prioritizeSpeed: false,
@@ -169,7 +183,29 @@ public enum StreamToolbarPreviews {
             var shown = state.settings
             if pending.contains(.bitrate) { shown.bitrate = QualityPreset.ultra.rawValue }
             return ViewerSettings(host: loading || older ? nil : state, shown: loading || older ? nil : shown, pending: pending,
-                                  problem: nil, hostName: host, hasSound: sound != .none, muted: false, waitedLong: older)
+                                  problem: nil, hostName: host, hasSound: sound != .none, muted: false, waitedLong: older,
+                                  remoteAccessOn: true)
+        }
+        /// A stream window's top: a picture (a plain gradient), the toolbar, the line under it, and the cover.
+        func window(line: ViewerLinkStatus? = nil, shade: LockedMac.Shade? = nil, away: AwayQuality? = nil, pcHost: Bool = false) -> some View {
+            ZStack(alignment: .top) {
+                LinearGradient(colors: [Color(red: 0.25, green: 0.33, blue: 0.48), Color(red: 0.12, green: 0.14, blue: 0.2)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                if let shade { LockShadeView(shade: shade, hostName: host, paired: true, pc: pcHost) }
+                VStack(spacing: 8) {
+                    toolbar(.sending, muted: false, rtt: away == nil ? 4 : 48, away: away)
+                    if let text = line?.streamLine { LinkLineView(text: text, lines: line?.streamLineLines ?? 2) }
+                }.padding(.top, 12)
+            }
+            .frame(width: 704, height: 400)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        func status(_ away: AwayQuality?, _ link: LinkReport?, lockView: Bool = false) -> ViewerLinkStatus {
+            var s = HostSettingsState(settings: StreamSettings(maxFPS: 60, bitrate: link?.bitrate ?? 0, captureScale: 2, prioritizeSpeed: false,
+                                                               virtualDisplay: false, directWireless: true, sendAudio: nil, virtualDesktop: nil, virtualDesktopApps: nil),
+                                      persistent: true, virtualDisplayAvailable: true, virtualDisplayNote: nil, softwareEncoder: false)
+            s.away = away; s.link = link
+            return ViewerLinkStatus(host: s, hostName: host, lockView: lockView)
         }
         func panel(_ model: ViewerSettings) -> some View {
             StreamSettingsPanel(model: model).clipShape(RoundedRectangle(cornerRadius: 12))
@@ -202,6 +238,17 @@ public enum StreamToolbarPreviews {
             ("settings-panel-loading", AnyView(panel(settings(.sending, loading: true)))),
             ("settings-panel-older", AnyView(panel(settings(.none, older: true)))),
             ("settings-panel-pc-host", AnyView(panel(settings(.sending, pc: true)))),
+            ("toolbar-away", AnyView(toolbar(.sending, muted: false, rtt: 48, away: awayRunning))),
+            ("link-line-behind", AnyView(window(line: status(awayRunning, behind), away: awayRunning))),
+            ("link-line-lowest", AnyView(window(line: status(awayRunning, lowest), away: awayRunning))),
+            ("settings-panel-away", AnyView(panel(settings(.sending, away: awayRunning)))),
+            ("settings-panel-away-behind", AnyView(panel(settings(.sending, away: awayRunning, link: behind)))),
+            ("settings-panel-home-held", AnyView(panel(settings(.sending, away: awayHeld, link: behindAtHome)))),
+            ("settings-panel-behind-at-home", AnyView(panel(settings(.sending, link: behindAtHome)))),
+            ("locked-other-user", AnyView(window(shade: .locked(.otherUser)))),
+            ("locked-other-user-pc", AnyView(window(shade: .locked(.otherUser), pcHost: true))),
+            ("locked-unlocking", AnyView(window(shade: .unlocking))),
+            ("locked-off-console-view", AnyView(window(line: status(nil, nil, lockView: true)))),
             ("note-too-long", AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false)
                 ClipboardNoteView(text: ClipboardPolicy.Copy.tooLong(mac: host), warning: true) })),
             ("toolbar-files", AnyView(toolbar(.sending, muted: false, files: .yes))),

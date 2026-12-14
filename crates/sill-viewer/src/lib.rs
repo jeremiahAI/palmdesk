@@ -4,6 +4,7 @@ pub mod discovery;
 #[cfg(windows)]
 pub mod ffmpeg;
 pub mod gestures;
+pub mod groups;
 pub mod host_menus;
 pub mod hosts;
 pub mod identity;

@@ -168,6 +168,15 @@ pub fn merge_with_identity(
 pub fn browse(seconds: Duration) -> Result<Vec<Found>> {
     browse_updates(Some(seconds), &mut |_| true)
 }
+/// The Bonjour type browsed: `_sill._tcp`, or for screenshots and tests another one
+/// (`SILL_TEST_SERVICE_TYPE=_silltest._tcp`), as the Mac viewer's `-SillServiceType`, so no real
+/// host on the network is listed.
+fn service_type() -> String {
+    std::env::var("SILL_TEST_SERVICE_TYPE")
+        .ok()
+        .filter(|t| t.starts_with('_') && t.ends_with("._tcp"))
+        .map_or_else(|| "_sill._tcp.local.".into(), |t| format!("{t}.local."))
+}
 /// Persistent mDNS subscription. Returning false stops and shuts down the daemon.
 /// The callback runs on the caller's thread after changes and every 250 ms for cancellation.
 pub fn watch(callback: &mut impl FnMut(Vec<Found>) -> bool) -> Result<()> {
@@ -180,7 +189,7 @@ fn browse_updates(
     use mdns_sd::{ServiceDaemon, ServiceEvent};
     let daemon = ServiceDaemon::new()?;
     let result = (|| {
-        let rx = daemon.browse("_sill._tcp.local.")?;
+        let rx = daemon.browse(&service_type())?;
         let until = seconds.map(|s| Instant::now() + s);
         let mut found = HashMap::new();
         loop {
@@ -226,7 +235,7 @@ fn browse_updates(
                     addresses.sort_by_key(|e| (e.host.contains(':'), e.host.clone()));
                     let name = s
                         .get_fullname()
-                        .strip_suffix("._sill._tcp.local.")
+                        .strip_suffix(&format!(".{}", service_type()))
                         .unwrap_or(s.get_fullname())
                         .to_owned();
                     found.insert(
@@ -259,7 +268,7 @@ fn browse_updates(
         out.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(out)
     })();
-    let _ = daemon.stop_browse("_sill._tcp.local.");
+    let _ = daemon.stop_browse(&service_type());
     if let Ok(done) = daemon.shutdown() {
         let _ = done.recv_timeout(Duration::from_secs(1));
     }

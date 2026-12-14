@@ -17,12 +17,16 @@ Off and the scale once one is set, in the accent colour. Off is offered by the p
   viewer did before (it sent `scale: nil`).
 - `SillClient.State` gained `textScaleOffersOff`, `textScaleSelectable` and `textScaleUnavailableHint`.
 
-**Test hooks.** `-SillViewerAfter '<s> textsize 1.25|off'` sets the pick as the menu does. Previews:
+**Test hooks.** `-SillViewerAfter '<s> textsize 1.25|off'` sets the pick as the menu does; `source desktop|TITLE` picks a source by title with no keys sent, and
+`place away` moves the stream window to the screen corner farthest from the pointer (both for live checks
+against a real host, where typing into the picker could reach the host's front window). Previews:
 `toolbar-textsize-off`, `-125` and `-desktop` (`-SillRenderPreviews`).
 
 **Verified.** `swift test` (ViewerTextSizeTests: the steps, the label and help, no Off for a PC host or a
 virtual display, the dimmed state keeps its scale) and `Tests/checks/run-all.sh`, all passed; offscreen renders
-of the three toolbar states.
+of the three toolbar states. Live against a real PC host (clipboard off, a private pasteboard, no keys):
+its sizer fitted a 1100×720 pt panel at 2× to 1760×1152 px at 1.25×, 2933×1920 at 0.75× and 2200×1440 (1×)
+with no scale, and the window's text read larger and smaller on the viewer.
 
 **Untested (for Noah).** VoiceOver over the menu. The Windows viewer's Aa (sill-windows, same branch name) was
 checked live against this Mac's host: the host sized the window at 870×548 pt at 1.25× and 1449×913 at 0.75×.

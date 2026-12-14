@@ -564,6 +564,7 @@ pub fn this_pc() -> sill_viewer::gui::this_pc::Status {
     Status {
         name: std::env::var("COMPUTERNAME").unwrap_or_default(),
         addresses: crate::host_addresses(),
+        port: crate::install::saved_port(),
         checks: crate::install::readiness()
             .into_iter()
             .map(|(title, detail, ok)| Check { title, detail, ok })

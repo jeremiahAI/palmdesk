@@ -1,16 +1,17 @@
 import AppKit
 import SwiftUI
-import SillClientCore
+@_spi(iOSApp) import SillClientCore
 import StreamProtocol
 
 /// The stream window's toolbar, from plain values so its states can be drawn without a session
-/// (`StreamToolbarPreviews`): Source, Keys, Capture Keyboard, the host's sound, Full Screen, the round trip
-/// and Disconnect.
+/// (`StreamToolbarPreviews`): Source, Keys, Capture Keyboard, the host's sound, Stream Settings, Full Screen,
+/// the round trip and Disconnect.
 struct StreamToolbar: View {
     struct Actions {
         var showSources: () -> Void = {}
         var setMuted: (Bool) -> Void = { _ in }
         var setHostSendsAudio: (Bool) -> Void = { _ in }
+        var changeSettings: (HostSettingsChange) -> Void = { _ in }
         var fullScreen: () -> Void = {}
         var disconnect: () -> Void = {}
     }
@@ -24,6 +25,8 @@ struct StreamToolbar: View {
     @Binding var capture: Bool
     let sound: HostSound
     let muted: Bool
+    var settings: ViewerSettings
+    @Binding var settingsShown: Bool
     var actions = Actions()
 
     var body: some View {
@@ -54,6 +57,7 @@ struct StreamToolbar: View {
             }.pickerStyle(.segmented).labelsHidden().frame(width: 145).help("Choose shortcut mapping or exact physical keys")
             Toggle(isOn: $capture) { Image(systemName: "keyboard").frame(width: 28, height: 28).contentShape(Rectangle()).accessibilityLabel("Capture keyboard") }.toggleStyle(.button).help("Capture keyboard · Control–Option to release")
             SoundControl(hostName: hostName, sound: sound, muted: muted, actions: actions)
+            StreamSettingsButton(model: settings, shown: $settingsShown, change: actions.changeSettings, setMuted: actions.setMuted)
             Button(action: actions.fullScreen) { Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Full Screen")
             HStack(spacing: 5) {
                 Circle().fill(chipColor).frame(width: 6, height: 6)
@@ -136,7 +140,34 @@ public enum StreamToolbarPreviews {
         let host = "Studio"
         func toolbar(_ sound: HostSound, muted: Bool) -> some View {
             StreamToolbar(hostName: host, source: "Safari \u{2014} Sill", sourceIcon: nil, rttMs: 4, exact: .constant(false), capture: .constant(false),
-                          sound: sound, muted: muted)
+                          sound: sound, muted: muted, settings: settings(.sending), settingsShown: .constant(false))
+        }
+        func settings(_ sound: HostSound, pending: Set<SettingsField> = [], vdAvailable: Bool = true, paired: Bool = true,
+                      encoderBusy: Bool = false, older: Bool = false, loading: Bool = false, pc: Bool = false) -> ViewerSettings {
+            var state = HostSettingsState(settings: StreamSettings(maxFPS: 120, bitrate: QualityPreset.high.rawValue, captureScale: 2,
+                                                                   prioritizeSpeed: false, virtualDisplay: false, directWireless: true,
+                                                                   sendAudio: sound == .none ? nil : sound == .sending,
+                                                                   virtualDesktop: false, virtualDesktopApps: true),
+                                          persistent: true, virtualDisplayAvailable: vdAvailable,
+                                          virtualDisplayNote: nil,
+                                          softwareEncoder: encoderBusy, sessionPaired: paired)
+            state.virtualDesktopState = VirtualDesktopState(available: true, shown: false)
+            if pc {
+                state.os = "windows"
+                state.settings = StreamSettings(maxFPS: 60, bitrate: 15_000_000, captureScale: 0.75, prioritizeSpeed: false,
+                                                virtualDisplay: false, directWireless: nil, sendAudio: true,
+                                                virtualDesktop: nil, virtualDesktopApps: nil)
+                state.virtualDisplayAvailable = false
+                state.virtualDisplayNote = "Install the Sill display driver on \(host) to use it."
+            }
+            var shown = state.settings
+            if pending.contains(.bitrate) { shown.bitrate = QualityPreset.ultra.rawValue }
+            return ViewerSettings(host: loading || older ? nil : state, shown: loading || older ? nil : shown, pending: pending,
+                                  problem: nil, hostName: host, hasSound: sound != .none, muted: false, waitedLong: older)
+        }
+        func panel(_ model: ViewerSettings) -> some View {
+            StreamSettingsPanel(model: model).clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ViewerStyle.stroke))
         }
         let shots: [(String, AnyView)] = [
             ("toolbar-sound", AnyView(toolbar(.sending, muted: false))),
@@ -147,6 +178,12 @@ public enum StreamToolbarPreviews {
                 ClipboardNoteView(text: ClipboardPolicy.Copy.sent(mac: host), warning: false) })),
             ("note-copied", AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false)
                 ClipboardNoteView(text: ViewerClipboard.copiedNote(mac: host), warning: false) })),
+            ("settings-panel", AnyView(panel(settings(.sending)))),
+            ("settings-panel-pending", AnyView(panel(settings(.sending, pending: [.bitrate])))),
+            ("settings-panel-limits", AnyView(panel(settings(.off, vdAvailable: false, paired: false, encoderBusy: true)))),
+            ("settings-panel-loading", AnyView(panel(settings(.sending, loading: true)))),
+            ("settings-panel-older", AnyView(panel(settings(.none, older: true)))),
+            ("settings-panel-pc-host", AnyView(panel(settings(.sending, pc: true)))),
             ("note-too-long", AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false)
                 ClipboardNoteView(text: ClipboardPolicy.Copy.tooLong(mac: host), warning: true) })),
         ]

@@ -260,6 +260,9 @@ enum ViewerStyle {
     // The host's sound and the clipboard (Stream menu; ViewerSync).
     public var muted: Bool { active?.client.state.soundMuted ?? false }
     public var hostSound: HostSound { active?.client.state.hostSound ?? .none }
+    /// Stream › Stream Settings…: the toolbar's popover, opened or closed.
+    public func toggleStreamSettings() { active.map { $0.settingsShown.toggle() } }
+    public var streamSettingsShown: Bool { active?.settingsShown ?? false }
     public func toggleMute() { active.map { $0.setMuted(!$0.client.state.soundMuted) } }
     public func toggleHostSendsAudio() {
         guard let client = active?.client else { return }
@@ -284,22 +287,27 @@ enum ViewerStyle {
     @Published private(set) var renderID = UUID()
     private(set) var device: ViewerDevice?
     @Published var exact = false
-    @Published var capture = false { didSet { if pickerOpen { capturePause.changedByHand() } } }
+    @Published var capture = false { didSet { if pickerOpen || settingsShown { capturePause.changedByHand() } } }
     @Published var connecting = true
     @Published var disconnecting = false
     @Published var pairing = false
     /// The source picker is open over the stream (SourcePicker); Capture Keyboard waits while it is.
-    @Published var pickerOpen = false {
-        didSet {
-            guard pickerOpen != oldValue else { return }
-            if pickerOpen { let was = capture; capture = false; capturePause.opened(capture: was) }
-            else {
-                if capturePause.closed() { capture = true }
-                window?.makeFirstResponder(streamView)
-            }
+    @Published var pickerOpen = false { didSet { if pickerOpen != oldValue { overlayChanged(wasOpen: oldValue || settingsShown) } } }
+    /// The toolbar's Stream Settings popover is open (its button, or Stream › Stream Settings…); Capture Keyboard
+    /// waits while it is too, or its event tap would send the popover's keys to the host.
+    @Published var settingsShown = false { didSet { if settingsShown != oldValue { overlayChanged(wasOpen: oldValue || pickerOpen) } } }
+    private var capturePause = SourcePickerModel.CapturePause()
+    /// The picker or the popover opened or closed: Capture Keyboard pauses while either is open, and comes back
+    /// when both are closed (one replacing the other keeps it paused).
+    private func overlayChanged(wasOpen: Bool) {
+        let open = pickerOpen || settingsShown
+        guard open != wasOpen else { return }
+        if open { let was = capture; capture = false; capturePause.opened(capture: was) }
+        else {
+            if capturePause.closed() { capture = true }
+            window?.makeFirstResponder(streamView)
         }
     }
-    private var capturePause = SourcePickerModel.CapturePause()
     var address = ""
     weak var window: NSWindow? { didSet { observeKey() } }
     /// The window list's owner, told when the connection comes or goes (the Devices pane's Streaming badge).
@@ -1048,6 +1056,8 @@ private struct StreamWindowView: View {
     @State private var toolbarVisible = true
     @State private var toolbarHovered = false
     @State private var hideTask: Task<Void, Never>?
+    /// Connected a while with no settings from the host: an older one (the popover says to update it).
+    @State private var settingsWaitedLong = false
     var body: some View {
         ZStack(alignment: .top) {
             Color.black
@@ -1111,9 +1121,23 @@ private struct StreamWindowView: View {
             .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: session.pickerOpen)
             .onAppear { if client.state.connected { revealToolbar() } }
             .onChange(of: client.state.connected) { _, connected in
-                if connected { revealToolbar() } else { session.pickerOpen = false }
+                if connected { revealToolbar() } else { session.pickerOpen = false; session.settingsShown = false }
+                settingsWaitedLong = false
             }
-            .onChange(of: session.pickerOpen) { _, open in if !open { revealToolbar() } }
+            .onChange(of: session.pickerOpen) { _, open in
+                if open { session.settingsShown = false } else { revealToolbar() }
+            }
+            .task(id: client.state.connected) {
+                guard client.state.connected else { return }
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled { settingsWaitedLong = true }
+            }
+            // The popover hangs from the toolbar: the toolbar stays while it is open, and hides as usual after.
+            // One at a time: opening it closes the source picker.
+            .onChange(of: session.settingsShown) { _, shown in
+                if shown { session.pickerOpen = false }
+                revealToolbar()
+            }
             .onDisappear { hideTask?.cancel() }
     }
     /// The automatic reconnect under way (SillClient.Reconnect.trying), if any.
@@ -1140,8 +1164,10 @@ private struct StreamWindowView: View {
                       sourceIcon: shownIcon, pickerOpen: session.pickerOpen,
                       rttMs: client.state.stats?.rttMs, exact: $session.exact, capture: $session.capture,
                       sound: client.state.hostSound, muted: client.state.soundMuted,
+                      settings: settingsModel, settingsShown: $session.settingsShown,
                       actions: .init(showSources: { session.pickerOpen.toggle() },
                                      setMuted: { session.setMuted($0) }, setHostSendsAudio: { client.setHostSendsAudio($0) },
+                                     changeSettings: { client.changeSettings($0) },
                                      fullScreen: { session.window?.toggleFullScreen(nil) }, disconnect: { session.disconnect() }))
     }
     /// The shown window's app icon, for the Source button; nil for the Desktop.
@@ -1175,6 +1201,12 @@ private struct StreamWindowView: View {
         }
         .transition(.opacity)
     }
+    private var settingsModel: ViewerSettings {
+        let state = client.state
+        return ViewerSettings(host: state.hostSettings, shown: state.settingsShown, pending: state.settingsPending,
+                              problem: state.settingsProblem, hostName: state.hostInfo?.name ?? session.name,
+                              hasSound: state.hostSound != .none, muted: state.soundMuted, waitedLong: settingsWaitedLong)
+    }
     private func revealToolbar() {
         toolbarVisible = true
         hideTask?.cancel()
@@ -1182,7 +1214,7 @@ private struct StreamWindowView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            if !toolbarHovered && !session.pickerOpen { toolbarVisible = false }
+            if !toolbarHovered && !session.pickerOpen && !session.settingsShown { toolbarVisible = false }
         }
     }
 }

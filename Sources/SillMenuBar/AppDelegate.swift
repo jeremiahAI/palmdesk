@@ -230,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     @objc func disconnectViewer(_ sender: Any?) { viewer.disconnect() }
     @objc func toggleMute(_ sender: Any?) { viewer.toggleMute() }
     @objc func toggleHostSendsAudio(_ sender: Any?) { viewer.toggleHostSendsAudio() }
+    @objc func toggleStreamSettings(_ sender: Any?) { viewer.toggleStreamSettings() }
     @objc func toggleShareClipboard(_ sender: Any?) { viewerNow.toggleShareClipboard() }
     @objc func toggleIncludeImages(_ sender: Any?) { viewerNow.toggleIncludeImages() }
     @objc func viewerZoomIn(_ sender: Any?) { viewer.zoomIn() }
@@ -254,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         case #selector(toggleExactKeys(_:)): item.state = stream && viewer.exactKeys ? .on : .off; return stream
         case #selector(toggleCaptureKeyboard(_:)): item.state = stream && viewer.capturesKeyboard ? .on : .off; return stream
         case #selector(disconnectViewer(_:)), #selector(viewerZoomIn(_:)), #selector(toggleSourcePicker(_:)): return stream
+        case #selector(toggleStreamSettings(_:)): item.state = stream && viewer.streamSettingsShown ? .on : .off; return stream
         case #selector(toggleMute(_:)):
             item.state = stream && viewer.hostSound == .sending && viewer.muted ? .on : .off
             return stream && viewer.hostSound == .sending

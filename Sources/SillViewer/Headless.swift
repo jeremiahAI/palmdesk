@@ -63,6 +63,11 @@ enum Headless {
         let copy = value("--copy"), stay = args.contains("--stay")
         let muteStore = SoundMuteStore(defaults: UserDefaults(suiteName: "SillViewer.headless")!)
         var muted = false, unmuted = false, copied = false, lastNote: String?, lastStatus: String?, nextLook = 0.0
+        // The Stream Settings popover's picks (StreamSettingsPanel): --set-at SECONDS fps=120,scale=1,bitrate=N,speed=1,vd=0
+        // sends one change that many seconds after connecting, as the popover's controls do, and every change of the
+        // settings shown or the running stream is printed.
+        let setAt = value("--set-at").flatMap(Double.init), setTo = value("--set").map(settingsChange)
+        var setSent = false, lastSettings: String?
         if let code = value("--code") { client.pair(code: code,address: host) }
         else { try client.connect(address: host) }
         while CACurrentMediaTime()-start < seconds {
@@ -84,6 +89,16 @@ enum Headless {
                     Platform.Pasteboard.general.setItems([["public.utf8-plain-text": copy]], options: [:])
                     client.clipboardMayHaveChanged()
                 }
+            }
+            if let setAt, let setTo, !setSent, let connected, client.state.settingsShown != nil,
+               (now-start) - connected/1000 >= setAt {
+                setSent = true; client.changeSettings(setTo); print("settings: sent \(setTo)")
+            }
+            if let shown = client.state.settingsShown {
+                let pending = client.state.settingsPending.map { "\($0)" }.sorted().joined(separator: ",")
+                let stream = client.state.hostSettings?.stream.map { "\($0.width)x\($0.height)@\($0.fps) \($0.mbps) Mbps" } ?? "none"
+                let line = "settings: shown fps=\(shown.maxFPS) scale=\(shown.captureScale) bitrate=\(shown.bitrate) speed=\(shown.prioritizeSpeed) vd=\(shown.virtualDisplay) pending=[\(pending)] running=\(stream)"
+                if line != lastSettings { lastSettings = line; print(line) }
             }
             // As the stream window looks once a second while it is key: a host's copy written here never goes back.
             if stay && copied && now >= nextLook { nextLook = now + 1; client.clipboardMayHaveChanged() }
@@ -130,6 +145,24 @@ enum Headless {
         let elapsed = max(0.001,(lastFrameAt ?? start)-start-first/1000)
         let summary = String(format: "connected_ms=%.1f first_frame_ms=%.1f frames=%d fps=%.1f decode_ms_p50=%.2f decode_ms_p95=%.2f rtt_ms=%.2f bytes=%lld",connected,first,frameCount,Double(max(0,frameCount-1))/elapsed,percentile(0.5),percentile(0.95),measuredRTT ?? Double(client.state.stats?.rttMs ?? -1),Int64(client.receivedBytes))
         FileHandle(fileDescriptor: summaryFD,closeOnDealloc: false).write(Data((summary+"\n").utf8))
+    }
+    /// "fps=120,scale=1,bitrate=25000000,speed=1,vd=0,audio=1" as the change the popover's controls send.
+    private static func settingsChange(_ text: String) -> HostSettingsChange {
+        var c = HostSettingsChange()
+        for pair in text.split(separator: ",") {
+            let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            guard kv.count == 2 else { continue }
+            switch kv[0] {
+            case "fps": c.maxFPS = Int(kv[1])
+            case "scale": c.captureScale = Double(kv[1])
+            case "bitrate": c.bitrate = Int(kv[1])
+            case "speed": c.prioritizeSpeed = kv[1] == "1"
+            case "vd": c.virtualDisplay = kv[1] == "1"
+            case "audio": c.sendAudio = kv[1] == "1"
+            default: break
+            }
+        }
+        return c
     }
     struct Failure: Error, CustomStringConvertible { let description: String; init(_ text: String) { description = text } }
 }

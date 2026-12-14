@@ -75,6 +75,12 @@ public final class SillClient: ObservableObject {
         public var desktopDisplays: Int? = nil
         public var desktopDisplay: Int? = nil
         public var locked: LockedMac.Why? = nil
+        /// The viewer's Stream Settings popover (ViewerSettings): the host's settings with this device's unanswered
+        /// picks laid over them (`SettingsLedger.displayed`), which fields still wait for an answer, and why the last
+        /// pick went unanswered.
+        public var settingsShown: StreamSettings? = nil
+        package var settingsPending: Set<SettingsField> = []
+        public var settingsProblem: String? = nil
     }
     public struct ClipboardNoteText: Equatable {
         public let text: String
@@ -435,6 +441,9 @@ public final class SillClient: ObservableObject {
         state.hostSound = HostSound(hasSound: c.macHasSound, sendAudio: c.settings.displayed?.sendAudio)
         state.hostTakesClipboard = ClipboardPolicy.hostTakes(c.hostClipboard)
         state.hostTakesImages = ClipboardPolicy.hostTakesImages(c.hostClipboard)
+        state.settingsShown = c.settings.displayed
+        state.settingsPending = Set(SettingsField.allCases.filter { c.settings.pendingSince($0) != nil })
+        state.settingsProblem = c.settingsProblem
         state.clipboardNote = c.clipboardNote.map { ClipboardNoteText(text: $0.text, warning: $0.warning, at: $0.at) }
         state.thumbnails = c.thumbnails
         state.icons = c.icons

@@ -19,6 +19,8 @@ pub enum Ending {
     },
     /// The connection just stopped: silence, a reset, a closed socket.
     Dropped,
+    /// The host answered a dial, but the window being streamed is gone.
+    SourceGone,
 }
 
 /// What the viewer does about an ending.
@@ -58,6 +60,11 @@ pub fn outcome(ending: &Ending, host: &str) -> Outcome {
     match ending {
         Ending::Deliberate => o(false, false, format!("Disconnected from {host}.")),
         Ending::Dropped => o(true, true, "The connection dropped.".into()),
+        Ending::SourceGone => o(
+            false,
+            false,
+            format!("The window this stream showed is no longer open on {host}."),
+        ),
         Ending::Goodbye {
             reason,
             message,
@@ -82,10 +89,15 @@ pub fn outcome(ending: &Ending, host: &str) -> Outcome {
                     false,
                     format!("{host} stopped accepting connections from the internet."),
                 ),
-                "busy" => o(true, true, format!("{host} is already serving 8 devices.")),
-                "update" => o(
-                    *reconnect,
+                "busy" => o(
                     true,
+                    true,
+                    format!("{host} is serving as many devices as it allows."),
+                ),
+                // Dialing again meets the same version check, whatever the host says.
+                "update" => o(
+                    false,
+                    false,
                     theirs
                         .unwrap_or_else(|| format!("Update Sill on this PC to keep using {host}.")),
                 ),
@@ -201,9 +213,10 @@ impl Clock {
     }
 }
 
-/// The ended screen's line after the reconnect gave up.
-pub fn stopped_line(host: &str) -> String {
-    format!("Stopped trying to reach {host}.")
+/// The ended screen's line after the reconnect gave up: why it was lost,
+/// then that it stopped.
+pub fn stopped_line(host: &str, reason: &str) -> String {
+    format!("{reason} Stopped trying to reach {host}.")
 }
 
 #[cfg(test)]
@@ -226,6 +239,8 @@ mod tests {
             goodbye("unpaired", None, true),
             goodbye("pairingRequired", None, false),
             goodbye("update", Some("Update to 0.7"), false),
+            goodbye("update", None, true),
+            Ending::SourceGone,
             goodbye("somethingNew", None, false),
         ] {
             assert!(!outcome(&ending, "Studio").reconnect, "{ending:?}");
@@ -303,6 +318,14 @@ mod tests {
         assert_eq!(c.next(false, 118.), Step::Wait(WINDOW));
         assert_eq!(c.next(false, WINDOW), Step::Stop);
         assert_eq!(c.next(true, WINDOW + 1.), Step::Stop);
+    }
+
+    #[test]
+    fn stopped_line_keeps_the_reason() {
+        assert_eq!(
+            stopped_line("Studio", "Studio quit Sill."),
+            "Studio quit Sill. Stopped trying to reach Studio."
+        );
     }
 
     #[test]

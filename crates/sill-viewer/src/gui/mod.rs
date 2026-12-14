@@ -1618,9 +1618,9 @@ impl App {
     }
     /// Next display: the Desktop moves to the host's next display. While a
     /// window streams, the first press brings the Desktop back instead, as the
-    /// phones' Desktop button does.
+    /// phones' Desktop button does. Nothing on a host with one display.
     fn next_display(&mut self) {
-        if self.commands.is_none() || self.frame == [0, 0] {
+        if self.commands.is_none() || self.frame == [0, 0] || self.displays.is_none() {
             return;
         }
         if self.desktop_active {
@@ -2868,8 +2868,11 @@ impl App {
                         continue;
                     }
                     self.show_ended(
-                        &if matches!(ending, crate::reconnect::Ending::Goodbye { .. })
-                            || reason == "Disconnected"
+                        &if matches!(
+                            ending,
+                            crate::reconnect::Ending::Goodbye { .. }
+                                | crate::reconnect::Ending::SourceGone
+                        ) || reason == "Disconnected"
                         {
                             outcome.line
                         } else {
@@ -2982,8 +2985,9 @@ impl App {
                     .map(|h| h.name.clone())
                     .unwrap_or_default();
                 tracing::info!("reconnect stopped");
+                let reason = std::mem::take(&mut r.reason);
                 self.reconnecting = None;
-                self.show_ended(&crate::reconnect::stopped_line(&name))?;
+                self.show_ended(&crate::reconnect::stopped_line(&name, &reason))?;
             }
         }
         self.invalidate_overlay();

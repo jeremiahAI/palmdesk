@@ -45,6 +45,17 @@ impl std::fmt::Display for HostGoodbye {
     }
 }
 impl std::error::Error for HostGoodbye {}
+/// The host answered, but the source this session asked for is gone (a
+/// streamed window closed while the connection was down). Dialing again
+/// cannot fix it.
+#[derive(Debug)]
+pub struct SourceUnavailable(pub String);
+impl std::fmt::Display for SourceUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for SourceUnavailable {}
 pub fn goodbye(reason: &str, message: &str) -> anyhow::Error {
     goodbye_from(reason, message, false)
 }
@@ -70,6 +81,7 @@ pub fn ending(result: &Result<()>) -> crate::reconnect::Ending {
             message: None,
             reconnect: false,
         },
+        Err(e) if e.is::<SourceUnavailable>() => Ending::SourceGone,
         Err(e) => match e.downcast_ref::<HostGoodbye>() {
             Some(g) => Ending::Goodbye {
                 reason: g.reason.clone(),
@@ -573,7 +585,7 @@ where
                         let catalog:serde_json::Value=serde_json::from_slice(&m.payload)?;
                         if !ready {
                             let selected=selection.as_ref().map(|s|Ok(s.selected)).unwrap_or_else(||source(&catalog,&options.source))
-                                .with_context(||format!("could not select requested source {:?}",options.source))?;
+                                .map_err(|e|anyhow::Error::new(SourceUnavailable(format!("could not select requested source {:?}: {e:#}",options.source))))?;
                             tracing::info!(requested = %options.source, ?selected, "selecting source from catalog");
                             send(&tx,Message::json(kind::FETCH_MENU,&serde_json::json!({"token":1}))?).await?;
                             send(&tx,Message::json(kind::VIEWPORT,&viewport)?).await?;
@@ -842,6 +854,11 @@ mod end_tests {
         assert_eq!(
             super::ending(&Err(anyhow::anyhow!("connection silent"))),
             Ending::Dropped
+        );
+        assert_eq!(
+            super::ending(&Err(anyhow::Error::new(super::SourceUnavailable("gone".into()))
+                .context("session"))),
+            Ending::SourceGone
         );
         assert!(matches!(
             super::ending(&Err(super::goodbye("unpaired", ""))),

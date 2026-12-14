@@ -2236,6 +2236,58 @@ mod tests {
         assert!(!host.has_sessions());
         assert_eq!(host.desired.lock().unwrap().source, StreamSource::None {});
     }
+    /// Settings › Privacy's Disconnect ends one device's session with its own goodbye and keeps it paired.
+    #[tokio::test]
+    async fn disconnect_ends_one_session_with_a_notice_and_keeps_the_pairing() {
+        use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+        let host_dir = tempfile::tempdir().unwrap();
+        let device_dir = tempfile::tempdir().unwrap();
+        let mut identity = identity::load(host_dir.path()).unwrap();
+        let device = identity::load(device_dir.path()).unwrap();
+        let key = identity::encode(&device.fingerprint);
+        identity.add_device(&device.fingerprint, "Tablet".into(), None).unwrap();
+        let server_config = tls::config(&identity).unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(CertificateDer::from(identity.certificate.clone())).unwrap();
+        let host = Host::new(identity, "my-pc".into());
+        let mut client_config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_client_auth_cert(
+            vec![CertificateDer::from(device.certificate)],
+            PrivatePkcs8KeyDer::from(device.private_key).into(),
+        )
+        .unwrap();
+        client_config.alpn_protocols = vec![b"sill/1".to_vec()];
+        let (server_io, client_io) = tokio::io::duplex(64 * 1024);
+        let server_host = host.clone();
+        let task = tokio::spawn(async move {
+            let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
+            run_session(server_host, tls, device.fingerprint).await
+        });
+        let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
+            .connect("sill".try_into().unwrap(), client_io)
+            .await
+            .unwrap();
+        Message::json(kind::HELLO, &serde_json::json!({"appVersion":"0.6.2","build":"8","protocol":1,"device":"Tablet"})).unwrap().write(&mut client).await.unwrap();
+        next_kind(&mut client, kind::HOST_SETTINGS).await;
+        assert!(host.connected_keys().contains(&key));
+        assert_eq!(host.disconnect_device("not-paired"), 0);
+        assert_eq!(host.disconnect_device(&key), 1);
+        let goodbye: Goodbye = serde_json::from_slice(&next_kind(&mut client, kind::GOODBYE).await.payload).unwrap();
+        assert_eq!(goodbye.reason, "disconnected");
+        assert!(!goodbye.reconnect);
+        assert_eq!(goodbye.message.as_deref(), Some("my-pc ended this session. Tap it to connect again."));
+        assert!(Message::read(&mut client, 4 << 20).await.is_err());
+        task.await.unwrap().unwrap();
+        assert!(!host.has_sessions());
+        assert!(host.connected_keys().is_empty());
+        assert!(host.identity.lock().unwrap().devices.iter().any(|d| d.fingerprint == key));
+        assert!(host.dismissed.lock().unwrap().is_empty());
+    }
     /// A device sends a file to the PC over the real session: TLS, framing, the hub, the store, the lock.
     #[tokio::test]
     #[cfg_attr(

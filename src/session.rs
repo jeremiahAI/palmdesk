@@ -2546,6 +2546,86 @@ mod tests {
         assert!(host.identity.lock().unwrap().devices.iter().any(|d| d.fingerprint == key));
         assert!(host.dismissed.lock().unwrap().is_empty());
     }
+    /// A device's stats say it records: the host says so (the tray's words, its Settings row), and stops saying
+    /// it when the device leaves; the window list says this host shows it.
+    #[tokio::test]
+    #[cfg_attr(
+        windows,
+        ignore = "run_session needs the input worker, which unit tests don't start on Windows"
+    )]
+    async fn a_device_recording_the_stream_is_shown_until_it_leaves() {
+        use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+        let host_dir = tempfile::tempdir().unwrap();
+        let device_dir = tempfile::tempdir().unwrap();
+        let mut identity = identity::load(host_dir.path()).unwrap();
+        let device = identity::load(device_dir.path()).unwrap();
+        let key = identity::encode(&device.fingerprint);
+        identity.add_device(&device.fingerprint, "Studio iPad".into(), None).unwrap();
+        let server_config = tls::config(&identity).unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(CertificateDer::from(identity.certificate.clone())).unwrap();
+        let host = Host::new(identity, "my-pc".into());
+        let mut client_config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_client_auth_cert(
+            vec![CertificateDer::from(device.certificate)],
+            PrivatePkcs8KeyDer::from(device.private_key).into(),
+        )
+        .unwrap();
+        client_config.alpn_protocols = vec![b"sill/1".to_vec()];
+        let (server_io, client_io) = tokio::io::duplex(64 * 1024);
+        let server_host = host.clone();
+        let task = tokio::spawn(async move {
+            let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
+            run_session(server_host, tls, device.fingerprint, std::net::Ipv4Addr::LOCALHOST.into()).await
+        });
+        let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
+            .connect("sill".try_into().unwrap(), client_io)
+            .await
+            .unwrap();
+        Message::json(kind::HELLO, &serde_json::json!({"appVersion":"0.7.1","protocol":1,"device":"Studio iPad"})).unwrap().write(&mut client).await.unwrap();
+        let list: serde_json::Value = serde_json::from_slice(&next_kind(&mut client, kind::WINDOW_LIST).await.payload).unwrap();
+        assert_eq!(list["recordings"], 1);
+        assert_eq!(list["clipboard"], 2);
+        next_kind(&mut client, kind::HOST_SETTINGS).await;
+        assert_eq!(host.recording_notice(), None);
+        let stats = |recording: bool| {
+            let mut v = serde_json::json!({"fps":60,"frameAgeMs":9,"rttMs":7,"device":"Studio iPad"});
+            if recording {
+                v["recording"] = true.into();
+            }
+            Message::json(kind::CLIENT_STATS, &v).unwrap()
+        };
+        stats(true).write(&mut client).await.unwrap();
+        let until = |want: Option<&str>| {
+            let host = host.clone();
+            let want = want.map(String::from);
+            async move {
+                for _ in 0..200 {
+                    if host.recording_notice() == want {
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                panic!("notice never became {want:?}: {:?}", host.recording_notice());
+            }
+        };
+        until(Some("Studio iPad is recording the stream.")).await;
+        assert!(host.recording_keys().contains(&key));
+        stats(false).write(&mut client).await.unwrap();
+        until(None).await;
+        assert!(host.recording_keys().is_empty());
+        stats(true).write(&mut client).await.unwrap();
+        until(Some("Studio iPad is recording the stream.")).await;
+        drop(client);
+        let _ = task.await.unwrap();
+        assert_eq!(host.recording_notice(), None);
+        assert!(host.recording.lock().unwrap().is_empty());
+    }
     /// A device sends a file to the PC over the real session: TLS, framing, the hub, the store, the lock.
     #[tokio::test]
     #[cfg_attr(

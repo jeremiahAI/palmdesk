@@ -333,6 +333,8 @@ import StreamProtocol
     private var menuToken = 1
     /// The waiting fetches' timeout check (one at a time, for the oldest).
     private var menusExpiry: DispatchWorkItem?
+    /// A menu choice refused (MacMenuState.Refusal), after the haptic and the announcement: the Mac viewer beeps.
+    public var onMenuRefused: ((MacMenuState.Refusal) -> Void)?
     #if DEBUG
     /// What each waiting completion opened, for the console ("menus: File (2) in 41 ms, 24 items").
     private var menuAsked: [Int: (title: String, id: String, at: Double)] = [:]
@@ -5585,6 +5587,7 @@ extension StreamClient {
     private func menuRefused(_ refusal: MacMenuState.Refusal) {
         Platform.Feedback().notificationOccurred(.warning)
         Platform.Accessibility.post(notification: .announcement, argument: refusal.announcement)
+        onMenuRefused?(refusal)
         #if DEBUG
         print(refusal.byMac ? "menus: the Mac refused \(refusal.title) (\(refusal.id)): \(refusal.note)"
                             : "menus: not sent: \(refusal.title) (\(refusal.id)): \(refusal.note)")

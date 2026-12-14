@@ -137,6 +137,7 @@ enum ViewerStyle {
         }
         let session = existing ?? ViewerSession(device: device)
         session.onConnectedChange = { [weak self] in self?.refreshStreaming() }
+        session.onHostMenusChange = { [weak self] in self?.onHostMenusChange?() }
         let window = makeWindow(title: session.client.state.hostInfo?.name ?? session.name, size: NSSize(width: 1100, height: 720))
         window.minSize = NSSize(width: 700, height: 420)
         window.backgroundColor = .black
@@ -220,6 +221,38 @@ enum ViewerStyle {
             open(device: nil, session: session)
             session.connecting = true
             session.client.pair(code: words[1], address: words[0])
+        case ("menus", let hold):
+            // "menus S": the toolbar's Menus pull-down, open for S seconds, from its own button.
+            guard let target, let anchor = target.hostMenusAnchor else { print("menus: no Menus button"); break }
+            target.popUpHostMenus(under: anchor) { Self.holdMenu($0, seconds: Double(hold) ?? 3, window: target.window) }
+        case ("menu", let rest):
+            // "menu TITLE S": the host menu TITLE alone, filled as it opens, open for S seconds under the Menus button.
+            let words = rest.split(separator: " ").map(String.init)
+            guard let target, let anchor = target.hostMenusAnchor, words.count >= 2 else { print("menu: no Menus button"); break }
+            let top = NSMenu()
+            target.hostMenus.fill(top)
+            let title = words.dropLast().joined(separator: " ")
+            guard let item = top.items.first(where: { $0.title == title }), let sub = item.submenu else { print("menu: no \(title)"); break }
+            item.submenu = nil
+            Self.holdMenu(sub, seconds: Double(words.last!) ?? 3, window: target.window)
+            target.hostMenusOpen = true
+            defer { target.hostMenusOpen = false }
+            let y: CGFloat = anchor.isFlipped ? anchor.bounds.maxY + 6 : anchor.bounds.minY - 6
+            sub.popUp(positioning: nil, at: NSPoint(x: anchor.bounds.minX, y: y), in: anchor)
+        case ("choose", let path):
+            // "choose TOP/ITEM": the host menu TOP fetched, then its item ITEM chosen, as a click on it would.
+            let names = path.split(separator: "/").map(String.init)
+            guard let target, names.count == 2 else { break }
+            let top = target.client.state.hostMenus
+            guard let version = top.version, let row = top.menus.first(where: { $0.title == names[0] }), let id = row.id else {
+                print("choose: no \(names[0])"); break
+            }
+            target.client.fetchTopMenu(id: id, title: row.title, builtVersion: version) { [weak target] content in
+                guard case .sections(let sections, _) = content,
+                      let item = sections.joined().first(where: { $0.title == names[1] }) else { print("choose: no \(path): \(content)"); return }
+                print("choose: \(path) (\(item.id ?? "?"))")
+                target?.client.pressMenuItem(item)
+            }
         case ("picker", _): target?.pickerOpen.toggle()
         case ("settings", _): target?.settingsShown.toggle()
         case ("source", let value):
@@ -261,6 +294,28 @@ enum ViewerStyle {
         default: break
         }
         return (target ?? streams.values.first)?.window?.windowNumber
+    }
+    /// TEST ONLY: while a menu is open, the rectangle to capture (the stream window with its open menus) after 1.5 s, and
+    /// the menu closed after `seconds`. Main-queue work runs during menu tracking.
+    private static func holdMenu(_ menu: NSMenu, seconds: Double, window: NSWindow?) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            let pid = ProcessInfo.processInfo.processIdentifier
+            let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
+            var rect = window.map { CGRect(x: $0.frame.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - $0.frame.maxY,
+                                           width: $0.frame.width, height: $0.frame.height) } ?? .null
+            // Each of this app's own windows (the stream window, then its open menus) by id and place, so a harness
+            // can capture them alone (`screencapture -l`) and never another app's window over or under them.
+            var own: [String] = window.map { ["\($0.windowNumber)@\(Int(rect.minX)),\(Int(rect.minY))"] } ?? []
+            for info in list where (info[kCGWindowOwnerPID as String] as? Int32) == pid && ((info[kCGWindowLayer as String] as? Int) ?? 0) >= 101 {
+                if let b = info[kCGWindowBounds as String] as? [String: CGFloat] {
+                    rect = rect.union(CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0))
+                    if let n = info[kCGWindowNumber as String] as? Int { own.append("\(n)@\(Int(b["X"] ?? 0)),\(Int(b["Y"] ?? 0))") }
+                }
+            }
+            print("menus shown: capture -R\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height)) windows \(own.joined(separator: " "))")
+            print("menu items: \(menu.items.map { $0.isSeparatorItem ? "—" : $0.title }.joined(separator: " | "))")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { menu.cancelTracking() }
     }
     /// Stream › Choose Source…: opens or closes the active window's source picker.
     public func toggleSourcePicker() {
@@ -313,6 +368,29 @@ enum ViewerStyle {
     public var canGetFiles: Bool { active?.client.state.getFiles == .yes }
     public func sendFiles() { active?.pickFilesToSend() }
     public func getFiles() { active?.client.getFiles() }
+    // The host's menus (HostMenus): the menu bar's host menu, after Stream, while a stream window is key.
+    /// The host app's name for the menu bar's host menu; nil hides it (no stream key, or no menus from its host).
+    public var hostMenusTitle: String? { active.flatMap { HostMenus.title($0.client.state.hostMenus) } }
+    /// The host menu's top level, filled as it opens: the key stream's host's menus.
+    public func fillHostMenus(_ menu: NSMenu) {
+        guard let session = active else { menu.removeAllItems(); menu.addItem(HostMenus.words("No Stream")); return }
+        session.hostMenus.fill(menu)
+    }
+    /// The menu bar's host menu should look again: a stream window became key or stopped being, or its host's
+    /// menus came, went or moved to another app.
+    public var onHostMenusChange: (() -> Void)? {
+        didSet {
+            keyWatch.forEach(NotificationCenter.default.removeObserver)
+            keyWatch = []
+            guard onHostMenusChange != nil else { return }
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+                keyWatch.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.onHostMenusChange?() }
+                })
+            }
+        }
+    }
+    private var keyWatch: [NSObjectProtocol] = []
     private var active: ViewerSession? { NSApp.keyWindow.flatMap { streams[$0] } }
 }
 
@@ -361,9 +439,34 @@ enum ViewerStyle {
     /// The host `rememberAddress` last ran for; cleared by each new attempt.
     private var rememberedID: String?
     var name: String { device?.name ?? (address.isEmpty ? "New connection" : address) }
+    /// The host's menus, for the toolbar's pull-down and the menu bar's host menu.
+    private(set) lazy var hostMenus = HostMenus(client: client)
+    /// The host sent another top level of its menus: the menu bar's host menu follows (ViewerWindows).
+    var onHostMenusChange: (() -> Void)?
+    private var shownHostMenus: String?
+    /// The toolbar's Menus button, once drawn (the harness's `menus` steps open the pull-down from it).
+    weak var hostMenusAnchor: NSView?
+    /// The toolbar's Menus pull-down, under `anchor`; returns when it closes.
+    func popUpHostMenus(under anchor: NSView, opened: (NSMenu) -> Void = { _ in }) {
+        let menu = NSMenu()
+        hostMenus.fill(menu)
+        opened(menu)
+        // One thing open at a time, and the toolbar stays while the pull-down hangs from it.
+        pickerOpen = false
+        settingsShown = false
+        hostMenusOpen = true
+        defer { hostMenusOpen = false }
+        let y: CGFloat = anchor.isFlipped ? anchor.bounds.maxY + 6 : anchor.bounds.minY - 6
+        menu.popUp(positioning: nil, at: NSPoint(x: anchor.bounds.minX, y: y), in: anchor)
+    }
+    /// The toolbar's Menus pull-down is open (it returns when it closes).
+    @Published var hostMenusOpen = false
     init(device: ViewerDevice?) {
         let client = SillClient()
         self.client = client
+        // A menu choice the host refused, or one not sent: the beep (the phones' haptic).
+        // (StreamClient has VoiceOver say why.)
+        client.onMenuRefused = { _ in NSSound.beep() }
         client.observeViewerSavedHosts()
         streamView = StreamView(client: client)
         self.device = device
@@ -393,6 +496,11 @@ enum ViewerStyle {
                 if message.localizedCaseInsensitiveContains("code") { self.pairing = true }
             }
             if ViewerDevices.attemptEnded(status: state.status, atStart: self.attemptStatus) { self.connecting = false }
+            let hostMenus = HostMenus.title(state.hostMenus)
+            if hostMenus != self.shownHostMenus {
+                self.shownHostMenus = hostMenus
+                DispatchQueue.main.async { self.onHostMenusChange?() }
+            }
         }
     }
     /// The host whose kept Mute this session applied.
@@ -1218,6 +1326,7 @@ private struct StreamWindowView: View {
                 if shown { session.pickerOpen = false }
                 revealToolbar()
             }
+            .onChange(of: session.hostMenusOpen) { _, _ in revealToolbar() }
             .onDisappear { hideTask?.cancel(); linkLineCheck?.cancel() }
     }
     private var linkStatus: ViewerLinkStatus {
@@ -1268,12 +1377,15 @@ private struct StreamWindowView: View {
                       settings: settingsModel, settingsShown: $session.settingsShown,
                       filesSend: client.state.sendFiles, filesGet: client.state.getFiles,
                       textSize: ViewerTextSize(scale: session.textScale, state: client.state),
+                      hostMenus: HostMenus.title(client.state.hostMenus), hostMenusOpen: session.hostMenusOpen,
                       actions: .init(showSources: { session.pickerOpen.toggle() },
                                      setMuted: { session.setMuted($0) }, setHostSendsAudio: { client.setHostSendsAudio($0) },
                                      changeSettings: { client.changeSettings($0) },
                                      fullScreen: { session.window?.toggleFullScreen(nil) }, disconnect: { session.disconnect() },
                                      sendFiles: { session.pickFilesToSend() }, getFiles: { client.getFiles() },
-                                     setTextScale: { session.textScale = $0 }))
+                                     setTextScale: { session.textScale = $0 },
+                                     hostMenus: { session.popUpHostMenus(under: $0) },
+                                     hostMenusAnchor: { session.hostMenusAnchor = $0 }))
     }
     private var hostName: String { client.state.hostInfo?.name ?? session.name }
     /// The shown window's app icon, for the Source button; nil for the Desktop.
@@ -1321,7 +1433,7 @@ private struct StreamWindowView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            if !toolbarHovered && !session.pickerOpen && !session.settingsShown { toolbarVisible = false }
+            if !toolbarHovered && !session.pickerOpen && !session.settingsShown && !session.hostMenusOpen { toolbarVisible = false }
         }
     }
 }

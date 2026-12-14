@@ -17,6 +17,10 @@ struct StreamToolbar: View {
         var sendFiles: () -> Void = {}
         var getFiles: () -> Void = {}
         var setTextScale: (Double?) -> Void = { _ in }
+        /// The host's menus, popped up under the view it is given (HostMenus).
+        var hostMenus: (NSView) -> Void = { _ in }
+        /// The Menus button's view, once drawn (TEST ONLY: the harness opens the pull-down from it).
+        var hostMenusAnchor: (NSView) -> Void = { _ in }
     }
     let hostName: String
     /// What is shown ("Desktop", "Mail — Inbox"), on the Source button that opens the picker (SourcePicker).
@@ -36,6 +40,10 @@ struct StreamToolbar: View {
     var filesGet = FilePolicy.Offering.hidden
     /// Aa (TextSizeControl); nil draws none.
     var textSize: ViewerTextSize? = nil
+    /// The host app's name on the Menus pull-down (HostMenus.title); nil hides it.
+    var hostMenus: String? = nil
+    /// The Menus pull-down is open: its button stays lit, as Source's does while the picker shows.
+    var hostMenusOpen = false
     var actions = Actions()
 
     var body: some View {
@@ -59,6 +67,7 @@ struct StreamToolbar: View {
             }
             .help("Choose what to show · \u{2303}\u{2318}K")
             .accessibilityLabel("Source: \(source)")
+            if let hostMenus { HostMenusButton(title: hostMenus, shown: hostMenusOpen, open: actions.hostMenus, drawn: actions.hostMenusAnchor) }
             Divider().frame(height: 20)
             Picker("Keys", selection: $exact) {
                 Text("Shortcuts").tag(false)
@@ -74,6 +83,47 @@ struct StreamToolbar: View {
             Button(action: actions.disconnect) { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Disconnect").accessibilityLabel("Disconnect")
         }.buttonStyle(.borderless).padding(.horizontal, 18).padding(.vertical, 12)
             .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
+    }
+}
+
+/// The host's menus: the host app's name, as the Source button draws its source, opening the host's menu bar as a
+/// pull-down (HostMenus). AppKit's menu rather than SwiftUI's `Menu`, which has no callback when a submenu opens.
+private struct HostMenusButton: View {
+    let title: String
+    let shown: Bool
+    let open: (NSView) -> Void
+    var drawn: (NSView) -> Void = { _ in }
+    @State private var anchor: NSView?
+
+    var body: some View {
+        Button {
+            guard let anchor else { return }
+            open(anchor)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "filemenu.and.selection").frame(width: 16, height: 16)
+                Text(title).lineLimit(1).truncationMode(.tail).frame(maxWidth: 140, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(ViewerStyle.muted)
+            }
+            .font(.system(size: 13, weight: .medium)).foregroundStyle(ViewerStyle.text)
+            .padding(.horizontal, 8).frame(height: 28)
+            .background(shown ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(Rectangle())
+            .background(Anchor(view: $anchor, drawn: drawn))
+        }
+        .help("\(title)\u{2019}s menus on the host")
+        .accessibilityLabel("\(title) menus")
+    }
+
+    private struct Anchor: NSViewRepresentable {
+        @Binding var view: NSView?
+        let drawn: (NSView) -> Void
+        func makeNSView(context: Context) -> NSView {
+            let v = NSView()
+            DispatchQueue.main.async { view = v; drawn(v) }
+            return v
+        }
+        func updateNSView(_ nsView: NSView, context: Context) {}
     }
 }
 

@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // Devices is the main window's section: the viewer's showDevices() opens it there.
         viewer.presentsDevices = { [weak self] in self?.showMainWindow(section: .devices) }
         viewer.mainWindowOpen = mainWindow?.isShowing ?? false
+        viewer.onHostMenusChange = { [weak self] in self?.refreshHostMenu() }
         viewerMade = true
         return viewer
     }()
@@ -297,6 +298,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     // MARK: NSMenuDelegate: the main menu's dynamic submenus (MainMenu.Dynamic)
 
+    /// The menu bar's host menu, after Stream: the key stream's host app's name, or hidden.
+    private func refreshHostMenu() {
+        guard let item = NSApp.mainMenu?.items.first(where: { $0.identifier == MainMenu.hostMenusItem }) else { return }
+        // A long app name is shortened, as the toolbar's button truncates it, so the bar's other menus keep their place.
+        let title = (viewerMade ? viewer.hostMenusTitle : nil).map { $0.count > 24 ? String($0.prefix(23)) + "\u{2026}" : $0 }
+        item.isHidden = title == nil
+        if let title, item.title != title { item.title = title; item.submenu?.title = title }
+    }
+
+    /// No dynamic submenu has a key equivalent: AppKit must not fill them (or ask the host for its menus) at each
+    /// keystroke it looks for one.
+    func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
+                              action: UnsafeMutablePointer<Selector?>) -> Bool { false }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard let id = menu.identifier?.rawValue, id.hasPrefix("sill.dynamic."),
               let raw = Int(id.dropFirst("sill.dynamic.".count)), let kind = MainMenu.Dynamic(rawValue: raw) else { return }
@@ -321,6 +336,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
                 menu.addItem(item)
             }
             if rows.isEmpty { menu.addItem(Self.placeholder(model.settings.config.remoteAccess ? "No Addresses" : "Remote Access Is Off")) }
+        case .hostMenus:
+            if viewerMade { viewer.fillHostMenus(menu) } else { menu.addItem(Self.placeholder("No Stream")) }
         case .connectTo:
             let devices = viewerMade ? viewer.knownDevices : []
             for device in devices {

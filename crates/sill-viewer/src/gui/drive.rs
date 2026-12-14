@@ -371,7 +371,6 @@ pub fn run(mut flags: HashMap<String, String>) -> Result<()> {
     }
     println!("Confirmed input capture");
     let mut held = NativeHeld::default();
-    let mut synthetic_pen = None;
     for step in steps {
         ensure!(
             unsafe { GetForegroundWindow() } == hwnd && state() & 2 != 0,
@@ -465,7 +464,6 @@ pub fn run(mut flags: HashMap<String, String>) -> Result<()> {
             Step::Png { png } => snapshot(hwnd, &png)?,
             // A raw message has no keyboard or mouse to drive: only `test` sends it.
             Step::Message { .. } => bail!("a message step runs in `test`, not `drive`"),
-            Step::Pen { pen } => pen_stroke(hwnd, &pen, &mut synthetic_pen)?,
             Step::ExactKeys { exact_keys } => {
                 // Invoke the same command as the Keys menu; all remote keys still
                 // travel through SendInput and the viewer's live keyboard hook.
@@ -559,141 +557,5 @@ pub fn run(mut flags: HashMap<String, String>) -> Result<()> {
         );
     }
     println!("Completed input script {path}");
-    Ok(())
-}
-
-/// A fraction of the viewer's client area as a screen point, refused unless the viewer itself is
-/// there (never input through to another window).
-fn viewer_point(hwnd: HWND, xy: [f64; 2]) -> Result<POINT> {
-    let mut r = RECT::default();
-    let mut p = POINT::default();
-    unsafe {
-        GetClientRect(hwnd, &mut r)?;
-        ensure!(ClientToScreen(hwnd, &mut p).as_bool(), "ClientToScreen");
-    }
-    let point = POINT {
-        x: p.x + (xy[0].clamp(0., 1.) * r.right as f64).round() as i32,
-        y: p.y + (xy[1].clamp(0., 1.) * r.bottom as f64).round() as i32,
-    };
-    let hit = unsafe { WindowFromPoint(point) };
-    ensure!(
-        unsafe { GetAncestor(hit, GA_ROOT) } == hwnd && unsafe { GetForegroundWindow() } == hwnd,
-        "viewer is not in front at the pen's point; stopping input"
-    );
-    Ok(point)
-}
-
-/// One pen stroke through a synthetic Windows Ink pen, only ever at the viewer's own points.
-fn pen_stroke(
-    hwnd: HWND,
-    stroke: &input::PenStroke,
-    device: &mut Option<windows::Win32::UI::Controls::HSYNTHETICPOINTERDEVICE>,
-) -> Result<()> {
-    use windows::Win32::UI::{
-        Controls::{
-            CreateSyntheticPointerDevice, POINTER_FEEDBACK_DEFAULT, POINTER_TYPE_INFO,
-            POINTER_TYPE_INFO_0,
-        },
-        Input::Pointer::*,
-    };
-    let d = match *device {
-        Some(d) => d,
-        None => {
-            let d = unsafe { CreateSyntheticPointerDevice(PT_PEN, 1, POINTER_FEEDBACK_DEFAULT) }
-                .context("CreateSyntheticPointerDevice")?;
-            *device = Some(d);
-            d
-        }
-    };
-    let flag = if stroke.eraser {
-        PEN_FLAG_INVERTED | PEN_FLAG_ERASER
-    } else {
-        PEN_FLAG_NONE
-    };
-    let inject =
-        |flags: POINTER_FLAGS, change, at: POINT, pressure: u32, tilt: (i32, i32)| -> Result<()> {
-            let pen = POINTER_PEN_INFO {
-                pointerInfo: POINTER_INFO {
-                    pointerType: PT_PEN,
-                    pointerFlags: flags,
-                    ptPixelLocation: at,
-                    ButtonChangeType: change,
-                    ..Default::default()
-                },
-                penFlags: flag,
-                penMask: PEN_MASK_PRESSURE | PEN_MASK_TILT_X | PEN_MASK_TILT_Y,
-                pressure,
-                rotation: 0,
-                tiltX: tilt.0,
-                tiltY: tilt.1,
-            };
-            let input = POINTER_TYPE_INFO {
-                r#type: PT_PEN,
-                Anonymous: POINTER_TYPE_INFO_0 { penInfo: pen },
-            };
-            unsafe { InjectSyntheticPointerInput(d, &[input]) }
-                .context("InjectSyntheticPointerInput")
-        };
-    let lerp = |i: f64| {
-        [
-            stroke.from[0] + (stroke.to[0] - stroke.from[0]) * i,
-            stroke.from[1] + (stroke.to[1] - stroke.from[1]) * i,
-        ]
-    };
-    let tilt = |i: f64| ((30. * (1. - i)).round() as i32, (-30. * i).round() as i32);
-    let pause = || std::thread::sleep(Duration::from_millis(20));
-    let start = viewer_point(hwnd, stroke.from)?;
-    inject(
-        POINTER_FLAG_INRANGE | POINTER_FLAG_UPDATE,
-        POINTER_CHANGE_NONE,
-        start,
-        0,
-        tilt(0.),
-    )?;
-    pause();
-    inject(
-        POINTER_FLAG_INRANGE
-            | POINTER_FLAG_INCONTACT
-            | POINTER_FLAG_FIRSTBUTTON
-            | POINTER_FLAG_DOWN,
-        POINTER_CHANGE_FIRSTBUTTON_DOWN,
-        viewer_point(hwnd, stroke.from)?,
-        205,
-        tilt(0.),
-    )?;
-    let mut last = start;
-    for step in 1..=10 {
-        pause();
-        let i = step as f64 / 10.;
-        last = viewer_point(hwnd, lerp(i))?;
-        let pressure = (205. + (1024. - 205.) * i).round() as u32;
-        inject(
-            POINTER_FLAG_INRANGE
-                | POINTER_FLAG_INCONTACT
-                | POINTER_FLAG_FIRSTBUTTON
-                | POINTER_FLAG_UPDATE,
-            POINTER_CHANGE_NONE,
-            last,
-            pressure,
-            tilt(i),
-        )?;
-    }
-    pause();
-    inject(
-        POINTER_FLAG_INRANGE | POINTER_FLAG_UP,
-        POINTER_CHANGE_FIRSTBUTTON_UP,
-        last,
-        0,
-        tilt(1.),
-    )?;
-    pause();
-    // Out of range: an update without INRANGE.
-    inject(POINTER_FLAG_UPDATE, POINTER_CHANGE_NONE, last, 0, tilt(1.))?;
-    println!(
-        "pen stroke{} from {:?} to {:?}: pressure 205 to 1024 of 1024, tilt 30,0 to 0,-30",
-        if stroke.eraser { " (eraser)" } else { "" },
-        stroke.from,
-        stroke.to
-    );
     Ok(())
 }

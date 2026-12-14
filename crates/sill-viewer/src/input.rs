@@ -214,14 +214,6 @@ pub struct NativeKey {
     pub down: bool,
 }
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PenStroke {
-    pub from: [f64; 2],
-    pub to: [f64; 2],
-    #[serde(default)]
-    pub eraser: bool,
-}
-#[derive(Debug, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Step {
     Wait {
@@ -269,12 +261,6 @@ pub enum Step {
     RecreateDevice {
         recreate_device: bool,
     },
-    /// A Windows Ink pen's stroke into the viewer's own window (the driver's synthetic pen): a
-    /// hover at `from`, the tip down, ten moves to `to` with pressure rising to full and the tilt
-    /// turning, the tip up and the pen out of range; `eraser`, with the eraser end.
-    Pen {
-        pen: PenStroke,
-    },
     /// One message of any kind as given, for what the viewer itself does not send (a device's
     /// pen, kind 45; a trackpad gesture, kind 28; a pinch, kind 8's `magnify`).
     Message {
@@ -300,7 +286,6 @@ impl Step {
             Self::Resize { .. } => "Resize",
             Self::RecreateDevice { .. } => "RecreateDevice",
             Self::Message { .. } => "Message",
-            Self::Pen { .. } => "Pen",
         }
     }
 

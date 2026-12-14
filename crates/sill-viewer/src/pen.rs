@@ -128,12 +128,11 @@ impl WindowsPen {
         )])
     }
 
-    /// The tip lands: the stroke's route is fixed here.
+    /// The tip lands: the stroke's route is fixed here. A down is always a new contact, so a
+    /// mouse stroke still open lost its up (capture taken away) and is over.
     pub fn tip_down(&mut self, r: Reading, pen_mode: bool, eraser: bool) -> Route {
-        match self.stroke {
-            Some(Stroke::Pen) => return Route::Pen(vec![]),
-            Some(Stroke::Mouse) => return Route::Mouse(vec![]),
-            Some(Stroke::Cancelled) | None => {}
+        if self.stroke == Some(Stroke::Pen) {
+            return Route::Pen(vec![]);
         }
         let pen = pen_mode && !eraser;
         self.stroke = Some(if pen { Stroke::Pen } else { Stroke::Mouse });
@@ -420,6 +419,20 @@ mod tests {
         // The next stroke starts afresh.
         assert_eq!(
             phases(&pen.tip_down(at(0.3, 100., 3.), true, false)),
+            ["down"]
+        );
+    }
+
+    #[test]
+    fn a_mouse_stroke_that_lost_its_up_ends_at_the_next_down() {
+        let mut pen = WindowsPen::default();
+        assert!(matches!(
+            pen.tip_down(at(0.3, 300., 0.), false, false),
+            Route::Mouse(_)
+        ));
+        // Its up went to another window; the switch is turned on and the tip lands again.
+        assert_eq!(
+            phases(&pen.tip_down(at(0.4, 300., 50.), true, false)),
             ["down"]
         );
     }

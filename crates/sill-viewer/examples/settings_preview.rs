@@ -1,7 +1,9 @@
 //! Settings with sample pages: `settings_preview [page] [off]`; `off` turns file sharing off.
+//! Privacy's devices work: Rename renames, Disconnect turns the iPad's dot off, Remove takes a row away.
 #[cfg(windows)]
 fn main() -> anyhow::Result<()> {
-    use sill_viewer::gui::settings::{Page, Row, show};
+    use sill_viewer::gui::settings::{Page, Row, show_live};
+    use std::{cell::RefCell, rc::Rc};
     unsafe {
         let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
             windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -11,6 +13,28 @@ fn main() -> anyhow::Result<()> {
     let share = std::env::args().nth(2).is_none_or(|a| a != "off");
     fn ok<T>(_: T) -> anyhow::Result<()> {
         Ok(())
+    }
+    // (name, connected, caption when not connected)
+    type Devices = Rc<RefCell<Vec<(String, bool, &'static str)>>>;
+    let devices: Devices = Rc::new(RefCell::new(vec![
+        ("iPad Pro".into(), true, "Paired 3 days ago"),
+        ("iPhone".into(), false, "Paired yesterday"),
+    ]));
+    fn privacy(devices: &Devices) -> Vec<Row> {
+        let mut rows = vec![Row::Action { title: "Pair a device", caption: "Show a code for your Mac or phone".into(), button: "Pair…", confirm: None, run: Box::new(|| Ok(())) }];
+        for (i, (name, connected, paired)) in devices.borrow().iter().enumerate() {
+            let (a, b, c) = (devices.clone(), devices.clone(), devices.clone());
+            rows.push(Row::Device {
+                name: name.clone(),
+                caption: if *connected { "Connected now \u{b7} watching Notes \u{2014} Notepad".into() } else { (*paired).into() },
+                connected: *connected,
+                rename: Box::new(move |n| { a.borrow_mut()[i].0 = n.trim().into(); Ok(()) }),
+                disconnect: Box::new(move || { b.borrow_mut()[i].1 = false; Ok(()) }),
+                remove: Box::new(move || { c.borrow_mut().remove(i); Ok(()) }),
+            });
+        }
+        rows.push(Row::Action { title: "Remove all paired devices", caption: "Each device must pair again to connect".into(), button: "Remove all…", confirm: Some("Remove every paired device?".into()), run: Box::new(|| Err(anyhow::anyhow!("Couldn't save the device list"))) });
+        rows
     }
     let pages = vec![
         Page { title: "General", glyph: "\u{e713}", rows: vec![
@@ -29,13 +53,10 @@ fn main() -> anyhow::Result<()> {
             Row::Toggle { title: "Virtual display", caption: "Stream a display that only your devices see".into(), value: false, enabled: false, change: Box::new(ok::<_>) },
             Row::Status { title: "Display driver", caption: "Run sill-windows install as Administrator to add it".into(), ok: false },
         ]},
-        Page { title: "Privacy & Security", glyph: "\u{e72e}", rows: vec![
-            Row::Status { title: "Paired devices", caption: "2 devices can connect to this PC".into(), ok: true },
-            Row::Action { title: "Pair a device", caption: "Show a code for your Mac or phone".into(), button: "Pair…", confirm: None, run: Box::new(|| Ok(())) },
-            Row::Action { title: "Remove all paired devices", caption: "Each device must pair again to connect".into(), button: "Remove all…", confirm: Some("Remove every paired device?".into()), run: Box::new(|| Err(anyhow::anyhow!("Couldn't save the device list"))) },
-        ]},
+        Page { title: "Privacy & Security", glyph: "\u{e72e}", rows: privacy(&devices) },
     ];
-    show(pages, start)
+    let live = devices.clone();
+    show_live(pages, start, Some(Box::new(move |page| (page == 3).then(|| privacy(&live)))))
 }
 #[cfg(not(windows))]
 fn main() {}

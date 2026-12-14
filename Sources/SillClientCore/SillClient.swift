@@ -105,6 +105,8 @@ public final class SillClient: ObservableObject {
     private var wasConnected = false
     private var lostAt: Double?
     private var lostHost = ""
+    /// What the session's end said ("‹Host› quit Sill. …"), shown between dials.
+    private var lostLine = ""
     private var route: ViewerReconnectPolicy.Route = .none
     private var addressDials = 0
     private var stopped: Reconnect?
@@ -163,10 +165,14 @@ public final class SillClient: ObservableObject {
         client.pairTyped(code: code, address: address, overlay: false)
     }
     public func pair(link: PairLink) {
+        beginAttempt(typed: nil)
         if client.homeAsk?.phase == .shown { client.pairLinkAtHome(link, overlay: false, scanned: false) }
         else { client.pair(link: link, overlay: false) }
     }
-    public func pairHome(code: String) { client.pairHome(code: code) }
+    public func pairHome(code: String) {
+        beginAttempt(typed: nil)
+        client.pairHome(code: code)
+    }
     public func cancelPairing() { client.cancelPairing() }
     /// Ends the session, or the reconnect after one: nothing dials this host again until asked.
     public func disconnect() {
@@ -266,12 +272,8 @@ public final class SillClient: ObservableObject {
     }
 
     private var reconnectState: Reconnect? {
-        if lostAt != nil, !client.connected {
-            let status = client.status
-            let idle = status.isEmpty || status.localizedCaseInsensitiveContains("looking for")
-                || status.localizedCaseInsensitiveContains("reconnecting to") || status.localizedCaseInsensitiveContains("connecting to")
-            return .trying(host: lostHost, line: idle ? "" : status)
-        }
+        // The end's own words between dials; none while a dial is under way, whose "Reconnecting to…" the title says.
+        if lostAt != nil, !client.connected { return .trying(host: lostHost, line: ViewerReconnectPolicy.line(lost: lostLine, dialing: client.connection != nil)) }
         return stopped
     }
 
@@ -293,6 +295,7 @@ public final class SillClient: ObservableObject {
             guard route != .none else { return }
             lostAt = ProcessInfo.processInfo.systemUptime
             lostHost = r?.name ?? c.hostName
+            lostLine = c.status
             addressDials = 0
             after(ViewerReconnectPolicy.cap) { [weak self] in self?.giveUp() }
             if case .address(let raw) = route { scheduleAddressDial(raw) }

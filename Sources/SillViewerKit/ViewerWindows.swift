@@ -40,6 +40,8 @@ private enum ViewerStyle {
     @Published var streaming: Set<String> = []
     /// The device Forget asks about (its confirmation is up).
     @Published var forgetting: ViewerDevice?
+    /// After a Forget: ViewerWindows closes a window that still shows that device's ended screen.
+    var forgot: ((String) -> Void)?
 }
 
 /// Owns every viewer window; host windows have their own lifecycle.
@@ -61,6 +63,12 @@ private enum ViewerStyle {
         browser = SillClient()
         super.init()
         browser.observeViewerSavedHosts()
+        devicesState.forgot = { [weak self] id in self?.closeEnded(id) }
+    }
+    /// A forgotten device's window, on its ended screen (Forget is off while one streams), closes: its
+    /// Reconnect would dial a pairing that is gone.
+    private func closeEnded(_ id: String) {
+        for (window, session) in streams where session.device?.id == id && !session.client.state.connected { window.close() }
     }
 
     public func showDevices() {
@@ -464,8 +472,9 @@ private struct DevicesView: View {
             Button("Forget Device", role: .destructive) {
                 if state.selection == device.id { state.selection = nil }
                 ViewerDevices.forget(device, client: client)
+                state.forgot?(device.id)
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: { device in
             Text(ViewerDevices.forgetMessage(saved: savedIDs.contains(device.id)))
         }

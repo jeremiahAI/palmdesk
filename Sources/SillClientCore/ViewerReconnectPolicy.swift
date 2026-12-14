@@ -42,4 +42,7 @@ public enum ViewerReconnectPolicy {
 
     /// The ended screen's line once the window gave up.
     public static func stoppedLine(host: String) -> String { "Stopped trying to reach \(host)." }
+    /// The overlay's line under "Reconnecting to ‹Host›…": the session's end in its own words between dials, none
+    /// while a dial is under way, which the title already says.
+    public static func line(lost: String, dialing: Bool) -> String { dialing ? "" : lost }
 }

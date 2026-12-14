@@ -13,8 +13,8 @@ no way to remove a saved host. Now:
   "Stopped trying to reach ‹Host›." on its ended screen. `ViewerSession.connect` now always starts browsing, so a
   saved host that turns up nearby is found by its row.
 - **The overlay** (`ReconnectOverlay`, after a Fable design review): the last frame stays and dims (black 55%), one
-  regular-material card says "Reconnecting to ‹Host›…" over a small progress indicator, the goodbye's line (13 pt,
-  muted) in two reserved lines so the card keeps its height as the line clears, and Disconnect (large, Esc). It fades
+  regular-material card says "Reconnecting to ‹Host›…" over a small progress indicator, the session end's own line
+  between dials (13 pt, muted; `ViewerReconnectPolicy.line`, none while a dial is under way) in two reserved lines so the card keeps its height as the line clears, and Disconnect (large, Esc). It fades
   in over 200 ms ease-out with the card scaling from 0.97, out over 150 ms; Reduce Motion gets the fade alone. VoiceOver
   hears "Reconnecting to ‹Host›". The toolbar hides while it shows. Given up, the screen says "Can’t reach ‹Host›" with
   large Reconnect (Return) and Close (Esc); a deliberate end still says "Connection ended".
@@ -22,8 +22,9 @@ no way to remove a saved host. Now:
   phones'), the remembered address (`ViewerAddressHosts`), the tile's picture (`TilePictures.forget`) and the host's
   kind (`ViewerPlatform-<id>`). From the tile's and row's context menu (Forget…), the Inspector's foot (a neutral
   bordered "Forget This Device…" under a divider: the red is the confirmation's, as in a Mac inspector) and Edit › Forget “‹Name›”… on the bare Delete key, which is off while a text field
-  types so the search keeps its Delete. Each asks first: "Forget “‹Name›”?", "This Mac will remove its pairing and saved preview…", and a red
-  Forget Device that Return does not press. Hidden for a device only
+  types so the search keeps its Delete, and off unless the Devices window is key, so a stream window's Delete goes to
+  the host. Each asks first: "Forget “‹Name›”?", "This Mac will remove its pairing and saved preview…", a red Forget
+  Device and Cancel as the default (Return). A forgotten host's window left on its ended screen closes. Hidden for a device only
   seen nearby (nothing saved), disabled while a window streams it. A device still nearby stays, unsaved.
 
 Test rig: the bare `SillMenuBar --synthetic` now keeps a test host's 127.0.0.1 after pairing (DebugHooks), so its
@@ -43,3 +44,9 @@ and its picture gone; Delete in the search field still deletes.
 
 Untested for Noah: a real nearby host restarted or Wi-Fi dropped (the row redial), and a typed-address host without a
 pairing coming back (unit-tested route only).
+
+Code review (high) fixed: the bare Delete took a stream window's Delete when the Devices window behind it had a
+forgettable selection; `pair(link:)` and `pairHome` now end a reconnect still running, whose 120 s give-up would
+otherwise cancel the new pairing; the confirmation's default is Cancel; the overlay's line no longer matches English
+status words.
+

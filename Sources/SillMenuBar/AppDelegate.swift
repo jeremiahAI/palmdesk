@@ -263,7 +263,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         case #selector(forgetSelected(_:)):
             let name = onDevices && viewerMade ? viewer.forgettableSelection : nil
             item.title = name.map { "Forget “\($0)”…" } ?? "Forget Device…"
-            return name != nil && !(NSApp.keyWindow?.firstResponder is NSText)
+            // Only in the main window, and not while a text field types: a stream window gets its own ⌫.
+            return name != nil && NSApp.keyWindow != nil && NSApp.keyWindow === mainWindow?.window
+                && !(NSApp.keyWindow?.firstResponder is NSText)
         case #selector(pairDevice(_:)): return model.presentation.canPair
         case #selector(toggleRemoteAccess(_:)): item.state = model.settings.config.remoteAccess ? .on : .off; return true
         case #selector(toggleSendAudio(_:)): item.state = model.settings.config.sendAudio ? .on : .off; return true

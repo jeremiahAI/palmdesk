@@ -176,4 +176,8 @@ struct TypedAddressDialPolicyTests {
     #expect(ViewerReconnectPolicy.addressDelay(failures: -1) == 2)
     #expect(ViewerReconnectPolicy.cap == 120)
     #expect(ViewerReconnectPolicy.stoppedLine(host: "Studio") == "Stopped trying to reach Studio.")
+    // The end's words stay up between dials, whatever the client's status says; a dial shows none.
+    let lost = "Studio disconnected. Sill will reconnect when it can reach it."
+    #expect(ViewerReconnectPolicy.line(lost: lost, dialing: false) == lost)
+    #expect(ViewerReconnectPolicy.line(lost: lost, dialing: true) == "")
 }

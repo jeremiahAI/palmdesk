@@ -129,7 +129,8 @@ enum DebugHooks {
 
     /// The timed hooks, which Sill.app itself ignores.
     static let timedHooks = ["SillSetAfter", "SillPairAfter", "SillCancelPairingAfter", "SillUnpairAfter", "SillDisconnectAfter",
-                             "SillCableNoticeAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter", "SillShowMainAfter", "SillAppearance"]
+                             "SillCableNoticeAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter", "SillShowMainAfter", "SillAppearance",
+                             "SillViewerAfter"]
     /// The Settings window's test arguments (issue #59), which Sill.app itself ignores too.
     static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot"]
 
@@ -171,7 +172,7 @@ enum DebugHooks {
     }
 
     /// The timed hooks, counted from now (launch). In Sill.app, one line for each that was given.
-    static func schedule(model: AppModel) {
+    static func schedule(model: AppModel, viewer: @escaping @MainActor () -> ViewerWindows? = { nil }) {
         let defaults = UserDefaults.standard
         if AppModel.bundled {
             for name in timedHooks + windowHooks where defaults.object(forKey: name) != nil {
@@ -185,6 +186,24 @@ enum DebugHooks {
         // -SillAppearance light|dark: the app's appearance whatever the system's, for screenshots.
         if let look = defaults.string(forKey: "SillAppearance") {
             NSApp.appearance = NSAppearance(named: look.lowercased() == "light" ? .aqua : .darkAqua)
+        }
+        // -SillViewerAfter '<s> connect 127.0.0.1:PORT|picker|key up|down|left|right|return|escape|type TEXT|size WxH[; …]':
+        // the viewer driven for the source picker's live check (a stream window to a test host's address, the picker
+        // toggled, a key sent to the active stream window, its content size); each step prints the window's number for
+        // `screencapture -l`.
+        if let spec = defaults.string(forKey: "SillViewerAfter") {
+            for step in spec.split(separator: ";") {
+                let parts = step.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1)
+                guard parts.count == 2, let delay = Double(parts[0]) else {
+                    print("SillViewerAfter: can’t read “\(step)”; expected '<seconds> <action>'"); continue
+                }
+                let what = String(parts[1])
+                after(delay) {
+                    guard let viewer = viewer() else { return }
+                    let number = viewer.testStep(what)
+                    print("SillViewerAfter \(parts[0]) s: \(what) (window \(number.map(String.init) ?? "none"))")
+                }
+            }
         }
         // -SillShowMainAfter '<s> devices|thisMac|activity|settings:<tab>[; …]': the main window on a section, or Settings on
         // a tab, for screenshots (the one-window step).
@@ -743,6 +762,7 @@ enum DebugHooks {
         try? menuText.write(to: out.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
         renderGlyphSheet(to: out.appendingPathComponent("glyphs.png"))
         StreamToolbarPreviews.write(to: out)
+        SourcePickerPreviews.write(to: out)
         print("Previews written to \(out.path)")
         exit(0)
     }

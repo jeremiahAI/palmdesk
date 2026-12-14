@@ -37,8 +37,10 @@ one or prompting, to hide its own host. `--allow-self` or `defaults write
 me.saffer.sill.mac AllowSelf -bool YES` permits self-connections. A host key
 in an inaccessible keychain cannot be recognized locally until access is available.
 
-Use the Source menu for Desktop, an open window, or Next display. Input is mapped
-to the drawn frame, excluding letterboxes.
+Click the source in the toolbar, or choose **Choose Source…** (⌃⌘K), to open the picker: the Desktop
+(with Next Display) and every open window as a thumbnail, grouped by app, the one showing ringed. Type
+to filter, move with the arrow keys, Home and End, pick with Return, close with Esc; **All Apps** opens
+an app that has no window. Input is mapped to the drawn frame, excluding letterboxes.
 
 A trackpad pinch zooms the stream window's own view of the remote screen, from fit
 up to 5×, about the point under the fingers; nothing is sent to the host. While

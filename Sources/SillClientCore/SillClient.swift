@@ -4,6 +4,15 @@ import Network
 import Combine
 import Foundation
 import StreamProtocol
+#if canImport(UIKit)
+import UIKit
+/// A window's picture or an app's icon, as the host sent it.
+public typealias SillPicture = UIImage
+#else
+import AppKit
+/// A window's picture or an app's icon, as the host sent it.
+public typealias SillPicture = NSImage
+#endif
 
 /// The shared viewer session. Create and use on the main thread; video callbacks run on the network queue.
 /// The iOS application uses the iOS integration SPI; other applications use this small surface.
@@ -58,6 +67,14 @@ public final class SillClient: ObservableObject {
         public var hostTakesClipboard = false
         public var hostTakesImages = false
         public var clipboardNote: ClipboardNoteText? = nil
+        /// The source picker (SourcePicker): each window's latest picture by window ID, each app's icon by bundle
+        /// ID, the Desktop's displays (count and the one shown, 1-based; nil with one), and why the host lists
+        /// nothing while it is locked. Every host sends pictures and icons to every session (kinds 3 and 4).
+        public var thumbnails: [UInt32: SillPicture] = [:]
+        public var icons: [String: SillPicture] = [:]
+        public var desktopDisplays: Int? = nil
+        public var desktopDisplay: Int? = nil
+        public var locked: LockedMac.Why? = nil
     }
     public struct ClipboardNoteText: Equatable {
         public let text: String
@@ -198,6 +215,8 @@ public final class SillClient: ObservableObject {
     /// Every other viewer session reads the shorter list (`observeViewerSavedHosts`).
     public func forget(_ macID: String) { client.forget(macID) }
     public func selectSource(_ source: StreamSource) { client.select(source) }
+    /// Open an installed app on the host; the host streams its first window by itself.
+    public func launchApp(_ bundleID: String) { client.launch(bundleID: bundleID) }
     public func synchronizeInput(completion: @escaping (Bool) -> Void) { client.synchronizeInput(completion: completion) }
     /// Modifier bits are exact wire flags; the native UI maps host-specific shortcuts before calling.
     public func sendInput(_ input: InputEvent) { client.sendInput(input) }
@@ -417,6 +436,11 @@ public final class SillClient: ObservableObject {
         state.hostTakesClipboard = ClipboardPolicy.hostTakes(c.hostClipboard)
         state.hostTakesImages = ClipboardPolicy.hostTakesImages(c.hostClipboard)
         state.clipboardNote = c.clipboardNote.map { ClipboardNoteText(text: $0.text, warning: $0.warning, at: $0.at) }
+        state.thumbnails = c.thumbnails
+        state.icons = c.icons
+        state.desktopDisplays = c.hostDesktopDisplays
+        state.desktopDisplay = c.hostDesktopDisplay
+        state.locked = c.lockView ? nil : c.lockWhy
         return state
     }
 }

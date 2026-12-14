@@ -93,6 +93,9 @@ enum MainMenu {
 
         let stream = submenu(in: main, title: "Stream")
         dynamic(in: stream, title: "Source", tag: .source, delegate: delegate)
+        // ⌃⌘K: ⌘K alone belongs to the remote screen (Slack, browsers, editors).
+        stream.addItem(withTitle: "Choose Source\u{2026}", action: #selector(AppDelegate.toggleSourcePicker(_:)), keyEquivalent: "k")
+            .keyEquivalentModifierMask = [.command, .control]
         stream.addItem(withTitle: "Exact Keys", action: #selector(AppDelegate.toggleExactKeys(_:)), keyEquivalent: "")
         stream.addItem(withTitle: "Capture Keyboard", action: #selector(AppDelegate.toggleCaptureKeyboard(_:)), keyEquivalent: "")
         stream.addItem(.separator())

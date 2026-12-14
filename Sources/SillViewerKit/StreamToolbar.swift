@@ -8,15 +8,17 @@ import StreamProtocol
 /// and Disconnect.
 struct StreamToolbar: View {
     struct Actions {
-        var selectSource: (StreamSource) -> Void = { _ in }
-        var nextDisplay: () -> Void = {}
+        var showSources: () -> Void = {}
         var setMuted: (Bool) -> Void = { _ in }
         var setHostSendsAudio: (Bool) -> Void = { _ in }
         var fullScreen: () -> Void = {}
         var disconnect: () -> Void = {}
     }
     let hostName: String
-    let windows: [WindowInfo]
+    /// What is shown ("Desktop", "Mail — Inbox"), on the Source button that opens the picker (SourcePicker).
+    let source: String
+    let sourceIcon: NSImage?
+    var pickerOpen = false
     let rttMs: Int?
     @Binding var exact: Bool
     @Binding var capture: Bool
@@ -26,13 +28,25 @@ struct StreamToolbar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Menu("Source") {
-                Button("Desktop") { actions.selectSource(.desktop) }
-                ForEach(windows) { window in
-                    Button("\(window.appName): \(window.title)") { actions.selectSource(.window(window.id)) }
+            Button(action: actions.showSources) {
+                HStack(spacing: 6) {
+                    if let sourceIcon {
+                        Image(nsImage: sourceIcon).resizable().interpolation(.high).frame(width: 16, height: 16)
+                    } else {
+                        Image(systemName: "menubar.dock.rectangle").frame(width: 16, height: 16)
+                    }
+                    Text(source).lineLimit(1).truncationMode(.middle).frame(maxWidth: 200, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(ViewerStyle.muted)
+                        .rotationEffect(.degrees(pickerOpen ? 180 : 0))
                 }
-                Button("Next display") { actions.nextDisplay() }
-            }.fixedSize()
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(ViewerStyle.text)
+                .padding(.horizontal, 8).frame(height: 28)
+                .background(pickerOpen ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(Rectangle())
+                .animation(.easeOut(duration: 0.15), value: pickerOpen)
+            }
+            .help("Choose what to show · \u{2303}\u{2318}K")
+            .accessibilityLabel("Source: \(source)")
             Divider().frame(height: 20)
             Picker("Keys", selection: $exact) {
                 Text("Shortcuts").tag(false)
@@ -119,10 +133,9 @@ struct ClipboardNoteView: View {
 /// (the bare SillMenuBar's -SillRenderPreviews).
 public enum StreamToolbarPreviews {
     @MainActor public static func write(to dir: URL) {
-        let windows = [WindowInfo(id: 1, title: "Sill", appName: "Safari", bundleID: "com.apple.Safari", width: 1280, height: 800)]
         let host = "Studio"
         func toolbar(_ sound: HostSound, muted: Bool) -> some View {
-            StreamToolbar(hostName: host, windows: windows, rttMs: 4, exact: .constant(false), capture: .constant(false),
+            StreamToolbar(hostName: host, source: "Safari \u{2014} Sill", sourceIcon: nil, rttMs: 4, exact: .constant(false), capture: .constant(false),
                           sound: sound, muted: muted)
         }
         let shots: [(String, AnyView)] = [

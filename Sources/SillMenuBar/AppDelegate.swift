@@ -118,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // kill must then still put the streamed window back.
         HostShutdown.install { [model] in model.coordinator }
         model.start()
-        DebugHooks.schedule(model: model)
+        DebugHooks.schedule(model: model, viewer: { [weak self] in self?.viewerNow })
     }
 
     /// Opening Sill.app again (its Dock icon, Finder, Spotlight, `open`) shows Connect; with Show in
@@ -226,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     }
     @objc func toggleExactKeys(_ sender: Any?) { viewer.toggleExactKeys() }
     @objc func toggleCaptureKeyboard(_ sender: Any?) { viewer.toggleCaptureKeyboard() }
+    @objc func toggleSourcePicker(_ sender: Any?) { viewer.toggleSourcePicker() }
     @objc func disconnectViewer(_ sender: Any?) { viewer.disconnect() }
     @objc func toggleMute(_ sender: Any?) { viewer.toggleMute() }
     @objc func toggleHostSendsAudio(_ sender: Any?) { viewer.toggleHostSendsAudio() }
@@ -252,7 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         switch item.action {
         case #selector(toggleExactKeys(_:)): item.state = stream && viewer.exactKeys ? .on : .off; return stream
         case #selector(toggleCaptureKeyboard(_:)): item.state = stream && viewer.capturesKeyboard ? .on : .off; return stream
-        case #selector(disconnectViewer(_:)), #selector(viewerZoomIn(_:)): return stream
+        case #selector(disconnectViewer(_:)), #selector(viewerZoomIn(_:)), #selector(toggleSourcePicker(_:)): return stream
         case #selector(toggleMute(_:)):
             item.state = stream && viewer.hostSound == .sending && viewer.muted ? .on : .off
             return stream && viewer.hostSound == .sending

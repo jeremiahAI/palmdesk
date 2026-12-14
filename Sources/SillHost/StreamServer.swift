@@ -3099,6 +3099,10 @@ final class StreamServer {
                     if remaining == 0 { completed(failure) }
                 })
             }
+            if QUICRate.trace, !datagrams.isEmpty {
+                FileHandle.standardError.write(Data(String(format: "HS %.6f %d %d\n", Date().timeIntervalSince1970,
+                    datagrams.count, datagrams.reduce(0) { $0 + $1.count }).utf8))
+            }
             if let firstSent {
                 let parityCount = datagrams.filter { $0[$0.startIndex + 1] & 4 != 0 }.count
                 ensureRate(client)

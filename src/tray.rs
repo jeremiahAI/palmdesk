@@ -130,7 +130,11 @@ fn refresh(context: &mut TrayContext) {
         !host.connected.lock().unwrap().is_empty(),
         host.virtual_display_missing(),
     );
-    let tip = format!("Sill — {}", status(host));
+    // A device recording the stream goes first, as in the Mac host's menu.
+    let tip = match host.recording_notice() {
+        Some(notice) => format!("Sill — {notice} {}", status(host)),
+        None => format!("Sill — {}", status(host)),
+    };
     if context.state == Some(state) && context.tip == tip {
         return;
     }
@@ -238,6 +242,9 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
     unsafe {
         let menu = CreatePopupMenu()?;
         let result = (|| -> Result<()> {
+            if let Some(notice) = host.recording_notice() {
+                append(menu, MF_STRING | MF_DISABLED, 0, &format!("\u{25cf} {notice}"))?;
+            }
             append(menu, MF_STRING | MF_DISABLED, 0, &status(host))?;
             append(menu, MF_SEPARATOR, 0, "")?;
             append(menu, MF_STRING, 4, "Open Sill")?;
@@ -303,6 +310,7 @@ fn open_flyout(host: Arc<Host>, anchor: Option<RECT>) {
         use sill_viewer::gui::flyout::{Content, Device, show};
         let connected: Vec<String> = host.connected.lock().unwrap().values().cloned().collect();
         let live = host.connected_keys();
+        let recording = host.recording_keys();
         let devices = host
             .identity
             .lock()
@@ -311,6 +319,7 @@ fn open_flyout(host: Arc<Host>, anchor: Option<RECT>) {
             .iter()
             .map(|d| Device {
                 connected: live.contains(&d.fingerprint),
+                recording: recording.contains(&d.fingerprint),
                 name: d.name.clone(),
             })
             .collect();
@@ -318,6 +327,7 @@ fn open_flyout(host: Arc<Host>, anchor: Option<RECT>) {
         let content = Content {
             title: if connected.is_empty() { "Hosting" } else { "Streaming" },
             status: status(&host),
+            notice: host.recording_notice(),
             streaming: !connected.is_empty(),
             devices,
             anchor,

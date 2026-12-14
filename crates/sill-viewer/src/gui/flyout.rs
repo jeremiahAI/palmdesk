@@ -21,11 +21,15 @@ use windows::{
 pub struct Device {
     pub name: String,
     pub connected: bool,
+    /// The device says it records the stream (its row reads Recording, with a red dot).
+    pub recording: bool,
 }
 pub struct Content {
     /// "Hosting", "Streaming" or "Not hosting".
     pub title: &'static str,
     pub status: String,
+    /// "‹iPad› is recording the stream.": shown in the status card in place of the status, in red.
+    pub notice: Option<String>,
     pub streaming: bool,
     pub devices: Vec<Device>,
     /// The notification icon, so the flyout sits above it.
@@ -215,15 +219,16 @@ impl Flyout {
         ui::rounded(dc, tile, d(12.), 0, wash, wash);
         t.icon(dc, if c.streaming { "\u{e714}" } else { "\u{e977}" }, tile, 22., tone);
         t.text(dc, c.title, ui::rect(tile.right + d(14.), card.top + d(22.), card.right - tile.right - d(30.), d(24.)), 16., 700, p.text, DT_SINGLELINE);
-        t.text(
-            dc,
-            &c.status,
-            ui::rect(tile.right + d(14.), card.top + d(48.), card.right - tile.right - d(30.), d(20.)),
-            12.,
-            400,
-            p.muted,
-            DT_SINGLELINE | DT_END_ELLIPSIS,
-        );
+        let line = ui::rect(tile.right + d(14.), card.top + d(48.), card.right - tile.right - d(30.), d(20.));
+        if let Some(notice) = &c.notice {
+            // A device recording the stream goes first, as in the Mac host's menu: a red dot, then its words.
+            let dot = ui::rect(line.left, line.top + d(6.), d(8.), d(8.));
+            ui::rounded(dc, dot, d(8.), 0, p.error, p.error);
+            let words = ui::rect(dot.right + d(8.), line.top, line.right - dot.right - d(8.), line.bottom - line.top);
+            t.text(dc, notice, words, 12., 600, p.error, DT_SINGLELINE | DT_END_ELLIPSIS);
+        } else {
+            t.text(dc, &c.status, line, 12., 400, p.muted, DT_SINGLELINE | DT_END_ELLIPSIS);
+        }
         // Paired devices, connected ones first with a green dot.
         let mut y = card.bottom + d(16.);
         t.text(dc, "Paired devices", ui::rect(d(20.), y, w - d(40.), d(20.)), 12., 600, p.muted, DT_SINGLELINE);
@@ -241,9 +246,15 @@ impl Flyout {
             ui::rounded(dc, mark, d(8.), 0, wash, wash);
             t.icon(dc, "\u{e7f8}", mark, 13., hue);
             t.text(dc, &device.name, ui::rect(mark.right + d(12.), row.top, row.right - mark.right - d(120.), row.bottom - row.top), 14., 500, p.text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            let (label, color) = if device.connected { ("Connected", p.ok) } else { ("Paired", p.muted) };
+            let (label, color) = if device.recording {
+                ("Recording", p.error)
+            } else if device.connected {
+                ("Connected", p.ok)
+            } else {
+                ("Paired", p.muted)
+            };
             let dot = ui::rect(row.right - d(96.), row.top + d(16.), d(8.), d(8.));
-            if device.connected {
+            if device.connected || device.recording {
                 ui::rounded(dc, dot, d(8.), 0, color, color);
             } else {
                 ui::rounded(dc, dot, d(8.), d(1.), p.bg, color);

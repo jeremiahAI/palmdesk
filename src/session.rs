@@ -122,6 +122,8 @@ pub struct Host {
     pub files: std::sync::OnceLock<crate::file_hub::Hub>,
     /// Settings › General › Share files with devices.
     pub files_share: AtomicBool,
+    /// Each connection's recording reports (`ClientStats.recording`) and the log lines they give.
+    recording: Mutex<HashMap<usize, crate::recording::Lines>>,
     bitrate: Mutex<BitrateControl>,
     stats: Mutex<HashMap<usize, BitrateControl>>,
     closing: watch::Sender<u64>,
@@ -230,6 +232,7 @@ impl Host {
             clipboard: std::sync::OnceLock::new(),
             files: std::sync::OnceLock::new(),
             files_share: AtomicBool::new(false),
+            recording: Mutex::new(HashMap::new()),
         })
     }
     pub fn request_shutdown(&self) {
@@ -735,7 +738,43 @@ impl Host {
     pub fn set_curtain_note(&self, note: Option<String>) {
         *self.curtain_note.lock().unwrap() = note;
     }
+    /// The names of the devices recording the stream now, in the order they connected.
+    pub fn recording_names(&self) -> Vec<String> {
+        let recording = self.recording.lock().unwrap();
+        let connected = self.connected.lock().unwrap();
+        let mut ids: Vec<usize> = recording.iter().filter(|(_, l)| l.recording).map(|(id, _)| *id).collect();
+        ids.sort();
+        ids.iter().filter_map(|id| connected.get(id).cloned()).collect()
+    }
+    /// The paired keys of the devices recording the stream now.
+    pub fn recording_keys(&self) -> std::collections::HashSet<String> {
+        let recording = self.recording.lock().unwrap();
+        let controls = self.controls.lock().unwrap();
+        recording
+            .iter()
+            .filter(|(_, l)| l.recording)
+            .filter_map(|(id, _)| controls.get(id).map(|(key, _)| key.clone()))
+            .collect()
+    }
+    /// "‹iPad› is recording the stream." while a device records, for the tray and its flyout.
+    pub fn recording_notice(&self) -> Option<String> {
+        crate::recording::notice(&self.recording_names())
+    }
+    fn recording_line(&self, session: usize, line: Option<crate::recording::Line>) {
+        if let Some(line) = line {
+            let device = self.connected.lock().unwrap().get(&session).cloned().unwrap_or_else(|| "A device".into());
+            tracing::info!(session, "{}", crate::recording::text(line, &device));
+        }
+    }
     pub fn client_stats(&self, session: usize, stats: &ClientStats) {
+        let line = self
+            .recording
+            .lock()
+            .unwrap()
+            .entry(session)
+            .or_default()
+            .report(stats.recording == Some(true), monotonic());
+        self.recording_line(session, line);
         let desired = self.desired.lock().unwrap().settings.bitrate;
         let mut rate = self.bitrate.lock().unwrap();
         let before = rate.bitrate(desired);
@@ -808,7 +847,8 @@ impl Host {
                 active: self.desired.lock().unwrap().source,
                 protocol: 1,
                 host_version: env!("CARGO_PKG_VERSION").into(),
-                clipboard: Some(1),
+                clipboard: Some(2),
+                recordings: Some(crate::recording::GENERATION),
                 files: self.files.get().map(|_| {
                     if !self.files_share.load(Ordering::Acquire) {
                         0
@@ -1497,6 +1537,8 @@ impl Drop for SessionGuard {
             }
         }
         self.host.stats.lock().unwrap().remove(&self.id);
+        let line = self.host.recording.lock().unwrap().remove(&self.id).and_then(|mut l| l.closed());
+        self.host.recording_line(self.id, line);
         self.host.bitrate.lock().unwrap().reset();
         if !self.host.has_sessions() {
             self.host.state.lock().unwrap().remove("focus");
@@ -1542,6 +1584,11 @@ impl Drop for SessionGuard {
             tracing::error!("disconnect source cleanup: {error:#}");
         }
     }
+}
+/// Seconds on one monotonic clock, for the recording lines' spacing.
+fn monotonic() -> f64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64()
 }
 async fn write_messages(
     mut writer: impl tokio::io::AsyncWrite + Unpin,
@@ -1635,9 +1682,11 @@ async fn write_messages(
             continue;
         };
         let goodbye = msg.kind == kind::GOODBYE;
-        tokio::time::timeout(Duration::from_secs(4), msg.write(&mut writer))
+        // A clipboard image is one message of up to 12 MiB: it gets its bytes at 2 Mbit/s on top.
+        let allowed = Duration::from_secs(4) + Duration::from_secs_f64(msg.payload.len() as f64 / 250_000.);
+        tokio::time::timeout(allowed, msg.write(&mut writer))
             .await
-            .context("socket write timed out after 4 s")??;
+            .context("socket write timed out")??;
         if format_epoch.is_some() {
             sent_epoch = format_epoch;
         }
@@ -1777,9 +1826,12 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
     let mut last_key = std::time::Instant::now() - Duration::from_secs(2);
     let mut last_received = Instant::now();
     let mut catalog_epoch = host.catalog_revision.load(Ordering::Acquire);
+    #[cfg_attr(not(windows), allow(unused_mut, unused_variables))]
+    let mut clipboard_images = false;
     let result=async {
         loop {
-            let read=Message::read(&mut reader,wire::CLIENT_CAP);
+            // A kind 32 may carry an image only once this connection subscribed for images (the Mac's rule).
+            let read=Message::read_capped(&mut reader,|k| if k==kind::CLIPBOARD && clipboard_images {wire::CLIPBOARD_CAP} else {wire::CLIENT_CAP});
             tokio::pin!(read);
             let msg=loop {tokio::select! {
                 result=&mut read=>break result?,
@@ -1897,8 +1949,10 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
                 #[cfg(windows)]
                 kind::CLIPBOARD=>{
                     if let Ok(clip)=serde_json::from_slice::<crate::stage2::Clipboard>(&msg.payload) && let Some(tx)=host.clipboard.get() {
+                        clipboard_images=crate::stage2::takes_images(&clip,clipboard_images);
+                        let wait=if clip.image.is_some() {Duration::from_secs(10)} else {Duration::from_secs(1)};
                         let (done,receipt)=tokio::sync::oneshot::channel();
-                        if tx.try_send(crate::clipboard_windows::Request{arrived,session:id,clip:Some(clip),output:control.clone(),done}).is_ok() { let _=tokio::time::timeout(Duration::from_secs(1),receipt).await; }
+                        if tx.try_send(crate::clipboard_windows::Request{arrived,session:id,away,clip:Some(clip),output:control.clone(),done}).is_ok() { let _=tokio::time::timeout(wait,receipt).await; }
                     }
                 },
                 kind::CHANGE_SETTINGS=>{if let Ok(change)=serde_json::from_slice::<ChangeSettings>(&msg.payload) {
@@ -2019,7 +2073,8 @@ mod tests {
         assert_eq!(state["settings"]["sendAudio"], true);
         let list: serde_json::Value =
             serde_json::from_slice(&host.catalog_message().unwrap().payload).unwrap();
-        assert_eq!(list["clipboard"], 1);
+        assert_eq!(list["clipboard"], 2);
+        assert_eq!(list["recordings"], 1);
         assert_eq!(list["desktopDisplays"], 1);
     }
     #[test]
@@ -2644,6 +2699,7 @@ mod regression_tests {
     fn clients_have_independent_latency_baselines_and_stats_do_not_request_idr() {
         let (_dir, host) = host();
         let stats = |age, rtt| ClientStats {
+            recording: None,
             fps: 60,
             device: "Tablet".into(),
             audio_behind_ms: None,
@@ -3352,7 +3408,7 @@ mod stage4b_tests {
         assert_eq!(
             String::from_utf8(before.payload.clone()).unwrap(),
             format!(
-                r#"{{"macName":"my-pc","windows":[],"active":{{"none":{{}}}},"protocol":1,"hostVersion":"{}","clipboard":1,"desktopDisplays":1,"desktopDisplay":1,"desktopDisplayNames":[]}}"#,
+                r#"{{"macName":"my-pc","windows":[],"active":{{"none":{{}}}},"protocol":1,"hostVersion":"{}","clipboard":2,"desktopDisplays":1,"desktopDisplay":1,"desktopDisplayNames":[],"recordings":1}}"#,
                 env!("CARGO_PKG_VERSION")
             )
         );

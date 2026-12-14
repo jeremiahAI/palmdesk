@@ -238,10 +238,9 @@ struct Outgoing {
 }
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 async fn enqueue(tx: &mpsc::Sender<Outgoing>, outgoing: Outgoing) -> Result<()> {
-    ensure!(
-        outgoing.message.payload.len() <= wire::CLIENT_CAP,
-        "client payload exceeds cap"
-    );
+    // A kind 32 with an image is up to 12 MiB, as the host reads it from a device that subscribed for images.
+    let cap = if outgoing.message.kind == kind::CLIPBOARD { crate::clipboard::MAX_HOST_PAYLOAD } else { wire::CLIENT_CAP };
+    ensure!(outgoing.message.payload.len() <= cap, "client payload exceeds cap");
     tokio::time::timeout(WRITE_TIMEOUT, tx.send(outgoing))
         .await
         .context("session writer queue stalled for 5 s")?

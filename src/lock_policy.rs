@@ -248,7 +248,8 @@ pub fn withheld(k: u8, picture: Picture, r: Reading) -> bool {
         | kind::MAC_POINTER
         | kind::CLIPBOARD
         | kind::AUDIO
-        | kind::TEXT_FOCUS => true,
+        | kind::TEXT_FOCUS
+        | crate::files::FILE_CHUNK => true,
         _ => false,
     }
 }
@@ -486,7 +487,7 @@ mod tests {
                             _ => p == Picture::Source,
                         },
                         3..=5 => r.locked(),
-                        14 | 26 | 32 | 43 | 64 => r.protected(),
+                        14 | 26 | 32 | 34 | 43 | 64 => r.protected(),
                         _ => false,
                     };
                     assert_eq!(withheld(k, p, r), expected, "{r:?} {k} {p:?}");
@@ -667,6 +668,7 @@ impl WindowListGate for crate::payloads::WindowList {
             self.windows.clear();
             self.active = StreamSource::Desktop {};
             self.clipboard = None;
+            self.files = None;
             self.desktop_displays = None;
             self.desktop_display = None;
             self.desktop_display_names = None;

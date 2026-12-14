@@ -46,6 +46,9 @@ pub struct WindowList {
     pub locked: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub off_console: Option<bool>,
+    /// 0 off, 1 takes files from devices, 2 also gives them (Get Files).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<u32>,
 }
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -68,6 +71,9 @@ pub struct Hello {
     pub platform: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keys: Option<String>,
+    /// 1: the device takes files from the host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<u32>,
 }
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

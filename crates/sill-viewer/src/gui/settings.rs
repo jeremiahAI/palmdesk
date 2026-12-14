@@ -44,6 +44,18 @@ pub enum Row {
         confirm: Option<String>,
         run: Box<dyn Fn() -> Result<()>>,
     },
+    /// A folder, shown as a chip, with Change… and Open on a second line.
+    Folder {
+        title: &'static str,
+        caption: String,
+        path: std::path::PathBuf,
+        /// The chip's words: a friendly name for a well-known folder, else the path.
+        label: String,
+        /// The toggle row this folder belongs to; while it is off, so is this row.
+        needs: Option<usize>,
+        /// A folder chosen in the picker: checks and keeps it, and returns its label.
+        choose: Box<dyn Fn(&std::path::Path) -> Result<String>>,
+    },
 }
 pub struct Page {
     pub title: &'static str,
@@ -55,6 +67,10 @@ const WIDTH: f64 = 780.;
 const HEIGHT: f64 = 560.;
 const PANE: f64 = 220.;
 const ROW: f64 = 76.;
+/// A folder row: the title and caption, then the chip and its buttons.
+const TALL: f64 = 124.;
+const CHANGE: f64 = 96.;
+const OPEN: f64 = 72.;
 
 struct Window {
     hwnd: HWND,
@@ -64,6 +80,10 @@ struct Window {
     /// Keyboard focus: pane items first, then the current page's rows.
     focus: Option<usize>,
     hover: Option<usize>,
+    /// The hovered button of a row with more than one (a folder's Change… or Open).
+    hover_segment: Option<(usize, usize)>,
+    /// The focused folder row's button for the keyboard: 0 Change…, 1 Open (Left and Right move it).
+    key_segment: usize,
     tracking: bool,
     /// Animated values: pane bar top, page reveal, and per-row control position.
     bar: f64,
@@ -140,6 +160,8 @@ pub fn show(pages: Vec<Page>, start: usize) -> Result<()> {
             page,
             focus: None,
             hover: None,
+            hover_segment: None,
+            key_segment: 0,
             tracking: false,
             bar: -1.,
             reveal: 1.,
@@ -183,15 +205,35 @@ impl Window {
         let d = |n| self.d(n);
         ui::rect(d(10.), d(72.) + i as i32 * d(44.), d(PANE - 20.), d(40.))
     }
+    fn height(row: &Row) -> f64 {
+        if matches!(row, Row::Folder { .. }) { TALL } else { ROW }
+    }
     fn card(&self, i: usize) -> RECT {
         let d = |n| self.d(n);
         let left = d(PANE + 32.);
+        let top: f64 = self.rows()[..i].iter().map(|r| Self::height(r) + 8.).sum();
         ui::rect(
             left,
-            d(88.) + i as i32 * d(ROW + 8.),
+            d(88. + top),
             d(WIDTH) - left - d(32.),
-            d(ROW),
+            d(Self::height(&self.rows()[i])),
         )
+    }
+    /// Whether a row takes clicks: a disabled toggle, or a folder whose toggle is off, does not.
+    fn live(&self, i: usize) -> bool {
+        match &self.rows()[i] {
+            Row::Toggle { enabled, .. } => *enabled,
+            Row::Folder { needs: Some(t), .. } => {
+                matches!(self.rows().get(*t), Some(Row::Toggle { value: true, enabled: true, .. }))
+            }
+            _ => true,
+        }
+    }
+    /// A folder row's chip, left of its buttons on the second line.
+    fn chip(&self, i: usize) -> RECT {
+        let d = |n| self.d(n);
+        let (card, c) = (self.card(i), self.control(i));
+        ui::rect(card.left + d(20.), c.top, c.left - d(10.) - card.left - d(20.), c.bottom - c.top)
     }
     /// The interactive part of a row's card, right-aligned.
     fn control(&self, i: usize) -> RECT {
@@ -202,6 +244,10 @@ impl Window {
             Row::Choice { options, .. } => (d(76.) * options.len() as i32, d(32.)),
             Row::Action { .. } => (d(150.), d(32.)),
             Row::Status { .. } => (d(24.), d(24.)),
+            Row::Folder { .. } => {
+                let w = d(CHANGE) + d(8.) + d(OPEN);
+                return ui::rect(card.right - d(20.) - w, card.top + d(72.), w, d(32.));
+            }
         };
         ui::rect(
             card.right - d(20.) - w,
@@ -217,17 +263,23 @@ impl Window {
             return Some((i, None));
         }
         (0..self.rows().len())
-            .find(|i| inside(self.control(*i)))
-            .map(|i| {
+            .find(|i| inside(self.control(*i)) && self.live(*i))
+            .and_then(|i| {
+                let c = self.control(i);
                 let segment = match &self.rows()[i] {
                     Row::Choice { options, .. } => {
-                        let c = self.control(i);
                         let each = (c.right - c.left) / options.len().max(1) as i32;
                         Some(((x - c.left) / each.max(1)) as usize)
                     }
+                    // Change…, the gap, then Open.
+                    Row::Folder { .. } => match x - c.left {
+                        x if x < self.d(CHANGE) => Some(0),
+                        x if x >= self.d(CHANGE + 8.) => Some(1),
+                        _ => return None,
+                    },
                     _ => None,
                 };
-                (self.pages.len() + i, segment)
+                Some((self.pages.len() + i, segment))
             })
     }
     fn invalidate(&self) {
@@ -253,6 +305,9 @@ impl Window {
             return;
         }
         let i = target - pages;
+        if !self.live(i) {
+            return;
+        }
         let hwnd = self.hwnd;
         let page = self.page;
         let result = match &mut self.pages[page].rows[i] {
@@ -290,6 +345,18 @@ impl Window {
                 });
                 if go { run() } else { Ok(()) }
             }
+            Row::Folder { path, label, choose, .. } => {
+                if segment == Some(1) {
+                    open_folder(path)
+                } else if let Some(chosen) = pick_folder(hwnd, path) {
+                    choose(&chosen).map(|named| {
+                        *path = chosen;
+                        *label = named;
+                    })
+                } else {
+                    Ok(())
+                }
+            }
             _ => Ok(()),
         };
         self.error = result.err().map(|e| (i, format!("{e:#}")));
@@ -308,6 +375,7 @@ impl Window {
                 self.show_page(if shift { (self.page + pages - 1) % pages } else { (self.page + 1) % pages });
             }
             VK_TAB | VK_DOWN => {
+                self.key_segment = 0;
                 let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0 && key == VK_TAB;
                 self.focus = Some(match (self.focus, shift) {
                     (None, false) => self.page,
@@ -317,16 +385,23 @@ impl Window {
                 });
             }
             VK_UP => {
+                self.key_segment = 0;
                 self.focus = Some(self.focus.map_or(count - 1, |f| (f + count - 1) % count));
             }
             VK_SPACE | VK_RETURN => {
                 if let Some(f) = self.focus {
-                    self.activate(f, None);
+                    let pages = self.pages.len();
+                    let folder = f >= pages && matches!(self.rows()[f - pages], Row::Folder { .. });
+                    self.activate(f, folder.then_some(self.key_segment));
                 }
             }
             VK_LEFT | VK_RIGHT => {
                 let pages = self.pages.len();
                 if let Some(f) = self.focus.filter(|f| *f >= pages)
+                    && matches!(self.rows()[f - pages], Row::Folder { .. })
+                {
+                    self.key_segment = usize::from(key == VK_RIGHT);
+                } else if let Some(f) = self.focus.filter(|f| *f >= pages)
                     && let Row::Choice { selected, options, .. } = &self.rows()[f - pages]
                 {
                     let next = if key == VK_LEFT {
@@ -454,10 +529,18 @@ impl Window {
                 Row::Toggle { title, caption, .. }
                 | Row::Choice { title, caption, .. }
                 | Row::Status { title, caption, .. }
-                | Row::Action { title, caption, .. } => (*title, caption.as_str()),
+                | Row::Action { title, caption, .. }
+                | Row::Folder { title, caption, .. } => (*title, caption.as_str()),
             };
+            // A row that is off keeps its place but steps back.
+            let live = self.live(i);
+            let fade = |c| if live { fade(c) } else { fade(ui::mix(p.card, c, 0.45)) };
             let error = self.error.as_ref().filter(|(r, _)| *r == i).map(|(_, e)| e.as_str());
-            let text_width = self.control(i).left - card.left - d(40.);
+            let text_width = if matches!(row, Row::Folder { .. }) {
+                card.right - card.left - d(40.)
+            } else {
+                self.control(i).left - card.left - d(40.)
+            };
             t.text(
                 dc,
                 title,
@@ -531,6 +614,31 @@ impl Window {
                         fade(if *ok { p.ok } else { p.warn }),
                     );
                 }
+                Row::Folder { label, .. } => {
+                    let mut chip = self.chip(i);
+                    chip.top += rise;
+                    chip.bottom += rise;
+                    ui::rounded(dc, chip, d(6.), d(1.), fade(p.band), fade(p.stroke));
+                    let hue = p.hue(self.page);
+                    t.icon(dc, "\u{e8b7}", ui::rect(chip.left + d(8.), chip.top, d(24.), chip.bottom - chip.top), 15., fade(hue));
+                    t.text(
+                        dc,
+                        label,
+                        ui::rect(chip.left + d(38.), chip.top, chip.right - chip.left - d(48.), chip.bottom - chip.top),
+                        13.,
+                        400,
+                        fade(p.text),
+                        DT_SINGLELINE | DT_VCENTER | DT_PATH_ELLIPSIS,
+                    );
+                    for (k, (word, left, width)) in [("Change\u{2026}", 0., CHANGE), ("Open", CHANGE + 8., OPEN)].into_iter().enumerate() {
+                        let b = ui::rect(c.left + d(left), c.top, d(width), c.bottom - c.top);
+                        // Change… is the row's one accent action; Open stays quiet.
+                        let lit = live && (focus && k == self.key_segment || self.hover_segment == Some((pages + i, k)));
+                        let fill = if lit { ui::mix(p.card, p.accent, 0.14) } else { p.band };
+                        ui::rounded(dc, b, d(6.), d(1.), fade(fill), fade(p.stroke));
+                        t.text(dc, word, b, 13., 500, fade(p.text), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    }
+                }
                 Row::Action { button, confirm, .. } => {
                     let danger = confirm.is_some();
                     let fill = if hot || focus {
@@ -552,6 +660,40 @@ impl Window {
             }
         }
     }
+}
+
+/// The folder picker, starting at `start`; `None` when cancelled.
+fn pick_folder(owner: HWND, start: &std::path::Path) -> Option<std::path::PathBuf> {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::*;
+    use windows::core::HSTRING;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let options = dialog.GetOptions().ok()?;
+        dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST).ok()?;
+        let _ = dialog.SetTitle(&HSTRING::from("Choose where Sill saves files from devices"));
+        let _ = dialog.SetOkButtonLabel(&HSTRING::from("Use this folder"));
+        let existing = start.ancestors().find(|p| p.is_dir())?;
+        if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(existing), None) {
+            let _ = dialog.SetFolder(&item);
+        }
+        dialog.Show(Some(owner)).ok()?;
+        let name = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = name.to_string().ok().map(std::path::PathBuf::from);
+        CoTaskMemFree(Some(name.0 as _));
+        path
+    }
+}
+
+/// Opens a folder in File Explorer, making it first if it is not there yet.
+fn open_folder(path: &std::path::Path) -> Result<()> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    std::fs::create_dir_all(path)?;
+    let wide = super::wide(&path.to_string_lossy());
+    let done = unsafe { ShellExecuteW(None, w!("open"), PCWSTR(wide.as_ptr()), None, None, SW_SHOWNORMAL) };
+    anyhow::ensure!(done.0 as isize > 32, "File Explorer didn't open that folder");
+    Ok(())
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -577,9 +719,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         WM_MOUSEMOVE => {
             let (x, y) = point();
             with(|s| {
-                let hover = s.hit(x, y).map(|(t, _)| t);
-                if hover != s.hover {
+                let hit = s.hit(x, y);
+                let hover = hit.map(|(t, _)| t);
+                let segment = hit.and_then(|(t, k)| k.map(|k| (t, k)));
+                if hover != s.hover || segment != s.hover_segment {
                     s.hover = hover;
+                    s.hover_segment = segment;
                     s.invalidate();
                 }
                 if !s.tracking {
@@ -601,6 +746,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         WM_MOUSELEAVE => {
             with(|s| {
                 s.tracking = false;
+                s.hover_segment = None;
                 if s.hover.take().is_some() {
                     s.invalidate();
                 }

@@ -116,6 +116,10 @@ pub struct Host {
     #[cfg(windows)]
     pub clipboard:
         std::sync::OnceLock<std::sync::mpsc::SyncSender<crate::clipboard_windows::Request>>,
+    /// File transfer with devices; unset means this host offers none.
+    pub files: std::sync::OnceLock<crate::file_hub::Hub>,
+    /// Settings › General › Share files with devices.
+    pub files_share: AtomicBool,
     bitrate: Mutex<BitrateControl>,
     stats: Mutex<HashMap<usize, BitrateControl>>,
     closing: watch::Sender<u64>,
@@ -193,6 +197,8 @@ impl Host {
             features: std::sync::OnceLock::new(),
             #[cfg(windows)]
             clipboard: std::sync::OnceLock::new(),
+            files: std::sync::OnceLock::new(),
+            files_share: AtomicBool::new(false),
         })
     }
     pub fn request_shutdown(&self) {
@@ -601,6 +607,15 @@ impl Host {
                 protocol: 1,
                 host_version: env!("CARGO_PKG_VERSION").into(),
                 clipboard: Some(1),
+                files: self.files.get().map(|_| {
+                    if !self.files_share.load(Ordering::Acquire) {
+                        0
+                    } else if cfg!(windows) {
+                        crate::files::GIVES
+                    } else {
+                        crate::files::TAKES
+                    }
+                }),
                 locked: None,
                 off_console: None,
                 desktop_display_names: Some({
@@ -951,6 +966,12 @@ impl Host {
         } else if lock_policy::withheld(msg.kind, Picture::Source, gate.reading) {
             return None;
         }
+        if msg.kind == crate::files::FILE_TRANSFER
+            && gate.reading.protected()
+            && !crate::files::Transfer::parse(&msg.payload).is_some_and(|t| t.passes_locked())
+        {
+            return None;
+        }
         if msg.kind == kind::WINDOW_LIST {
             let mut list: WindowList = serde_json::from_slice(&msg.payload).ok()?;
             if !gate.reading.locked()
@@ -1235,6 +1256,9 @@ impl Drop for SessionGuard {
         self.host.connected.lock().unwrap().remove(&self.id);
         self.host.input_counts.lock().unwrap().remove(&self.id);
         self.host.controls.lock().unwrap().remove(&self.id);
+        if let Some(files) = self.host.files.get() {
+            files.leave(self.id);
+        }
         #[cfg(windows)]
         self.host.secure.release_session(self.id);
         #[cfg(windows)]
@@ -1465,6 +1489,14 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
         .lock()
         .unwrap()
         .insert(id, (identity::encode(&fp), control.clone()));
+    if let Some(files) = host.files.get() {
+        files.join(
+            id,
+            pairing::safe_text(hello.device.as_deref().unwrap_or("Device"), 64),
+            hello.files.unwrap_or(0) >= crate::files::TAKES,
+            control.clone(),
+        );
+    }
     let (media_tx, media_rx) = tokio::sync::mpsc::channel::<Message>(4);
     if crate::audio::supported(hello.audio.as_deref()) {
         host.audio_sinks
@@ -1572,6 +1604,10 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
                 continue;
             }
             match msg.kind {
+                crate::files::FILE_CHUNK | crate::files::FILE_TRANSFER=>{
+                    // The hub decides on the lock itself: cancels pass, everything else is refused.
+                    if let Some(files)=host.files.get() { files.deliver(id,msg,arrived.reading).await; }
+                },
                 kind::PING=>{queue_control(&control, Message::new(kind::PONG,msg.payload)).await?;},
                 kind::SELECT_SOURCE=>{
                     if let Ok(source)=serde_json::from_slice::<StreamSource>(&msg.payload) {
@@ -2133,6 +2169,102 @@ mod tests {
         task.await.unwrap().unwrap();
         assert!(!host.has_sessions());
         assert_eq!(host.desired.lock().unwrap().source, StreamSource::None {});
+    }
+    /// A device sends a file to the PC over the real session: TLS, framing, the hub, the store, the lock.
+    #[tokio::test]
+    #[cfg_attr(
+        windows,
+        ignore = "run_session needs the input worker, which unit tests don't start on Windows"
+    )]
+    async fn a_device_sends_a_file_over_the_session_and_the_lock_refuses_the_next() {
+        use crate::files::{self, Transfer};
+        use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+        use sha2::Digest;
+        let host_dir = tempfile::tempdir().unwrap();
+        let device_dir = tempfile::tempdir().unwrap();
+        let folder = host_dir.path().join("From devices");
+        crate::launch::AppSettings { files_folder: Some(folder.clone()), ..Default::default() }
+            .save(host_dir.path())
+            .unwrap();
+        let mut identity = identity::load(host_dir.path()).unwrap();
+        let device = identity::load(device_dir.path()).unwrap();
+        identity.add_device(&device.fingerprint, "iPad".into(), None).unwrap();
+        let server_config = tls::config(&identity).unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(CertificateDer::from(identity.certificate.clone())).unwrap();
+        let host = Host::new(identity, "my-pc".into());
+        // A new host starts locked on Windows until the session watcher reports; this one is unlocked.
+        host.set_lock_reading(Reading::Unlocked);
+        host.reconcile_lock(&[]);
+        let hub = crate::file_hub::start_for(&host);
+        let mut client_config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_client_auth_cert(
+            vec![CertificateDer::from(device.certificate)],
+            PrivatePkcs8KeyDer::from(device.private_key).into(),
+        )
+        .unwrap();
+        client_config.alpn_protocols = vec![b"sill/1".to_vec()];
+        let (server_io, client_io) = tokio::io::duplex(256 * 1024);
+        let server_host = host.clone();
+        let task = tokio::spawn(async move {
+            let tls = tokio_rustls::TlsAcceptor::from(Arc::new(server_config)).accept(server_io).await.unwrap();
+            run_session(server_host, tls, device.fingerprint).await
+        });
+        let mut client = tokio_rustls::TlsConnector::from(Arc::new(client_config))
+            .connect("sill".try_into().unwrap(), client_io)
+            .await
+            .unwrap();
+        Message::json(kind::HELLO, &serde_json::json!({"protocol":1,"device":"iPad","files":1}))
+            .unwrap()
+            .write(&mut client)
+            .await
+            .unwrap();
+        let list = next_kind(&mut client, kind::WINDOW_LIST).await;
+        let list: WindowList = serde_json::from_slice(&list.payload).unwrap();
+        assert_eq!(list.files, Some(if cfg!(windows) { files::GIVES } else { files::TAKES }));
+
+        async fn send(client: &mut tokio_rustls::client::TlsStream<tokio::io::DuplexStream>, t: &Transfer) {
+            Message::new(files::FILE_TRANSFER, t.payload().unwrap()).write(client).await.unwrap();
+        }
+        async fn reply(client: &mut tokio_rustls::client::TlsStream<tokio::io::DuplexStream>) -> Transfer {
+            Transfer::parse(&next_kind(client, files::FILE_TRANSFER).await.payload).unwrap()
+        }
+        // Bigger than one part, so it comes in two.
+        let bytes: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+        let offer = files::File { id: 1, name: "notes.txt".into(), size: bytes.len() as u64, kind: None };
+        send(&mut client, &Transfer::offer(3, vec![offer], false)).await;
+        assert_eq!(reply(&mut client).await, Transfer::accepted(3));
+        for (n, part) in bytes.chunks(files::CHUNK_BYTES).enumerate() {
+            let offset = (n * files::CHUNK_BYTES) as u64;
+            Message::new(files::FILE_CHUNK, files::chunk::pack(1, bytes.len() as u64, offset, part))
+                .write(&mut client)
+                .await
+                .unwrap();
+            assert_eq!(reply(&mut client).await, Transfer::ack(3, 1, offset + part.len() as u64));
+        }
+        send(&mut client, &Transfer::end(3, 1, files::sha256_text(&sha2::Sha256::digest(&bytes)))).await;
+        let done = reply(&mut client).await;
+        assert_eq!(done.kept, Some(vec!["notes.txt".to_string()]));
+        assert_eq!(done.place.as_deref(), Some("From devices"));
+        assert_eq!(std::fs::read(folder.join("notes.txt")).unwrap(), bytes);
+        let log = crate::activity::read(host_dir.path(), 10);
+        assert_eq!(log[0].title, "Received 1 file from iPad");
+
+        // Locked: the next offer is refused, and the refusal itself still reaches the device.
+        host.set_lock_reading(Reading::ScreenLocked);
+        let offer = files::File { id: 1, name: "more.txt".into(), size: 3, kind: None };
+        send(&mut client, &Transfer::offer(4, vec![offer], false)).await;
+        assert_eq!(reply(&mut client).await, Transfer::refused(4, files::Reason::Locked));
+        assert!(!folder.join("more.txt").exists());
+        drop(client);
+        let _ = task.await.unwrap();
+        host.files.get().unwrap().quit();
+        hub.join().unwrap();
     }
     async fn next_kind(
         stream: &mut tokio_rustls::client::TlsStream<tokio::io::DuplexStream>,
@@ -2866,6 +2998,31 @@ mod stage4b_tests {
         let list: WindowList = serde_json::from_slice(&message.payload).unwrap();
         assert_eq!(list.locked, Some(true));
         assert_eq!(list.off_console, Some(true));
+    }
+    #[test]
+    fn a_lock_holds_back_file_parts_and_offers_but_lets_refusals_and_cancels_through() {
+        use crate::files::{self, Reason, Transfer};
+        let (_dir, h) = host();
+        h.set_lock_reading(Reading::Unlocked);
+        h.reconcile_lock(&[]);
+        let transfer = |t: Transfer| Message::new(files::FILE_TRANSFER, t.payload().unwrap());
+        let part = Message::new(files::FILE_CHUNK, files::chunk::pack(1, 3, 0, b"abc"));
+        let offer = transfer(Transfer::offer(1, vec![], true));
+        let ack = transfer(Transfer::ack(1, 1, 3));
+        let refused = transfer(Transfer::refused(2, Reason::Locked));
+        let cancel = transfer(Transfer::cancel(1, Reason::Locked));
+        for m in [&part, &offer, &ack, &refused, &cancel] {
+            assert!(h.outgoing(m.clone()).is_some());
+        }
+        for reading in [Reading::SecureDesktop, Reading::ScreenLocked, Reading::OffConsole] {
+            h.set_lock_reading(reading);
+            for m in [&part, &offer, &ack] {
+                assert!(h.outgoing(m.clone()).is_none(), "{reading:?} {}", m.kind);
+            }
+            for m in [&refused, &cancel] {
+                assert_eq!(h.outgoing(m.clone()).as_ref(), Some(m));
+            }
+        }
     }
     #[test]
     fn unlocked_list_is_byte_identical_and_secure_desktop_does_not_lock_list() {

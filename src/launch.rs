@@ -56,11 +56,18 @@ pub fn frees_console(args: &[String], console_processes: u32) -> bool {
 pub struct AppSettings {
     /// On by default: the login start shows only the tray icon.
     pub start_minimized: bool,
+    /// On by default, like the Mac: devices send files here, and Get Files picks from here.
+    pub share_files: bool,
+    /// Where files from devices are kept; unset means `Downloads\Sill`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files_folder: Option<std::path::PathBuf>,
 }
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             start_minimized: true,
+            share_files: true,
+            files_folder: None,
         }
     }
 }
@@ -132,6 +139,7 @@ mod tests {
         let minimized = AppSettings::default();
         let shown = AppSettings {
             start_minimized: false,
+            ..Default::default()
         };
         assert_eq!(
             decide(&login, false, &minimized),
@@ -179,6 +187,7 @@ mod tests {
         assert!(AppSettings::load(dir.path()).start_minimized);
         let off = AppSettings {
             start_minimized: false,
+            ..Default::default()
         };
         off.save(dir.path()).unwrap();
         assert_eq!(AppSettings::load(dir.path()), off);

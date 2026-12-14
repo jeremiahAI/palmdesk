@@ -4,7 +4,7 @@ import Combine
 import SillClientCore
 import StreamProtocol
 
-private enum ViewerStyle {
+enum ViewerStyle {
     private static func rgb(_ hex: UInt32) -> NSColor {
         NSColor(srgbRed: CGFloat((hex >> 16) & 255) / 255,
                 green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
@@ -59,6 +59,7 @@ private enum ViewerStyle {
         browser = SillClient()
         super.init()
         browser.observeViewerSavedHosts()
+        SillClient.expireOldClipboard()   // a host's copy past its 10 minutes, from the last run
     }
 
     public func showDevices() {
@@ -196,6 +197,24 @@ private enum ViewerStyle {
         else if index - 1 < windows.count { client.selectSource(.window(windows[index - 1].id)) }
         else { client.nextDisplay() }
     }
+    // The host's sound and the clipboard (Stream menu; ViewerSync).
+    public var muted: Bool { active?.client.state.soundMuted ?? false }
+    public var hostSound: HostSound { active?.client.state.hostSound ?? .none }
+    public func toggleMute() { active.map { $0.setMuted(!$0.client.state.soundMuted) } }
+    public func toggleHostSendsAudio() {
+        guard let client = active?.client else { return }
+        client.setHostSendsAudio(client.state.hostSound != .sending)
+    }
+    public static var shareClipboard: Bool { SillClient.shareClipboard }
+    public static var includeImages: Bool { SillClient.includeImages }
+    public func toggleShareClipboard() {
+        SillClient.shareClipboard.toggle()
+        streams.values.forEach { $0.client.clipboardSwitchesChanged() }
+    }
+    public func toggleIncludeImages() {
+        SillClient.includeImages.toggle()
+        streams.values.forEach { $0.client.clipboardSwitchesChanged() }
+    }
     private var active: ViewerSession? { NSApp.keyWindow.flatMap { streams[$0] } }
 }
 
@@ -210,11 +229,15 @@ private enum ViewerStyle {
     @Published var disconnecting = false
     @Published var pairing = false
     var address = ""
-    weak var window: NSWindow?
+    weak var window: NSWindow? { didSet { observeKey() } }
     /// The window list's owner, told when the connection comes or goes (the Devices pane's Streaming badge).
     var onConnectedChange: (() -> Void)?
     private var wasConnected = false
     private var subscription: AnyCancellable?
+    private var keyObservers: [NSObjectProtocol] = []
+    /// While the window is key, the clipboard's change count is looked at each second (ViewerSync).
+    private var clipboardLook: Timer?
+    private var lastLookedChange: Int?
     private var deadline: Timer?
     /// The client's status when this attempt began: a failure line left over from the last
     /// attempt must not end the new one.
@@ -243,6 +266,7 @@ private enum ViewerStyle {
                         self.window?.setFrameAutosaveName("SillStream-\(info.macID)")
                     }
                     self.streamView.pictureIDs = Set([self.device?.id, info.macID].compactMap { $0 })
+                    if self.mutedHost != info.macID { self.mutedHost = info.macID; self.client.applySavedMute(host: info.macID) }
                     UserDefaults.standard.set(info.os, forKey: "ViewerPlatform-\(info.macID)")
                     self.rememberAddress(id: info.macID, name: info.name)
                 }
@@ -255,8 +279,42 @@ private enum ViewerStyle {
             if ViewerDevices.attemptEnded(status: state.status, atStart: self.attemptStatus) { self.connecting = false }
         }
     }
+    /// The host whose kept Mute this session applied.
+    private var mutedHost: String?
+    func setMuted(_ muted: Bool) {
+        client.setMuted(muted, host: client.state.hostInfo?.macID ?? device?.id)
+    }
+    private func observeKey() {
+        keyObservers.forEach(NotificationCenter.default.removeObserver)
+        keyObservers = []
+        guard let window else { return }
+        let center = NotificationCenter.default
+        keyObservers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keyChanged(true) }
+        })
+        keyObservers.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keyChanged(false) }
+        })
+        keyChanged(window.isKeyWindow)
+    }
+    private func keyChanged(_ key: Bool) {
+        client.windowKey(key)
+        clipboardLook?.invalidate(); clipboardLook = nil
+        guard key else { return }
+        lastLookedChange = NSPasteboard.general.changeCount
+        clipboardLook = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let count = NSPasteboard.general.changeCount
+                guard count != self.lastLookedChange else { return }
+                self.lastLookedChange = count
+                self.client.clipboardMayHaveChanged()
+            }
+        }
+    }
     func connect() {
         guard !disconnecting else { return }
+        if let id = device?.id { mutedHost = id; client.applySavedMute(host: id) }
         streamView.stop()
         streamView = StreamView(client: client)
         renderID = UUID()
@@ -323,7 +381,10 @@ private enum ViewerStyle {
             }
         }
     }
-    deinit { deadline?.invalidate() }
+    deinit {
+        deadline?.invalidate(); clipboardLook?.invalidate()
+        keyObservers.forEach(NotificationCenter.default.removeObserver)
+    }
 }
 
 extension ViewerDevices {
@@ -866,13 +927,22 @@ private struct StreamWindowView: View {
                     }
             }
             if client.state.connected {
-                controls.padding(.horizontal, 12)
-                    .opacity(reduceMotion || toolbarVisible ? 1 : 0)
-                    .allowsHitTesting(reduceMotion || toolbarVisible)
-                    .onHover { toolbarHovered = $0; revealToolbar() }
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: toolbarVisible)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, titlebarHeight + 8)
+                VStack(spacing: 8) {
+                    controls.padding(.horizontal, 12)
+                        .opacity(reduceMotion || toolbarVisible ? 1 : 0)
+                        .allowsHitTesting(reduceMotion || toolbarVisible)
+                        .onHover { toolbarHovered = $0; revealToolbar() }
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: toolbarVisible)
+                    // The clipboard's note shows whether the toolbar does or not: it answers what was just done.
+                    if let note = client.state.clipboardNote {
+                        ClipboardNoteView(text: note.text, warning: note.warning)
+                            .id(note.at)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
+                    }
+                }
+                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.2), value: client.state.clipboardNote)
+                .frame(maxWidth: .infinity)
+                .padding(.top, titlebarHeight + 8)
             } else {
                 VStack(spacing: 18) {
                     if session.connecting {
@@ -907,36 +977,12 @@ private struct StreamWindowView: View {
         return max(0, window.frame.height - window.contentLayoutRect.height)
     }
     private var controls: some View {
-        HStack(spacing: 12) {
-            Menu("Source") {
-                Button("Desktop") { client.selectSource(.desktop) }
-                ForEach(client.state.windows) { window in
-                    Button("\(window.appName): \(window.title)") { client.selectSource(.window(window.id)) }
-                }
-                Button("Next display") { client.nextDisplay() }
-            }.fixedSize()
-            Divider().frame(height: 20)
-            Picker("Keys", selection: $session.exact) {
-                Text("Shortcuts").tag(false)
-                Text("Exact").tag(true)
-            }.pickerStyle(.segmented).labelsHidden().frame(width: 145).help("Choose shortcut mapping or exact physical keys")
-            Toggle(isOn: $session.capture) { Image(systemName: "keyboard").frame(width: 28, height: 28).contentShape(Rectangle()).accessibilityLabel("Capture keyboard") }.toggleStyle(.button).help("Capture keyboard · Control–Option to release")
-            Button { session.window?.toggleFullScreen(nil) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Full Screen")
-            HStack(spacing: 5) {
-                Circle().fill(chipColor).frame(width: 6, height: 6)
-                Text(client.state.stats?.rttMs.map { "\($0) ms" } ?? "— ms").font(.caption.monospacedDigit())
-            }.accessibilityLabel("Round trip time")
-            Button { session.disconnect() } label: { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Disconnect").accessibilityLabel("Disconnect")
-        }.buttonStyle(.borderless).padding(.horizontal, 18).padding(.vertical, 12)
-            .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
-    }
-    private var chipColor: Color {
-        switch ConnectionQuality(rtt: client.state.stats?.rttMs) {
-        case .unknown: return .gray
-        case .green: return .green
-        case .amber: return .orange
-        case .red: return .red
-        }
+        StreamToolbar(hostName: client.state.hostInfo?.name ?? session.name, windows: client.state.windows,
+                      rttMs: client.state.stats?.rttMs, exact: $session.exact, capture: $session.capture,
+                      sound: client.state.hostSound, muted: client.state.soundMuted,
+                      actions: .init(selectSource: { client.selectSource($0) }, nextDisplay: { client.nextDisplay() },
+                                     setMuted: { session.setMuted($0) }, setHostSendsAudio: { client.setHostSendsAudio($0) },
+                                     fullScreen: { session.window?.toggleFullScreen(nil) }, disconnect: { session.disconnect() }))
     }
     private func revealToolbar() {
         toolbarVisible = true

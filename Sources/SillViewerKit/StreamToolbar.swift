@@ -1,0 +1,155 @@
+import AppKit
+import SwiftUI
+import SillClientCore
+import StreamProtocol
+
+/// The stream window's toolbar, from plain values so its states can be drawn without a session
+/// (`StreamToolbarPreviews`): Source, Keys, Capture Keyboard, the host's sound, Full Screen, the round trip
+/// and Disconnect.
+struct StreamToolbar: View {
+    struct Actions {
+        var selectSource: (StreamSource) -> Void = { _ in }
+        var nextDisplay: () -> Void = {}
+        var setMuted: (Bool) -> Void = { _ in }
+        var setHostSendsAudio: (Bool) -> Void = { _ in }
+        var fullScreen: () -> Void = {}
+        var disconnect: () -> Void = {}
+    }
+    let hostName: String
+    let windows: [WindowInfo]
+    let rttMs: Int?
+    @Binding var exact: Bool
+    @Binding var capture: Bool
+    let sound: HostSound
+    let muted: Bool
+    var actions = Actions()
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Menu("Source") {
+                Button("Desktop") { actions.selectSource(.desktop) }
+                ForEach(windows) { window in
+                    Button("\(window.appName): \(window.title)") { actions.selectSource(.window(window.id)) }
+                }
+                Button("Next display") { actions.nextDisplay() }
+            }.fixedSize()
+            Divider().frame(height: 20)
+            Picker("Keys", selection: $exact) {
+                Text("Shortcuts").tag(false)
+                Text("Exact").tag(true)
+            }.pickerStyle(.segmented).labelsHidden().frame(width: 145).help("Choose shortcut mapping or exact physical keys")
+            Toggle(isOn: $capture) { Image(systemName: "keyboard").frame(width: 28, height: 28).contentShape(Rectangle()).accessibilityLabel("Capture keyboard") }.toggleStyle(.button).help("Capture keyboard · Control–Option to release")
+            SoundControl(hostName: hostName, sound: sound, muted: muted, actions: actions)
+            Button(action: actions.fullScreen) { Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Full Screen")
+            HStack(spacing: 5) {
+                Circle().fill(chipColor).frame(width: 6, height: 6)
+                Text(rttMs.map { "\($0) ms" } ?? "— ms").font(.caption.monospacedDigit())
+            }.accessibilityLabel("Round trip time")
+            Button(action: actions.disconnect) { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Disconnect").accessibilityLabel("Disconnect")
+        }.buttonStyle(.borderless).padding(.horizontal, 18).padding(.vertical, 12)
+            .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
+    }
+    private var chipColor: Color {
+        switch ConnectionQuality(rtt: rttMs) {
+        case .unknown: return .gray
+        case .green: return .green
+        case .amber: return .orange
+        case .red: return .red
+        }
+    }
+}
+
+/// The host's sound in the toolbar, next to Capture Keyboard. Sending: a toggle like Capture Keyboard's, lit
+/// while muted, the speaker struck through. Send Audio off on the host: a dimmed speaker with a badge, a menu
+/// that says so and turns it on. A host without sound: nothing.
+struct SoundControl: View {
+    let hostName: String
+    let sound: HostSound
+    let muted: Bool
+    let actions: StreamToolbar.Actions
+
+    var body: some View {
+        switch sound {
+        case .none:
+            EmptyView()
+        case .sending:
+            Toggle(isOn: Binding(get: { muted }, set: { actions.setMuted($0) })) {
+                Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .toggleStyle(.button)
+            .help(muted ? "Unmute \(hostName) · ⌥⌘M" : "Mute \(hostName) · ⌥⌘M")
+            .accessibilityLabel("Mute sound from \(hostName)")
+        case .off:
+            Menu {
+                Text("\(hostName) isn’t sending sound")
+                Button("Turn On Send Audio") { actions.setHostSendsAudio(true) }
+            } label: {
+                Image(systemName: "speaker.badge.exclamationmark").foregroundStyle(ViewerStyle.muted)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .menuIndicator(.hidden).fixedSize()
+            .help("\(hostName) isn’t sending sound")
+            .accessibilityLabel("Sound off on \(hostName)")
+        }
+    }
+}
+
+/// The clipboard's note of the moment, under the toolbar: "Sent to ‹Mac›’s clipboard. Press ⌘V there.",
+/// "Copied from ‹Mac›.", or a warning in orange ("Too long to send…", "Didn’t reach…").
+struct ClipboardNoteView: View {
+    let text: String
+    let warning: Bool
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: warning ? "exclamationmark.triangle.fill" : "doc.on.clipboard")
+                .foregroundStyle(warning ? Color.orange : ViewerStyle.accent)
+            Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(ViewerStyle.text)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
+        .frame(maxWidth: 460)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// TEST ONLY: the toolbar's states and the notes drawn offscreen, for the step's Before | After shots
+/// (the bare SillMenuBar's -SillRenderPreviews).
+public enum StreamToolbarPreviews {
+    @MainActor public static func write(to dir: URL) {
+        let windows = [WindowInfo(id: 1, title: "Sill", appName: "Safari", bundleID: "com.apple.Safari", width: 1280, height: 800)]
+        let host = "Studio"
+        func toolbar(_ sound: HostSound, muted: Bool) -> some View {
+            StreamToolbar(hostName: host, windows: windows, rttMs: 4, exact: .constant(false), capture: .constant(false),
+                          sound: sound, muted: muted)
+        }
+        let shots: [(String, AnyView)] = [
+            ("toolbar-sound", AnyView(toolbar(.sending, muted: false))),
+            ("toolbar-muted", AnyView(toolbar(.sending, muted: true))),
+            ("toolbar-send-audio-off", AnyView(toolbar(.off, muted: false))),
+            ("toolbar-no-sound", AnyView(toolbar(.none, muted: false))),
+            ("note-sent", AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false)
+                ClipboardNoteView(text: ClipboardPolicy.Copy.sent(mac: host), warning: false) })),
+            ("note-copied", AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false)
+                ClipboardNoteView(text: ViewerClipboard.copiedNote(mac: host), warning: false) })),
+            ("note-too-long", AnyView(VStack(spacing: 8) { toolbar(.sending, muted: false)
+                ClipboardNoteView(text: ClipboardPolicy.Copy.tooLong(mac: host), warning: true) })),
+        ]
+        for (name, view) in shots {
+            let framed = view.padding(28).frame(width: 760)
+                .background(LinearGradient(colors: [Color(white: 0.30), Color(white: 0.16)], startPoint: .top, endPoint: .bottom))
+                .tint(ViewerStyle.accent).preferredColorScheme(.dark)
+            let hosting = NSHostingView(rootView: framed)
+            hosting.appearance = NSAppearance(named: .darkAqua)
+            hosting.frame.size = hosting.fittingSize
+            let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = hosting
+            hosting.layoutSubtreeIfNeeded()
+            guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { continue }
+            hosting.cacheDisplay(in: hosting.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+        }
+    }
+}

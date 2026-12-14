@@ -75,6 +75,8 @@ private val PILL_LONG = 52.dp
 private val PILL_SHORT = 22.dp
 private val PILL_TOUCH = 44.dp
 private val ROW_BUTTON = 52.dp
+/** Keyboard, Apps, Zoom, Text Size, Exit Full Screen, Settings. */
+private const val ROW_COUNT = 6
 private val EDGE_MARGIN = 4.dp
 private val ROW_GAP = 8.dp
 
@@ -93,6 +95,10 @@ fun ControlsHandle(
     onKeyboard: () -> Unit,
     onApps: () -> Unit,
     onZoom: () -> Unit,
+    /** Text size (TextScale): its title (the size, or "Aa" while the window is left alone), and whether it applies. */
+    scaleTitle: String,
+    scaleEnabled: Boolean,
+    onScale: () -> Unit,
     onExit: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -163,7 +169,7 @@ fun ControlsHandle(
             }
         }
 
-        val rw = px(ROW_BUTTON) * 5 + px(8.dp) * 2 + px(4.dp) * 4
+        val rw = px(ROW_BUTTON) * ROW_COUNT + px(8.dp) * 2 + px(4.dp) * (ROW_COUNT - 1)
         val rh = px(ROW_BUTTON) + px(8.dp) * 2
         val (ox, oy) = ControlsHandlePolicy.rowPlace(spot.edge, rx, ry, tw, th, rw, rh, w, h, clear, px(ROW_GAP))
         AnimatedVisibility(open && drag == null, enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f),
@@ -177,6 +183,9 @@ fun ControlsHandle(
                 HandleButton(Icons.Filled.Apps, "Apps", onClick = act(onApps))
                 HandleButton(null, "Zoom", label = ControlsHandlePolicy.zoomLabel(zoomScale), lit = zoomScale > 1.0 + 1e-3,
                     hint = if (zoomScale > 1.0 + 1e-3) "Back to 1×" else "Zoom to 2×", onClick = act(onZoom))
+                // "Aa" whatever the size, not its "1×" next to Zoom's; the size is in its spoken name.
+                HandleButton(null, "Text Size, $scaleTitle", label = "Aa", enabled = scaleEnabled,
+                    hint = if (scaleEnabled) "Change the window's text size" else null, onClick = act(onScale))
                 HandleButton(Icons.Filled.FullscreenExit, "Exit Full Screen", onClick = act(onExit))
                 HandleButton(Icons.Filled.Tune, "Settings", onClick = act(onSettings))
             }
@@ -198,7 +207,7 @@ private fun HandleButton(icon: ImageVector?, description: String, lit: Boolean =
             val tint = if (lit) SillColors.accent else Color.White
             if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = tint)
             else Text(label ?: description, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = tint)
-            Text(if (description == "Exit Full Screen") "Exit" else description.removePrefix("Hide "), fontSize = 9.sp,
+            Text(if (description == "Exit Full Screen") "Exit" else description.removePrefix("Hide ").substringBefore(", "), fontSize = 9.sp,
                 color = SillColors.secondaryText, maxLines = 1)
         }
     }

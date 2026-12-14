@@ -12,15 +12,18 @@ no way to remove a saved host. Now:
   `ViewerReconnectPolicy.cap` (120 s, `DiscoveryPolicy.redialWindow`, when the phones' remote dials stop too) with
   "Stopped trying to reach ‹Host›." on its ended screen. `ViewerSession.connect` now always starts browsing, so a
   saved host that turns up nearby is found by its row.
-- **The overlay** (`ReconnectOverlay`): the last frame stays and dims (black 55%), one material card says
-  "Reconnecting to ‹Host›" with the goodbye's line when it has one, and Disconnect (Esc). The Wi-Fi symbol's
-  iterative fill says it is still trying; it holds still with Reduce Motion. The card fades in and out over 200 ms ease-out,
-  not at all with Reduce Motion. The toolbar hides while it shows.
+- **The overlay** (`ReconnectOverlay`, after a Fable design review): the last frame stays and dims (black 55%), one
+  regular-material card says "Reconnecting to ‹Host›…" over a small progress indicator, the goodbye's line (13 pt,
+  muted) in two reserved lines so the card keeps its height as the line clears, and Disconnect (large, Esc). It fades
+  in over 200 ms ease-out with the card scaling from 0.97, out over 150 ms; Reduce Motion gets the fade alone. VoiceOver
+  hears "Reconnecting to ‹Host›". The toolbar hides while it shows. Given up, the screen says "Can’t reach ‹Host›" with
+  large Reconnect (Return) and Close (Esc); a deliberate end still says "Connection ended".
 - **Forget** (`ViewerDevices.forget`): the saved pairing with its sightings and group (`StreamClient.forget`, as the
   phones'), the remembered address (`ViewerAddressHosts`), the tile's picture (`TilePictures.forget`) and the host's
-  kind (`ViewerPlatform-<id>`). From the tile's and row's context menu (Forget…), the Inspector's foot (Forget
-  Device…, red, borderless) and Edit › Forget “‹Name›”… on the bare Delete key, which is off while a text field
-  types so the search keeps its Delete. Each asks first: "Forget “‹Name›”?" with what goes. Hidden for a device only
+  kind (`ViewerPlatform-<id>`). From the tile's and row's context menu (Forget…), the Inspector's foot (a neutral
+  bordered "Forget This Device…" under a divider: the red is the confirmation's, as in a Mac inspector) and Edit › Forget “‹Name›”… on the bare Delete key, which is off while a text field
+  types so the search keeps its Delete. Each asks first: "Forget “‹Name›”?", "This Mac will remove its pairing and saved preview…", and a red
+  Forget Device that Return does not press. Hidden for a device only
   seen nearby (nothing saved), disabled while a window streams it. A device still nearby stays, unsaved.
 
 Test rig: the bare `SillMenuBar --synthetic` now keeps a test host's 127.0.0.1 after pairing (DebugHooks), so its
@@ -28,13 +31,14 @@ viewer can stream from `SillHost --synthetic --remote=<port>` with `SILL_TEST_RE
 stopped and started again. Test runs no longer touch the login keychain (Jeremiah asked, 2026-12-14: each rebuilt
 binary raised "wants to sign using key … in your keychain"): `DeviceIdentity.testKeyDirectory` keeps a throwaway
 P-256 key as a file, chosen by `SILL_TEST_DEVICE_KEY_DIR`, `SILL_TEST_LOOPBACK=1`, `SillViewer test` or the bare
-`SillMenuBar --synthetic`; normal runs keep the Keychain. `SillViewer test` against a synthetic remote door now pairs
+`SillMenuBar --synthetic`; normal runs keep the Keychain. Such a run also skips `SillClient.keychainLocalHost`'s
+read of the host's key, which hung a rebuilt binary at launch on the keychain's own prompt. `SillViewer test` against a synthetic remote door now pairs
 and connects in 150 ms (18.5 s before, most of it the keychain).
 
 Verified: unit tests for the route after each goodbye, the back-off and the cap, forgetting address hosts and what
 can be forgotten. Live on this Mac against a synthetic host's remote door: the host killed mid-stream → the overlay
 over the last frame → the host started again → streaming again by itself within seconds; the host left off → after
-120 s "Stopped trying to reach MacBook Pro."; Forget from the Delete key → the confirmation → the tile, its pairing
+120 s "Can’t reach MacBook Pro / Stopped trying to reach MacBook Pro."; Forget from the Delete key → the confirmation → the tile, its pairing
 and its picture gone; Delete in the search field still deletes.
 
 Untested for Noah: a real nearby host restarted or Wi-Fi dropped (the row redial), and a typed-address host without a

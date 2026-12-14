@@ -587,7 +587,7 @@ import StreamProtocol
         }
         let serial: Int
         if asked, let p = pick { serial = p.serial; pick = nil } else { inSerials += 1; serial = inSerials }
-        let receiver = FileReceiver(offer: o, place: DeviceFilesCopy.place(mac: context.mac), now: now)
+        let receiver = FileReceiver(offer: o, place: inbox.place?(context.mac) ?? DeviceFilesCopy.place(mac: context.mac), now: now)
         let folder = inbox.folder(context.mac)
         let snapshot = IncomingFiles(serial: serial, phase: .asking, names: receiver.files.map(\.name), total: o.total, written: 0,
                                      since: now, asked: asked, folder: folder)
@@ -746,6 +746,9 @@ import StreamProtocol
 @_spi(iOSApp) public struct DeviceInbox {
     public let staging: URL
     public let folder: (String) -> URL
+    /// Where the kept files are, in this device's words, which `done` tells the Mac: nil for the phones'
+    /// (DeviceFilesCopy.place); the Mac viewer's says Downloads (ViewerFiles).
+    public var place: ((String) -> String)?
 
     public enum Failure: Error, Equatable {
         /// The device is full (ENOSPC, EDQUOT).
@@ -848,7 +851,9 @@ import StreamProtocol
 
     private static func failure(_ code: Int32) -> Failure { code == ENOSPC || code == EDQUOT ? .noRoom : .cantSave }
 
-    public init(staging: URL, folder: @escaping (String) -> URL) { self.staging = staging; self.folder = folder }
+    public init(staging: URL, folder: @escaping (String) -> URL, place: ((String) -> String)? = nil) {
+        self.staging = staging; self.folder = folder; self.place = place
+    }
 }
 
 extension SillDocuments {

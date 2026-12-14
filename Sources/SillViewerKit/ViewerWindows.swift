@@ -278,6 +278,12 @@ enum ViewerStyle {
         SillClient.includeImages.toggle()
         streams.values.forEach { $0.client.clipboardSwitchesChanged() }
     }
+    // Files to and from the host (Stream menu; ViewerFiles).
+    public var canSendFiles: Bool { active?.client.state.sendFiles == .yes }
+    public var canGetFiles: Bool { active?.client.state.getFiles == .yes }
+    public var offersFiles: Bool { active.map { $0.client.state.sendFiles != .hidden || $0.client.state.getFiles != .hidden } ?? false }
+    public func sendFiles() { active?.pickFilesToSend() }
+    public func getFiles() { active?.client.getFiles() }
     private var active: ViewerSession? { NSApp.keyWindow.flatMap { streams[$0] } }
 }
 
@@ -362,6 +368,11 @@ enum ViewerStyle {
     private var mutedHost: String?
     func setMuted(_ muted: Bool) {
         client.setMuted(muted, host: client.state.hostInfo?.macID ?? device?.id)
+    }
+    /// Send Files to ‹host›…: this Mac's Open panel on the stream window.
+    func pickFilesToSend() {
+        guard client.state.sendFiles == .yes else { return }
+        StreamFiles.pickAndSend(in: window, hostName: client.state.hostInfo?.name ?? name) { [weak self] in self?.client.sendFiles($0) }
     }
     private func observeKey() {
         keyObservers.forEach(NotificationCenter.default.removeObserver)
@@ -1058,6 +1069,7 @@ private struct StreamWindowView: View {
     @State private var hideTask: Task<Void, Never>?
     /// Connected a while with no settings from the host: an older one (the popover says to update it).
     @State private var settingsWaitedLong = false
+    @State private var dropTargeted = false
     var body: some View {
         ZStack(alignment: .top) {
             Color.black
@@ -1085,8 +1097,16 @@ private struct StreamWindowView: View {
                             .id(note.at)
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
                     }
+                    // The transfer of the moment, either way (ViewerFiles): it shows whether the toolbar does or not.
+                    if let chip = client.state.filesChip {
+                        FilesChipView(chip: chip, cancel: { client.cancelFiles() }, accept: { client.acceptFiles() },
+                                      decline: { client.declineFiles() }, show: { StreamFiles.show(chip.kept) })
+                            .id(chip.id)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
+                    }
                 }
                 .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.2), value: client.state.clipboardNote)
+                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.2), value: client.state.filesChip?.id)
                 .frame(maxWidth: .infinity)
                 .padding(.top, titlebarHeight + 8)
                 .zIndex(2)
@@ -1112,8 +1132,18 @@ private struct StreamWindowView: View {
                     }
                 }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            if dropTargeted && client.state.connected {
+                FilesDropOverlay(hostName: hostName, offering: client.state.sendFiles).transition(.opacity)
+            }
         }.foregroundStyle(ViewerStyle.text).preferredColorScheme(.dark).ignoresSafeArea()
             .animation(.easeOut(duration: reduceMotion ? 0.15 : 0.2), value: reconnecting != nil)
+            .animation(.easeOut(duration: 0.12), value: dropTargeted)
+            // Files dropped on the stream go to the host, as Send Files' do (ViewerFiles).
+            .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+                guard client.state.connected, client.state.sendFiles == .yes else { return false }
+                StreamFiles.load(providers) { urls in if !urls.isEmpty { client.sendFiles(urls) } }
+                return true
+            }
             .sheet(isPresented: $session.pairing) {
                 PairingSheet(client: client, cancel: { session.pairing = false; session.disconnect() }, submitted: { session.address = $0; session.connecting = true }, initialAddress: session.address)
                     .tint(ViewerStyle.accent).foregroundStyle(.primary)
@@ -1165,11 +1195,14 @@ private struct StreamWindowView: View {
                       rttMs: client.state.stats?.rttMs, exact: $session.exact, capture: $session.capture,
                       sound: client.state.hostSound, muted: client.state.soundMuted,
                       settings: settingsModel, settingsShown: $session.settingsShown,
+                      filesSend: client.state.sendFiles, filesGet: client.state.getFiles,
                       actions: .init(showSources: { session.pickerOpen.toggle() },
                                      setMuted: { session.setMuted($0) }, setHostSendsAudio: { client.setHostSendsAudio($0) },
                                      changeSettings: { client.changeSettings($0) },
-                                     fullScreen: { session.window?.toggleFullScreen(nil) }, disconnect: { session.disconnect() }))
+                                     fullScreen: { session.window?.toggleFullScreen(nil) }, disconnect: { session.disconnect() },
+                                     sendFiles: { session.pickFilesToSend() }, getFiles: { client.getFiles() }))
     }
+    private var hostName: String { client.state.hostInfo?.name ?? session.name }
     /// The shown window's app icon, for the Source button; nil for the Desktop.
     private var shownIcon: NSImage? {
         guard case .window(let id) = client.state.activeSource,

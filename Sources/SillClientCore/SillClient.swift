@@ -81,6 +81,10 @@ public final class SillClient: ObservableObject {
         public var settingsShown: StreamSettings? = nil
         package var settingsPending: Set<SettingsField> = []
         public var settingsProblem: String? = nil
+        /// Files to and from the host (ViewerFiles): what Send Files and Get Files offer now, and the chip.
+        public var sendFiles = FilePolicy.Offering.hidden
+        public var getFiles = FilePolicy.Offering.hidden
+        public var filesChip: ViewerFiles.Chip? = nil
     }
     public struct ClipboardNoteText: Equatable {
         public let text: String
@@ -270,6 +274,23 @@ public final class SillClient: ObservableObject {
         if StreamClient.clipboardOn { client.sendViewerClipboard() }
     }
 
+    // MARK: Files to and from the host (ViewerFiles; the phones' DeviceFiles)
+
+    /// Send Files (the Open panel's, or a drop onto the stream): one transfer of these files. A folder among them
+    /// stops it with the chip's "is a folder" line.
+    package func sendFiles(_ urls: [URL]) {
+        client.sendFiles(urls.filter(\.isFileURL).map { DeviceFiles.Source(url: $0, name: $0.lastPathComponent) })
+    }
+    /// Get Files: the host shows its own Open panel; what is chosen there comes to Downloads without asking.
+    package func getFiles() { client.getFiles() }
+    /// The chip's buttons.
+    package func cancelFiles() {
+        if let out = client.fileOut, !out.isOver { client.cancelFiles() }
+        if let i = client.fileIn, !i.isOver { client.cancelIncoming() }
+    }
+    package func acceptFiles() { client.acceptIncoming() }
+    package func declineFiles() { client.declineIncoming() }
+
     public func connect(address raw: String) throws {
         let address = try AddressParser.parse(raw).get()
         beginAttempt(typed: raw)
@@ -450,6 +471,9 @@ public final class SillClient: ObservableObject {
         state.desktopDisplays = c.hostDesktopDisplays
         state.desktopDisplay = c.hostDesktopDisplay
         state.locked = c.lockView ? nil : c.lockWhy
+        state.sendFiles = c.filesOffering
+        state.getFiles = c.filesGetting
+        state.filesChip = ViewerFiles.chip(out: c.fileOut, incoming: c.fileIn, host: c.macInfo?.name ?? c.hostName)
         return state
     }
 }

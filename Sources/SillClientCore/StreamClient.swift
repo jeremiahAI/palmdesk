@@ -1121,7 +1121,11 @@ import StreamProtocol
     public var lastFileProgressAt: Double?
     /// The device's sender, on this client's link (DeviceFiles): made in init on the main thread.
     public private(set) lazy var deviceFiles: DeviceFiles = {
+        #if os(macOS)
+        let files = DeviceFiles(link: link, inbox: ViewerFiles.inbox)   // the Mac viewer's: Downloads
+        #else
         let files = DeviceFiles(link: link)
+        #endif
         files.onSnapshot = { [weak self] s in DispatchQueue.main.async { self?.fileSnapshot(s) } }
         files.onDropped = { [weak self] in DispatchQueue.main.async { self?.filesDropped() } }
         files.onIncoming = { [weak self] s in DispatchQueue.main.async { self?.incomingSnapshot(s) } }

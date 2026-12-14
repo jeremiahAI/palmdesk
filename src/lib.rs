@@ -18,6 +18,9 @@ pub mod input;
 pub mod input_policy;
 pub mod launch;
 pub mod media_clock;
+pub mod privacy;
+#[cfg(windows)]
+pub mod curtain;
 pub mod session;
 #[cfg(windows)]
 pub mod sizer;

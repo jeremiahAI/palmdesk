@@ -67,6 +67,18 @@ pub enum Row {
         remove: Box<dyn Fn() -> Result<()>>,
     },
 }
+/// What a row is across a reload: its kind and its title (a device's name).
+fn row_key(row: &Row) -> (std::mem::Discriminant<Row>, String) {
+    let title = match row {
+        Row::Toggle { title, .. }
+        | Row::Choice { title, .. }
+        | Row::Status { title, .. }
+        | Row::Action { title, .. }
+        | Row::Folder { title, .. } => (*title).to_string(),
+        Row::Device { name, .. } => name.clone(),
+    };
+    (std::mem::discriminant(row), title)
+}
 /// A page's rows again, from the host's state now (`None`: this page does not change by itself).
 pub type Refresh = Box<dyn Fn(usize) -> Option<Vec<Row>>>;
 pub struct Page {
@@ -114,6 +126,8 @@ struct Window {
     refresh: Option<Refresh>,
     /// Timer ticks (25 ms) since the page last refreshed.
     since_refresh: u32,
+    /// How far the page's rows are scrolled up, in pixels.
+    scroll: i32,
 }
 
 thread_local! {
@@ -200,6 +214,7 @@ pub fn show_live(pages: Vec<Page>, start: usize, refresh: Option<Refresh>) -> Re
             editing: None,
             refresh,
             since_refresh: 0,
+            scroll: 0,
         };
         window.knobs = window.goals();
         WINDOW.with(|w| *w.borrow_mut() = Some(window));
@@ -271,10 +286,37 @@ impl Window {
         let top: f64 = self.rows()[..i].iter().map(|r| Self::height(r) + 8.).sum();
         ui::rect(
             left,
-            d(88. + top),
+            d(88. + top) - self.scroll,
             d(WIDTH) - left - d(32.),
             d(Self::height(&self.rows()[i])),
         )
+    }
+    /// The top of the rows' area: rows scroll under the page title, never over it.
+    fn rows_top(&self) -> i32 {
+        self.d(80.)
+    }
+    /// The farthest the rows scroll: the last card's bottom, with a margin, at the window's bottom.
+    fn max_scroll(&self) -> i32 {
+        let content: f64 = self.rows().iter().map(|r| Self::height(r) + 8.).sum();
+        (self.d(88. + content + 16.) - self.d(HEIGHT)).max(0)
+    }
+    fn scroll_to(&mut self, scroll: i32) {
+        let next = scroll.clamp(0, self.max_scroll());
+        if next != self.scroll {
+            self.finish_rename(true);
+            self.scroll = next;
+            self.invalidate();
+        }
+    }
+    /// Scrolls just enough that row `i` shows whole.
+    fn reveal_row(&mut self, i: usize) {
+        let card = self.card(i);
+        let (top, bottom) = (self.rows_top() + self.d(8.), self.d(HEIGHT) - self.d(16.));
+        if card.top < top {
+            self.scroll_to(self.scroll - (top - card.top));
+        } else if card.bottom > bottom {
+            self.scroll_to(self.scroll + (card.bottom - bottom));
+        }
     }
     /// Whether a row takes clicks: a disabled toggle, or a folder whose toggle is off, does not.
     fn live(&self, i: usize) -> bool {
@@ -324,6 +366,9 @@ impl Window {
         if let Some(i) = (0..self.pages.len()).find(|i| inside(self.item(*i))) {
             return Some((i, None));
         }
+        if y < self.rows_top() {
+            return None;
+        }
         (0..self.rows().len())
             .find(|i| inside(self.control(*i)) && self.live(*i))
             .and_then(|i| {
@@ -359,6 +404,7 @@ impl Window {
         self.finish_rename(false);
         self.page = page;
         self.error = None;
+        self.scroll = 0;
         self.knobs = self.goals();
         self.reveal = if ui::animations() { 0. } else { 1. };
         self.invalidate();
@@ -459,9 +505,9 @@ impl Window {
             },
             _ => Ok(()),
         };
-        let device = matches!(self.pages[page].rows.get(i), Some(Row::Device { .. }));
         self.error = result.err().map(|e| (i, format!("{e:#}")));
-        if device && self.error.is_none() {
+        // A page that follows the host shows what a change brought at once: a device gone, or rows a toggle opens.
+        if self.error.is_none() {
             self.reload();
         }
         if !ui::animations() {
@@ -502,6 +548,7 @@ impl Window {
         }
         let Some(rows) = self.refresh.as_ref().and_then(|r| r(self.page)) else { return };
         let count = rows.len();
+        let old_keys: Vec<_> = self.rows().iter().map(row_key).collect();
         self.pages[self.page].rows = rows;
         if let Some((r, _)) = &self.error
             && *r >= count
@@ -512,7 +559,19 @@ impl Window {
         if self.focus.is_some_and(|f| f >= pages + count) {
             self.focus = None;
         }
-        self.knobs = self.goals();
+        // A control that was already there (same kind, same title) keeps sliding from where it was, wherever rows
+        // opened or closed above it; new ones start in place.
+        let goals = self.goals();
+        let old = std::mem::take(&mut self.knobs);
+        self.knobs = goals
+            .iter()
+            .enumerate()
+            .map(|(i, g)| {
+                let key = row_key(&self.rows()[i]);
+                old_keys.iter().position(|k| *k == key).and_then(|j| old.get(j).copied()).unwrap_or(*g)
+            })
+            .collect();
+        self.scroll = self.scroll.min(self.max_scroll());
         self.invalidate();
     }
     /// Rename… : a field over the device's name, its text selected.
@@ -629,6 +688,9 @@ impl Window {
             },
             _ => return false,
         }
+        if let Some(f) = self.focus.filter(|f| *f >= self.pages.len()) {
+            self.reveal_row(f - self.pages.len());
+        }
         self.invalidate();
         true
     }
@@ -733,6 +795,10 @@ impl Window {
             DT_SINGLELINE | DT_VCENTER,
         );
         let pages = self.pages.len();
+        let saved = unsafe { SaveDC(dc) };
+        unsafe {
+            let _ = IntersectClipRect(dc, d(PANE), self.rows_top(), w, h);
+        }
         for (i, row) in self.rows().iter().enumerate() {
             let mut card = self.card(i);
             card.top += rise;
@@ -795,32 +861,50 @@ impl Window {
             let knob = self.knobs.get(i).copied().unwrap_or(0.);
             match row {
                 Row::Toggle { enabled, .. } => {
-                    // Win11 switch: the track fills with accent as the knob slides.
+                    // Windows 11 switch: a 40×20 track and a 12 px knob kept 4 px from the track's edge either
+                    // way. Off is one quiet gray (outline and knob); on fills with accent, and the knob takes the same ink as
+                    // a chosen segment so both controls read as one set. Drawn smoothed, not stair-stepped.
                     let on = knob.clamp(0., 1.);
-                    let track = if *enabled {
-                        ui::mix(p.card, p.accent, on)
+                    let ink = if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) };
+                    let (edge, fill, dot) = if *enabled {
+                        (
+                            ui::mix(ui::mix(p.card, p.text, 0.6), p.accent, on),
+                            ui::mix(ui::mix(p.card, p.text, 0.04), p.accent, on),
+                            ui::mix(ui::mix(p.card, p.text, 0.6), ink, on),
+                        )
                     } else {
-                        p.band
+                        (p.stroke, p.band, ui::mix(p.card, p.text, 0.35))
                     };
-                    let edge = if on > 0.5 { track } else { ui::mix(p.card, p.text, 0.55) };
-                    ui::rounded(dc, c, c.bottom - c.top, d(1.), fade(track), fade(if *enabled { edge } else { p.stroke }));
-                    let size = d(12.) + (on * 2.) as i32;
-                    let travel = (c.right - c.left) - d(10.) - size;
-                    let x = c.left + d(5.) + (travel as f64 * on) as i32;
-                    let y = c.top + (c.bottom - c.top - size) / 2;
-                    let dot = if on > 0.5 {
-                        if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) }
-                    } else {
-                        ui::mix(p.card, p.text, 0.7)
-                    };
-                    ui::rounded(dc, ui::rect(x, y, size, size), size, 0, fade(dot), fade(dot));
+                    let (edge, fill, dot) = (fade(edge), fade(fill), fade(dot));
+                    let (w, h) = (d(40.), d(20.));
+                    let track = ui::rect(c.right - w, c.top + (c.bottom - c.top - h) / 2, w, h);
+                    let (line, inset, size) = (d(1.), d(4.), d(12.));
+                    ui::smooth(dc, track, |dc, r, k| {
+                        let (h, line, inset, size) = (r.bottom - r.top, line * k, inset * k, size * k);
+                        ui::rounded(dc, r, h / 2, 0, edge, edge);
+                        let inner = RECT { left: r.left + line, top: r.top + line, right: r.right - line, bottom: r.bottom - line };
+                        ui::rounded(dc, inner, h / 2 - line, 0, fill, fill);
+                        let travel = (r.right - r.left) - 2 * inset - size;
+                        let x = r.left + inset + (travel as f64 * on).round() as i32;
+                        let y = r.top + (h - size) / 2;
+                        ui::rounded(dc, ui::rect(x, y, size, size), size / 2, 0, dot, dot);
+                    });
                 }
                 Row::Choice { options, selected, .. } => {
                     // Segmented control; the highlight slides to the chosen option.
-                    ui::rounded(dc, c, d(6.), d(1.), fade(p.band), fade(p.stroke));
+                    // Shapes smoothed like the switch; the labels go on after, sharp.
                     let each = (c.right - c.left) / options.len().max(1) as i32;
-                    let pill = ui::rect(c.left + (knob * each as f64) as i32 + d(3.), c.top + d(3.), each - d(6.), c.bottom - c.top - d(6.));
-                    ui::rounded(dc, pill, d(4.), 0, fade(p.accent), fade(p.accent));
+                    let (band, stroke, accent) = (fade(p.band), fade(p.stroke), fade(p.accent));
+                    let (radius, line, gap) = (d(6.), d(1.), d(3.));
+                    ui::smooth(dc, c, |dc, r, k| {
+                        let (radius, line, gap, each) = (radius * k, line * k, gap * k, each * k);
+                        ui::rounded(dc, r, radius, 0, stroke, stroke);
+                        let inner = RECT { left: r.left + line, top: r.top + line, right: r.right - line, bottom: r.bottom - line };
+                        ui::rounded(dc, inner, radius - line, 0, band, band);
+                        let x = r.left + (knob * each as f64).round() as i32 + gap;
+                        let pill = ui::rect(x, r.top + gap, each - 2 * gap, r.bottom - r.top - 2 * gap);
+                        ui::rounded(dc, pill, radius - gap, 0, accent, accent);
+                    });
                     for (k, option) in options.iter().enumerate() {
                         let near = 1. - (knob - k as f64).abs().min(1.);
                         let ink = if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) };
@@ -903,6 +987,18 @@ impl Window {
                     );
                 }
             }
+        }
+        // A thin bar at the right edge says there is more, and where in it the page is.
+        let max = self.max_scroll();
+        if max > 0 {
+            let track = h - self.rows_top() - d(16.);
+            let length = (track as f64 * f64::from(h) / f64::from(h + max)) as i32;
+            let top = self.rows_top() + d(8.) + ((track - length) as f64 * f64::from(self.scroll) / f64::from(max)) as i32;
+            let bar = ui::rect(w - d(10.), top, d(4.), length);
+            ui::rounded(dc, bar, d(4.), 0, ui::mix(p.bg, p.text, 0.25), ui::mix(p.bg, p.text, 0.25));
+        }
+        unsafe {
+            let _ = RestoreDC(dc, saved);
         }
     }
 }
@@ -1027,6 +1123,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             }) {
                 return LRESULT(brush.0 as isize);
             }
+        }
+        WM_MOUSEWHEEL => {
+            let delta = i32::from((w.0 >> 16) as u16 as i16);
+            with(|s| {
+                let step = s.d(56.) * delta / 120;
+                s.scroll_to(s.scroll - step);
+                // The pointer now rests on another row.
+                s.hover = None;
+                s.hover_segment = None;
+            });
+            return LRESULT(0);
         }
         WM_TIMER => {
             with(|s| s.tick());

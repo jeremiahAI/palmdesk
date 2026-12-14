@@ -315,6 +315,30 @@ pub fn rounded(dc: HDC, r: RECT, radius: i32, width: i32, color: COLORREF, strok
         let _ = DeleteObject(p.into());
     }
 }
+/// GDI draws hard pixel edges. `smooth` copies what is under `r` at 4× size, lets `draw` paint there
+/// (it gets the scaled DC, the scaled rectangle at 0,0 and the scale), then shrinks it back with halftone
+/// filtering, so round shapes come out antialiased on whatever background they sit on.
+pub fn smooth(dc: HDC, r: RECT, draw: impl FnOnce(HDC, RECT, i32)) {
+    const K: i32 = 4;
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    unsafe {
+        let mem = CreateCompatibleDC(Some(dc));
+        let bitmap = CreateCompatibleBitmap(dc, w * K, h * K);
+        let old = SelectObject(mem, bitmap.into());
+        let _ = StretchBlt(mem, 0, 0, w * K, h * K, Some(dc), r.left, r.top, w, h, SRCCOPY);
+        draw(mem, rect(0, 0, w * K, h * K), K);
+        let mode = SetStretchBltMode(dc, HALFTONE);
+        let _ = SetBrushOrgEx(dc, 0, 0, None);
+        let _ = StretchBlt(dc, r.left, r.top, w, h, Some(mem), 0, 0, w * K, h * K, SRCCOPY);
+        SetStretchBltMode(dc, STRETCH_BLT_MODE(mode));
+        SelectObject(mem, old);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(mem);
+    }
+}
 pub fn mix(a: COLORREF, b: COLORREF, t: f64) -> COLORREF {
     let mut c = 0;
     for shift in [0, 8, 16] {

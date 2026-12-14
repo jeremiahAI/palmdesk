@@ -942,8 +942,13 @@ pub struct Bridge {
     size: Mutex<Option<(u32, u32)>>,
     release_pending: std::sync::atomic::AtomicBool,
     refresh: std::sync::atomic::AtomicBool,
+    /// When a device's input last reached the lock screen or a secure desktop.
+    last_input: Mutex<Option<std::time::Instant>>,
 }
 impl Bridge {
+    pub fn last_input(&self) -> Option<std::time::Instant> {
+        *self.last_input.lock().unwrap()
+    }
     pub fn sas(&self, session: usize, gate: Snapshot) {
         *self.sas.lock().unwrap() = Some((session, gate));
         self.wake.notify_one();
@@ -973,6 +978,7 @@ impl Bridge {
         {
             return;
         }
+        *self.last_input.lock().unwrap() = Some(std::time::Instant::now());
         let moving = matches!(
             &event,
             crate::payloads::InputEvent::Pointer {

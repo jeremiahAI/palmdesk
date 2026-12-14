@@ -379,21 +379,26 @@ impl App {
         let hue = self.hue(row);
         let host = self.saved.iter().find(|h| Some(&h.id) == row.id.as_ref());
         // Hero: the device's own colour, its glyph, name and status.
+        let hero = ui::rect(x + d(1.), 0, details, d(148.));
         ui::fill(
             dc,
-            ui::rect(x + d(1.), 0, details, d(148.)),
+            hero,
             fade(ui::mix(p.card, hue, if t.dark { 0.3 } else { 0.16 })),
         );
-        t.icon(
-            dc,
-            ui::glyph(crate::design::platform(
-                host.and_then(|h| h.platform_hint()),
-                &row.name,
-            )),
-            ui::rect(x, d(28.), details, d(92.)),
-            48.,
-            fade(hue),
-        );
+        if let Some(picture) = self.preview_of(row) {
+            picture.draw(dc, hero, reveal);
+        } else {
+            t.icon(
+                dc,
+                ui::glyph(crate::design::platform(
+                    host.and_then(|h| h.platform_hint()),
+                    &row.name,
+                )),
+                ui::rect(x, d(28.), details, d(92.)),
+                48.,
+                fade(hue),
+            );
+        }
         t.text(
             dc,
             &row.name,

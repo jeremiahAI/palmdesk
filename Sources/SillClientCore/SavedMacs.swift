@@ -393,9 +393,10 @@ import StreamProtocol
     /// different keys. A Mac whose key was made again (set up again, a build that keeps its key
     /// elsewhere) is never reached by the old record's pin, which is only a dead row and tile.
     /// Tailscale gives each machine its own addresses, so one in common is the same machine; two Macs
-    /// of one name on a LAN share none and both stay.
+    /// of one name on a LAN share none and both stay. A second host on the same machine (a test host
+    /// on another port) is its own and stays too.
     public static func sameMacRekeyed(_ a: SavedMac, _ b: SavedMac) -> Bool {
-        guard a.fingerprint != b.fingerprint,
+        guard a.fingerprint != b.fingerprint, a.remotePort == b.remotePort,
               a.name.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(b.name.trimmingCharacters(in: .whitespaces)) == .orderedSame
         else { return false }
         return !vpnHosts(a).isDisjoint(with: vpnHosts(b))

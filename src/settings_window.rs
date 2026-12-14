@@ -66,7 +66,7 @@ fn pairing_rows(host: &Arc<Host>) -> Vec<Row> {
     if !door.require_pairing {
         rows.push(Row::Status {
             title: "Anyone on your network can connect",
-            caption: "Any device on your network and any app on this PC can see and control it without pairing. Connections are still encrypted.".into(),
+            caption: "Devices on your network can see and control this PC without pairing.".into(),
             ok: false,
         });
     }
@@ -95,7 +95,7 @@ fn remote_rows(host: &Arc<Host>) -> Vec<Row> {
     if !door.remote_access {
         rows.push(Row::Status {
             title: "Only at home",
-            caption: "Devices connect on this PC\u{2019}s network; Tailscale and the internet are turned away.".into(),
+            caption: "Devices on this PC\u{2019}s network can connect; others are turned away.".into(),
             ok: true,
         });
         return rows;
@@ -170,11 +170,11 @@ fn remote_rows(host: &Arc<Host>) -> Vec<Row> {
             ok: true,
         });
         rows.push(Row::Field {
-            title: "Address name (optional)",
-            caption: "Your dynamic DNS name.".into(),
+            title: "Address name",
+            caption: "Optional dynamic DNS name".into(),
             value: door.remote_address_name.clone(),
             placeholder: "home.example.net",
-            width: 220.,
+            width: 150.,
             limit: 253,
             check: Box::new(|text| {
                 (!text.is_empty()).then(|| crate::door::parse_address_name(text).err()).flatten().map(|m| (m.to_string(), true))

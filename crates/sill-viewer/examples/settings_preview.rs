@@ -32,7 +32,7 @@ fn main() -> anyhow::Result<()> {
         let (a, b, c, e) = (door.clone(), door.clone(), door.clone(), door.clone());
         let mut rows = vec![Row::Toggle { title: "Remote access", caption: "Reach this PC from other networks.".into(), value: remote, enabled: true, confirm: None, change: Box::new(move |on| { a.borrow_mut().1 = on; Ok(()) }) }];
         if !remote {
-            rows.push(Row::Status { title: "Only at home", caption: "Devices connect on this PC\u{2019}s network; Tailscale and the internet are turned away.".into(), ok: true });
+            rows.push(Row::Status { title: "Only at home", caption: "Devices on this PC\u{2019}s network can connect; others are turned away.".into(), ok: true });
             return rows;
         }
         let check_port = |t: &str| match t.parse::<u32>() {
@@ -53,11 +53,11 @@ fn main() -> anyhow::Result<()> {
             rows.push(Row::Status { title: "Port forward", caption: format!("On your router, forward TCP {port} to this PC (192.168.1.20)."), ok: true });
             rows.push(Row::Status { title: "IPv6", caption: "2001:db8::20 \u{b7} only if your router lets IPv6 connections in".into(), ok: true });
             rows.push(Row::Field {
-                title: "Address name (optional)",
-                caption: "Your dynamic DNS name.".into(),
+                title: "Address name",
+                caption: "Optional dynamic DNS name".into(),
                 value: name,
                 placeholder: "home.example.net",
-                width: 220.,
+                width: 150.,
                 limit: 253,
                 check: Box::new(|t| (t.contains(' ') || t.contains("://")).then(|| ("That doesn\u{2019}t look like an address. Try home.example.net, or home.example.net:17455.".to_string(), true))),
                 save: Box::new(move |t| { e.borrow_mut().4 = t.into(); Ok(()) }),
@@ -70,7 +70,7 @@ fn main() -> anyhow::Result<()> {
         let d = door.clone();
         let mut rows = vec![Row::Toggle { title: "Require pairing", caption: "Only devices you pair can connect.".into(), value: required, enabled: true, confirm: None, change: Box::new(move |on| { d.borrow_mut().0 = on; Ok(()) }) }];
         if !required {
-            rows.push(Row::Status { title: "Anyone on your network can connect", caption: "Any device on your network and any app on this PC can see and control it without pairing. Connections are still encrypted.".into(), ok: false });
+            rows.push(Row::Status { title: "Anyone on your network can connect", caption: "Devices on your network can see and control this PC without pairing.".into(), ok: false });
         }
         rows.push(Row::Action { title: "Pair a device", caption: "Show a code for your Mac or phone".into(), button: "Pair…", confirm: None, run: Box::new(|| Ok(())) });
         for (i, (name, connected, paired)) in devices.borrow().iter().enumerate() {

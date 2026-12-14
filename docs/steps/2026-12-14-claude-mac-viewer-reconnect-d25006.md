@@ -28,7 +28,7 @@ no way to remove a saved host. Now:
 
 Test rig: the bare `SillMenuBar --synthetic` now keeps a test host's 127.0.0.1 after pairing (DebugHooks), so its
 viewer can stream from `SillHost --synthetic --remote=<port>` with `SILL_TEST_REMOTE_DIR`, and that host can be
-stopped and started again. Test runs no longer touch the login keychain (Jeremiah asked, 2026-12-14: each rebuilt
+stopped and started again. Test runs no longer touch the login keychain (asked for on 2026-12-14: each rebuilt
 binary raised "wants to sign using key … in your keychain"): `DeviceIdentity.testKeyDirectory` keeps a throwaway
 P-256 key as a file, chosen by `SILL_TEST_DEVICE_KEY_DIR`, `SILL_TEST_LOOPBACK=1`, `SillViewer test` or the bare
 `SillMenuBar --synthetic`; normal runs keep the Keychain. Such a run also skips `SillClient.keychainLocalHost`'s

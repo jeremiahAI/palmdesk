@@ -73,7 +73,7 @@ impl App {
     fn host_menu_refused(&mut self, note: &str) {
         tracing::info!("host menu item refused");
         unsafe {
-            let _ = MessageBeep(MB_ICONWARNING);
+            let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONWARNING);
         }
         self.show_note(crate::clipboard::Note::menu_refused(note));
     }

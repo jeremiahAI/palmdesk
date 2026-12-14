@@ -11,6 +11,7 @@ pub mod identity;
 pub mod input;
 pub mod keymap;
 pub mod pair;
+pub mod pen;
 pub mod session;
 pub mod stream_settings;
 pub mod text_size;

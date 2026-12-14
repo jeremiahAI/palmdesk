@@ -6,6 +6,7 @@ pub mod flyout;
 mod gestures;
 mod hook;
 mod host_menus;
+mod pen;
 pub mod pairing;
 mod picture;
 mod render;
@@ -106,6 +107,8 @@ const ONE: usize = 221;
 const STATS: usize = 222;
 /// View → Pinch zooms the host (`gui::gestures`).
 const PINCH_HOST: usize = 244;
+/// View → Pen pressure and tilt (`gui::pen`).
+const PEN_PRESSURE: usize = 245;
 const NEXT_DISPLAY: usize = 225;
 const STOP_RECONNECT: usize = 226;
 /// The toolbar's Stream settings button: the host's settings, from here.
@@ -571,6 +574,15 @@ struct App {
     pinch_on_host: bool,
     /// The host's window list `pinch`: it takes `magnify` and `rotate`.
     host_pinch: Option<u64>,
+    /// View → Pen pressure and tilt: off, a pen is the mouse's, as Windows makes it.
+    pen_pressure: bool,
+    /// The host's window list `pencil`: it takes kind 45.
+    host_pencil: Option<u64>,
+    /// The pen's stroke and hover as kind 45 (`crate::pen`).
+    pen: crate::pen::WindowsPen,
+    /// TEST ONLY (`SILL_TEST_PEN`): when to draw the test stroke, and since when.
+    pen_test: Option<(f64, bool)>,
+    pen_test_since: Option<Instant>,
     ime: bool,
     ime_high: Option<u16>,
     /// Last left press forwarded to the host, in frame fractions: the IME's stand-in caret.
@@ -1549,6 +1561,7 @@ impl App {
             append(self.view_menu, zoom::ZOOM_FIT, "Zoom to fit\tCtrl+0")?;
             append(self.view_menu, STATS, "Show stats")?;
             append(self.view_menu, PINCH_HOST, "Pinch zooms the host")?;
+            append(self.view_menu, PEN_PRESSURE, "Pen pressure and tilt")?;
             append(
                 self.view_menu,
                 CAPTURE,
@@ -1626,6 +1639,28 @@ impl App {
                 PINCH_HOST as u32,
                 MF_BYCOMMAND
                     | if self.host_pinch.is_some_and(|g| g >= 1) {
+                        MF_ENABLED
+                    } else {
+                        MF_GRAYED
+                    },
+            );
+            CheckMenuItem(
+                self.view_menu,
+                PEN_PRESSURE as u32,
+                (MF_BYCOMMAND
+                    | if self.pen_pressure {
+                        MF_CHECKED
+                    } else {
+                        MF_UNCHECKED
+                    })
+                .0,
+            );
+            // Only a host that takes a pen can have one.
+            let _ = EnableMenuItem(
+                self.view_menu,
+                PEN_PRESSURE as u32,
+                MF_BYCOMMAND
+                    | if crate::pen::pen_mode(true, true, self.host_pencil) {
                         MF_ENABLED
                     } else {
                         MF_GRAYED
@@ -2111,6 +2146,7 @@ impl App {
         let events = self.keyboard.release();
         self.events(events);
         self.gesture_cancel();
+        self.pen_gone();
         if self.buttons & 1 != 0 {
             self.send(Command::Input(input::pointer(
                 PointerAction::LeftUp,
@@ -2904,6 +2940,11 @@ impl App {
                 self.menu_checks();
                 self.title();
             }
+            PEN_PRESSURE => {
+                self.pen_gone();
+                self.pen_pressure = !self.pen_pressure;
+                self.menu_checks();
+            }
             PINCH_HOST => {
                 self.gesture_cancel();
                 self.pinch_on_host = !self.pinch_on_host;
@@ -3046,6 +3087,12 @@ impl App {
             if pinch != self.host_pinch {
                 self.gesture_cancel();
                 self.host_pinch = pinch;
+                self.menu_checks();
+            }
+            let pencil = catalog["pencil"].as_u64();
+            if pencil != self.host_pencil {
+                self.pen_gone();
+                self.host_pencil = pencil;
                 self.menu_checks();
             }
             self.sync_catalog(&catalog);
@@ -3302,6 +3349,7 @@ impl App {
                 UiEvent::Stats(g, stats) if g == self.generation => {
                     self.stats = stats;
                     self.title();
+                    self.pen_test_tick();
                 }
                 UiEvent::Session(g, event) if g == self.generation => match event {
                     Event::Host(mut h) => {
@@ -5005,6 +5053,12 @@ impl App {
             | WM_MBUTTONDOWN | WM_MBUTTONUP | WM_XBUTTONDOWN | WM_XBUTTONUP | WM_MOUSEWHEEL
             | WM_MOUSEHWHEEL => self.mouse(msg, w, l)?,
             WM_MOUSELEAVE => self.pane_leave(),
+            WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERLEAVE
+            | WM_POINTERCAPTURECHANGED => {
+                if !self.pen_pointer(msg, w)? {
+                    return Ok(None);
+                }
+            }
             WM_SETCURSOR => {
                 let mut p = POINT::default();
                 unsafe {
@@ -5443,6 +5497,11 @@ fn run_window(
         pinch: Default::default(),
         pinch_on_host: false,
         host_pinch: None,
+        pen_pressure: pen::pen_test().is_some(),
+        host_pencil: None,
+        pen: Default::default(),
+        pen_test: pen::pen_test(),
+        pen_test_since: None,
         ime: false,
         ime_high: None,
         ime_at: None,

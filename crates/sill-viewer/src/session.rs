@@ -340,6 +340,8 @@ pub async fn connect(
 /// UI commands use the existing ordered writer; hook callbacks only enqueue work.
 pub enum Command {
     Input(sill_core::payloads::InputEvent),
+    /// Kind 45: one phase of a Windows Ink pen's stroke (`crate::pen`).
+    Pen(sill_core::payloads::PenInput),
     Viewport(Viewport),
     Source(StreamSource),
     KeyMode(crate::keymap::KeyMode),
@@ -634,6 +636,7 @@ where
                             send(&tx,msg).await?;
                         }
                     },
+                    Some(Command::Pen(p))=>if ready {send(&tx,Message::json(kind::PEN,&p)?).await?;},
                     Some(Command::Viewport(v))=>{ensure!(v.valid(),"invalid viewport");viewport=v;if ready {send(&tx,Message::json(kind::VIEWPORT,&viewport)?).await?;}},
                     Some(Command::Source(s))=>{
                         if ready {select_source(&tx,s).await?;}

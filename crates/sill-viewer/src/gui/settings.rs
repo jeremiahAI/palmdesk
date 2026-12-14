@@ -56,8 +56,8 @@ pub enum Row {
         /// A folder chosen in the picker: checks and keeps it, and returns its label.
         choose: Box<dyn Fn(&std::path::Path) -> Result<String>>,
     },
-    /// One paired device: its name (a green dot while it is connected), a caption, and Rename… (in place),
-    /// Disconnect (while connected) and Remove… (asked first).
+    /// One paired device: its name (a green dot while it is connected), a caption, Disconnect while connected, and
+    /// a More menu with Rename… (in place), Disconnect and Remove… (asked first).
     Device {
         name: String,
         caption: String,
@@ -83,8 +83,10 @@ const ROW: f64 = 76.;
 const TALL: f64 = 124.;
 const CHANGE: f64 = 96.;
 const OPEN: f64 = 72.;
-/// A device row's buttons: Rename…, Disconnect (while connected), Remove….
-const DEVICE_BUTTONS: [(&str, f64); 3] = [("Rename\u{2026}", 88.), ("Disconnect", 100.), ("Remove\u{2026}", 88.)];
+/// A device row's segments: Rename… (0), Disconnect (1) and Remove… (2) run; More (3) opens a menu of all three.
+/// The row shows Disconnect while the device is connected, then More, as Windows' own device cards do.
+const DEVICE_BUTTONS: [(usize, &str, f64); 2] = [(1, "Disconnect", 100.), (MORE, "\u{e712}", 40.)];
+const MORE: usize = 3;
 const GAP: f64 = 8.;
 /// The rename field's control id.
 const RENAME: i32 = 401;
@@ -251,7 +253,7 @@ impl Window {
         let c = self.control(i);
         let mut x = c.left;
         let mut out = vec![];
-        for (k, (label, width)) in DEVICE_BUTTONS.into_iter().enumerate() {
+        for (k, label, width) in DEVICE_BUTTONS {
             if k == 1 && !connected {
                 continue;
             }
@@ -300,8 +302,8 @@ impl Window {
             Row::Action { .. } => (d(150.), d(32.)),
             Row::Status { .. } => (d(24.), d(24.)),
             Row::Device { connected, .. } => {
-                let shown = DEVICE_BUTTONS.iter().enumerate().filter(|(k, _)| *k != 1 || *connected);
-                let (sum, n) = shown.fold((0., 0.), |(sum, n), (_, (_, w))| (sum + w, n + 1.));
+                let shown = DEVICE_BUTTONS.iter().filter(|(k, _, _)| *k != 1 || *connected);
+                let (sum, n) = shown.fold((0., 0.), |(sum, n), (_, _, w)| (sum + w, n + 1.));
                 (d(sum + GAP * (n - 1.)), d(32.))
             }
             Row::Folder { .. } => {
@@ -372,8 +374,19 @@ impl Window {
         if !self.live(i) {
             return;
         }
+        let device = matches!(self.rows()[i], Row::Device { .. });
+        // More asks which; the device's focused button is the one Enter presses.
+        let segment = if device { segment.map(|_| self.device_segment(i, segment)) } else { segment };
+        let segment = if device && segment == Some(MORE) {
+            match self.device_menu(i) {
+                Some(picked) => Some(picked),
+                None => return,
+            }
+        } else {
+            segment
+        };
         // Rename… puts a field over the name; nothing runs until it is saved.
-        if matches!(self.rows()[i], Row::Device { .. }) && segment.unwrap_or(0) == 0 {
+        if device && segment.unwrap_or(0) == 0 {
             self.start_rename(i);
             return;
         }
@@ -455,6 +468,30 @@ impl Window {
             self.knobs = self.goals();
         }
         self.invalidate();
+    }
+    /// The device button a segment means: itself when the row shows it, else the row's first button.
+    fn device_segment(&self, i: usize, segment: Option<usize>) -> usize {
+        let shown: Vec<usize> = self.device_buttons(i).into_iter().map(|(k, _, _)| k).collect();
+        segment.filter(|k| shown.contains(k)).unwrap_or(shown.first().copied().unwrap_or(MORE))
+    }
+    /// More's menu, under its button: Rename…, Disconnect while connected, and Remove…. The segment picked, if any.
+    fn device_menu(&self, i: usize) -> Option<usize> {
+        let Row::Device { connected, .. } = &self.rows()[i] else { return None };
+        let (_, button, _) = self.device_buttons(i).into_iter().find(|(k, _, _)| *k == MORE)?;
+        unsafe {
+            let menu = CreatePopupMenu().ok()?;
+            let _ = AppendMenuW(menu, MF_STRING, 1, w!("Rename\u{2026}"));
+            if *connected {
+                let _ = AppendMenuW(menu, MF_STRING, 2, w!("Disconnect"));
+            }
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            let _ = AppendMenuW(menu, MF_STRING, 3, w!("Remove\u{2026}"));
+            let mut at = POINT { x: button.right, y: button.bottom + self.d(4.) };
+            let _ = ClientToScreen(self.hwnd, &mut at);
+            let picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTALIGN, at.x, at.y, Some(0), self.hwnd, None).0;
+            let _ = DestroyMenu(menu);
+            (1..=3).contains(&picked).then(|| picked as usize - 1)
+        }
     }
     /// Rebuilds the current page's rows from the host (a device connected, left, was renamed or removed); kept while
     /// a name is being typed.
@@ -833,13 +870,15 @@ impl Window {
                     for (k, mut b, word) in self.device_buttons(i) {
                         b.top += rise;
                         b.bottom += rise;
-                        // Remove… is the one that takes something away.
-                        let danger = k == 2;
-                        let lit = focus && k == self.key_segment || self.hover_segment == Some((pages + i, k));
-                        let fill = if lit { ui::mix(p.card, if danger { p.error } else { p.accent }, 0.14) } else { p.band };
-                        let edge = if danger { ui::mix(p.stroke, p.error, 0.5) } else { p.stroke };
-                        ui::rounded(dc, b, d(6.), d(1.), fade(fill), fade(edge));
-                        t.text(dc, word, b, 13., 500, fade(if danger { p.error } else { p.text }), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                        let lit = focus && k == self.device_segment(i, Some(self.key_segment))
+                            || self.hover_segment == Some((pages + i, k));
+                        let fill = if lit { ui::mix(p.card, p.accent, 0.14) } else { p.band };
+                        ui::rounded(dc, b, d(6.), d(1.), fade(fill), fade(p.stroke));
+                        if k == MORE {
+                            t.icon(dc, word, b, 14., fade(p.text));
+                        } else {
+                            t.text(dc, word, b, 13., 500, fade(p.text), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                        }
                     }
                 }
                 Row::Action { button, confirm, .. } => {

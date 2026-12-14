@@ -26,7 +26,7 @@ fn main() -> anyhow::Result<()> {
             let (a, b, c) = (devices.clone(), devices.clone(), devices.clone());
             rows.push(Row::Device {
                 name: name.clone(),
-                caption: if *connected { "Connected now \u{b7} watching Notes \u{2014} Notepad".into() } else { (*paired).into() },
+                caption: if *connected { "Watching Notes \u{2014} Notepad".into() } else { (*paired).into() },
                 connected: *connected,
                 rename: Box::new(move |n| { a.borrow_mut()[i].0 = n.trim().into(); Ok(()) }),
                 disconnect: Box::new(move || { b.borrow_mut()[i].1 = false; Ok(()) }),

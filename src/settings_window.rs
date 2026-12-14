@@ -27,8 +27,8 @@ pub fn open(host: Arc<Host>, start: usize) {
 pub fn device_caption(connected: bool, watching: Option<&str>, paired_at: f64, now: f64) -> String {
     if connected {
         return match watching {
-            Some(title) => format!("Connected now \u{b7} watching {title}"),
-            None => "Connected now \u{b7} nothing chosen yet".into(),
+            Some(title) => format!("Watching {title}"),
+            None => "Connected \u{b7} nothing chosen yet".into(),
         };
     }
     let days = ((now - paired_at) / 86_400.).floor().max(0.) as u64;
@@ -285,8 +285,8 @@ mod tests {
     #[test]
     fn a_device_caption_says_what_it_watches_or_when_it_paired() {
         let now = 1_000_000.;
-        assert_eq!(device_caption(true, Some("Notepad"), 0., now), "Connected now \u{b7} watching Notepad");
-        assert_eq!(device_caption(true, None, 0., now), "Connected now \u{b7} nothing chosen yet");
+        assert_eq!(device_caption(true, Some("Notepad"), 0., now), "Watching Notepad");
+        assert_eq!(device_caption(true, None, 0., now), "Connected \u{b7} nothing chosen yet");
         assert_eq!(device_caption(false, None, now - 60., now), "Paired today");
         assert_eq!(device_caption(false, None, now - 90_000., now), "Paired yesterday");
         assert_eq!(device_caption(false, Some("Notepad"), now - 5. * 86_400., now), "Paired 5 days ago");

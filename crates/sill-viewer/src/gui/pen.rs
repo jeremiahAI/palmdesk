@@ -223,7 +223,7 @@ impl App {
         let up = frame(32, 0.7, POINTER_FLAG_INRANGE | POINTER_FLAG_UP, 0.);
         taken.push(self.pen_frame(WM_POINTERUP, &up, &[up], true));
         self.pen_gone();
-        tracing::info!(eraser, ?taken, "pen test stroke: 12 frames, 30 readings");
+        tracing::info!(eraser, ?taken, "pen test stroke: 13 frames, 30 readings");
     }
 }
 

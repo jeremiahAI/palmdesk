@@ -36,10 +36,11 @@ struct SourcePickerModel: Equatable {
         var order: [String] = []
         var byApp: [String: (name: String, windows: [UInt32])] = [:]
         for window in windows where matches(window.title) || matches(window.appName) {
-            if byApp[window.bundleID] == nil { order.append(window.bundleID); byApp[window.bundleID] = (window.appName, []) }
-            byApp[window.bundleID]?.windows.append(window.id)
+            let key = Self.group(window)
+            if byApp[key] == nil { order.append(key); byApp[key] = (window.appName, []) }
+            byApp[key]?.windows.append(window.id)
         }
-        if case .window(let id) = active, let shown = windows.first(where: { $0.id == id })?.bundleID,
+        if case .window(let id) = active, let shown = windows.first(where: { $0.id == id }).map(Self.group),
            let at = order.firstIndex(of: shown) {
             order.insert(order.remove(at: at), at: 0)
         }
@@ -57,6 +58,12 @@ struct SourcePickerModel: Equatable {
     }
 
     var items: [Item] { sections.flatMap(\.items) }
+
+    /// The section a window goes in: its app's bundle ID, or its app's name when the host sent no bundle ID,
+    /// so two such apps never share one (nor the Desktop's "").
+    static func group(_ window: WindowInfo) -> String {
+        window.bundleID.isEmpty ? "name:\(window.appName)" : window.bundleID
+    }
 
     /// The tile the keys start on: the shown source if it is listed, else the first.
     func start(active: StreamSource) -> Item? {

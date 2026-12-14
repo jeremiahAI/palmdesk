@@ -23,6 +23,14 @@ final class SourcePickerTests: XCTestCase {
         XCTAssertEqual(model(.window(4)).sections.map(\.id), ["", "notes", "mail", "safari"])
     }
 
+    func testAppsWithoutABundleIDKeepTheirOwnSections() {
+        let loose = [WindowInfo(id: 1, title: "One", appName: "Alpha", bundleID: "", width: 800, height: 600),
+                     WindowInfo(id: 2, title: "Two", appName: "Beta", bundleID: "", width: 800, height: 600)]
+        let m = SourcePickerModel(windows: loose, apps: [], active: .desktop, filter: "", showAllApps: false, locked: false)
+        XCTAssertEqual(m.sections.map(\.title), ["Desktop", "Alpha", "Beta"])
+        XCTAssertEqual(m.sections.filter { $0.id == SourcePickerModel.desktopID }.count, 1)
+    }
+
     func testAppsToOpenOnlyWhenAskedOrFilteringAndNeverOpenOnes() {
         XCTAssertFalse(model().sections.contains { $0.id == SourcePickerModel.appsID })
         let all = model(all: true).sections.last

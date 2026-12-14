@@ -3643,6 +3643,12 @@ impl App {
             }
             WM_KILLFOCUS => self.release(),
             WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => self.release(),
+            WM_ACTIVATE if !self.is_stream && !self.closing => {
+                // Coming back from a stream window, whose end may have kept a
+                // new picture for its host's tile.
+                self.refresh()?;
+                return Ok(None);
+            }
             WM_CAPTURECHANGED if self.buttons != 0 && unsafe { GetCapture() } != self.hwnd => {
                 self.release()
             }

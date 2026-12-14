@@ -138,9 +138,14 @@ mod platform {
         let mut list = [0u32; 4];
         unsafe { GetConsoleProcessList(&mut list) }
     }
+    /// Also points stdin, stdout and stderr at nothing: their old console handles are dead, and the next file
+    /// opened (`host.log`) can get the same handle value, so a stray print would land in the log.
     pub fn free_console() {
         unsafe {
             let _ = FreeConsole();
+            for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+                let _ = SetStdHandle(which, HANDLE::default());
+            }
         }
     }
 }

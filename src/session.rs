@@ -1283,6 +1283,8 @@ impl Host {
         }
         Some(msg)
     }
+    /// What `pair` prints for a person: the code, the address and the link. It never goes to the log, and the
+    /// host itself never prints it: an app-launched host's stdout can be `host.log` (`launch::free_console`).
     pub fn open_pairing(&self, addresses: &[String]) -> Result<String> {
         let open = self.open_pairing_window(addresses)?;
         let text = format!(
@@ -1291,7 +1293,6 @@ impl Host {
             open.address,
             open.link
         );
-        println!("{text}");
         Ok(text)
     }
     /// Opens a five-minute pairing window and returns what a person needs to pair.
@@ -1320,7 +1321,7 @@ impl Host {
             link: w.link_on(&fingerprint, &self.name, &addresses, port),
         };
         *self.pairing.lock().unwrap() = Some(w);
-        tracing::info!("pairing window opened");
+        tracing::info!("pairing started: window open for 5 minutes");
         Ok(open)
     }
 }
@@ -1546,6 +1547,7 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
                                     answer = PairResult::failure("closed");
                                 }
                             }
+                            log_pair_result(&answer);
                             answer
                         };
                         tokio::time::timeout(
@@ -1625,10 +1627,22 @@ impl Drop for Arrival {
         self.host.depart(self.id, self.departure);
     }
 }
-pub fn write_pairing_response(host: &Host) -> Result<()> {
+/// Whether pairing ended, by a paired device or a closed window, or one attempt was refused; only the outcome.
+fn log_pair_result(answer: &PairResult) {
+    match (answer.ok, answer.reason.as_deref()) {
+        (true, _) => tracing::info!("pairing ended: device paired"),
+        (false, Some(reason @ ("closed" | "expired" | "stopped"))) => {
+            tracing::info!(reason, "pairing ended")
+        }
+        (false, reason) => tracing::info!(reason = reason.unwrap_or("unknown"), "pairing attempt refused"),
+    }
+}
+/// Opens pairing and leaves its text in `pairing.dat` for the `pair` command that asked; returns the text.
+pub fn write_pairing_response(host: &Host) -> Result<String> {
     let text = host.open_pairing(&crate::host_addresses())?;
     let path = host.identity.lock().unwrap().directory.join("pairing.dat");
-    crate::identity::write_secret(&path, text.as_bytes())
+    crate::identity::write_secret(&path, text.as_bytes())?;
+    Ok(text)
 }
 
 async fn queue_control(sender: &tokio::sync::mpsc::Sender<Message>, msg: Message) -> Result<()> {

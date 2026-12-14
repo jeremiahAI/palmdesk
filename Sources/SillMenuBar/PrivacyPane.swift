@@ -349,6 +349,8 @@ struct PairedDevicesSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// What the last action did, under the list: "iPad was disconnected…", "iPad can no longer connect…".
     @State private var note: String?
+    /// The device the note says was disconnected: the note goes once it is connected again.
+    @State private var disconnectedID: String?
     /// A Remove the keychain did not keep: the device's name and why.
     @State private var removeProblem: (name: String, reason: String)?
 
@@ -417,6 +419,7 @@ struct PairedDevicesSection: View {
                                             actions.disconnect(row.device.id)
                                             withAnimation(.easeOut(duration: 0.18)) {
                                                 note = "\(row.device.name) was disconnected. It stays paired and can connect again from the device."
+                                                disconnectedID = row.device.id
                                                 removeProblem = nil
                                             }
                                         })
@@ -430,7 +433,7 @@ struct PairedDevicesSection: View {
             if let removeProblem {
                 Warning("\(removeProblem.name) is still paired: Sill couldn’t update the keychain (\(withoutFullStop(removeProblem.reason))). Try again.")
                     .transition(.opacity)
-            } else if let note {
+            } else if let note, !rows.contains(where: { $0.device.id == disconnectedID && $0.live != nil }) {
                 Text(note).font(.callout).foregroundStyle(.secondary).transition(.opacity)
             }
         }
@@ -443,6 +446,7 @@ struct PairedDevicesSection: View {
     private func remove(_ device: PairedDeviceSummary) {
         let reason = actions.remove(device.id)
         withAnimation(.easeOut(duration: 0.2)) {
+            disconnectedID = nil
             if let reason {
                 note = nil
                 removeProblem = (device.name, reason)

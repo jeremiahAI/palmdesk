@@ -154,6 +154,11 @@ pub struct HostState {
     /// What runs: "1512×948 · 60 fps · 15 Mbps".
     pub running: Option<String>,
     pub answering: Option<u64>,
+    /// The host's away and home qualities, and its word on the link (`crate::link_status`).
+    pub away: Option<crate::link_status::Away>,
+    pub link: Option<crate::link_status::Link>,
+    /// Whether this session's key is the host's own: only then do keys reach a locked screen.
+    pub session_paired: Option<bool>,
 }
 impl HostState {
     pub fn parse(v: &Value) -> Option<Self> {
@@ -188,6 +193,9 @@ impl HostState {
             audio_note: text("audioNote"),
             running,
             answering: v["answering"].as_u64(),
+            away: crate::link_status::Away::parse(v),
+            link: crate::link_status::Link::parse(v),
+            session_paired: v["sessionPaired"].as_bool(),
         })
     }
 }
@@ -309,6 +317,12 @@ pub struct View {
     pub callouts: Vec<String>,
     pub footer: String,
     pub running: Option<String>,
+    /// "Away: Low · Standard" under the title, while the host counts this connection as away.
+    pub away_line: Option<String>,
+    /// The link's callout while it is behind, with its suggestion's button.
+    pub link_callout: Option<crate::link_status::Callout>,
+    /// Under the footer, away from home.
+    pub away_note: Option<String>,
 }
 pub fn quality_name(choices: &Choices, bitrate: u64) -> String {
     choices
@@ -341,6 +355,9 @@ impl View {
             callouts: vec![],
             footer,
             running: None,
+            away_line: None,
+            link_callout: None,
+            away_note: None,
         };
         let (Some(host), Some(shown)) = (ledger.host.as_ref(), ledger.displayed()) else { return view };
         let num = |f| shown.get(&f).map(|v: &Value1| v.number()).unwrap_or(0.);
@@ -403,6 +420,10 @@ impl View {
             view.footer.push_str(" The host keeps these until it quits.");
         }
         view.running = host.running.clone();
+        let flavor = crate::link_status::Host::for_os(host.os.as_deref());
+        view.away_line = crate::link_status::header_line(host.away.as_ref(), flavor);
+        view.link_callout = crate::link_status::callout(host.link.as_ref(), host.away.as_ref(), host_name, flavor);
+        view.away_note = crate::link_status::footnote(host.away.as_ref(), host_name, flavor);
         view
     }
 }

@@ -272,6 +272,8 @@ pub enum LocalShortcut {
     NextDisplay,
     /// Ctrl+Shift+M mutes the host's sound; Ctrl+M alone still goes to the host.
     Mute,
+    /// Ctrl+O in a stream window: the source picker.
+    Sources,
 }
 pub fn local_shortcut(
     captured: bool,
@@ -295,6 +297,7 @@ pub fn local_shortcut(
         }
         (0xbc, true, false) if !stream => Some(LocalShortcut::Settings),
         (0x44, true, false) if stream => Some(LocalShortcut::NextDisplay),
+        (0x4f, true, false) if stream => Some(LocalShortcut::Sources),
         (0x57, true, false) | (0x73, false, true) => Some(LocalShortcut::Close),
         _ => None,
     }
@@ -512,5 +515,11 @@ mod tests {
         assert_eq!(local_shortcut(false, false, 0x4d, true, true, false), None);
         assert_eq!(local_shortcut(false, true, 0x4d, true, false, false), None);
         assert_eq!(local_shortcut(true, true, 0x4d, true, true, false), None);
+        assert_eq!(
+            local_shortcut(false, true, 0x4f, true, false, false),
+            Some(LocalShortcut::Sources)
+        );
+        assert_eq!(local_shortcut(false, false, 0x4f, true, false, false), None);
+        assert_eq!(local_shortcut(true, true, 0x4f, true, false, false), None);
     }
 }

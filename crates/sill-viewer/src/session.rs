@@ -343,6 +343,8 @@ pub enum Command {
     Mute(bool),
     /// Asks the host to turn its Send Audio on (kind 17).
     SendAudio,
+    /// Kind 7: open an installed app by its bundle ID; the host shows its window.
+    Launch(String),
     Redraw,
     RecreateDevice,
     Disconnect,
@@ -372,6 +374,12 @@ pub enum Event {
     Clipboard(Vec<u8>),
     /// The pong of a clipboard receipt.
     Receipt([u8; crate::clipboard::RECEIPT_LEN]),
+    /// Kind 3: a window's thumbnail, JPEG.
+    Thumbnail(u32, Vec<u8>),
+    /// Kind 4: an app's icon, PNG.
+    AppIcon(String, Vec<u8>),
+    /// Kind 5: the apps the host can open.
+    Apps(Vec<crate::source_picker::App>),
 }
 pub trait Observer {
     fn event(&mut self, event: Event) -> Result<()>;
@@ -599,6 +607,7 @@ where
                         if times.hello_first_frame_ms.is_none(){selection=Some(StartupSelection::new(s));}
                     },
                     Some(Command::NextDisplay)=>if ready {send(&tx,Message::new(kind::NEXT_DISPLAY,vec![])).await?;},
+                    Some(Command::Launch(bundle))=>if ready {send(&tx,Message::json(kind::LAUNCH_APP,&serde_json::json!({"bundleID":bundle}))?).await?;},
                     Some(Command::KeyMode(mode))=>{host.key_mode=mode;if let Some(s)=store {s.upsert(host.clone())?;}},
                     Some(Command::Mute(muted))=>{host.muted=muted;if let Some(s)=store {s.upsert(host.clone())?;}},
                     Some(Command::Clipboard(payload,receipt))=>if ready {
@@ -647,6 +656,9 @@ where
                     kind::MAC_INFO=>{if host.apply_info(&m.payload).unwrap_or(false) {if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;}
                         if let Some(s)=store {s.upsert(host.clone())?;}}},
                     kind::CURSOR_SHAPE=>{if let Ok(shape)=CursorShape::decode(&m.payload) && let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Cursor(shape))?;}},
+                    kind::THUMBNAIL=>if let Some(ui)=interactive.as_mut() && let Some((id,jpeg))=crate::source_picker::thumbnail(&m.payload) {ui.observer.event(Event::Thumbnail(id,jpeg.to_vec()))?;},
+                    kind::APP_ICON=>if let Some(ui)=interactive.as_mut() && let Some((id,png))=crate::source_picker::app_icon(&m.payload) {ui.observer.event(Event::AppIcon(id,png.to_vec()))?;},
+                    kind::APP_LIST=>if let Some(ui)=interactive.as_mut() && let Ok(apps)=serde_json::from_slice::<Vec<crate::source_picker::App>>(&m.payload) {ui.observer.event(Event::Apps(apps))?;},
                     kind::PING=>send(&tx,Message::new(kind::PONG,m.payload)).await?,
                     kind::CLIPBOARD=>if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Clipboard(m.payload))?;},
                     kind::PONG if m.payload.len()==crate::clipboard::RECEIPT_LEN=>if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Receipt(m.payload[..].try_into()?))?;},

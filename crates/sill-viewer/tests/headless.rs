@@ -96,7 +96,10 @@ impl session::Observer for LiveObserver {
             session::Event::Host(_)
             | session::Event::Sound(_)
             | session::Event::Clipboard(_)
-            | session::Event::Receipt(_) => {}
+            | session::Event::Receipt(_)
+            | session::Event::Thumbnail(..)
+            | session::Event::AppIcon(..)
+            | session::Event::Apps(_) => {}
         }
         Ok(())
     }

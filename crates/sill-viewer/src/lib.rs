@@ -29,6 +29,7 @@ pub mod sound;
 pub mod clipboard;
 #[cfg(windows)]
 pub mod audio_out;
+pub mod source_picker;
 
 pub mod preview;
 pub mod qr;

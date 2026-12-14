@@ -55,6 +55,9 @@ each with paragraphs under its controls. Now:
   decodes it into `TilePictures` (a JPEG at most 640 pixels wide in this app's caches, `<id>.jpg`; a black decode
   never replaces one). `SillViewer test --picture <png>` writes the same decode; run against a synthetic host it
   gave the test pattern at 1512×948.
+  After review: closing the stream window takes the fresh picture too (the closing window only lets go of input;
+  the view stops once the picture is taken), the picture is kept under both the tile's ID and the host's Mac ID,
+  and tiles redraw on a published revision instead of the image cache they fill while drawing.
 
 Deep links: Permissions and Remote Access (onboarding, the attention row, the pairing window's Change port) open This
 Mac; the keychain attention row opens Privacy & Security; Show Log opens Activity. Onboarding is dismissed when the

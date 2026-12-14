@@ -242,7 +242,7 @@ private enum ViewerStyle {
                         self.device = ViewerDevice(id: info.macID, name: info.name, platform: info.os)
                         self.window?.setFrameAutosaveName("SillStream-\(info.macID)")
                     }
-                    self.streamView.pictureID = self.device?.id ?? info.macID
+                    self.streamView.pictureIDs = Set([self.device?.id, info.macID].compactMap { $0 })
                     UserDefaults.standard.set(info.os, forKey: "ViewerPlatform-\(info.macID)")
                     self.rememberAddress(id: info.macID, name: info.name)
                 }
@@ -314,11 +314,12 @@ private enum ViewerStyle {
         client.cancelPairing()
         disconnecting = true
         // The tile's picture first: a fresh keyframe, waited for at most 300 ms (StreamView.takePicture).
-        streamView.takePicture { [weak self, client] in
+        // Held until then: a closed window's session is let go of as this returns.
+        streamView.takePicture { [self, client] in
             NotificationCenter.default.post(name: StreamView.willDisconnect, object: client)
             client.synchronizeInput { _ in
                 client.disconnect()
-                DispatchQueue.main.async { self?.disconnecting = false }
+                DispatchQueue.main.async { self.disconnecting = false }
             }
         }
     }

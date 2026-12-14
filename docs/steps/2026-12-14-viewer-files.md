@@ -31,7 +31,9 @@ files are in Downloads. A new transfer replaces the chip rather than animating i
 
 Verified: `ViewerFilesTests` (10), the toolbar previews (`-SillRenderPreviews`: files-offering, sending, sent,
 folder, off, picking, asking, receiving, received, receive-lost), and a loopback run against a synthetic test host
-(`SILL_TEST_FILES_DIR`, `SILL_TEST_FILES_PICK`): two files sent and saved, one 3 MB file got back byte for byte.
+(`SILL_TEST_FILES_DIR`, `SILL_TEST_FILES_PICK`): two files sent and saved, one 3 MB file got back byte for byte. Against a Windows host
+(sill-windows design-pass-windows, over Tailscale): two files sent and saved byte for byte, and Get Files opened
+the host's Open dialog, which closed when the viewer left.
 
 Not verified for Noah: a drop from Finder by hand (the drop path is the same `sendFiles` call), VoiceOver on the
-chip, a transfer across a real network to another Mac.
+chip, a transfer across a real network to another Mac, choosing a file in a Windows host's Get Files dialog.

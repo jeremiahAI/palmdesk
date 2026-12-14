@@ -737,8 +737,20 @@ final class StreamServer {
     /// 127.0.0.1 on `port` (any when nil). Both doors' listeners.
     static func bindToLoopback(_ params: NWParameters, port: NWEndpoint.Port?) {
         params.requiredInterfaceType = .loopback
-        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port ?? .any)
+        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port ?? testLoopbackPort ?? .any)
     }
+
+    /// TEST ONLY: SILL_TEST_LOOPBACK_PORT=<port> puts a loopback test host's listener on that port, so a test
+    /// host restarted comes back where a device last reached it (a viewer's reconnect by address). Any port
+    /// without it.
+    static let testLoopbackPort: NWEndpoint.Port? = {
+        guard let value = ProcessInfo.processInfo.environment["SILL_TEST_LOOPBACK_PORT"], !value.isEmpty else { return nil }
+        guard let n = UInt16(value), n > 0, let port = NWEndpoint.Port(rawValue: n) else {
+            print("SILL_TEST_LOOPBACK_PORT=\(value) ignored: a port from 1 to 65535.")
+            return nil
+        }
+        return port
+    }()
 
     /// The listener's handlers. Each first checks that `l` is still the listener, so the callbacks
     /// of one that has been replaced change nothing.

@@ -38,6 +38,8 @@ private enum ViewerStyle {
     @Published var addRequests = 0
     /// The devices a stream window is connected to, for their tiles' Streaming badge.
     @Published var streaming: Set<String> = []
+    /// The device Forget asks about (its confirmation is up).
+    @Published var forgetting: ViewerDevice?
 }
 
 /// Owns every viewer window; host windows have their own lifecycle.
@@ -94,6 +96,19 @@ private enum ViewerStyle {
     public func connectSelected() {
         guard let id = devicesState.selection, let device = devices.first(where: { $0.id == id }) else { return }
         open(device: device)
+    }
+    /// Edit › Forget “‹Name›”… (⌫): the selected device, when it has a pairing or an address to forget and no
+    /// window streams it.
+    public var forgettableSelection: String? {
+        guard let id = devicesState.selection, let device = devices.first(where: { $0.id == id }),
+              ViewerDevices.canForget(device, savedIDs: Set(browser.viewerSavedHosts.map(\.id))),
+              !devicesState.streaming.contains(id) else { return nil }
+        return device.name
+    }
+    /// Asks to forget the selected device (the confirmation names it).
+    public func forgetSelected() {
+        guard forgettableSelection != nil, let id = devicesState.selection else { return }
+        devicesState.forgetting = devices.first { $0.id == id }
     }
     public var hasSelection: Bool { devicesState.selection.map { id in devices.contains { $0.id == id } } ?? false }
     /// Every device this viewer knows, by name, for File › Connect To and the status menu's Connect To.
@@ -263,6 +278,8 @@ private enum ViewerStyle {
         connecting = true
         attemptStatus = client.state.status
         rememberedID = nil
+        // The automatic reconnect finds a nearby host again on the network (StreamClient's row redial).
+        client.startBrowsing()
         guard let device else {
             // An address connection reconnects to the address it used; only a first one asks.
             if !address.isEmpty, (try? client.connect(address: address)) != nil { armDeadline(); return }
@@ -271,7 +288,6 @@ private enum ViewerStyle {
         // The browser's IDs describe its discoveries; a separate session resolves the saved identity
         // or waits for its own Bonjour snapshot before using an unsaved service ID.
         if device.nearbyID != nil {
-            client.startBrowsing()
             waitForNearby(device, until: Date().addingTimeInterval(8))
         } else if let typed = device.address, !client.viewerSavedHosts.contains(where: { $0.id == device.id }) {
             // A host reached only by address has no saved pairing to dial: its address is dialed again.
@@ -342,6 +358,19 @@ extension ViewerDevices {
             ViewerDevice(id: $0.id, name: $0.name, lastConnected: $0.lastConnected,
                          platform: UserDefaults.standard.string(forKey: "ViewerPlatform-\($0.id)"))
         }, ownID: SillClient.localHost.id, allowSelf: SillClient.allowSelf)
+    }
+
+    /// Forget, confirmed: the saved pairing with its sightings and group (StreamClient.forget, as the phones'), the
+    /// remembered address, the tile's picture and the host's kind. A device still nearby stays, unsaved.
+    @MainActor static func forget(_ device: ViewerDevice, client: SillClient) {
+        if client.viewerSavedHosts.contains(where: { $0.id == device.id }) { client.forget(device.id) }
+        let defaults = UserDefaults.standard
+        let hosts = decodeAddressHosts(defaults.string(forKey: addressHostsKey) ?? "")
+        if hosts.contains(where: { $0.id == device.id }) {
+            defaults.set(encodeAddressHosts(forgetting(device.id, in: hosts)), forKey: addressHostsKey)
+        }
+        defaults.removeObject(forKey: "ViewerPlatform-\(device.id)")
+        TilePictures.shared.forget(device.id)
     }
 
     /// A tile's one status line: "Nearby", "Saved · 12 hours ago", "By address · yesterday".
@@ -420,7 +449,8 @@ private struct DevicesView: View {
             .onTapGesture { state.selection = nil }
             if state.inspector {
                 Divider()
-                DeviceInspector(device: selected, streaming: selected.map { state.streaming.contains($0.id) } ?? false) {
+                DeviceInspector(device: selected, streaming: selected.map { state.streaming.contains($0.id) } ?? false,
+                                forget: selected.flatMap(forgetAction)) {
                     if let selected { connect(selected, nil) }
                 }
                 .frame(width: 250)
@@ -429,6 +459,16 @@ private struct DevicesView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: state.inspector)
         .onChange(of: state.addRequests) { _, _ in add() }
+        .alert(state.forgetting.map { "Forget “\($0.name)”?" } ?? "", isPresented: Binding(
+            get: { state.forgetting != nil }, set: { if !$0 { state.forgetting = nil } }), presenting: state.forgetting) { device in
+            Button("Forget", role: .destructive) {
+                if state.selection == device.id { state.selection = nil }
+                ViewerDevices.forget(device, client: client)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { device in
+            Text(ViewerDevices.forgetMessage(saved: savedIDs.contains(device.id)))
+        }
         // `item:` hands the sheet the very session it was opened for, so the stream window
         // it opens watches the client that actually connected.
         .sheet(item: $addressSession) { session in
@@ -495,7 +535,7 @@ private struct DevicesView: View {
                         ForEach(Array(list.enumerated()), id: \.element.id) { index, device in
                             if index > 0 { Divider().padding(.leading, 50) }
                             DeviceRow(device: device, selected: state.selection == device.id,
-                                      streaming: state.streaming.contains(device.id),
+                                      streaming: state.streaming.contains(device.id), forget: forgetAction(device),
                                       select: { state.selection = device.id }, connect: { connect(device, nil) })
                         }
                     }
@@ -505,7 +545,7 @@ private struct DevicesView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 240), spacing: 16)], alignment: .leading, spacing: 16) {
                         ForEach(list) { device in
                             DeviceTile(device: device, selected: state.selection == device.id,
-                                       streaming: state.streaming.contains(device.id),
+                                       streaming: state.streaming.contains(device.id), forget: forgetAction(device),
                                        select: { state.selection = device.id }, connect: { connect(device, nil) })
                                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
                         }
@@ -516,6 +556,31 @@ private struct DevicesView: View {
     }
 
     private func add() { addressSession = ViewerSession(device: nil) }
+    private var savedIDs: Set<String> { Set(client.viewerSavedHosts.map(\.id)) }
+    /// The device's Forget, nil when it has nothing to forget; disabled (not hidden) while it streams.
+    private func forgetAction(_ device: ViewerDevice) -> ForgetAction? {
+        guard ViewerDevices.canForget(device, savedIDs: savedIDs) else { return nil }
+        return ForgetAction(enabled: !state.streaming.contains(device.id)) { state.forgetting = device }
+    }
+}
+
+/// A device's Forget, for its context menu and the Inspector: asks first (DevicesView's confirmation).
+private struct ForgetAction {
+    let enabled: Bool
+    let ask: () -> Void
+}
+
+/// A device's context menu: Connect, then Forget… when it has something to forget.
+private struct DeviceMenu: View {
+    let forget: ForgetAction?
+    let connect: () -> Void
+    var body: some View {
+        Button("Connect", action: connect)
+        if let forget {
+            Divider()
+            Button("Forget…", role: .destructive, action: forget.ask).disabled(!forget.enabled)
+        }
+    }
 }
 
 /// The dot before a device's status: green nearby, hollow saved, the accent while it streams.
@@ -537,6 +602,7 @@ private struct DeviceTile: View {
     let device: ViewerDevice
     let selected: Bool
     let streaming: Bool
+    let forget: ForgetAction?
     let select: () -> Void
     let connect: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -607,7 +673,7 @@ private struct DeviceTile: View {
         .onHover { hovered = $0 }
         .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2), value: hovered)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
-        .contextMenu { Button("Connect", action: connect) }
+        .contextMenu { DeviceMenu(forget: forget, connect: connect) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Connect", connect)
@@ -619,6 +685,7 @@ private struct DeviceRow: View {
     let device: ViewerDevice
     let selected: Bool
     let streaming: Bool
+    let forget: ForgetAction?
     let select: () -> Void
     let connect: () -> Void
     @State private var hovered = false
@@ -642,7 +709,7 @@ private struct DeviceRow: View {
         .onTapGesture(count: 2, perform: connect)
         .onTapGesture(perform: select)
         .onHover { hovered = $0 }
-        .contextMenu { Button("Connect", action: connect) }
+        .contextMenu { DeviceMenu(forget: forget, connect: connect) }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Connect", connect)
     }
@@ -651,6 +718,7 @@ private struct DeviceRow: View {
 private struct DeviceInspector: View {
     let device: ViewerDevice?
     let streaming: Bool
+    let forget: ForgetAction?
     let connect: () -> Void
 
     var body: some View {
@@ -686,6 +754,12 @@ private struct DeviceInspector: View {
                 Text("Select a device").foregroundStyle(.secondary).frame(maxWidth: .infinity)
             }
             Spacer()
+            if let forget {
+                // At the foot, away from Connect: the one action here that removes something.
+                Button(role: .destructive, action: forget.ask) { Label("Forget Device…", systemImage: "trash") }
+                    .buttonStyle(.borderless).foregroundStyle(.red).frame(maxWidth: .infinity)
+                    .disabled(!forget.enabled).help(forget.enabled ? "" : "Disconnect first")
+            }
         }
         .padding(18)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -857,14 +931,18 @@ private struct StreamWindowView: View {
     var body: some View {
         ZStack(alignment: .top) {
             Color.black
-            if client.state.connected || session.connecting {
+            // While reconnecting the last frame stays, under the overlay: the window still shows where you were.
+            if client.state.connected || session.connecting || reconnecting != nil {
                 StreamSurface(view: session.streamView, exact: session.exact, capture: $session.capture)
                     .id(session.renderID)
                     .onContinuousHover { phase in
                         if case .active(let point) = phase, point.y < 100 { revealToolbar() }
                     }
             }
-            if client.state.connected {
+            if let reconnecting {
+                ReconnectOverlay(host: reconnecting.host, line: reconnecting.line, disconnect: { session.disconnect() })
+                    .transition(.opacity)
+            } else if client.state.connected {
                 controls.padding(.horizontal, 12)
                     .opacity(reduceMotion || toolbarVisible ? 1 : 0)
                     .allowsHitTesting(reduceMotion || toolbarVisible)
@@ -883,7 +961,7 @@ private struct StreamWindowView: View {
                     } else {
                         Image(systemName: "network.slash").font(.system(size: 40, weight: .light)).foregroundStyle(ViewerStyle.muted)
                         Text("Connection ended").font(.system(size: 17, weight: .semibold))
-                        Text(ViewerDevices.endedLine(status: client.state.status, name: session.name)).font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
+                        Text(endedLine).font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
                             .multilineTextAlignment(.center).frame(maxWidth: 420)
                         HStack {
                             Button("Reconnect") { session.connect() }.buttonStyle(.borderedProminent).disabled(session.disconnecting)
@@ -893,6 +971,7 @@ private struct StreamWindowView: View {
                 }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.foregroundStyle(ViewerStyle.text).preferredColorScheme(.dark).ignoresSafeArea()
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: reconnecting != nil)
             .sheet(isPresented: $session.pairing) {
                 PairingSheet(client: client, cancel: { session.pairing = false; session.disconnect() }, submitted: { session.address = $0; session.connecting = true }, initialAddress: session.address)
                     .tint(ViewerStyle.accent).foregroundStyle(.primary)
@@ -900,6 +979,15 @@ private struct StreamWindowView: View {
             .onAppear { if client.state.connected { revealToolbar() } }
             .onChange(of: client.state.connected) { _, connected in if connected { revealToolbar() } }
             .onDisappear { hideTask?.cancel() }
+    }
+    /// The automatic reconnect under way (SillClient.Reconnect.trying), if any.
+    private var reconnecting: (host: String, line: String)? {
+        guard !client.state.connected, !session.disconnecting, case .trying(let host, let line) = client.state.reconnect else { return nil }
+        return (host, line)
+    }
+    private var endedLine: String {
+        if case .stopped(_, let line) = client.state.reconnect { return line }
+        return ViewerDevices.endedLine(status: client.state.status, name: session.name)
     }
     private var titlebarHeight: CGFloat {
         guard let window = session.window else { return 28 }
@@ -945,6 +1033,38 @@ private struct StreamWindowView: View {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
             if !toolbarHovered { toolbarVisible = false }
+        }
+    }
+}
+
+/// Over the last frame while the window reconnects by itself: the frame dims, and one card says to whom and how,
+/// with the one thing to do, Disconnect. The symbol's iterative fill says it is still trying; none with Reduce Motion.
+private struct ReconnectOverlay: View {
+    let host: String
+    let line: String
+    let disconnect: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55)
+            VStack(spacing: 10) {
+                Image(systemName: "wifi")
+                    .font(.system(size: 26, weight: .regular)).foregroundStyle(ViewerStyle.muted)
+                    .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating, isActive: !reduceMotion)
+                    .frame(height: 32)
+                Text("Reconnecting to \(host)").font(.system(size: 15, weight: .semibold))
+                if !line.isEmpty {
+                    Text(line).font(.system(size: 12)).foregroundStyle(ViewerStyle.muted)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
+                Button("Disconnect", action: disconnect).controlSize(.large).padding(.top, 6)
+                    .keyboardShortcut(.cancelAction)
+            }
+            .frame(width: 300).padding(.horizontal, 24).padding(.vertical, 22)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(ViewerStyle.stroke, lineWidth: 1) }
+            .environment(\.colorScheme, .dark)
+            .accessibilityElement(children: .contain)
         }
     }
 }

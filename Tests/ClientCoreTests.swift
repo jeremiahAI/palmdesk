@@ -149,3 +149,31 @@ struct TypedAddressDialPolicyTests {
     #expect(HostOSTXT.os(NWTXTRecord(["os": ""])) == nil)
 }
 
+
+@Test func viewerReconnectFollowsGoodbyePolicy() {
+    func route(_ goodbye: Goodbye?, saved: Bool = true, bonjour: String? = nil, typed: String? = nil) -> ViewerReconnectPolicy.Route {
+        let outcome = GoodbyePolicy.outcome(goodbye, mac: "Studio", device: "Mac", saved: saved)
+        return ViewerReconnectPolicy.route(pending: outcome.reconnect, saved: saved, bonjourName: bonjour, typedAddress: typed)
+    }
+    // A plain loss, a quit, a host that turned its doors off or was busy: the client's own reconnect.
+    for reason in [nil, Goodbye.quit, Goodbye.remoteOff, Goodbye.internetOff, Goodbye.busy] {
+        #expect(route(reason.map { Goodbye(reason: $0) }) == .client, "\(reason ?? "loss")")
+    }
+    // Removed, a new pairing needed, an update that does not ask to come back: never.
+    #expect(route(Goodbye(reason: Goodbye.removed)) == .none)
+    #expect(route(Goodbye(reason: Goodbye.pairingRequired)) == .none)
+    #expect(route(Goodbye(reason: Goodbye.update)) == .none)
+    #expect(route(Goodbye(reason: Goodbye.update, reconnect: true)) == .client)
+    // A host saved nowhere and seen on no network: only the address this session typed.
+    #expect(route(nil, saved: false, typed: "studio.local:7460") == .address("studio.local:7460"))
+    #expect(route(nil, saved: false, bonjour: "Studio", typed: "studio.local") == .client)
+    #expect(route(nil, saved: false) == .none)
+    #expect(route(Goodbye(reason: Goodbye.removed), saved: false, typed: "studio.local") == .none)
+}
+
+@Test func viewerReconnectBacksOffThenStops() {
+    #expect((0..<6).map { ViewerReconnectPolicy.addressDelay(failures: $0) } == [2, 4, 8, 10, 10, 10])
+    #expect(ViewerReconnectPolicy.addressDelay(failures: -1) == 2)
+    #expect(ViewerReconnectPolicy.cap == 120)
+    #expect(ViewerReconnectPolicy.stoppedLine(host: "Studio") == "Stopped trying to reach Studio.")
+}

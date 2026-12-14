@@ -28,6 +28,14 @@ import CoreMedia
         return image
     }
 
+    /// Forget: the device's picture goes, file and all.
+    func forget(_ id: String) {
+        images[id] = nil
+        missing.insert(id)
+        guard let dir = Self.directory, let name = ConnectionList.previewFileName(for: id) else { return }
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+    }
+
     /// The session's last keyframe decoded and kept as the device's picture. Nothing when it does not decode
     /// or comes out black: the old picture stays.
     func keep(_ keyframe: CMSampleBuffer, for id: String) {

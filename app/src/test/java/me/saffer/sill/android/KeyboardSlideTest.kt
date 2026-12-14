@@ -12,6 +12,13 @@ class KeyboardSlideTest {
     // A 1000 px pane with a 400 px keyboard: 600 px above it, 10 px margin.
     private fun slide(a: Span?, current: Double = 0.0, keyboard: Double = 400.0) = KeyboardSlide.offset(a, current, 1000.0, keyboard, 10.0)
 
+    @Test fun keysStripWhereThePictureKeepsAThird() {
+        assertEquals(true, KeyboardSlide.keysStripFits(2340.0, 900.0, 150.0))
+        assertEquals("a short landscape phone: no strip", false, KeyboardSlide.keysStripFits(1080.0, 600.0, 150.0))
+        assertEquals("exactly a third left: strip", true, KeyboardSlide.keysStripFits(900.0, 450.0, 150.0))
+        assertEquals("no keyboard: no strip", false, KeyboardSlide.keysStripFits(2340.0, 0.0, 150.0))
+    }
+
     @Test fun aFieldAboveTheKeyboardStays() = assertEquals(0.0, slide(Span(100.0, 140.0)), 0.0)
     @Test fun aFieldUnderTheKeyboardRisesJustAboveIt() = assertEquals(350.0, slide(Span(900.0, 940.0)), 0.0)
     @Test fun neverMoreThanTheKeyboard() = assertEquals(400.0, slide(Span(980.0, 1200.0)), 0.0)

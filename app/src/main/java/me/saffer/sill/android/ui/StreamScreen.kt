@@ -1,5 +1,7 @@
 package me.saffer.sill.android.ui
 
+import me.saffer.sill.android.ui.input.KeyboardSlide
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -249,10 +251,17 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // The keyboard up: the Mac's window fits the room above it only with Fit Window Above Keyboard on
         // and a window streaming; otherwise the picture keeps its size and slides up (KeyboardSlide).
         val fits = client.fitAboveKeyboard && client.active is StreamSource.Window
-        val keyboardPx = if (imeVisible && !fits) WindowInsets.ime.getBottom(LocalDensity.current) else 0
+        // Full screen: esc, tab, the modifiers and the arrows on top of the keyboard, where they fit; the
+        // picture slides above them too.
+        val imePx = WindowInsets.ime.getBottom(density)
+        val stripPx = with(density) { 52.dp.roundToPx() }
+        val keysOnKeyboard = fullScreen && imeVisible &&
+            KeyboardSlide.keysStripFits(constraints.maxHeight.toDouble(), imePx.toDouble(), stripPx.toDouble())
+        val keyboardPx = if (imeVisible && !fits) imePx + (if (keysOnKeyboard) stripPx else 0) else 0
         when {
             fullScreen -> StreamPicture(client,
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).then(if (imeVisible && fits) Modifier.imePadding() else Modifier)
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)
+                    .then(if (imeVisible && fits) Modifier.imePadding().padding(bottom = if (keysOnKeyboard) 52.dp else 0.dp) else Modifier)
                     .semantics {
                         contentDescription = "${client.macName}’s picture. Sill’s controls are hidden."
                         onClick("Show Controls") { onFullScreen(false); true }
@@ -320,6 +329,13 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                     .background(Color(0xCC202226)).clickable { toggleKeyboard() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Keyboard, "Hide the keyboard", tint = Color.White)
                 }
+            }
+        }
+
+        if (keysOnKeyboard) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().background(SillColors.bar)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+                KeyRow(client, latch, full = true, onKeyboard = { toggleKeyboard() }, keyboardUp = true)
             }
         }
 

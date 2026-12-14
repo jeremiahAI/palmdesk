@@ -8,6 +8,14 @@ import kotlin.math.min
  * y down; `keyboard` is how much of the pane's bottom the keyboard covers.
  */
 object KeyboardSlide {
+    /**
+     * Full screen's keys strip (esc, tab, the modifiers, the arrows) sits on top of the keyboard while the
+     * picture keeps at least a third of the room above it; otherwise it stays away (a short landscape
+     * phone), and the keyboard alone covers the picture.
+     */
+    fun keysStripFits(room: Double, keyboard: Double, strip: Double): Boolean =
+        room > 0 && keyboard > 0 && room - keyboard - strip >= room / 3
+
     /** A vertical span of the pane. */
     data class Span(val top: Double, val bottom: Double) { val height get() = bottom - top }
 

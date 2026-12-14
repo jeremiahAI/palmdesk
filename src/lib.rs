@@ -1,4 +1,5 @@
 pub use sill_core::{annexb, pairing, payloads, tls, wire};
+pub mod activity;
 pub mod audio;
 #[cfg(windows)]
 pub mod audio_capture;
@@ -9,6 +10,8 @@ pub mod capture;
 pub mod catalog;
 #[cfg(windows)]
 pub mod encoder;
+pub mod file_hub;
+pub mod files;
 pub mod identity;
 #[cfg(windows)]
 pub mod input;

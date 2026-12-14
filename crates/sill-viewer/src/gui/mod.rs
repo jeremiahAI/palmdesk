@@ -5,6 +5,7 @@ mod effects;
 pub mod flyout;
 mod gestures;
 mod hook;
+mod host_menus;
 pub mod pairing;
 mod picture;
 mod render;
@@ -582,6 +583,7 @@ struct App {
     text_size_test_menu: Option<Instant>,
     /// The host's sound, its Mute, the clipboard both ways and the note under the toolbar.
     sync: sync::Sync,
+    host_menus: host_menus::Menus,
     files: files::Files,
     /// The link's line under the toolbar and a locked host's cover (`status`).
     link_status: status::Status,
@@ -1140,6 +1142,7 @@ impl App {
         self.start_live(host, None)
     }
     fn start_live(&mut self, host: SavedHost, live: Option<LiveLink>) -> Result<()> {
+        self.host_menus_reset()?;
         if !self.is_stream {
             let mut options = self
                 .request_options
@@ -1641,6 +1644,7 @@ impl App {
         };
         for (label, id) in [
             ("Source ▾", SOURCE_PICKER),
+            ("The host app's menus", host_menus::HOST_MENUS),
             ("Next display (Ctrl+D)", NEXT_DISPLAY),
             ("Shortcuts", MAC),
             ("Exact", EXACT),
@@ -1929,6 +1933,7 @@ impl App {
         let shows_display = self.desktop_active && self.displays.is_some();
         let widths = [
             if self.away_tag().is_some() { 122 } else { 78 },
+            self.host_menus_width(),
             if shows_display { 56 } else { 0 },
             78,
             56,
@@ -2577,6 +2582,7 @@ impl App {
             }
             MANUAL => self.open_add(None)?,
             SOURCE_PICKER => self.toggle_picker(),
+            host_menus::HOST_MENUS => self.open_host_menus()?,
             source_picker::PICKER_PICK => self.picked(),
             RECONNECT => {
                 tracing::info!("Reconnect clicked");
@@ -3165,9 +3171,11 @@ impl App {
                         }
                     }
                     Event::Files(state) => self.files_event(state)?,
+                    Event::Menu(v) => self.host_menus_event(v)?,
                 },
                 UiEvent::Ended(g, ended) if g == self.generation => {
                     stream_panel::close();
+                    self.host_menus_reset()?;
                     let Ended {
                         reason,
                         pairing_needed,
@@ -4406,11 +4414,17 @@ impl App {
             CAPTURE_READY => self.capture_ready()?,
             stream_panel::PICK => self.stream_pick(w.0, l.0 as i64),
             MENU_DONE => {
+                if !self.host_menus_closed(l.0) {
+                    return Ok(Some(LRESULT(0)));
+                }
                 self.menu_open = false;
                 self.menu_exiting = true;
-                if w.0 != 0 && !self.closing {
+                if w.0 != 0 && !self.closing && !self.host_menu_chosen(w.0) {
                     self.command(w.0, 0)?;
                 }
+            }
+            WM_INITMENUPOPUP if self.host_menu_opening(HMENU(w.0 as *mut _)) => {
+                return Ok(Some(LRESULT(0)));
             }
             WM_COMMAND => self.command(w.0 & 0xffff, (w.0 >> 16) & 0xffff)?,
             WM_DROPFILES => self.dropped(windows::Win32::UI::Shell::HDROP(w.0 as *mut _)),
@@ -4428,6 +4442,7 @@ impl App {
                     return Ok(Some(LRESULT(0)));
                 }
                 self.drain()?;
+                self.host_menus_tick();
                 if !self.is_stream && self.was_looking != self.looking() {
                     self.was_looking = self.looking();
                     if self.rows.is_empty() {
@@ -4625,6 +4640,7 @@ impl App {
             WM_EXITMENULOOP => {
                 self.menu_open = false;
                 self.menu_exiting = true;
+                self.host_menus_exit_loop();
             }
             WM_KILLFOCUS => self.release(),
             WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => {
@@ -5187,6 +5203,7 @@ fn run_window(
         text_size_test_menu: None,
         sync,
         files: files::Files::new(),
+        host_menus: Default::default(),
         link_status: status::Status::default(),
         zoom: zoom::Zoom::default(),
         display_changed: None,

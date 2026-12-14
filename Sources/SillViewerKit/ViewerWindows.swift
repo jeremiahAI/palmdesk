@@ -242,6 +242,7 @@ private enum ViewerStyle {
                         self.device = ViewerDevice(id: info.macID, name: info.name, platform: info.os)
                         self.window?.setFrameAutosaveName("SillStream-\(info.macID)")
                     }
+                    self.streamView.pictureID = self.device?.id ?? info.macID
                     UserDefaults.standard.set(info.os, forKey: "ViewerPlatform-\(info.macID)")
                     self.rememberAddress(id: info.macID, name: info.name)
                 }
@@ -311,11 +312,14 @@ private enum ViewerStyle {
     func disconnect() {
         deadline?.invalidate(); connecting = false; capture = false
         client.cancelPairing()
-        NotificationCenter.default.post(name: StreamView.willDisconnect, object: client)
         disconnecting = true
-        client.synchronizeInput { [weak self, client] _ in
-            client.disconnect()
-            DispatchQueue.main.async { self?.disconnecting = false }
+        // The tile's picture first: a fresh keyframe, waited for at most 300 ms (StreamView.takePicture).
+        streamView.takePicture { [weak self, client] in
+            NotificationCenter.default.post(name: StreamView.willDisconnect, object: client)
+            client.synchronizeInput { _ in
+                client.disconnect()
+                DispatchQueue.main.async { self?.disconnecting = false }
+            }
         }
     }
     deinit { deadline?.invalidate() }
@@ -538,6 +542,7 @@ private struct DeviceTile: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
     @FocusState private var focused: Bool
+    @ObservedObject private var pictures = TilePictures.shared
     private var tint: Color { ViewerDevices.tint(platform: device.platform) }
     /// Reachable now or streaming: the tile in full colour; a saved device only, muted.
     private var live: Bool { device.nearbyID != nil || streaming }
@@ -545,16 +550,29 @@ private struct DeviceTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                Rectangle()
-                    .fill(LinearGradient(colors: [tint.opacity(live ? 0.42 : 0.2), tint.opacity(live ? 0.14 : 0.06)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(height: 92)
-                    .overlay {
-                        Image(systemName: ViewerDevices.symbol(platform: device.platform))
-                            .font(.system(size: 34, weight: .regular))
-                            .foregroundStyle(live ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(.secondary))
-                            .scaleEffect(hovered && !reduceMotion ? 1.06 : 1)
-                    }
+                if let picture = pictures.image(for: device.id) {
+                    // The host's screen when its last session ended, cropped to fill the band.
+                    Color.clear
+                        .frame(height: 92)
+                        .overlay {
+                            Image(nsImage: picture).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                                .scaleEffect(hovered && !reduceMotion ? 1.04 : 1)
+                        }
+                        .clipped()
+                        .saturation(live ? 1 : 0.6)
+                        .accessibilityHidden(true)
+                } else {
+                    Rectangle()
+                        .fill(LinearGradient(colors: [tint.opacity(live ? 0.42 : 0.2), tint.opacity(live ? 0.14 : 0.06)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(height: 92)
+                        .overlay {
+                            Image(systemName: ViewerDevices.symbol(platform: device.platform))
+                                .font(.system(size: 34, weight: .regular))
+                                .foregroundStyle(live ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(.secondary))
+                                .scaleEffect(hovered && !reduceMotion ? 1.06 : 1)
+                        }
+                }
                 if streaming {
                     Label("Streaming", systemImage: "play.fill")
                         .font(.caption2.weight(.semibold)).labelStyle(.titleAndIcon)

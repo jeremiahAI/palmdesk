@@ -1,6 +1,6 @@
 import AppKit
 import AVFoundation
-import SillClientCore
+@_spi(iOSApp) import SillClientCore
 import StreamProtocol
 
 final class StreamView: NSView, NSTextInputClient {
@@ -40,6 +40,8 @@ final class StreamView: NSView, NSTextInputClient {
     private var observer: NSObjectProtocol?
     private var recoveryTimer: Timer?
     private var recovery = KeyframeRecovery()
+    /// The device whose tile shows this session's last picture (TilePictures), once the host is known.
+    var pictureID: String?
     var exact = false { willSet { if newValue != exact { releaseKeys() } } }
     var captureReleased: (() -> Void)?
     var captureWanted = false { didSet { if oldValue != captureWanted { updateCapture() } } }
@@ -120,9 +122,26 @@ final class StreamView: NSView, NSTextInputClient {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unsupported") }
     deinit { stop() }
+    /// Before Disconnect: asks the host for a keyframe so the tile's picture is the screen as it is now,
+    /// then `done` when it comes or after `ConnectionList.freshKeyframeWait`, whichever is first (the
+    /// phones' Disconnect, ConnectionList.freshPicture). At once when nothing streams.
+    func takePicture(then done: @escaping () -> Void) {
+        guard !stopped, pictureID != nil, client.state.connected, client.state.activeSource != .none else { done(); return }
+        var finished = false
+        let finish = { [weak self] in
+            guard !finished else { return }
+            finished = true
+            self?.decoder.onKeyframe = nil
+            done()
+        }
+        decoder.onKeyframe = finish
+        client.requestKeyframe()
+        DispatchQueue.main.asyncAfter(deadline: .now() + ConnectionList.freshKeyframeWait, execute: finish)
+    }
     func stop() {
         guard !stopped else { return }
         stopped = true
+        if let pictureID, let keyframe = decoder.lastKeyframe { TilePictures.shared.keep(keyframe, for: pictureID) }
         followTimer?.invalidate(); followTimer = nil
         captureWanted = false
         releaseKeys(); removeTap(); recoveryTimer?.invalidate(); recoveryTimer = nil

@@ -47,6 +47,14 @@ each with paragraphs under its controls. Now:
   device and the Connected now rows animate in and out. Every motion is a fade only, or none, under Reduce Motion.
 - **Screenshot hooks** (bare binary only): `-SillShowMainAfter '<s> devices|thisMac|activity|settings:<tab>[; …]'`
   and `-SillAppearance light|dark`.
+- **Tile pictures** (asked for on 2026-12-14, after the first PR draft): a device tile's band shows the host's
+  screen at the end of its last session, cropped to fill, as phones and tablets do (issue #116); a tile without
+  one keeps its colour and symbol. The Mac viewer never kept one: it does not run StreamClient, whose picture
+  needs `sceneInFront`, which the Mac never set. Now `VideoDecoder` keeps the last keyframe, Disconnect asks the
+  host for a fresh one and waits at most `ConnectionList.freshKeyframeWait` (300 ms), and `StreamView.stop`
+  decodes it into `TilePictures` (a JPEG at most 640 pixels wide in this app's caches, `<id>.jpg`; a black decode
+  never replaces one). `SillViewer test --picture <png>` writes the same decode; run against a synthetic host it
+  gave the test pattern at 1512×948.
 
 Deep links: Permissions and Remote Access (onboarding, the attention row, the pairing window's Change port) open This
 Mac; the keychain attention row opens Privacy & Security; Show Log opens Activity. Onboarding is dismissed when the
@@ -56,7 +64,7 @@ hold them (tour, permission-rows, darken, pairing-sharing) follow; TourPolicy.ma
 SillHostCLI's lines are left as they were (its stdout stays byte-identical).
 
 Left out, as behaviour changes for their own tickets: Pause Hosting (no host API), Disconnect for one device or all
-(no host API), merging duplicate device records (needs macID in the Bonjour TXT record), tile thumbnails.
+(no host API), merging duplicate device records (needs macID in the Bonjour TXT record).
 
 Verified (2026-12-13, this Mac): `swift build -c release`, `swift test` and `Tests/checks/run-all.sh` all pass (the
 tour check's What's New word count is 82 now: "Privacy & Security" is two words longer than "Devices"). After shots of

@@ -44,6 +44,8 @@ import SillViewerKit
 ///                                              window a device opened quiets its asker), s
 ///                                              seconds after launch
 ///     -SillUnpairAfter <s>                     remove every paired device s seconds after launch
+///     -SillDisconnectAfter <s>                 disconnect every paired device connected now (as
+///                                              its row's Disconnect does), s seconds after launch
 ///     -SillCableNoticeAfter <s>                show the notice for a device paired over the USB
 ///                                              cable (a sample one) s seconds after launch
 ///     -SillMenuAfter '<s>[; <s> …]'            print the status menu as menu.txt shows it, one
@@ -126,7 +128,7 @@ enum DebugHooks {
     }
 
     /// The timed hooks, which Sill.app itself ignores.
-    static let timedHooks = ["SillSetAfter", "SillPairAfter", "SillCancelPairingAfter", "SillUnpairAfter",
+    static let timedHooks = ["SillSetAfter", "SillPairAfter", "SillCancelPairingAfter", "SillUnpairAfter", "SillDisconnectAfter",
                              "SillCableNoticeAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter", "SillShowMainAfter", "SillAppearance"]
     /// The Settings window's test arguments (issue #59), which Sill.app itself ignores too.
     static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot"]
@@ -256,6 +258,16 @@ enum DebugHooks {
                 let ids = model.coordinator?.status.snapshot.remote?.paired.map(\.id) ?? []
                 print("SillUnpairAfter \(unpairAfter) s: removing \(ids.count) paired device\(ids.count == 1 ? "" : "s")")
                 for id in ids { model.removeDevice(id) }
+            }
+        }
+        let disconnectAfter = defaults.double(forKey: "SillDisconnectAfter")
+        if disconnectAfter > 0 {
+            after(disconnectAfter) {
+                let snapshot = model.coordinator?.status.snapshot
+                let live = Set(snapshot?.devices.compactMap(\.fingerprint) ?? [])
+                let ids = snapshot?.remote?.paired.map(\.id).filter(live.contains) ?? []
+                print("SillDisconnectAfter \(disconnectAfter) s: disconnecting \(ids.count) paired device\(ids.count == 1 ? "" : "s")")
+                for id in ids { model.disconnectDevice(id) }
             }
         }
         let noticeAfter = defaults.double(forKey: "SillCableNoticeAfter")
@@ -497,6 +509,19 @@ enum DebugHooks {
                 render(PairedDevicesSection(status: sample.status, actions: PairedDevicesSection.Actions(), now: previewNow)
                         .padding(24).frame(width: 640).background(Color(nsColor: .windowBackgroundColor)),
                        appearance: appearance, to: out.appendingPathComponent("paired-\(sample.name)-\(name).png"))
+            }
+        }
+        // The paired devices with sessions now (paired-connected-<state>-<width>): the iPad watching a window over Wi-Fi,
+        // the iPhone recording it through Tailscale with a link that can't keep up, at the main window's narrowest,
+        // usual and wide widths; and connected before choosing anything.
+        for sample in pairedConnectedSamples() {
+            for width in [520, 640, 900] {
+                for (name, appearance) in appearances {
+                    render(PairedDevicesSection(status: sample.status, connected: sample.connected, stream: sample.stream,
+                                                actions: PairedDevicesSection.Actions(), now: previewNow)
+                            .padding(24).frame(width: CGFloat(width)).background(Color(nsColor: .windowBackgroundColor)),
+                           appearance: appearance, to: out.appendingPathComponent("paired-connected-\(sample.name)-\(width)-\(name).png"))
+                }
             }
         }
         // Run 9 of PR #400 (AGENT-RULES rule 16): System Audio Recording's row in each state it shows
@@ -1363,6 +1388,24 @@ extension DebugHooks {
                               status: RemoteStatus(identityProblem: keychainProblem,
                                                    homeDoor: .unavailable("Sill couldn’t use its key in the keychain (\(keychainProblem))"))),
         ]
+    }
+
+    /// pairedConnectedSamples: "watching" (two sessions on a window, one recording through Tailscale with a link that
+    /// can't keep up) and "choosing" (one session, nothing streaming yet).
+    static func pairedConnectedSamples() -> [(name: String, status: RemoteStatus, connected: [HostStatusSnapshot.Device],
+                                               stream: HostStatusSnapshot.Stream?)] {
+        let status = devicesPaneSamples()[0].status
+        let ids = status.paired.map(\.id)
+        let a = NSObject(), b = NSObject()
+        let ipad = HostStatusSnapshot.Device(id: ObjectIdentifier(a), endpoint: "192.168.1.30:51234", name: "iPad (iPad14,1)",
+                                             fps: 118, frameAgeMs: 9, rttMs: 7, route: .wifi, fingerprint: ids[0])
+        let iphone = HostStatusSnapshot.Device(id: ObjectIdentifier(b), endpoint: "100.64.0.9:50122", name: "iPhone (iPhone17,1)",
+                                               fps: 24, frameAgeMs: 40, rttMs: 96, remoteRoute: "through Tailscale",
+                                               link: HostStatusSnapshot.LinkStatus(state: .behind, withheld: 12, bitrate: 30_000_000),
+                                               recording: true, fingerprint: ids[1])
+        let safari = HostStatusSnapshot.Stream(kind: .window, title: "Safari — Apple Developer Documentation", width: 3024,
+                                               height: 1898, fps: 120, mbps: 30, onVirtualDisplay: false, softwareEncoder: false)
+        return [("watching", status, [ipad, iphone], safari), ("choosing", status, [ipad], nil)]
     }
 
     struct RemotePaneSample {

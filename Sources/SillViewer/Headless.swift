@@ -62,7 +62,7 @@ enum Headless {
         let muteAt = value("--mute-at").flatMap(Double.init), unmuteAt = value("--unmute-at").flatMap(Double.init)
         let copy = value("--copy"), stay = args.contains("--stay")
         let muteStore = SoundMuteStore(defaults: UserDefaults(suiteName: "SillViewer.headless")!)
-        var muted = false, unmuted = false, copied = false, lastNote: String?, nextLook = 0.0
+        var muted = false, unmuted = false, copied = false, lastNote: String?, lastStatus: String?, nextLook = 0.0
         if let code = value("--code") { client.pair(code: code,address: host) }
         else { try client.connect(address: host) }
         while CACurrentMediaTime()-start < seconds {
@@ -88,6 +88,8 @@ enum Headless {
             // As the stream window looks once a second while it is key: a host's copy written here never goes back.
             if stay && copied && now >= nextLook { nextLook = now + 1; client.clipboardMayHaveChanged() }
             if let note = client.state.clipboardNote?.text, note != lastNote { lastNote = note; print("clipboard note: \(note)") }
+            // The connect screen's status line once a session has been up: a goodbye's words show here (Disconnect, Remove).
+            if requested, client.state.status != lastStatus { lastStatus = client.state.status; print("status: \(client.state.status) (connected: \(client.state.connected))") }
             if requested && scriptIndex < script.count && now >= nextEvent {
                 client.sendInput(script[scriptIndex].event); scriptIndex += 1
                 if scriptIndex < script.count { nextEvent = now + script[scriptIndex].delay }

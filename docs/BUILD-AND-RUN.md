@@ -341,7 +341,7 @@ new menu, and `-USR1`/`-USR2` give Probe › Rebuilt one.
 real app's menus are read only with `--menu-selftest=TextEdit`, never a bare
 `--menu-selftest` (the frontmost app); the plan's §10 has the gates.
 The bare app takes `-remoteAccess 1 -remotePort P`, `-SillSetAfter '3
-remotePort=P2'`, `-SillPairAfter <s>` and `-SillUnpairAfter <s>`; its
+remotePort=P2'`, `-SillPairAfter <s>`, `-SillUnpairAfter <s>` and `-SillDisconnectAfter <s>` (each paired device connected then, as its row's Disconnect); its
 `-SillRenderPreviews` adds the Remote Access pane's states and the pairing
 window's. A session through a shaped link: `python3 Scripts/sillrelay.py
 --listen 0 --to 127.0.0.1:P --delay-ms 150 --rate-mbps 2`, then

@@ -1,4 +1,6 @@
 //! Native Win32 shell. TLS/decode/presentation run together off the UI thread.
+// Command ids are matched in one `match`; two arms with the same id would make one dead.
+#![deny(unreachable_patterns)]
 mod cursor;
 pub mod drive;
 mod effects;
@@ -115,7 +117,7 @@ const STOP_RECONNECT: usize = 226;
 /// The toolbar's Stream settings button: the host's settings, from here.
 const STREAM_SETTINGS: usize = 250;
 /// The toolbar's Aa (`crate::text_size`), and its menu's entries from Off up.
-const TEXT_SIZE: usize = 251;
+const TEXT_SIZE: usize = 252;
 const TEXT_SIZE_PICK: usize = 260;
 const TEXT_SIZE_PICK_LAST: usize = TEXT_SIZE_PICK + crate::text_size::SCALES.len();
 /// The reconnect overlay's surface: a child window, because the lost session's

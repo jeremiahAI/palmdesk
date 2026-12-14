@@ -199,7 +199,7 @@ async fn main() -> Result<()> {
             }
             let host = Host::new(id, computer_name());
             if command == "pair" || args.iter().any(|a| a == "--pair") {
-                session::write_pairing_response(&host)?;
+                print!("{}", session::write_pairing_response(&host)?);
             }
             #[cfg(windows)]
             let _console = sill_windows::tray::ConsoleHandler::register(&host)?;

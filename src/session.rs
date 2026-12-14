@@ -1283,6 +1283,8 @@ impl Host {
         }
         Some(msg)
     }
+    /// What `pair` prints for a person: the code, the address and the link. It never goes to the log, and the
+    /// host itself never prints it: an app-launched host's stdout can be `host.log` (`launch::free_console`).
     pub fn open_pairing(&self, addresses: &[String]) -> Result<String> {
         let open = self.open_pairing_window(addresses)?;
         let text = format!(
@@ -1291,7 +1293,6 @@ impl Host {
             open.address,
             open.link
         );
-        println!("{text}");
         Ok(text)
     }
     /// Opens a five-minute pairing window and returns what a person needs to pair.
@@ -1320,7 +1321,7 @@ impl Host {
             link: w.link_on(&fingerprint, &self.name, &addresses, port),
         };
         *self.pairing.lock().unwrap() = Some(w);
-        tracing::info!("pairing window opened");
+        tracing::info!("pairing started: window open for 5 minutes");
         Ok(open)
     }
 }
@@ -1434,6 +1435,13 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
             _=closing.changed()=>{if host.shutdown.load(Ordering::Acquire) {break;} None},
             _=maintenance.tick()=>{
                 if host.shutdown.load(Ordering::Acquire) { break; }
+                {
+                    let mut pairing = host.pairing.lock().unwrap();
+                    if pairing.as_ref().is_some_and(|w| w.expired(Instant::now())) {
+                        *pairing = None;
+                        tracing::info!(reason = "expired", "pairing ended");
+                    }
+                }
                 let mut id=host.identity.lock().unwrap();
                 match Identity::read_devices(&id.directory) {Ok(devices)=>id.devices=devices,Err(e)=>tracing::warn!("devices reload: {e:#}")}
                 let request=id.directory.join("pair.request");
@@ -1546,6 +1554,9 @@ pub async fn listen(host: Arc<Host>) -> Result<()> {
                                     answer = PairResult::failure("closed");
                                 }
                             }
+                            if log_pair_result(&answer) {
+                                *pairing = None;
+                            }
                             answer
                         };
                         tokio::time::timeout(
@@ -1625,10 +1636,25 @@ impl Drop for Arrival {
         self.host.depart(self.id, self.departure);
     }
 }
-pub fn write_pairing_response(host: &Host) -> Result<()> {
+/// Logs only the outcome of one pairing attempt; true when it ended the open window (a device paired, five wrong
+/// codes, or the five minutes were up).
+fn log_pair_result(answer: &PairResult) -> bool {
+    match (answer.ok, answer.reason.as_deref()) {
+        (true, _) => tracing::info!("pairing ended: device paired"),
+        (false, Some(reason @ ("expired" | "stopped"))) => tracing::info!(reason, "pairing ended"),
+        (false, reason) => {
+            tracing::info!(reason = reason.unwrap_or("unknown"), "pairing attempt refused");
+            return false;
+        }
+    }
+    true
+}
+/// Opens pairing and leaves its text in `pairing.dat` for the `pair` command that asked; returns the text.
+pub fn write_pairing_response(host: &Host) -> Result<String> {
     let text = host.open_pairing(&crate::host_addresses())?;
     let path = host.identity.lock().unwrap().directory.join("pairing.dat");
-    crate::identity::write_secret(&path, text.as_bytes())
+    crate::identity::write_secret(&path, text.as_bytes())?;
+    Ok(text)
 }
 
 async fn queue_control(sender: &tokio::sync::mpsc::Sender<Message>, msg: Message) -> Result<()> {
@@ -2176,6 +2202,17 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_pairing_window_ends_on_a_paired_device_five_wrong_codes_or_expiry_only() {
+        let paired = PairResult { ok: true, ..PairResult::default() };
+        assert!(log_pair_result(&paired));
+        for reason in ["expired", "stopped"] {
+            assert!(log_pair_result(&PairResult::failure(reason)), "{reason}");
+        }
+        for reason in ["code", "busy", "closed"] {
+            assert!(!log_pair_result(&PairResult::failure(reason)), "{reason}");
+        }
+    }
     fn batch(key: bool) -> Vec<Message> {
         let mut m = Message::new(kind::FRAME, vec![1]);
         m.keyframe = key;

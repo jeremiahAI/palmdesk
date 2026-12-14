@@ -156,6 +156,10 @@ impl PairingWindow {
         }
         link
     }
+    /// Five minutes after it opened.
+    pub fn expired(&self, now: Instant) -> bool {
+        now.duration_since(self.opened) >= Duration::from_secs(300)
+    }
     pub fn exchange(
         &mut self,
         r: &PairRequest,

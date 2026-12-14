@@ -20,6 +20,8 @@ pub mod input;
 pub mod input_policy;
 pub mod launch;
 pub mod media_clock;
+pub mod pen;
+pub mod pinch;
 pub mod privacy;
 #[cfg(windows)]
 pub mod curtain;
@@ -28,6 +30,8 @@ pub mod session;
 #[cfg(windows)]
 pub mod sizer;
 pub mod stage2;
+#[cfg(windows)]
+pub mod synthetic;
 pub mod video_policy;
 pub mod window_policy;
 

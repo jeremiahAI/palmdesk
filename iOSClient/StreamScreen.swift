@@ -212,6 +212,8 @@ struct StreamScreen: View {
     /// screen to show it (on its side, full screen) nothing carries it, and upright again the row shows it
     /// as it was (ModifierLock.carried, #268).
     @State private var latched: KeyModifiers = []
+    /// Full screen's keys strip asked for by its ⌘ button, where it does not fit by itself (a phone sideways).
+    @State private var keysAsked = false
     /// The part of `latched` a use does not spend: a modifier locked by a long press on its cap
     /// (ModifierLock, with Hold to Lock Modifiers on). Lives here with `latched`, for the same reason.
     @State private var locked: KeyModifiers = []
@@ -478,21 +480,8 @@ struct StreamScreen: View {
                         .position(x: geo.size.width / 2, y: room.midY)
                         .transition(.opacity)
                 }
-                // Full screen's keys strip, on top of the keyboard.
-                if keysStripShown(hidden: hidden), let glass = keyboardFrames.frame {
-                    let phone = DuoLayout.phoneArrangement
-                    KeyRow(metrics: (phone ? PortraitMetrics.phone : .regular).keyboardRow(caps: KeyboardSlide.strip - 8),
-                           keys: phone ? .phone : .full, latched: $latched, locked: $locked, keyboardShown: true,
-                           send: { client.sendFromKeyRow($0) },
-                           toggleKeyboard: { overlay.toggleKeyboard() },
-                           showSpotlight: client.active == .desktop)
-                        .padding(.horizontal, 6)
-                        .frame(width: geo.size.width, height: KeyboardSlide.strip)
-                        .background(Palette.panel)
-                        .position(x: geo.size.width / 2,
-                                  y: glass.minY - geo.frame(in: .global).minY - KeyboardSlide.strip / 2)
-                        .transition(.opacity)
-                }
+                // Full screen's keys strip on top of the keyboard, or its ⌘ button where it does not fit.
+                keysOnKeyboard(hidden: hidden, geo: geo, insets: insets)
                 // The controls handle while hidden (ControlsHandle): not during the swipe in, whose preview
                 // brings the controls in anyway. Apps and Settings open as from the bar, and the interface
                 // comes back with them (FullScreenPolicy.mustShow).
@@ -2033,10 +2022,64 @@ struct StreamScreen: View {
     /// the keyboard's. None with the controls showing, whose layouts make room for the keyboard themselves.
     /// Full screen's keys strip on top of the keyboard (KeyboardSlide.keysStripFits): esc, tab, the
     /// modifiers (and the arrows on an iPad, or on an iPhone with Arrow Keys on), as the key row has them.
-    private func keysStripShown(hidden: Bool) -> Bool {
-        guard hidden, keyboardShown, let glass = keyboardFrames.frame, panelSize.height > 0 else { return false }
+    private func keysStripFits(hidden: Bool) -> Bool? {
+        guard hidden, keyboardShown, let glass = keyboardFrames.frame, panelSize.height > 0 else { return nil }
         return KeyboardSlide.keysStripFits(room: panelSize.height, keyboard: max(0, panelOnScreen.maxY - glass.minY),
                                            strip: KeyboardSlide.strip)
+    }
+
+    /// Full screen's keys strip, its top at `top` (the keyboard's top, in the screen's frame) minus its
+    /// height; where it does not fit (KeyboardSlide.keysStripFits), a ⌘ button there instead, until asked.
+    @ViewBuilder
+    private func keysOnKeyboard(hidden: Bool, geo: GeometryProxy, insets: FullScreenPolicy.Insets) -> some View {
+        let fits = keysStripFits(hidden: hidden)
+        let size = geo.size
+        let top = (keyboardFrames.frame?.minY ?? 0) - geo.frame(in: .global).minY
+        let trailing = insets.right
+        if keysStripShown(hidden: hidden) {
+            let phone = DuoLayout.phoneArrangement
+            HStack(spacing: 6) {
+                KeyRow(metrics: (phone ? PortraitMetrics.phone : .regular).keyboardRow(caps: KeyboardSlide.strip - 8),
+                       keys: phone ? .phone : .full, latched: $latched, locked: $locked, keyboardShown: true,
+                       send: { client.sendFromKeyRow($0) },
+                       toggleKeyboard: { overlay.toggleKeyboard() },
+                       showSpotlight: client.active == .desktop)
+                if fits == false {
+                    Button { keysAsked = false } label: {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+                            .frame(width: 44, height: KeyboardSlide.strip - 8)
+                            .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Palette.text)
+                    .accessibilityLabel("Hide the keys")
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(width: size.width, height: KeyboardSlide.strip)
+            .background(Palette.panel)
+            .position(x: size.width / 2, y: top - KeyboardSlide.strip / 2)
+            .transition(.opacity)
+            // Asked for, it lasts until the keyboard goes down.
+            .onDisappear { keysAsked = false }
+        } else if fits == false {
+            Button { keysAsked = true } label: {
+                Text("⌘").font(.system(size: 19, weight: .medium)).foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color(white: 0.13).opacity(0.92), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Keys")
+            .accessibilityHint("Shows esc, tab, the modifiers and the arrows")
+            .position(x: size.width - trailing - 34, y: top - 30)
+            .transition(.opacity)
+        }
+    }
+
+    /// The strip shows where it fits, or where its ⌘ button asked for it.
+    private func keysStripShown(hidden: Bool) -> Bool {
+        guard let fits = keysStripFits(hidden: hidden) else { return false }
+        return fits || keysAsked
     }
 
     private func keyboardSlide(hidden: Bool) -> CGFloat {

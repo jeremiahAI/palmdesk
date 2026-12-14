@@ -234,6 +234,14 @@ enum ViewerStyle {
             if value == "off" { target?.textScale = nil } else if let scale = Double(value), TextScale.scales.contains(scale) {
                 target?.textScale = scale
             }
+        case ("place", _):
+            // "place away": the window to the screen corner farthest from the pointer, so a pointer
+            // that wanders by sends no moves to the host.
+            guard let window = target?.window, let screen = window.screen ?? NSScreen.main else { break }
+            let area = screen.visibleFrame, mouse = NSEvent.mouseLocation, size = window.frame.size
+            let x = mouse.x < area.midX ? area.maxX - size.width : area.minX
+            let y = mouse.y < area.midY ? area.maxY - size.height : area.minY
+            window.setFrameOrigin(NSPoint(x: x, y: y))
         case ("size", let size):
             let wh = size.split(separator: "x").compactMap { Double($0) }
             if wh.count == 2 { target?.window?.setContentSize(NSSize(width: wh[0], height: wh[1])) }

@@ -23,6 +23,8 @@ pub mod runtime;
 pub mod options;
 
 pub mod design;
+pub mod desktop;
+pub mod reconnect;
 
 pub mod preview;
 pub mod qr;

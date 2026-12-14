@@ -269,6 +269,7 @@ pub enum LocalShortcut {
     Close,
     Page(Page),
     Settings,
+    NextDisplay,
 }
 pub fn local_shortcut(
     captured: bool,
@@ -287,6 +288,7 @@ pub fn local_shortcut(
             Some(LocalShortcut::Page(Page::ALL[(vk - 0x31) as usize]))
         }
         (0xbc, true, false) if !stream => Some(LocalShortcut::Settings),
+        (0x44, true, false) if stream => Some(LocalShortcut::NextDisplay),
         (0x57, true, false) | (0x73, false, true) => Some(LocalShortcut::Close),
         _ => None,
     }
@@ -487,6 +489,12 @@ mod tests {
                     } else {
                         Some(LocalShortcut::Add)
                     },
+                ),
+                (
+                    0x44,
+                    true,
+                    false,
+                    stream.then_some(LocalShortcut::NextDisplay),
                 ),
             ] {
                 assert_eq!(local_shortcut(false, stream, vk, ctrl, alt), expected);

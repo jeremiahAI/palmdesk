@@ -107,6 +107,7 @@ const STREAM_SETTINGS: usize = 250;
 /// The toolbar's Aa (`crate::text_size`), and its menu's entries from Off up.
 const TEXT_SIZE: usize = 251;
 const TEXT_SIZE_PICK: usize = 260;
+const TEXT_SIZE_PICK_LAST: usize = TEXT_SIZE_PICK + crate::text_size::SCALES.len();
 /// The reconnect overlay's surface: a child window, because the lost session's
 /// swapchain can keep covering the stream window's own painting.
 const RECONNECT_SURFACE: usize = 227;
@@ -2606,7 +2607,7 @@ impl App {
             sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
             STREAM_SETTINGS => self.stream_settings()?,
             TEXT_SIZE => self.text_size_menu()?,
-            TEXT_SIZE_PICK..=265 => self.pick_text_size(id - TEXT_SIZE_PICK),
+            TEXT_SIZE_PICK..=TEXT_SIZE_PICK_LAST => self.pick_text_size(id - TEXT_SIZE_PICK),
             FULLSCREEN => self.fullscreen()?,
             CAPTURE => {
                 if self.capture.load(Ordering::Acquire) {

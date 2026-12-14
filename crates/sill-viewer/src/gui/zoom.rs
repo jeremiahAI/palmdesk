@@ -105,7 +105,10 @@ impl App {
         let delta = (w.0 >> 16) as i16 as f64;
         let at = [point.x as f64, point.y as f64];
         if w.0 & MK_CONTROL != 0 && msg == WM_MOUSEWHEEL {
-            self.change_zoom(true, |z, fit, view| z.wheel(delta, at, fit, view));
+            if self.change_zoom(true, |z, fit, view| z.wheel(delta, at, fit, view)) {
+                // An edge can stop the point under the pointer from staying there.
+                self.zoom_moved_under_pointer();
+            }
             return true;
         }
         if self.view_zoom().zoomed() {
@@ -121,11 +124,15 @@ impl App {
         if self.frame == [0, 0] {
             return;
         }
-        match id {
+        let moved = match id {
             ZOOM_IN => self.change_zoom(true, |z, fit, view| z.step(true, fit, view)),
             ZOOM_OUT => self.change_zoom(true, |z, fit, view| z.step(false, fit, view)),
             _ => self.change_zoom(true, |z, _, _| z.reset()),
         };
+        // A step about the middle moves the picture under the pointer.
+        if moved {
+            self.zoom_moved_under_pointer();
+        }
     }
     /// The picture moved under a still pointer: the host's pointer goes with what is under it now.
     fn zoom_moved_under_pointer(&mut self) {

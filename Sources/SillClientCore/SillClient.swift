@@ -103,6 +103,13 @@ public final class SillClient: ObservableObject {
         /// Whether the host takes a pen (kind 45; `WindowList.pencil`), nil from one before it: the Mac viewer's
         /// tablet pen (TabletPen) goes as a pen only to such a host.
         public var hostPencil: Int? = nil
+        /// Recording the stream (ViewerRecordings, the phones' StreamRecorder): the light's phase and numbers, what
+        /// Start Recording offers now, Record Sound's row, the note after, and the last recording's movies.
+        @_spi(iOSApp) public var recording = RecordingStatus()
+        @_spi(iOSApp) public var recordingRow = RecordingPolicy.Row.startDimmed(.notConnected)
+        @_spi(iOSApp) public var recordSoundRow = RecordingPolicy.SoundRow.hidden
+        @_spi(iOSApp) public var recordingNote: RecordingNote? = nil
+        public var recordingMovies: [URL] = []
     }
     public struct ClipboardNoteText: Equatable {
         public let text: String
@@ -351,6 +358,18 @@ public final class SillClient: ObservableObject {
     public func sendGesture(_ gesture: TrackpadGestures.Gesture, fingers: Int) -> Bool { client.sendGesture(gesture, fingers: fingers) }
     public func nextDisplay() { client.tapDesktop() }
     public func requestKeyframe() { client.sendKeyframeRequest() }
+
+    // Recording the stream (StreamClient+Recording, ViewerRecordings).
+    /// Start Recording: 3, 2, 1 in the toolbar, then the light; Cancel during the count, Stop after it.
+    public func startRecording() { client.startRecording() }
+    public func stopRecording() {
+        if case .counting = client.recording.phase { client.stopRecording(.cancel) } else { client.stopRecording(.stop) }
+    }
+    /// Record Sound (the phones' key, on unless turned off): read when the next recording starts.
+    public var recordSound: Bool {
+        get { UserDefaults.standard.object(forKey: StreamClient.recordSoundKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: StreamClient.recordSoundKey); publish() }
+    }
     public var onPointer: ((CGPoint?) -> Void)? {
         get { client.onPointerChange }
         set { client.onPointerChange = newValue; client.renderPointer() }
@@ -539,6 +558,11 @@ public final class SillClient: ObservableObject {
         state.textScaleOffersOff = c.textScaleOffersOff
         state.textScaleSelectable = c.textScaleSelectable
         state.textScaleUnavailableHint = c.textScaleUnavailableHint
+        state.recording = c.recording
+        state.recordingRow = c.recordingRow
+        state.recordSoundRow = RecordingPolicy.soundRow(macHasSound: c.macHasSound, sendAudio: c.settings.displayed?.sendAudio)
+        state.recordingNote = c.recordingNote
+        state.recordingMovies = c.recordingMovies
         return state
     }
 }

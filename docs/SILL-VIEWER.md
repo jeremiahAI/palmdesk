@@ -103,6 +103,12 @@ With `SILL_TEST_LOOPBACK=1`, `SILL_TEST_PASTEBOARD=<name>` gives the viewer a pa
 binary too) pairs with a key kept in memory, so a rebuilt binary never asks the Keychain. Each run is then a new device: give
 it a fresh host's code.
 
+Recording: `--record-at <s>` starts one (the 3-2-1 count, then the light) that many seconds after connecting,
+`--record-for <s>` (default 5) stops it that long after the light, and `--no-record-sound` leaves the host's
+sound out. The console prints `recording: <phase> <light>`, the note and `recording movies: [...]`; the movie goes
+to `SILL_TEST_RECORDINGS=<dir>` when set, else ~/Movies/Sill Recordings. Add `--stay` so the host logs the stop
+before the session ends.
+
 ```sh
 SILL_TEST_LOOPBACK=1 SILL_TEST_DEVICE_KEY=memory SILL_TEST_PASTEBOARD=me.saffer.sill.test.viewer \
   .build/debug/SillViewer test --host 127.0.0.1:PORT --code CODE --allow-self \

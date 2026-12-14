@@ -1167,6 +1167,12 @@ import StreamProtocol
     /// "Starting…" scheduled (cancelled by a newer generation). Main thread.
     public var recorder: StreamRecorder?
     public var recordingObservers: [NSObjectProtocol] = []
+    #if os(macOS)
+    /// The Mac viewer's one ending observer, on NSWorkspace's own center: the Mac going to sleep.
+    public var recordingSleepObserver: NSObjectProtocol?
+    /// The movies of the last recording, for Show in Finder.
+    @Published public var recordingMovies: [URL] = []
+    #endif
     public var recordingGeneration = 0
     public var recordingStart = RecordingStart()
     public var recordingNoteExpiry: DispatchWorkItem?

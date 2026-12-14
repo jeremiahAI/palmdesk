@@ -569,8 +569,11 @@ import Foundation
 
         /// The note after a recording ends: `movies`, the movies kept (finished or not); `finished`, whether the
         /// writer finished them; `failure`, the writer's reason; `macTakesAsks` for the give-up's words.
+        /// `place` and `leftWhy` are the folder's words and why a recording ended without Stop; the Mac viewer
+        /// passes its own (ViewerRecordings).
         public static func note(_ ending: Ending, movies: Int, failure: String?, device: String, mac: String?,
-                         macTakesAsks: Bool) -> String? {
+                         macTakesAsks: Bool, place: String = folder, leftWhy: String = "when Sill left the screen") -> String? {
+            let folder = place
             switch ending {
             case .cancel:
                 return nil
@@ -593,7 +596,7 @@ import Foundation
             case .space:
                 return "Recording stopped: this \(device) is almost out of space. What was recorded is in \(folder)."
             case .leftScreen, .deviceLocked:
-                return "Your recording was saved when Sill left the screen. It’s in \(folder)."
+                return "Your recording was saved \(leftWhy). It’s in \(folder)."
             case .sessionEnded:
                 return "Your recording was saved when the session ended. It’s in \(folder)."
             default:

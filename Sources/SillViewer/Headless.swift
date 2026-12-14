@@ -74,6 +74,12 @@ enum Headless {
         let sendPaths = args.indices.filter { args[$0] == "--send-file" && $0 + 1 < args.count }.map { URL(fileURLWithPath: args[$0 + 1]) }
         let getFiles = args.contains("--get-files"), acceptFiles = args.contains("--accept-files")
         var sent = sendPaths.isEmpty, asked = !getFiles, lastChip: String?, filesOver = sendPaths.isEmpty && !getFiles
+        // Recording (ViewerRecordings): --record-at SECONDS after connecting, Start Recording as the toolbar's menu
+        // does; --record-for SECONDS of the light, then Stop. Each phase and the note are printed; the run waits for
+        // the movie to be finished. A test sets SILL_TEST_RECORDINGS so nothing lands in ~/Movies.
+        let recordAt = value("--record-at").flatMap(Double.init), recordFor = value("--record-for").flatMap(Double.init) ?? 5
+        if args.contains("--no-record-sound") { client.recordSound = false }
+        var recordStarted = false, recordStopped = false, lightAt: Double?, lastRecording: String?, recordingOver = recordAt == nil
         if let code = value("--code") { client.pair(code: code,address: host) }
         else { try client.connect(address: host) }
         while CACurrentMediaTime()-start < seconds {
@@ -107,6 +113,20 @@ enum Headless {
                 if line != lastSettings { lastSettings = line; print(line) }
             }
             // As the stream window looks once a second while it is key: a host's copy written here never goes back.
+            if let recordAt, let connected, !recordStarted, (now-start) - connected/1000 >= recordAt, client.state.recordingRow == .start {
+                recordStarted = true; client.startRecording()
+            }
+            if recordStarted {
+                let r = client.state.recording
+                if r.phase == .recording, lightAt == nil { lightAt = now }
+                if let lightAt, !recordStopped, now - lightAt >= recordFor { recordStopped = true; client.stopRecording() }
+                let line = "recording: \(r.phase) \(r.phase == .recording || r.phase == .starting ? RecordingPolicy.Copy.light(seconds: r.phase == .recording ? r.seconds ?? 0 : nil, bytes: r.bytes, minutesLeft: r.minutesLeft) : "")"
+                if line != lastRecording { lastRecording = line; print(String(format: "%.1f s ", now - start) + line) }
+                if let note = client.state.recordingNote, r.phase == .idle {
+                    if !recordingOver { print("recording note: \(note.text)"); print("recording movies: \(client.state.recordingMovies.map(\.lastPathComponent))") }
+                    recordingOver = true
+                }
+            }
             if stay && copied && now >= nextLook { nextLook = now + 1; client.clipboardMayHaveChanged() }
             if let note = client.state.clipboardNote?.text, note != lastNote { lastNote = note; print("clipboard note: \(note)") }
             // The stream window's link line, away line and lock cover (StreamStatus.swift), as each changes.
@@ -146,7 +166,7 @@ enum Headless {
                 }
             }
             if inputFenceFailed { throw Failure("input receipt fence timed out") }
-            if frameCount >= target && scriptIndex == script.count && inputFenceComplete && !stay && filesOver { break }
+            if frameCount >= target && scriptIndex == script.count && inputFenceComplete && !stay && filesOver && recordingOver { break }
         }
         defer { client.disconnect() }
         if copy != nil || stay { print("clipboard: viewer pasteboard holds \(Platform.Pasteboard.general.string.map { "\"\($0)\"" } ?? "nothing")") }

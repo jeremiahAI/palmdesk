@@ -848,32 +848,50 @@ impl Window {
             let knob = self.knobs.get(i).copied().unwrap_or(0.);
             match row {
                 Row::Toggle { enabled, .. } => {
-                    // Win11 switch: the track fills with accent as the knob slides.
+                    // Windows 11 switch: a 40×20 track and a 12 px knob kept 4 px from the track's edge either
+                    // way. Off is one quiet gray (outline and knob); on fills with accent, and the knob takes the same ink as
+                    // a chosen segment so both controls read as one set. Drawn smoothed, not stair-stepped.
                     let on = knob.clamp(0., 1.);
-                    let track = if *enabled {
-                        ui::mix(p.card, p.accent, on)
+                    let ink = if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) };
+                    let (edge, fill, dot) = if *enabled {
+                        (
+                            ui::mix(ui::mix(p.card, p.text, 0.6), p.accent, on),
+                            ui::mix(ui::mix(p.card, p.text, 0.04), p.accent, on),
+                            ui::mix(ui::mix(p.card, p.text, 0.6), ink, on),
+                        )
                     } else {
-                        p.band
+                        (p.stroke, p.band, ui::mix(p.card, p.text, 0.35))
                     };
-                    let edge = if on > 0.5 { track } else { ui::mix(p.card, p.text, 0.55) };
-                    ui::rounded(dc, c, c.bottom - c.top, d(1.), fade(track), fade(if *enabled { edge } else { p.stroke }));
-                    let size = d(12.) + (on * 2.) as i32;
-                    let travel = (c.right - c.left) - d(10.) - size;
-                    let x = c.left + d(5.) + (travel as f64 * on) as i32;
-                    let y = c.top + (c.bottom - c.top - size) / 2;
-                    let dot = if on > 0.5 {
-                        if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) }
-                    } else {
-                        ui::mix(p.card, p.text, 0.7)
-                    };
-                    ui::rounded(dc, ui::rect(x, y, size, size), size, 0, fade(dot), fade(dot));
+                    let (edge, fill, dot) = (fade(edge), fade(fill), fade(dot));
+                    let (w, h) = (d(40.), d(20.));
+                    let track = ui::rect(c.right - w, c.top + (c.bottom - c.top - h) / 2, w, h);
+                    let (line, inset, size) = (d(1.), d(4.), d(12.));
+                    ui::smooth(dc, track, |dc, r, k| {
+                        let (h, line, inset, size) = (r.bottom - r.top, line * k, inset * k, size * k);
+                        ui::rounded(dc, r, h / 2, 0, edge, edge);
+                        let inner = RECT { left: r.left + line, top: r.top + line, right: r.right - line, bottom: r.bottom - line };
+                        ui::rounded(dc, inner, h / 2 - line, 0, fill, fill);
+                        let travel = (r.right - r.left) - 2 * inset - size;
+                        let x = r.left + inset + (travel as f64 * on).round() as i32;
+                        let y = r.top + (h - size) / 2;
+                        ui::rounded(dc, ui::rect(x, y, size, size), size / 2, 0, dot, dot);
+                    });
                 }
                 Row::Choice { options, selected, .. } => {
                     // Segmented control; the highlight slides to the chosen option.
-                    ui::rounded(dc, c, d(6.), d(1.), fade(p.band), fade(p.stroke));
+                    // Shapes smoothed like the switch; the labels go on after, sharp.
                     let each = (c.right - c.left) / options.len().max(1) as i32;
-                    let pill = ui::rect(c.left + (knob * each as f64) as i32 + d(3.), c.top + d(3.), each - d(6.), c.bottom - c.top - d(6.));
-                    ui::rounded(dc, pill, d(4.), 0, fade(p.accent), fade(p.accent));
+                    let (band, stroke, accent) = (fade(p.band), fade(p.stroke), fade(p.accent));
+                    let (radius, line, gap) = (d(6.), d(1.), d(3.));
+                    ui::smooth(dc, c, |dc, r, k| {
+                        let (radius, line, gap, each) = (radius * k, line * k, gap * k, each * k);
+                        ui::rounded(dc, r, radius, 0, stroke, stroke);
+                        let inner = RECT { left: r.left + line, top: r.top + line, right: r.right - line, bottom: r.bottom - line };
+                        ui::rounded(dc, inner, radius - line, 0, band, band);
+                        let x = r.left + (knob * each as f64).round() as i32 + gap;
+                        let pill = ui::rect(x, r.top + gap, each - 2 * gap, r.bottom - r.top - 2 * gap);
+                        ui::rounded(dc, pill, radius - gap, 0, accent, accent);
+                    });
                     for (k, option) in options.iter().enumerate() {
                         let near = 1. - (knob - k as f64).abs().min(1.);
                         let ink = if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) };

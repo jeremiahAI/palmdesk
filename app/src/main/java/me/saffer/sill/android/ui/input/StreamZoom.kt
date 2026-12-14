@@ -43,6 +43,14 @@ data class StreamZoom(
     /** The whole picture (the pane is remembered). */
     fun reset(): StreamZoom = copy(scale = MIN_SCALE, offsetX = 0.0, offsetY = 0.0)
 
+    /** Full screen's Zoom button: a zoomed picture is the whole one again, the whole one [STEP]× about the pane's middle. */
+    fun toggled(): StreamZoom {
+        if (isZoomed) return reset()
+        if (paneW <= 0 || paneH <= 0) return this
+        val middle = Pt(paneW / 2, paneH / 2)
+        return pinch(STEP, middle, middle, paneW, paneH)
+    }
+
     /**
      * One step of a pinch in a pane of `w`×`h`: the scale times `factor` (kept to 1×–5×), and the point
      * of the picture that was under `from` (the fingers' last midpoint) now under `to` (their midpoint
@@ -141,6 +149,7 @@ data class StreamZoom(
     companion object {
         const val MIN_SCALE = 1.0
         const val MAX_SCALE = 5.0
+        const val STEP = 2.0
         /**
          * A stroke that leaves the picture under this is the whole picture again ([settle]): the 1 % or
          * so between them shows nothing more, and two fingers on a picture that looks whole would

@@ -80,6 +80,9 @@ class VideoDecoder(private val events: Events) {
                 try {
                     c.setOutputSurface(target)
                     output = target
+                    // A new surface on screen starts black and shows nothing until the next frame, which
+                    // a still Mac may not send for a while: ask for one now.
+                    if (screen != null) events.onPictureInterrupted()
                 } catch (e: Exception) {
                     Log.w(TAG, "setOutputSurface failed, rebuilding: ${e.message}")
                     rebuild(interrupted = true)

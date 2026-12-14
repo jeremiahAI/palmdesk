@@ -79,6 +79,8 @@ class FullScreenControls(
                 ?.getInsets(WindowInsetsCompat.Type.displayCutout())?.left ?: 0
             if (event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) return next(event)
             if (event.x > maxOf(24f * density, cutout.toFloat())) return next(event)
+            // A touch on the controls handle resting on the left edge is the handle's.
+            if (ControlsHandleArea.rect?.contains(event.x, event.y) == true) return next(event)
             tracking = true
             x = event.x; y = event.y
             deliver = next

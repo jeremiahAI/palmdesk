@@ -1,5 +1,16 @@
 package me.saffer.sill.android.ui
 
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import me.saffer.sill.android.ui.input.KeyboardSlide
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -30,6 +41,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import me.saffer.sill.android.clipboard.ClipboardChip
 import me.saffer.sill.android.clipboard.ClipboardHaptics
@@ -51,6 +63,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -148,11 +161,13 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
     LaunchedEffect(client.active) { sink?.forgetTyped() }
     DisposableEffect(Unit) { onDispose { client.onCaretMayMove = null } }
     var keyboardWanted by remember { mutableStateOf(false) }
+    /** Full screen's keys strip asked for by its button, where it does not fit by itself (a phone sideways). */
+    var keysAsked by remember { mutableStateOf(false) }
     // The keyboard the Mac's focus brought up (kind 64), which focus leaving the field puts away again;
     // one the person brought up stays until they put it away.
     var keyboardByFocus by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
-    LaunchedEffect(imeVisible) { if (!imeVisible) { keyboardWanted = false; keyboardByFocus = false } }
+    LaunchedEffect(imeVisible) { if (!imeVisible) { keyboardWanted = false; keyboardByFocus = false; keysAsked = false } }
     // A panel takes the keyboard (HardwareKeyboardPolicy's takers): its keys reach nothing on the Mac, and
     // Esc falls through to Back, which closes it. Once it closes, hardware keys go to the Mac again.
     LaunchedEffect(overlay, sink) {
@@ -181,11 +196,11 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         if (keyboardWanted || imeVisible) { keyboardWanted = false; s.hide() } else { overlay = Overlay.NONE; keyboardWanted = true; s.show() }
     }
     // The Mac's focus moved into a text field, or out of one (kind 64; each one counts, a click in a field
-    // sends the same focus again). Never while a panel is open: it holds the keyboard.
+    // sends the same focus again), in full screen too. Never while a panel is open: it holds the keyboard.
     LaunchedEffect(client.textFocusCount) {
         val focus = client.macTextFocus ?: return@LaunchedEffect
         val s = sink ?: return@LaunchedEffect
-        if (fullScreen || !client.autoKeyboard || overlay != Overlay.NONE) return@LaunchedEffect
+        if (!client.autoKeyboard || overlay != Overlay.NONE) return@LaunchedEffect
         val up = keyboardWanted || imeVisible
         if (focus.editable && !up) { keyboardWanted = true; keyboardByFocus = true; s.show() }
         else if (!focus.editable && up && keyboardByFocus) { keyboardWanted = false; keyboardByFocus = false; s.hide() }
@@ -244,19 +259,30 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             update = { s -> s.latched = { latch.mods }; s.spendLatch = { latch.spend() } },
             modifier = Modifier.size(1.dp),
         )
+        // The keyboard up: the Mac's window fits the room above it only with Fit Window Above Keyboard on
+        // and a window streaming; otherwise the picture keeps its size and slides up (KeyboardSlide).
+        val fits = client.fitAboveKeyboard && client.active is StreamSource.Window
+        // Full screen: esc, tab, the modifiers and the arrows on top of the keyboard, where they fit; the
+        // picture slides above them too.
+        val imePx = WindowInsets.ime.getBottom(density)
+        val stripPx = with(density) { KEY_STRIP.roundToPx() }
+        val stripFits = KeyboardSlide.keysStripFits(constraints.maxHeight.toDouble(), imePx.toDouble(), stripPx.toDouble())
+        val keysOnKeyboard = fullScreen && imeVisible && (stripFits || keysAsked)
+        val keyboardPx = if (imeVisible && !fits) imePx + (if (keysOnKeyboard) stripPx else 0) else 0
         when {
             fullScreen -> StreamPicture(client,
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)
+                    .then(if (imeVisible && fits) Modifier.imePadding().padding(bottom = if (keysOnKeyboard) KEY_STRIP else 0.dp) else Modifier)
                     .semantics {
                         contentDescription = "${client.macName}’s picture. Sill’s controls are hidden."
                         onClick("Show Controls") { onFullScreen(false); true }
                     },
-                onTouched = { false }, chipShown = false, zoom = zoom, composing = null)
+                onTouched = closePanel, chipShown = false, zoom = zoom, composing = sink?.composingText, keyboard = keyboardPx)
             !portrait -> Column(Modifier.fillMaxSize()) {
                 LandscapeBar(bar)
                 StreamPicture(
-                    client, Modifier.weight(1f).fillMaxWidth().then(if (imeVisible) Modifier.imePadding() else Modifier),
-                    reportSize = !imeVisible || (client.fitAboveKeyboard && client.active is StreamSource.Window), onTouched = closePanel, chipCorner = Alignment.TopEnd, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText,
+                    client, Modifier.weight(1f).fillMaxWidth().then(if (imeVisible && fits) Modifier.imePadding() else Modifier),
+                    keyboard = keyboardPx, onTouched = closePanel, chipCorner = Alignment.TopEnd, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText,
                 )
             }
             wide && foldTop != null && foldTop > 160.dp -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -317,9 +343,39 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             }
         }
 
+        if (keysOnKeyboard) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().background(SillColors.bar)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+                KeyStrip(client, latch, onKeyboard = { toggleKeyboard() }, onClose = if (stripFits) null else ({ keysAsked = false }))
+            }
+        } else if (fullScreen && imeVisible) {
+            // No room for the strip: a button for it on the keyboard's top right.
+            Box(Modifier.align(Alignment.BottomEnd).imePadding()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(end = 12.dp, bottom = 8.dp).size(44.dp).clip(CircleShape)
+                .background(Color(0xE6202226)).border(1.dp, Color(0x33FFFFFF), CircleShape)
+                .clickable(onClickLabel = "Show esc, tab, the modifiers and the arrows") { keysAsked = true }
+                .semantics { contentDescription = "Keys" },
+                contentAlignment = Alignment.Center) {
+                Text("⌘", fontSize = 18.sp, color = Color.White)
+            }
+        }
+
+        // Full screen's controls handle, under any panel it opened.
+        if (fullScreen && client.controlsHandle) ControlsHandle(
+            spot = client.controlsHandleSpot, onSpot = client::changeControlsHandleSpot,
+            keyboardUp = keyboardWanted || imeVisible, zoomScale = zoom.zoom.scale,
+            onKeyboard = { toggleKeyboard() }, onApps = { open(Overlay.APPS) }, onZoom = { zoom.toggle() },
+            scaleTitle = scaleTitle(client), scaleEnabled = TextScale.selectable(client.active), onScale = { open(Overlay.SCALE) },
+            onExit = { onFullScreen(false) }, onSettings = { open(Overlay.SETTINGS) },
+        )
+
         // Panels over the stream: sideways under the bar; a phone upright under the picture, so a
-        // change shows in it; a tablet upright under the picture's half. A tap outside closes.
+        // change shows in it; a tablet upright under the picture's half; in full screen from the top,
+        // clear of the status bar's room. A tap outside closes.
+        val statusTop = with(density) { WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp() }
         val panelTop = when {
+            fullScreen -> statusTop
             !portrait -> 56.dp
             larger -> 0.dp
             !wide -> maxWidth / 1.6f + 8.dp
@@ -609,10 +665,10 @@ private fun Modifier.holdOrTap(holdMs: Long, onTap: () -> Unit, onHold: () -> Un
 private fun StreamPicture(
     client: SillClient, modifier: Modifier, reportSize: Boolean = true, onTouched: () -> Boolean,
     chipCorner: Alignment = Alignment.BottomEnd, chipShown: Boolean = true,
-    zoom: StreamZoomState, composing: String?,
+    zoom: StreamZoomState, composing: String?, keyboard: Int = 0,
 ) {
     Box(modifier) {
-        VideoPanel(client, Modifier.fillMaxSize(), reportSize = reportSize, onTouched = onTouched, zoom = zoom, composing = composing)
+        VideoPanel(client, Modifier.fillMaxSize(), reportSize = reportSize, onTouched = onTouched, zoom = zoom, composing = composing, keyboard = keyboard)
         // The clipboard's chip in the picture's corner (ClipboardPolicy.chipCorner: under the bar
         // sideways, at the picture's bottom upright), only while nothing is open over the stream.
         val clipboard = client.clipboard as? ClipboardSync
@@ -669,6 +725,65 @@ private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: 
             CapIcon(Icons.Filled.Keyboard, if (keyboardUp) "Hide the keyboard" else "Show the keyboard", lit = keyboardUp, onClick = onKeyboard)
             if (client.active == StreamSource.Desktop) CapIcon(Icons.Filled.Search, "Spotlight") { client.press(Keys.SPACE, KeyMods.COMMAND); latch.spend() }
         }
+    }
+}
+
+private val KEY_STRIP = 56.dp
+
+/**
+ * Full screen's keys on top of the keyboard: esc and tab, the four modifiers, the four arrows, in groups,
+ * each cap at least 48 dp wide with room around it; on a narrow phone the row scrolls sideways, its far
+ * edge fading to say there is more. `onClose`, where the strip was asked for by its button, puts it away.
+ */
+@Composable
+private fun KeyStrip(client: SillClient, latch: Latch, onKeyboard: () -> Unit, onClose: (() -> Unit)?) {
+    val scroll = rememberScrollState()
+    Row(
+        Modifier.fillMaxWidth().height(KEY_STRIP)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                if (scroll.value < scroll.maxValue) {
+                    val fade = 32.dp.toPx()
+                    drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                        topLeft = Offset(size.width - fade, 0f), blendMode = BlendMode.DstIn)
+                }
+            }
+            .horizontalScroll(scroll).padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val press = { key: Int -> { client.press(key, latch.mods); latch.spend() } }
+        StripCap("esc", onClick = press(Keys.ESCAPE))
+        StripCap("tab", onClick = press(Keys.TAB))
+        Spacer(Modifier.width(6.dp))
+        StripCap("ctrl", lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
+        StripCap("opt", lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
+        StripCap("cmd", lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
+        StripCap("shift", lit = latch.mods and KeyMods.SHIFT != 0L) { latch.toggle(KeyMods.SHIFT) }
+        Spacer(Modifier.width(6.dp))
+        StripCap(icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft, label = "Left", onClick = press(Keys.LEFT))
+        StripCap(icon = Icons.Filled.KeyboardArrowDown, label = "Down", onClick = press(Keys.DOWN))
+        StripCap(icon = Icons.Filled.KeyboardArrowUp, label = "Up", onClick = press(Keys.UP))
+        StripCap(icon = Icons.AutoMirrored.Filled.KeyboardArrowRight, label = "Right", onClick = press(Keys.RIGHT))
+        Spacer(Modifier.width(6.dp))
+        StripCap(icon = Icons.Filled.Keyboard, label = "Hide the keyboard", lit = true, onClick = onKeyboard)
+        if (onClose != null) {
+            StripCap(icon = Icons.Filled.Close, label = "Hide the keys", onClick = onClose)
+        }
+    }
+}
+
+@Composable
+private fun StripCap(label: String, icon: ImageVector? = null, lit: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.widthIn(min = 48.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp))
+            .background(if (lit) SillColors.accent else SillColors.surfaceHigh).clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val tint = if (lit) Color(0xFF0B1A3D) else Color.White
+        if (icon != null) Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp))
+        else Text(label, fontSize = 15.sp, color = tint, fontWeight = FontWeight.Medium)
     }
 }
 

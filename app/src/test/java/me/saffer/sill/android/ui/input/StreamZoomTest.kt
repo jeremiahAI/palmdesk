@@ -41,6 +41,16 @@ class StreamZoomTest {
         assertTrue("a scroll at 2× is half as far", near(d.x, 20.0) && near(d.y, -10.0))
     }
 
+    @Test fun zoomButton() {
+        val whole = StreamZoom().resized(1000.0, 650.0)
+        val two = whole.toggled()
+        assertTrue("the whole picture goes to 2×, centred", two.scale == 2.0 && two.offsetX == 0.0 && two.offsetY == 0.0)
+        assertTrue("2× goes back to the whole picture", !two.toggled().isZoomed)
+        val off = zoomed(3.5, Pt(900.0, 100.0), 1000.0, 650.0).toggled()
+        assertTrue("any zoom goes back to the whole picture", off.scale == 1.0 && off.offsetX == 0.0)
+        assertEquals("no pane yet: nothing", StreamZoom(), StreamZoom().toggled())
+    }
+
     @Test fun rangeAndSettle() {
         val w = 1000.0; val h = 650.0
         var a = zoomed(3.0, Pt(700.0, 200.0), w, h)

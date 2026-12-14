@@ -419,15 +419,32 @@ data class MacPointer(val x: Double?, val y: Double?, val inside: Boolean, val s
     }
 }
 
-/** Kind 64: whether the Mac's focused element takes text, and whether it is a password field. */
-data class TextFocus(val editable: Boolean, val secure: Boolean) {
+/**
+ * Kind 64: whether the Mac's focused element takes text, and whether it is a password field. `field` and
+ * `caret`, when the host can read them: the field's frame and the insertion point's, as fractions of the
+ * picture (top-left origin), so the picture can slide to keep them above the keyboard.
+ */
+data class TextFocus(val editable: Boolean, val secure: Boolean, val field: Frame? = null, val caret: Frame? = null) {
+    data class Frame(val x: Double, val y: Double, val w: Double, val h: Double) {
+        val bottom get() = y + h
+        companion object {
+            fun parse(o: JSONObject?): Frame? {
+                o ?: return null
+                val v = listOf("x", "y", "w", "h").map { o.optDouble(it) }
+                if (v.any { !it.isFinite() } || v[2] < 0 || v[3] <= 0) return null
+                return Frame(v[0], v[1], v[2], v[3])
+            }
+        }
+    }
     companion object {
         /** The generation of kind 64 this build reads (the hello's `textFocus`). */
         const val GENERATION = 1
         fun parse(bytes: ByteArray): TextFocus? = runCatching {
             val o = JSONObject(String(bytes, Charsets.UTF_8))
             val editable = o.getBoolean("editable")
-            TextFocus(editable, editable && o.optBoolean("secure", false))
+            TextFocus(editable, editable && o.optBoolean("secure", false),
+                if (editable) Frame.parse(o.optJSONObject("field")) else null,
+                if (editable) Frame.parse(o.optJSONObject("caret")) else null)
         }.getOrNull()
     }
 }

@@ -504,8 +504,8 @@ impl Window {
                 return;
             };
             SendMessageW(edit, WM_SETFONT, Some(WPARAM(self.theme.body.0 as usize)), Some(LPARAM(1)));
-            SendMessageW(edit, EM_SETLIMITTEXT, Some(WPARAM(64)), Some(LPARAM(0)));
-            SendMessageW(edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+            SendMessageW(edit, 0x00C5 /* EM_SETLIMITTEXT */, Some(WPARAM(64)), Some(LPARAM(0)));
+            SendMessageW(edit, 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1)));
             let _ = SetFocus(Some(edit));
             self.editing = Some((i, edit));
         }

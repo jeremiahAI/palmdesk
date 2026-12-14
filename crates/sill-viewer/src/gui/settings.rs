@@ -768,15 +768,18 @@ impl Window {
                 self.control(i).left - card.left - d(40.) - indent
             };
             let renaming = self.editing.is_some_and(|(r, _)| r == i);
-            t.text(
-                dc,
-                if renaming { "" } else { title },
-                ui::rect(card.left + d(20.) + indent, card.top + d(16.), text_width, d(22.)),
-                14.,
-                600,
-                fade(p.text),
-                DT_SINGLELINE | DT_END_ELLIPSIS,
-            );
+            // The rename field covers the name; DrawTextW must not get an empty string, so the name isn't drawn.
+            if !renaming {
+                t.text(
+                    dc,
+                    title,
+                    ui::rect(card.left + d(20.) + indent, card.top + d(16.), text_width, d(22.)),
+                    14.,
+                    600,
+                    fade(p.text),
+                    DT_SINGLELINE | DT_END_ELLIPSIS,
+                );
+            }
             t.text(
                 dc,
                 error.unwrap_or(caption),

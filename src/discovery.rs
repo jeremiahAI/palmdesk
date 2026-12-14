@@ -14,7 +14,8 @@ pub struct Discovery {
     worker: Option<std::thread::JoinHandle<()>>,
 }
 impl Discovery {
-    pub fn start(host: Arc<Host>, port: u16) -> Self {
+    /// Advertises the door's port and Require pairing as they are now, registering again when either changes.
+    pub fn start(host: Arc<Host>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
         let worker = std::thread::spawn(move || {
@@ -48,11 +49,13 @@ impl Discovery {
                     let identity = host.identity.lock().unwrap();
                     (identity.recognition_key, identity.fingerprint)
                 };
-                let next = (addresses.clone(), key);
+                let port = host.port.load(Ordering::Acquire);
+                let require_pairing = host.door_config().require_pairing;
+                let next = (addresses.clone(), key, port, require_pairing);
                 if signature.as_ref() != Some(&next) {
                     // Each registration/update gets a fresh recognition nonce, as HostIdentity.swift does.
                     let txt: std::collections::HashMap<_, _> =
-                        stage2::discovery_txt(&key, &rand::random())
+                        stage2::discovery_txt(&key, &rand::random(), require_pairing)
                             .into_iter()
                             .collect();
                     let hostname = format!(
@@ -76,7 +79,7 @@ impl Discovery {
                         Ok(full) => {
                             registered = Some(full);
                             signature = Some(next);
-                            tracing::info!(port, "Bonjour advertisement registered");
+                            tracing::info!(port, require_pairing, "Bonjour advertisement registered");
                         }
                         Err(e) => tracing::warn!("Bonjour registration: {e}"),
                     }

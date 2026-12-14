@@ -5,6 +5,7 @@ pub mod audio;
 pub mod audio_capture;
 pub mod audio_encoder;
 pub mod clip_image;
+pub mod door;
 #[cfg(windows)]
 pub mod capture;
 #[cfg(windows)]
@@ -39,6 +40,61 @@ pub fn host_addresses() -> Vec<String> {
         .collect::<Vec<_>>()
         .join("\n");
     crate::stage2::usable_addresses(&lines)
+}
+
+/// This PC's stable global IPv6 address (2000::/3) for the internet switch, on an adapter that is up. Windows keeps
+/// a temporary (privacy) address only up to a week and makes a new one daily, so of the global ones the address it
+/// keeps longest is the stable one; ties go to the lowest.
+#[cfg(windows)]
+pub fn stable_ipv6() -> Option<std::net::Ipv6Addr> {
+    use windows::Win32::{
+        NetworkManagement::{IpHelper::*, Ndis::IfOperStatusUp},
+        Networking::WinSock::{AF_INET6, SOCKADDR_IN6},
+    };
+    let mut size = 16 * 1024u32;
+    let mut buffer = vec![0u64; size as usize / 8];
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut status = unsafe {
+        GetAdaptersAddresses(AF_INET6.0 as u32, flags, None, Some(buffer.as_mut_ptr().cast()), &mut size)
+    };
+    if status == 111 {
+        // ERROR_BUFFER_OVERFLOW: `size` now says how much.
+        buffer = vec![0u64; size as usize / 8 + 1];
+        status = unsafe {
+            GetAdaptersAddresses(AF_INET6.0 as u32, flags, None, Some(buffer.as_mut_ptr().cast()), &mut size)
+        };
+    }
+    if status != 0 {
+        return None;
+    }
+    let mut best: Option<(u32, std::net::Ipv6Addr)> = None;
+    let mut adapter = buffer.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
+    while !adapter.is_null() {
+        let a = unsafe { &*adapter };
+        if a.OperStatus == IfOperStatusUp {
+            let mut unicast = a.FirstUnicastAddress;
+            while !unicast.is_null() {
+                let u = unsafe { &*unicast };
+                let sockaddr = u.Address.lpSockaddr;
+                if !sockaddr.is_null() && unsafe { (*sockaddr).sa_family } == AF_INET6 {
+                    let v6 = unsafe { &*(sockaddr as *const SOCKADDR_IN6) };
+                    let ip = std::net::Ipv6Addr::from(unsafe { v6.sin6_addr.u.Byte });
+                    if (ip.segments()[0] & 0xe000) == 0x2000
+                        && best.is_none_or(|(life, b)| u.ValidLifetime > life || (u.ValidLifetime == life && ip < b))
+                    {
+                        best = Some((u.ValidLifetime, ip));
+                    }
+                }
+                unicast = u.Next;
+            }
+        }
+        adapter = a.Next;
+    }
+    best.map(|(_, ip)| ip)
+}
+#[cfg(not(windows))]
+pub fn stable_ipv6() -> Option<std::net::Ipv6Addr> {
+    None
 }
 
 #[cfg(windows)]

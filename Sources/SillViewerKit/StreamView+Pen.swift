@@ -20,7 +20,9 @@ extension StreamView {
     func penMouse(_ event: NSEvent, _ action: PointerAction) -> Bool {
         guard !stopped, videoSize.width > 0 else { return false }
         if event.subtype == .tabletProximity, event.type == .mouseMoved {
-            // Sidecar's move that comes with a proximity event, at the same place: the pen's hover follows.
+            // A proximity carried in a mouse event (as Sidecar's comes), at the same place: it says which end is
+            // near, as tabletProximity does; the pen's hover follows.
+            penProximity(event)
             return penMode && !pen.eraser
         }
         guard event.subtype == .tabletPoint else { return false }

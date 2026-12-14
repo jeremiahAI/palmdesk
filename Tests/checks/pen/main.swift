@@ -756,6 +756,13 @@ do {
           "the cancelled stroke's drags and hovers say nothing, as the pen or the mouse")
     check(taken.up(r(0.1, at: 1.1)) == .pen([]) && !taken.cancelled, "and its up neither; then it is over")
     check(phases(taken.hover(r(0.2, at: 1.2), penMode: true)) == ["hover"], "the next hover goes as a pen's")
+    var lost = TabletPen()
+    _ = lost.proximity(entering: true, eraser: false)
+    _ = lost.down(r(0.1, 0.5, at: 1), penMode: true)
+    _ = lost.gone()   // its up went to another window
+    _ = lost.proximity(entering: false, eraser: false)
+    _ = lost.proximity(entering: true, eraser: false)
+    check(!lost.cancelled && phases(lost.hover(r(0.2, at: 2), penMode: true)) == ["hover"], "back in range after a lost up: hovers go again")
     _ = taken.down(r(0.1, 0.5, at: 2), penMode: true)
     check(taken.proximity(entering: false, eraser: false).map(\.phase) == ["cancel", "leave"], "out of range mid-stroke: cancel, then leave")
     var hoverOnly = TabletPen()

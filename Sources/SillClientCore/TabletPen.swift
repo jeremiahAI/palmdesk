@@ -65,6 +65,7 @@ import StreamProtocol
         if entering {
             self.eraser = eraser
             inRange = true
+            cancelled = false   // a pen coming back into range starts over
             return []
         }
         self.eraser = false

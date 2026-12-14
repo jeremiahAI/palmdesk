@@ -286,6 +286,8 @@ final class StreamServer {
     private var lastFrameUptime: TimeInterval?
     private var keyframeAskedAt: TimeInterval = -.infinity
     private var nackKeyframeAsked = false
+    /// SILL_TEST_RATE_TRACE: LTR tokens sent and acks chosen since the last keyframe, for its "RK" line.
+    private var traceLTR = (keyAt: 0.0, tokens: 0, acks: 0, ackAt: 0.0)
 
     private func askKeyframe() {
         keyframeAskedAt = ProcessInfo.processInfo.systemUptime
@@ -328,6 +330,7 @@ final class StreamServer {
               let token = ltrFrames.first(where: { $0.encoded == chosen })?.token else { return }
         ackedEncoded = chosen
         ackedTokens.append((token, chosen))
+        if QUICRate.trace { traceLTR.acks += 1; traceLTR.ackAt = ProcessInfo.processInfo.systemUptime }
         if ackedTokens.count > 16 { ackedTokens.removeFirst(ackedTokens.count - 16) }
         acknowledge(token)
     }
@@ -2474,12 +2477,21 @@ final class StreamServer {
                     let gen3Sent = clients.values.contains { $0.transport.generation3 && sent.contains($0.transport.identity) }
                     if gen3Sent, recovery?.recovery == true {
                         Stats.shared.bump("rec.refresh"); Stats.shared.add("rec.refreshBytes", data.count)
+                        if QUICRate.trace {
+                            FileHandle.standardError.write(Data("RR lag \(encodedCount - (encoderAckedEncoded ?? -1)) acked \(encoderAckedEncoded ?? -1) encoded \(encodedCount) keyframe \(message.isKeyframe)\n".utf8))
+                        }
                     }
                     // Keyframes after the first (an epoch's own are rec.keyMode's or a new stream's).
                     if gen3Sent, message.isKeyframe, !epochKeyframe {
                         Stats.shared.bump("rec.key")
                         Stats.shared.bump(RecoveryPolicy.keyReason(recovery, nackAsked: nackKeyframeAsked,
                                                                    sinceAsked: uptime - keyframeAskedAt).rawValue)
+                    }
+                    if message.isKeyframe, gen3Sent, QUICRate.trace {
+                        let ms = { (t: Double) in t == 0 ? -1 : Int((uptime - t) * 1000) }
+                        let cand = ltrFrames.filter { $0.encoded > (ackedEncoded ?? -1) }.count
+                        FileHandle.standardError.write(Data("RK refresh \(recovery?.refreshAsked ?? false) sinceKey \(ms(traceLTR.keyAt)) tokens \(traceLTR.tokens) acks \(traceLTR.acks) sinceAck \(ms(traceLTR.ackAt)) candidates \(cand) ltr \(ltrFrames.count) acked \(ackedEncoded ?? -1) encAcked \(encoderAckedEncoded ?? -1) encoded \(encodedCount)\n".utf8))
+                        traceLTR = (uptime, 0, 0, traceLTR.ackAt)
                     }
                     if message.isKeyframe { nackKeyframeAsked = false }
                 }
@@ -2491,6 +2503,7 @@ final class StreamServer {
                           let recovery, recovery.mode == .lowLatency {
                     // Generation 3: a token is acknowledged once every client confirms its frame.
                     if let token = recovery.token {
+                        if QUICRate.trace { traceLTR.tokens += 1 }
                         ltrFrames.append((encodedCount, token, uptime, sent))
                         ltrFrames.removeAll { uptime - $0.at > 2 }
                     }

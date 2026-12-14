@@ -91,6 +91,9 @@ public final class SillClient: ObservableObject {
         public var sendFiles = FilePolicy.Offering.hidden
         public var getFiles = FilePolicy.Offering.hidden
         public var filesChip: ViewerFiles.Chip? = nil
+        /// The host's menus (kinds 24, 25 and 27; MacMenuState): the streamed app's menu bar as the host last sent it,
+        /// for the stream toolbar's Menus pull-down and the menu bar's host menu (HostMenus).
+        @_spi(iOSApp) public var hostMenus = MacMenuState().top
     }
     public struct ClipboardNoteText: Equatable {
         public let text: String
@@ -239,6 +242,19 @@ public final class SillClient: ObservableObject {
     public func sendViewport(_ viewport: Viewport) { client.sendViewport(viewport) }
     public func changeSettings(_ change: HostSettingsChange) { client.changeSettings(change) }
     public func setSoundMuted(_ muted: Bool) { client.setSoundMuted(muted) }
+    // The host's menus (StreamClient's Mac's menus section): each completion runs once, on the main queue.
+    @_spi(iOSApp) public func fetchTopMenu(id: String, title: String, builtVersion: Int, completion: @escaping (MacMenuState.Content) -> Void) {
+        client.fetchTopMenu(id: id, title: title, builtVersion: builtVersion, completion: completion)
+    }
+    @_spi(iOSApp) public func fetchMenu(_ row: MacMenuState.Row, completion: @escaping (MacMenuState.Content) -> Void) {
+        client.fetchMenu(row, completion: completion)
+    }
+    @_spi(iOSApp) public func pressMenuItem(_ row: MacMenuState.Row) { client.pressMenuItem(row) }
+    /// A menu choice the host refused, or one not sent: the viewer beeps and VoiceOver says why.
+    @_spi(iOSApp) public var onMenuRefused: ((MacMenuState.Refusal) -> Void)? {
+        get { client.onMenuRefused }
+        set { client.onMenuRefused = newValue }
+    }
 
     // MARK: The Mac viewer's sound and clipboard (ViewerSync)
 
@@ -485,6 +501,7 @@ public final class SillClient: ObservableObject {
         state.filesChip = ViewerFiles.chip(out: c.fileOut, incoming: c.fileIn, host: c.macInfo?.name ?? c.hostName)
         state.lockShade = c.lockShade
         state.lockView = c.lockView
+        state.hostMenus = c.menus.top
         return state
     }
 }

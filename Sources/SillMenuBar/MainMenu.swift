@@ -4,13 +4,17 @@ import AppKit
 /// but AppKit still routes key equivalents through the main menu, so without this ⌘C, ⌘A, ⌘F,
 /// ⌘W and ⌘Q would do nothing in the Settings and Log windows.
 ///
-/// Sill, File, Edit, View, Stream, Hosting, Window and Help (the one-window design, 2026-12-13). View's sections are ⌘1–3;
+/// Sill, File, Edit, View, Stream, the host's menus (while a stream window is key), Hosting, Window and Help (the
+/// one-window design, 2026-12-13). View's sections are ⌘1–3;
 /// Stream's items work only while a stream window is key (AppDelegate.validateMenuItem); zoom has no ⌘+, ⌘- or ⌘0, which
 /// belong to the remote screen (pinch zooms, a two-finger double tap fits). Hosting's and Stream › Source's submenus are
 /// filled as they open (AppDelegate's NSMenuDelegate).
 enum MainMenu {
     /// The submenus AppDelegate fills each time they open.
-    enum Dynamic: Int { case source = 1, copyAddress, connectTo }
+    enum Dynamic: Int { case source = 1, copyAddress, connectTo, hostMenus }
+    /// The host's menus, after Stream: titled with the host app's name, shown only while a stream window is key and its
+    /// host sent menus (AppDelegate.refreshHostMenu, HostMenus).
+    static let hostMenusItem = NSUserInterfaceItemIdentifier("sill.hostMenus")
 
     @MainActor
     static func make(delegate: NSMenuDelegate) -> NSMenu {
@@ -118,6 +122,14 @@ enum MainMenu {
         stream.addItem(withTitle: "Get Files…", action: #selector(AppDelegate.viewerGetFiles(_:)), keyEquivalent: "")
         stream.addItem(.separator())
         stream.addItem(withTitle: "Disconnect", action: #selector(AppDelegate.disconnectViewer(_:)), keyEquivalent: "")
+
+        let hostItem = main.addItem(withTitle: "Menus", action: nil, keyEquivalent: "")
+        hostItem.identifier = hostMenusItem
+        hostItem.isHidden = true
+        let hostMenus = NSMenu(title: "Menus")
+        hostMenus.delegate = delegate
+        hostMenus.identifier = NSUserInterfaceItemIdentifier("sill.dynamic.\(Dynamic.hostMenus.rawValue)")
+        hostItem.submenu = hostMenus
 
         let hosting = submenu(in: main, title: "Hosting")
         hosting.addItem(withTitle: "Remote Access", action: #selector(AppDelegate.toggleRemoteAccess(_:)), keyEquivalent: "")

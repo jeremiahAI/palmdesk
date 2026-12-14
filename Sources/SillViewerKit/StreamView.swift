@@ -34,6 +34,9 @@ final class StreamView: NSView, NSTextInputClient {
     private var marked = NSAttributedString(string: "")
     private let banner = NSTextField(labelWithString: "")
     private var disconnectObserver: NSObjectProtocol?
+    /// A menu is open (the host's menus, Sill's own bar): Capture Keyboard lets its keys go to the menu.
+    private var menuTracking = false
+    private var menuObservers: [NSObjectProtocol] = []
     private var closeObserver: NSObjectProtocol?
     private var focusObserver: NSObjectProtocol?
     private var flushObserver: NSObjectProtocol?
@@ -112,8 +115,17 @@ final class StreamView: NSView, NSTextInputClient {
                 wait: KeyframeRecovery.answerWait(worstRttMs: self.client.state.stats?.rttMaxMs)) { self.client.requestKeyframe() }
         }
         disconnectObserver = NotificationCenter.default.addObserver(forName: Self.willDisconnect,object: client,queue: .main) { [weak self] _ in self?.stop() }
+        for (name, tracking) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
+            menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.menuTracking != tracking else { return }
+                    self.menuTracking = tracking
+                    if tracking { self.releaseKeys() }
+                }
+            })
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown,.keyUp,.flagsChanged]) { [weak self] event in
-            guard let self, self.window?.isKeyWindow == true, self.tap == nil else { return event }
+            guard let self, self.window?.isKeyWindow == true, self.tap == nil, !self.menuTracking else { return event }
             // AppKit never delivers keyUp while Command is held, so the host would keep repeating the key.
             if !self.captureWanted {
                 guard event.type == .keyUp, event.modifierFlags.contains(.command), self.window?.firstResponder === self else { return event }
@@ -147,6 +159,7 @@ final class StreamView: NSView, NSTextInputClient {
         captureWanted = false
         releaseKeys(); removeTap(); recoveryTimer?.invalidate(); recoveryTimer = nil
         if let disconnectObserver { NotificationCenter.default.removeObserver(disconnectObserver) }; disconnectObserver = nil
+        menuObservers.forEach(NotificationCenter.default.removeObserver); menuObservers = []
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }; closeObserver = nil
         if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) }; focusObserver = nil
         if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil
@@ -349,7 +362,7 @@ final class StreamView: NSView, NSTextInputClient {
                 if let tap = view.tap { CGEvent.tapEnable(tap: tap,enable: true) }
                 return Unmanaged.passUnretained(event)
             }
-            guard view.captureWanted, view.window?.isKeyWindow == true else { return Unmanaged.passUnretained(event) }
+            guard view.captureWanted, !view.menuTracking, view.window?.isKeyWindow == true else { return Unmanaged.passUnretained(event) }
             if let native = NSEvent(cgEvent: event) { view.keyboard(native) }
             return nil
         },userInfo: Unmanaged.passUnretained(self).toOpaque())

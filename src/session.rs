@@ -1626,6 +1626,12 @@ async fn run_session<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + S
                     }
                 },
                 _=upkeep.tick()=>{
+                    // A Disconnect between this session's registration and its subscribing to `closing` set no change it saw.
+                    if host.dismissed(id) {
+                        queue_control(&control, disconnected_message(&host.name)?).await?;
+                        tracing::info!(session=id, reason="disconnected", "session closing");
+                        return Ok::<_,anyhow::Error>(());
+                    }
                     let revoked=!host.identity.lock().unwrap().paired(&fp);
                     if revoked || host.shutdown.load(Ordering::Acquire) {
                         queue_control(&control, goodbye_message(revoked)?).await?;

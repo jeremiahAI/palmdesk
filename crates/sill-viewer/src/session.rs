@@ -711,7 +711,9 @@ where
             },
             _=second.tick()=>{
                 let (age,max_age)=sample(&mut ages);let (round,max_round)=sample(&mut rtts);if max_round>=0{rtt.store(max_round as u64,Ordering::Relaxed);}
-                let stats=serde_json::json!({"fps":second_frames,"frameAgeMs":age,"frameAgeMaxMs":max_age,"rttMs":round,"rttMaxMs":max_round,"device":crate::identity::computer_name()});second_frames=0;
+                let mut stats=serde_json::json!({"fps":second_frames,"frameAgeMs":age,"frameAgeMaxMs":max_age,"rttMs":round,"rttMaxMs":max_round,"device":crate::identity::computer_name()});second_frames=0;
+                // Test only: report recording as an iPhone does while it records, to check a host's notice.
+                if std::env::var_os("SILL_TEST_RECORDING").is_some(){stats["recording"]=true.into();}
                 send(&tx,Message::json(kind::CLIENT_STATS,&stats)?).await?;
                 if let Some(ui)=interactive.as_mut(){
                     ui.observer.event(Event::Stats(LiveStats {

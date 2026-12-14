@@ -104,7 +104,7 @@ impl App {
         }
         let delta = (w.0 >> 16) as i16 as f64;
         let at = [point.x as f64, point.y as f64];
-        if w.0 & MK_CONTROL != 0 && msg == WM_MOUSEWHEEL {
+        if w.0 & MK_CONTROL != 0 && msg == WM_MOUSEWHEEL && !self.pinch_goes_to_host() {
             if self.change_zoom(true, |z, fit, view| z.wheel(delta, at, fit, view)) {
                 // An edge can stop the point under the pointer from staying there.
                 self.zoom_moved_under_pointer();

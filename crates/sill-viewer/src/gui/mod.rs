@@ -2588,6 +2588,10 @@ impl App {
             PINCH_HOST => {
                 self.gesture_cancel();
                 self.pinch_on_host = !self.pinch_on_host;
+                // One pinch at a time: the host's zoom starts from this viewer's whole picture.
+                if self.pinch_on_host {
+                    self.zoom_reset();
+                }
                 self.menu_checks();
             }
             302 | 303

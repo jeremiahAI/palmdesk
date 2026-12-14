@@ -35,7 +35,7 @@ From the repository root in PowerShell:
 .\target\release\sill-windows.exe run --pair
 ```
 
-Run in the logged-in Windows desktop session. Enter the displayed 12-digit pairing code and host address in the Android or iOS client, or use the printed `sill://pair` link. For example, `100.101.102.103:7455` illustrates a Tailscale endpoint; use your own PC's address. Pairing expires after five minutes or one successful pairing. Allow inbound TCP 7455 in the firewall.
+Run in the logged-in Windows desktop session. Enter the displayed 12-digit pairing code and host address in the Android or iOS client, or use the printed `sill://pair` link. For example, `100.101.102.103:7455` illustrates a Tailscale endpoint; use your own PC's address. Pairing expires after five minutes or one successful pairing. Allow inbound TCP 7455 in the firewall (the installer does this, and moves the rule when you choose another port in Settings › Remote Access).
 
 For virtual display and secure-desktop support, follow [installation, upgrade and removal instructions](docs/INSTALL.md). Installation requires elevated PowerShell; run the installed host unelevated. Run only one host listener at a time. Identity and settings are stored under `%LOCALAPPDATA%\SillWindows`.
 

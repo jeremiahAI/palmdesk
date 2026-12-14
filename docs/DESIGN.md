@@ -88,10 +88,10 @@ stream with PARAMETER_SETS + a keyframe.
 | Window resize (`WindowSizer`, `Viewport`) | `SetWindowPos` so the window's client area is `viewport / scale` DIPs at its monitor's DPI (`GetDpiForWindow`); restore the original rect on source change or disconnect. Process is Per-Monitor-V2 DPI aware | snapping, maximized windows |
 | Input (`InputInjector`, `KeyStrokes`, `TypedText`, CGEvent) | `SetForegroundWindow` on the streamed window, then `SendInput`: absolute mouse in virtual-desktop coordinates, wheel/hwheel (accumulate fractions of 120), Unicode text with `KEYEVENTF_UNICODE`, HID usage → VK/scan code table, Cmd mapped to Ctrl | touch injection, gestures |
 | Identity in Keychain (`HostIdentity`, `KeychainIdentityStore`) | P-256 key + cert + recognition key + paired devices in `%LOCALAPPDATA%\SillWindows\`, secrets sealed with DPAPI (`CryptProtectData`, current user) | cert store |
-| Remote door, pairing window (`RemoteServer`, `Door`, `PairingWindow`) | one tokio listener on 7455; pairing code printed in the console and shown in a small message window, opened by `sill-windows pair` | tray UI |
+| Remote door, pairing window (`RemoteServer`, `Door`, `PairingWindow`) | one tokio listener on the chosen port (7455 by default; Settings › Remote Access), judged by where each connection comes from: home always, Tailscale with Remote access, the internet with internet access too. Pairing code printed in the console and shown in a small message window, opened by `sill-windows pair` | tray UI |
 | Bonjour home door (`StreamServer`) | left out: pair by typing a Tailscale address (example: `100.101.102.103`) | mDNS `_sill._tcp` with `p=1`, `r=` tag |
 | Menu bar app | console app started in the logged-in session | tray app (`Shell_NotifyIcon`) |
-| Firewall (`FirewallCheck`, `FirewallRule`) | one inbound rule for TCP 7455, made once by hand | installer |
+| Firewall (`FirewallCheck`, `FirewallRule`) | one inbound rule for the chosen TCP port, made by the installer and moved by the service when the port changes | installer |
 | Audio (`AudioCapture`, `AudioEncoder`) | left out | WASAPI per-process loopback (Windows build 20348+), AAC-ELD |
 | Clipboard (`HostClipboard`) | left out | |
 | Mac menus (`MenuMirror`, `MenuReader`) | left out of stage 1 | window menus via `GetMenu` and UI Automation (stage 2) |

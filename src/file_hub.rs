@@ -47,10 +47,23 @@ pub type Output = tokio::sync::mpsc::Sender<Message>;
 
 enum Event {
     Config(Config),
-    Join { session: usize, name: String, takes_files: bool, output: Output },
+    Join {
+        session: usize,
+        name: String,
+        takes_files: bool,
+        output: Output,
+    },
     Leave(usize),
-    Message { session: usize, msg: Message, arrived: Reading },
-    Picked { session: usize, transfer: u32, paths: Option<Vec<PathBuf>> },
+    Message {
+        session: usize,
+        msg: Message,
+        arrived: Reading,
+    },
+    Picked {
+        session: usize,
+        transfer: u32,
+        paths: Option<Vec<PathBuf>>,
+    },
     Quit(mpsc::SyncSender<()>),
 }
 
@@ -75,7 +88,12 @@ impl Hub {
     }
     /// A session's hello came: its name, and whether it takes files from this PC.
     pub fn join(&self, session: usize, name: String, takes_files: bool, output: Output) {
-        let _ = self.tx.send(Event::Join { session, name, takes_files, output });
+        let _ = self.tx.send(Event::Join {
+            session,
+            name,
+            takes_files,
+            output,
+        });
     }
     pub fn leave(&self, session: usize) {
         let _ = self.tx.send(Event::Leave(session));
@@ -83,7 +101,11 @@ impl Hub {
     /// Kind 34 or 49 from a session. Waits (without blocking the runtime) while the hub is behind, so a
     /// device's bytes never pile up in memory.
     pub async fn deliver(&self, session: usize, msg: Message, arrived: Reading) {
-        let mut event = Event::Message { session, msg, arrived };
+        let mut event = Event::Message {
+            session,
+            msg,
+            arrived,
+        };
         loop {
             match self.tx.try_send(event) {
                 Ok(()) | Err(mpsc::TrySendError::Disconnected(_)) => return,
@@ -96,7 +118,11 @@ impl Hub {
     }
     /// The Open dialog closed: the files chosen, or `None`.
     pub fn picked(&self, session: usize, transfer: u32, paths: Option<Vec<PathBuf>>) {
-        let _ = self.tx.send(Event::Picked { session, transfer, paths });
+        let _ = self.tx.send(Event::Picked {
+            session,
+            transfer,
+            paths,
+        });
     }
     /// Every transfer stops and every partial goes; waits a second at most.
     pub fn quit(&self) {
@@ -120,15 +146,27 @@ const PARTIAL_PREFIX: &str = ".sill-";
 const PARTIAL_SUFFIX: &str = ".partial";
 
 fn open_staging(folder: &Path, transfer: u32, file: u32) -> std::io::Result<Staging> {
-    let path = folder.join(format!("{PARTIAL_PREFIX}{transfer:08x}-{file:08x}{PARTIAL_SUFFIX}"));
+    let path = folder.join(format!(
+        "{PARTIAL_PREFIX}{transfer:08x}-{file:08x}{PARTIAL_SUFFIX}"
+    ));
     let _ = std::fs::remove_file(&path);
-    let file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
-    Ok(Staging { path, file, hash: Sha256::new(), written: 0 })
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+    Ok(Staging {
+        path,
+        file,
+        hash: Sha256::new(),
+        written: 0,
+    })
 }
 
 /// Partial files a crash or a quit left behind in `folder`.
 fn clean_leftovers(folder: &Path) -> usize {
-    let Ok(entries) = std::fs::read_dir(folder) else { return 0 };
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return 0;
+    };
     entries
         .flatten()
         .filter(|e| {
@@ -141,8 +179,14 @@ fn clean_leftovers(folder: &Path) -> usize {
 
 /// Checks a whole file and moves it into place under a free name, never over another file.
 fn keep(s: Staging, size: u64, sha256: &str, name: &str, folder: &Path) -> Finish {
-    let Staging { path, mut file, hash, written } = s;
-    let whole = file.flush().is_ok() && written == size && file.metadata().is_ok_and(|m| m.len() == size);
+    let Staging {
+        path,
+        mut file,
+        hash,
+        written,
+    } = s;
+    let whole =
+        file.flush().is_ok() && written == size && file.metadata().is_ok_and(|m| m.len() == size);
     if !whole || files::sha256_text(&hash.finalize()) != sha256 {
         drop(file);
         let _ = std::fs::remove_file(&path);
@@ -152,7 +196,9 @@ fn keep(s: Staging, size: u64, sha256: &str, name: &str, folder: &Path) -> Finis
     drop(file);
     mark_from_another_computer(&path);
     for _ in 0..8 {
-        let Some(free) = files::names::unique(name, |n| folder.join(n).exists()) else { break };
+        let Some(free) = files::names::unique(name, |n| folder.join(n).exists()) else {
+            break;
+        };
         match move_new(&path, &folder.join(&free)) {
             Ok(()) => return Finish::Kept(free),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -184,7 +230,14 @@ fn move_new(from: &Path, to: &Path) -> std::io::Result<()> {
     {
         use windows::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
         use windows::core::HSTRING;
-        unsafe { MoveFileExW(&HSTRING::from(from), &HSTRING::from(to), MOVEFILE_WRITE_THROUGH) }.map_err(|e| {
+        unsafe {
+            MoveFileExW(
+                &HSTRING::from(from),
+                &HSTRING::from(to),
+                MOVEFILE_WRITE_THROUGH,
+            )
+        }
+        .map_err(|e| {
             let code = (e.code().0 & 0xffff) as i32;
             if code == 80 || code == 183 {
                 std::io::Error::from(std::io::ErrorKind::AlreadyExists)
@@ -218,11 +271,16 @@ pub fn free_space(folder: &Path) -> Option<u64> {
 
 /// A folder the person may choose: it can be made, it is a real folder (not a link), and Sill can write in it.
 pub fn check_folder(folder: &Path) -> anyhow::Result<()> {
-    std::fs::create_dir_all(folder).map_err(|e| anyhow::anyhow!("Sill can't make that folder ({e})"))?;
+    std::fs::create_dir_all(folder)
+        .map_err(|e| anyhow::anyhow!("Sill can't make that folder ({e})"))?;
     let meta = std::fs::symlink_metadata(folder)?;
-    anyhow::ensure!(meta.is_dir() && !meta.file_type().is_symlink(), "Choose a folder, not a shortcut or link");
+    anyhow::ensure!(
+        meta.is_dir() && !meta.file_type().is_symlink(),
+        "Choose a folder, not a shortcut or link"
+    );
     let probe = folder.join(format!("{PARTIAL_PREFIX}probe{PARTIAL_SUFFIX}"));
-    std::fs::write(&probe, b"").map_err(|_| anyhow::anyhow!("Sill can't save files in that folder"))?;
+    std::fs::write(&probe, b"")
+        .map_err(|_| anyhow::anyhow!("Sill can't save files in that folder"))?;
     let _ = std::fs::remove_file(probe);
     Ok(())
 }
@@ -257,7 +315,10 @@ pub fn place(folder: &Path) -> String {
     if folder == default_folder() {
         return "Downloads \u{203a} Sill".into();
     }
-    folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.display().to_string())
+    folder
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| folder.display().to_string())
 }
 
 // MARK: The thread
@@ -357,7 +418,9 @@ impl State {
         !self.incoming.is_empty() || !self.outgoing.is_empty() || self.pick.is_some()
     }
     fn name(&self, session: usize) -> String {
-        self.peers.get(&session).map_or_else(|| "a device".into(), |p| p.name.clone())
+        self.peers
+            .get(&session)
+            .map_or_else(|| "a device".into(), |p| p.name.clone())
     }
 
     // MARK: Sending to a session
@@ -388,10 +451,22 @@ impl State {
                     self.stop_all(Reason::Off, true);
                 }
             }
-            Event::Join { session, name, takes_files, output } => {
+            Event::Join {
+                session,
+                name,
+                takes_files,
+                output,
+            } => {
                 self.peers.insert(
                     session,
-                    Peer { name, takes_files, output, queue: VecDeque::new(), arrivals: vec![], pick_closed: None },
+                    Peer {
+                        name,
+                        takes_files,
+                        output,
+                        queue: VecDeque::new(),
+                        arrivals: vec![],
+                        pick_closed: None,
+                    },
                 );
             }
             Event::Leave(session) => {
@@ -401,9 +476,21 @@ impl State {
                 }
                 self.peers.remove(&session);
             }
-            Event::Message { session, msg, arrived } => self.message(session, msg, arrived),
-            Event::Picked { session, transfer, paths } => {
-                if !self.pick.as_ref().is_some_and(|p| p.session == session && p.transfer == transfer) {
+            Event::Message {
+                session,
+                msg,
+                arrived,
+            } => self.message(session, msg, arrived),
+            Event::Picked {
+                session,
+                transfer,
+                paths,
+            } => {
+                if !self
+                    .pick
+                    .as_ref()
+                    .is_some_and(|p| p.session == session && p.transfer == transfer)
+                {
                     return;
                 }
                 self.pick = None;
@@ -424,19 +511,36 @@ impl State {
         let now = self.now();
         let refused = files::lock_refuses(arrived, self.env.reading());
         if msg.kind == files::FILE_CHUNK {
-            let Some(part) = files::chunk::unpack(&msg.payload) else { return };
-            let Some(i) = self.incoming.get_mut(&session).filter(|i| i.rx.takes_parts()) else { return };
+            let Some(part) = files::chunk::unpack(&msg.payload) else {
+                return;
+            };
+            let Some(i) = self
+                .incoming
+                .get_mut(&session)
+                .filter(|i| i.rx.takes_parts())
+            else {
+                return;
+            };
             if refused {
                 return self.stop(session, Reason::Locked, true);
             }
-            let actions = i.rx.part(part.id, part.total, part.offset, part.bytes.len(), now);
+            let actions =
+                i.rx.part(part.id, part.total, part.offset, part.bytes.len(), now);
             return self.receive(session, actions, part.bytes);
         }
-        let Some(t) = Transfer::parse(&msg.payload) else { return };
+        let Some(t) = Transfer::parse(&msg.payload) else {
+            return;
+        };
         match t.known_op() {
             Some(files::Op::Offer) => self.offer_from(session, &t, refused, now),
             Some(files::Op::End) => {
-                let Some(i) = self.incoming.get_mut(&session).filter(|i| Some(i.rx.transfer) == t.transfer) else { return };
+                let Some(i) = self
+                    .incoming
+                    .get_mut(&session)
+                    .filter(|i| Some(i.rx.transfer) == t.transfer)
+                else {
+                    return;
+                };
                 if refused {
                     return self.stop(session, Reason::Locked, true);
                 }
@@ -444,18 +548,36 @@ impl State {
                 self.receive(session, actions, &[]);
             }
             Some(files::Op::Cancel) => {
-                if let Some(i) = self.incoming.get_mut(&session).filter(|i| Some(i.rx.transfer) == t.transfer) {
+                if let Some(i) = self
+                    .incoming
+                    .get_mut(&session)
+                    .filter(|i| Some(i.rx.transfer) == t.transfer)
+                {
                     let actions = i.rx.peer_cancelled(t.reason.as_deref());
                     self.receive(session, actions, &[]);
-                } else if let Some(o) = self.outgoing.get_mut(&session).filter(|o| Some(o.tx.transfer) == t.transfer) {
+                } else if let Some(o) = self
+                    .outgoing
+                    .get_mut(&session)
+                    .filter(|o| Some(o.tx.transfer) == t.transfer)
+                {
                     let actions = o.tx.peer_cancelled(t.reason.as_deref());
                     self.sent(session, actions);
-                } else if self.pick.as_ref().is_some_and(|p| p.session == session && Some(p.transfer) == t.transfer) {
+                } else if self
+                    .pick
+                    .as_ref()
+                    .is_some_and(|p| p.session == session && Some(p.transfer) == t.transfer)
+                {
                     self.close_pick(Reason::Cancelled, false);
                 }
             }
             Some(files::Op::Answer | files::Op::Ack | files::Op::Done) => {
-                let Some(o) = self.outgoing.get_mut(&session).filter(|o| Some(o.tx.transfer) == t.transfer) else { return };
+                let Some(o) = self
+                    .outgoing
+                    .get_mut(&session)
+                    .filter(|o| Some(o.tx.transfer) == t.transfer)
+                else {
+                    return;
+                };
                 if refused {
                     return self.stop(session, Reason::Locked, true);
                 }
@@ -476,7 +598,9 @@ impl State {
 
     fn offer_from(&mut self, session: usize, t: &Transfer, locked: bool, now: f64) {
         let Some(transfer) = t.transfer else { return };
-        let Some(peer) = self.peers.get_mut(&session) else { return };
+        let Some(peer) = self.peers.get_mut(&session) else {
+            return;
+        };
         let (rate, kept) = files::admits(&peer.arrivals, now);
         peer.arrivals = kept;
         let device = peer.name.clone();
@@ -507,16 +631,31 @@ impl State {
                 tracing::info!("files: deleted {gone} partial file(s) an earlier transfer left");
             }
         }
-        tracing::info!("files: {device} offers {} ({})", files::count(o.files.len()), files::size(o.total));
+        tracing::info!(
+            "files: {device} offers {} ({})",
+            files::count(o.files.len()),
+            files::size(o.total)
+        );
         let rx = files::Receiver::new(&o, self.config.place.clone(), now);
-        self.incoming.insert(session, Incoming { rx, folder, staging: None, started: now });
+        self.incoming.insert(
+            session,
+            Incoming {
+                rx,
+                folder,
+                staging: None,
+                started: now,
+            },
+        );
         let actions = self.incoming.get_mut(&session).unwrap().rx.accept(now);
         self.receive(session, actions, &[]);
     }
 
     fn refuse(&mut self, session: usize, transfer: u32, why: Reason, device: &str) {
         self.send(session, &Transfer::refused(transfer, why));
-        tracing::info!("files: refused an offer from {device} ({})", Reason::words(why.wire()));
+        tracing::info!(
+            "files: refused an offer from {device} ({})",
+            Reason::words(why.wire())
+        );
         if why != Reason::Rate {
             self.env.activity(crate::activity::Entry::files(
                 false,
@@ -529,7 +668,9 @@ impl State {
     /// The receiver's actions, in order. A write or finish that fails stops the transfer with its reason.
     fn receive(&mut self, session: usize, actions: Vec<RecvAction>, bytes: &[u8]) {
         for a in actions {
-            let Some(i) = self.incoming.get_mut(&session) else { return };
+            let Some(i) = self.incoming.get_mut(&session) else {
+                return;
+            };
             match a {
                 RecvAction::Send(t) => self.send(session, &t),
                 RecvAction::Open(file) => match open_staging(&i.folder, i.rx.transfer, file) {
@@ -537,7 +678,9 @@ impl State {
                     Err(e) => return self.write_failed(session, e),
                 },
                 RecvAction::Write(_) => {
-                    let Some(s) = i.staging.as_mut() else { return self.write_failed(session, std::io::Error::other("no staging file")) };
+                    let Some(s) = i.staging.as_mut() else {
+                        return self.write_failed(session, std::io::Error::other("no staging file"));
+                    };
                     if let Err(e) = s.file.write_all(bytes) {
                         return self.write_failed(session, e);
                     }
@@ -545,11 +688,20 @@ impl State {
                     s.written += bytes.len() as u64;
                 }
                 RecvAction::Finish(file, sha) => {
-                    let Some(s) = i.staging.take() else { return self.write_failed(session, std::io::Error::other("no staging file")) };
-                    let Some(entry) = i.rx.files.iter().find(|f| f.id == file) else { return };
+                    let Some(s) = i.staging.take() else {
+                        return self.write_failed(session, std::io::Error::other("no staging file"));
+                    };
+                    let Some(entry) = i.rx.files.iter().find(|f| f.id == file) else {
+                        return;
+                    };
                     let result = keep(s, entry.size, &sha, &entry.name, &i.folder);
                     let now = self.now();
-                    let next = self.incoming.get_mut(&session).unwrap().rx.finished(file, result, now);
+                    let next = self
+                        .incoming
+                        .get_mut(&session)
+                        .unwrap()
+                        .rx
+                        .finished(file, result, now);
                     return self.receive(session, next, &[]);
                 }
                 RecvAction::DeletePartials => {
@@ -562,7 +714,12 @@ impl State {
                     let i = self.incoming.remove(&session).unwrap();
                     let device = self.name(session);
                     let (n, bytes) = (names.len(), i.rx.total_bytes());
-                    tracing::info!("files: saved {} ({}) from {device} in {:.1} s", files::count(n), files::size(bytes), self.now() - i.started);
+                    tracing::info!(
+                        "files: saved {} ({}) from {device} in {:.1} s",
+                        files::count(n),
+                        files::size(bytes),
+                        self.now() - i.started
+                    );
                     self.env.activity(crate::activity::Entry::files(
                         true,
                         format!("Received {} from {device}", files::count(n)),
@@ -583,8 +740,15 @@ impl State {
     }
 
     fn write_failed(&mut self, session: usize, e: std::io::Error) {
-        let reason = if is_disk_full(&e) { Reason::NoRoom } else { Reason::CantSave };
-        tracing::warn!("files: could not save a file from {} ({e})", self.name(session));
+        let reason = if is_disk_full(&e) {
+            Reason::NoRoom
+        } else {
+            Reason::CantSave
+        };
+        tracing::warn!(
+            "files: could not save a file from {} ({e})",
+            self.name(session)
+        );
         if let Some(i) = self.incoming.get_mut(&session) {
             let actions = i.rx.stop(reason, true);
             self.receive(session, actions, &[]);
@@ -593,14 +757,25 @@ impl State {
 
     fn stopped(&mut self, device: &str, reason: &str, by_peer: bool, to_device: bool, kept: usize) {
         let words = Reason::words(reason);
-        tracing::info!("files: the transfer {} {device} stopped ({words}{})", if to_device { "to" } else { "from" }, if by_peer { ", by the device" } else { "" });
-        let title = if to_device { format!("Sending to {device} stopped") } else { format!("Files from {device} stopped") };
+        tracing::info!(
+            "files: the transfer {} {device} stopped ({words}{})",
+            if to_device { "to" } else { "from" },
+            if by_peer { ", by the device" } else { "" }
+        );
+        let title = if to_device {
+            format!("Sending to {device} stopped")
+        } else {
+            format!("Files from {device} stopped")
+        };
         let mut detail = capitalized(words);
         if kept > 0 {
             detail.push_str(&format!(" \u{b7} {} kept", files::count(kept)));
         }
-        let ok = reason == Reason::Cancelled.wire() || reason == Reason::Declined.wire() || reason == Reason::NothingChosen.wire();
-        self.env.activity(crate::activity::Entry::files(ok, title, detail));
+        let ok = reason == Reason::Cancelled.wire()
+            || reason == Reason::Declined.wire()
+            || reason == Reason::NothingChosen.wire();
+        self.env
+            .activity(crate::activity::Entry::files(ok, title, detail));
     }
 
     /// Both directions of one session stop.
@@ -615,7 +790,12 @@ impl State {
         }
     }
     fn stop_all(&mut self, reason: Reason, tell_peer: bool) {
-        let sessions: HashSet<usize> = self.incoming.keys().chain(self.outgoing.keys()).copied().collect();
+        let sessions: HashSet<usize> = self
+            .incoming
+            .keys()
+            .chain(self.outgoing.keys())
+            .copied()
+            .collect();
         for s in sessions {
             self.stop(s, reason, tell_peer);
         }
@@ -628,7 +808,9 @@ impl State {
 
     fn pick_from(&mut self, session: usize, t: &Transfer, locked: bool, now: f64) {
         let Some(transfer) = t.transfer else { return };
-        let Some(peer) = self.peers.get_mut(&session) else { return };
+        let Some(peer) = self.peers.get_mut(&session) else {
+            return;
+        };
         let (rate, kept) = files::admits(&peer.arrivals, now);
         peer.arrivals = kept;
         let (takes, closed, device) = (peer.takes_files, peer.pick_closed, peer.name.clone());
@@ -646,14 +828,22 @@ impl State {
             why = Some(Reason::Rate);
         }
         if let Some(why) = why {
-            tracing::info!("files: {device}'s request for files refused ({})", Reason::words(why.wire()));
+            tracing::info!(
+                "files: {device}'s request for files refused ({})",
+                Reason::words(why.wire())
+            );
             return self.send(session, &Transfer::cancel(transfer, why));
         }
         tracing::info!("files: {device} asked for files from this PC");
-        self.pick = Some(Pick { session, transfer, at: now });
+        self.pick = Some(Pick {
+            session,
+            transfer,
+            at: now,
+        });
         let folder = self.config.folder.clone();
         let _ = std::fs::create_dir_all(&folder);
-        self.env.pick(self.me.clone(), session, transfer, &device, &folder);
+        self.env
+            .pick(self.me.clone(), session, transfer, &device, &folder);
     }
 
     fn close_pick(&mut self, reason: Reason, tell_peer: bool) {
@@ -675,10 +865,19 @@ impl State {
         let takes = self.peers.get(&session).is_some_and(|p| p.takes_files);
         let locked = files::lock_refuses(Reading::Unlocked, self.env.reading());
         let refuse = |s: &mut Self, why: Reason| {
-            tracing::info!("files: nothing offered to {device} ({})", Reason::words(why.wire()));
+            tracing::info!(
+                "files: nothing offered to {device} ({})",
+                Reason::words(why.wire())
+            );
             s.send(session, &Transfer::cancel(transfer, why));
         };
-        if let Some(why) = files::host_offers(takes, self.env.paired(session), locked, self.config.share, self.outgoing.contains_key(&session)) {
+        if let Some(why) = files::host_offers(
+            takes,
+            self.env.paired(session),
+            locked,
+            self.config.share,
+            self.outgoing.contains_key(&session),
+        ) {
             return refuse(self, why);
         }
         let mut sizes = vec![];
@@ -704,7 +903,11 @@ impl State {
             .zip(ids.into_iter().zip(sizes))
             .map(|(p, (id, size))| files::File {
                 id,
-                name: files::names::clean(&p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+                name: files::names::clean(
+                    &p.file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                ),
                 size,
                 kind: None,
             })
@@ -713,9 +916,22 @@ impl State {
         if offer.payload().is_none() {
             return refuse(self, Reason::TooMany);
         }
-        tracing::info!("files: offering {} ({}) to {device}", files::count(list.len()), files::size(total));
+        tracing::info!(
+            "files: offering {} ({}) to {device}",
+            files::count(list.len()),
+            files::size(total)
+        );
         let tx = files::Sender::new(transfer, list.iter().map(|f| (f.id, f.size)).collect(), now);
-        self.outgoing.insert(session, Outgoing { tx, paths, reading: None, hash: Sha256::new(), started: now });
+        self.outgoing.insert(
+            session,
+            Outgoing {
+                tx,
+                paths,
+                reading: None,
+                hash: Sha256::new(),
+                started: now,
+            },
+        );
         self.send(session, &offer);
     }
 
@@ -725,8 +941,12 @@ impl State {
             if self.peers.get(&session).is_none_or(|p| !p.queue.is_empty()) {
                 return;
             }
-            let Some(o) = self.outgoing.get_mut(&session) else { return };
-            let Some(action) = o.tx.next(files::SEND_WINDOW, files::CHUNK_BYTES) else { return };
+            let Some(o) = self.outgoing.get_mut(&session) else {
+                return;
+            };
+            let Some(action) = o.tx.next(files::SEND_WINDOW, files::CHUNK_BYTES) else {
+                return;
+            };
             match action {
                 SendAction::Part(file, offset, count) => {
                     let Some(bytes) = read_part(o, file, offset, count) else {
@@ -734,7 +954,13 @@ impl State {
                         return self.sent(session, actions);
                     };
                     let total = o.tx.files.iter().find(|f| f.0 == file).map_or(0, |f| f.1);
-                    self.push(session, Message::new(files::FILE_CHUNK, files::chunk::pack(file, total, offset, &bytes)));
+                    self.push(
+                        session,
+                        Message::new(
+                            files::FILE_CHUNK,
+                            files::chunk::pack(file, total, offset, &bytes),
+                        ),
+                    );
                 }
                 SendAction::End(file) => {
                     let digest = std::mem::take(&mut o.hash).finalize();
@@ -753,10 +979,17 @@ impl State {
                 SendAction::Send(t) => self.send(session, &t),
                 SendAction::Part(..) | SendAction::End(_) => {}
                 SendAction::Completed => {
-                    let Some(o) = self.outgoing.remove(&session) else { return };
+                    let Some(o) = self.outgoing.remove(&session) else {
+                        return;
+                    };
                     let device = self.name(session);
                     let (n, bytes) = (o.tx.files.len(), o.tx.total_bytes());
-                    tracing::info!("files: sent {} ({}) to {device} in {:.1} s", files::count(n), files::size(bytes), self.now() - o.started);
+                    tracing::info!(
+                        "files: sent {} ({}) to {device} in {:.1} s",
+                        files::count(n),
+                        files::size(bytes),
+                        self.now() - o.started
+                    );
                     self.env.activity(crate::activity::Entry::files(
                         true,
                         format!("Sent {} to {device}", files::count(n)),
@@ -778,7 +1011,12 @@ impl State {
 
     fn tick(&mut self) {
         let now = self.now();
-        let sessions: HashSet<usize> = self.incoming.keys().chain(self.outgoing.keys()).copied().collect();
+        let sessions: HashSet<usize> = self
+            .incoming
+            .keys()
+            .chain(self.outgoing.keys())
+            .copied()
+            .collect();
         for s in sessions {
             if !self.env.paired(s) {
                 self.stop(s, Reason::NotPaired, true);
@@ -793,7 +1031,11 @@ impl State {
                 self.sent(s, actions);
             }
         }
-        if self.pick.as_ref().is_some_and(|p| now - p.at >= files::PANEL_LIMIT) {
+        if self
+            .pick
+            .as_ref()
+            .is_some_and(|p| now - p.at >= files::PANEL_LIMIT)
+        {
             self.close_pick(Reason::NothingChosen, true);
         }
     }
@@ -839,7 +1081,9 @@ fn is_disk_full(e: &std::io::Error) -> bool {
 
 fn capitalized(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 // MARK: The Open dialog
@@ -854,12 +1098,17 @@ pub fn open_dialog(title: &str, folder: &Path) -> Option<Vec<PathBuf>> {
     use windows::core::HSTRING;
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let options = dialog.GetOptions().ok()?;
-        dialog.SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM).ok()?;
+        dialog
+            .SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)
+            .ok()?;
         let _ = dialog.SetTitle(&HSTRING::from(title));
         let _ = dialog.SetOkButtonLabel(&HSTRING::from("Send"));
-        if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(folder), None) {
+        if let Ok(item) =
+            SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(folder), None)
+        {
             let _ = dialog.SetFolder(&item);
         }
         dialog.Show(None).ok()?;
@@ -897,7 +1146,11 @@ impl Config {
     /// The hub's view of Settings › General.
     pub fn from_settings(settings: &crate::launch::AppSettings) -> Self {
         let folder = settings.files_folder.clone().unwrap_or_else(default_folder);
-        Self { share: settings.share_files, place: place(&folder), folder }
+        Self {
+            share: settings.share_files,
+            place: place(&folder),
+            folder,
+        }
     }
 }
 
@@ -911,10 +1164,14 @@ struct HostEnv {
 impl Env for HostEnv {
     fn reading(&self) -> Reading {
         // A host that has gone reads as off the console: nothing goes through.
-        self.host.upgrade().map_or(Reading::OffConsole, |h| h.lock_snapshot().reading)
+        self.host
+            .upgrade()
+            .map_or(Reading::OffConsole, |h| h.lock_snapshot().reading)
     }
     fn paired(&self, session: usize) -> bool {
-        self.host.upgrade().is_some_and(|h| h.session_paired(session))
+        self.host
+            .upgrade()
+            .is_some_and(|h| h.session_paired(session))
     }
     fn free_space(&self, folder: &Path) -> Option<u64> {
         free_space(folder)
@@ -955,9 +1212,14 @@ impl Env for HostEnv {
 pub fn start_for(host: &std::sync::Arc<crate::session::Host>) -> std::thread::JoinHandle<()> {
     let directory = host.identity.lock().unwrap().directory.clone();
     let settings = crate::launch::AppSettings::load(&directory);
-    let env = HostEnv { host: std::sync::Arc::downgrade(host), directory, titles: Default::default() };
+    let env = HostEnv {
+        host: std::sync::Arc::downgrade(host),
+        directory,
+        titles: Default::default(),
+    };
     let config = Config::from_settings(&settings);
-    host.files_share.store(config.share, std::sync::atomic::Ordering::Release);
+    host.files_share
+        .store(config.share, std::sync::atomic::Ordering::Release);
     let (hub, worker) = Hub::start(env, config);
     let _ = host.files.set(hub);
     host.catalog.send_modify(|_| {});
@@ -967,7 +1229,8 @@ pub fn start_for(host: &std::sync::Arc<crate::session::Host>) -> std::thread::Jo
 /// A change in Settings › General: the hub follows it and devices hear of it in the next list.
 pub fn apply(host: &crate::session::Host, settings: &crate::launch::AppSettings) {
     let config = Config::from_settings(settings);
-    host.files_share.store(config.share, std::sync::atomic::Ordering::Release);
+    host.files_share
+        .store(config.share, std::sync::atomic::Ordering::Release);
     if let Some(hub) = host.files.get() {
         hub.config(config);
     }
@@ -1010,20 +1273,45 @@ mod tests {
     fn rig() -> Rig {
         let dir = tempfile::tempdir().unwrap();
         let env = Fake::default();
-        let (hub, _) = Hub::start(env.clone(), Config { share: true, folder: dir.path().join("in"), place: "Downloads \u{203a} Sill".into() });
+        let (hub, _) = Hub::start(
+            env.clone(),
+            Config {
+                share: true,
+                folder: dir.path().join("in"),
+                place: "Downloads \u{203a} Sill".into(),
+            },
+        );
         let (tx, out) = tokio::sync::mpsc::channel(64);
         hub.join(1, "iPhone".into(), true, tx);
         Rig { hub, env, out, dir }
     }
     impl Rig {
         async fn send(&self, t: Transfer) {
-            self.hub.deliver(1, Message::new(files::FILE_TRANSFER, t.payload().unwrap()), Reading::Unlocked).await;
+            self.hub
+                .deliver(
+                    1,
+                    Message::new(files::FILE_TRANSFER, t.payload().unwrap()),
+                    Reading::Unlocked,
+                )
+                .await;
         }
         async fn part(&self, id: u32, total: u64, offset: u64, bytes: &[u8]) {
-            self.hub.deliver(1, Message::new(files::FILE_CHUNK, files::chunk::pack(id, total, offset, bytes)), Reading::Unlocked).await;
+            self.hub
+                .deliver(
+                    1,
+                    Message::new(
+                        files::FILE_CHUNK,
+                        files::chunk::pack(id, total, offset, bytes),
+                    ),
+                    Reading::Unlocked,
+                )
+                .await;
         }
         async fn next(&mut self) -> Message {
-            tokio::time::timeout(Duration::from_secs(5), self.out.recv()).await.expect("a message from the hub").unwrap()
+            tokio::time::timeout(Duration::from_secs(5), self.out.recv())
+                .await
+                .expect("a message from the hub")
+                .unwrap()
         }
         async fn next_transfer(&mut self) -> Transfer {
             let m = self.next().await;
@@ -1032,7 +1320,11 @@ mod tests {
         }
         fn kept(&self) -> Vec<String> {
             let mut names: Vec<String> = std::fs::read_dir(self.dir.path().join("in"))
-                .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+                .map(|d| {
+                    d.flatten()
+                        .map(|e| e.file_name().to_string_lossy().into_owned())
+                        .collect()
+                })
                 .unwrap_or_default();
             names.sort();
             names
@@ -1042,7 +1334,12 @@ mod tests {
         files::sha256_text(&Sha256::digest(bytes))
     }
     fn file(id: u32, name: &str, size: u64) -> files::File {
-        files::File { id, name: name.into(), size, kind: None }
+        files::File {
+            id,
+            name: name.into(),
+            size,
+            kind: None,
+        }
     }
 
     #[tokio::test]
@@ -1050,7 +1347,12 @@ mod tests {
         let mut r = rig();
         std::fs::create_dir_all(r.dir.path().join("in")).unwrap();
         std::fs::write(r.dir.path().join("in").join("photo.jpg"), b"already here").unwrap();
-        r.send(Transfer::offer(7, vec![file(1, "photo.jpg", 5), file(2, "../photo.jpg", 3)], false)).await;
+        r.send(Transfer::offer(
+            7,
+            vec![file(1, "photo.jpg", 5), file(2, "../photo.jpg", 3)],
+            false,
+        ))
+        .await;
         assert_eq!(r.next_transfer().await, Transfer::accepted(7));
         r.part(1, 5, 0, b"hel").await;
         assert_eq!(r.next_transfer().await, Transfer::ack(7, 1, 3));
@@ -1061,11 +1363,26 @@ mod tests {
         assert_eq!(r.next_transfer().await, Transfer::ack(7, 2, 3));
         r.send(Transfer::end(7, 2, digest(b"abc"))).await;
         let done = r.next_transfer().await;
-        assert_eq!(done.kept, Some(vec!["photo 2.jpg".to_string(), "File..-photo.jpg".to_string()]));
+        assert_eq!(
+            done.kept,
+            Some(vec![
+                "photo 2.jpg".to_string(),
+                "File..-photo.jpg".to_string()
+            ])
+        );
         assert_eq!(done.place.as_deref(), Some("Downloads \u{203a} Sill"));
-        assert_eq!(r.kept(), vec!["File..-photo.jpg", "photo 2.jpg", "photo.jpg"]);
-        assert_eq!(std::fs::read(r.dir.path().join("in").join("photo.jpg")).unwrap(), b"already here");
-        assert_eq!(std::fs::read(r.dir.path().join("in").join("photo 2.jpg")).unwrap(), b"hello");
+        assert_eq!(
+            r.kept(),
+            vec!["File..-photo.jpg", "photo 2.jpg", "photo.jpg"]
+        );
+        assert_eq!(
+            std::fs::read(r.dir.path().join("in").join("photo.jpg")).unwrap(),
+            b"already here"
+        );
+        assert_eq!(
+            std::fs::read(r.dir.path().join("in").join("photo 2.jpg")).unwrap(),
+            b"hello"
+        );
         tokio::time::sleep(Duration::from_millis(50)).await;
         let log = r.env.log.lock().unwrap().clone();
         assert_eq!(log.len(), 1);
@@ -1076,19 +1393,28 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_hash_keeps_nothing() {
         let mut r = rig();
-        r.send(Transfer::offer(7, vec![file(1, "a.txt", 2)], false)).await;
+        r.send(Transfer::offer(7, vec![file(1, "a.txt", 2)], false))
+            .await;
         r.next_transfer().await;
         r.part(1, 2, 0, b"hi").await;
         r.next_transfer().await;
         r.send(Transfer::end(7, 1, digest(b"no"))).await;
-        assert_eq!(r.next_transfer().await, Transfer::cancel(7, Reason::Damaged));
+        assert_eq!(
+            r.next_transfer().await,
+            Transfer::cancel(7, Reason::Damaged)
+        );
         assert!(r.kept().is_empty());
     }
 
     #[tokio::test]
     async fn cancel_mid_transfer_deletes_the_partial_and_keeps_finished_files() {
         let mut r = rig();
-        r.send(Transfer::offer(7, vec![file(1, "a.txt", 1), file(2, "b.txt", 10)], false)).await;
+        r.send(Transfer::offer(
+            7,
+            vec![file(1, "a.txt", 1), file(2, "b.txt", 10)],
+            false,
+        ))
+        .await;
         r.next_transfer().await;
         r.part(1, 1, 0, b"a").await;
         r.next_transfer().await;
@@ -1096,7 +1422,11 @@ mod tests {
         r.part(2, 10, 0, b"half!").await;
         r.next_transfer().await;
         assert_eq!(r.kept().len(), 2, "a.txt and b's staging file");
-        r.send(Transfer { reason: Some("cancelled".into()), ..Transfer::cancel(7, Reason::Cancelled) }).await;
+        r.send(Transfer {
+            reason: Some("cancelled".into()),
+            ..Transfer::cancel(7, Reason::Cancelled)
+        })
+        .await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(r.kept(), vec!["a.txt"]);
         let log = r.env.log.lock().unwrap().clone();
@@ -1106,9 +1436,24 @@ mod tests {
     #[tokio::test]
     async fn the_lock_refuses_offers_and_stops_a_running_transfer() {
         let mut r = rig();
-        r.hub.deliver(1, Message::new(files::FILE_TRANSFER, Transfer::offer(1, vec![file(1, "a", 1)], false).payload().unwrap()), Reading::ScreenLocked).await;
-        assert_eq!(r.next_transfer().await, Transfer::refused(1, Reason::Locked));
-        r.send(Transfer::offer(2, vec![file(1, "a", 4)], false)).await;
+        r.hub
+            .deliver(
+                1,
+                Message::new(
+                    files::FILE_TRANSFER,
+                    Transfer::offer(1, vec![file(1, "a", 1)], false)
+                        .payload()
+                        .unwrap(),
+                ),
+                Reading::ScreenLocked,
+            )
+            .await;
+        assert_eq!(
+            r.next_transfer().await,
+            Transfer::refused(1, Reason::Locked)
+        );
+        r.send(Transfer::offer(2, vec![file(1, "a", 4)], false))
+            .await;
         assert_eq!(r.next_transfer().await, Transfer::accepted(2));
         r.part(1, 4, 0, b"ab").await;
         r.next_transfer().await;
@@ -1120,14 +1465,21 @@ mod tests {
     #[tokio::test]
     async fn the_switch_off_refuses_and_a_second_offer_while_one_runs_is_busy() {
         let mut r = rig();
-        r.send(Transfer::offer(1, vec![file(1, "a", 4)], false)).await;
+        r.send(Transfer::offer(1, vec![file(1, "a", 4)], false))
+            .await;
         r.next_transfer().await;
-        r.send(Transfer::offer(2, vec![file(1, "a", 4)], false)).await;
+        r.send(Transfer::offer(2, vec![file(1, "a", 4)], false))
+            .await;
         assert_eq!(r.next_transfer().await, Transfer::refused(2, Reason::Busy));
-        r.hub.config(Config { share: false, folder: r.dir.path().join("in"), place: "x".into() });
+        r.hub.config(Config {
+            share: false,
+            folder: r.dir.path().join("in"),
+            place: "x".into(),
+        });
         assert_eq!(r.next_transfer().await, Transfer::cancel(1, Reason::Off));
         tokio::time::sleep(Duration::from_millis(1100)).await;
-        r.send(Transfer::offer(3, vec![file(1, "a", 4)], false)).await;
+        r.send(Transfer::offer(3, vec![file(1, "a", 4)], false))
+            .await;
         assert_eq!(r.next_transfer().await, Transfer::refused(3, Reason::Off));
     }
 
@@ -1140,7 +1492,10 @@ mod tests {
         *r.env.pick.lock().unwrap() = Some(vec![src]);
         r.send(Transfer::pick(42)).await;
         let offer = r.next_transfer().await;
-        assert_eq!((offer.known_op(), offer.transfer, offer.asked), (Some(files::Op::Offer), Some(42), Some(true)));
+        assert_eq!(
+            (offer.known_op(), offer.transfer, offer.asked),
+            (Some(files::Op::Offer), Some(42), Some(true))
+        );
         let f = offer.files.unwrap()[0].clone();
         assert_eq!((f.name.as_str(), f.size), ("out.bin", 200_000));
         r.send(Transfer::accepted(42)).await;
@@ -1165,7 +1520,8 @@ mod tests {
             }
         }
         assert_eq!(got, body);
-        r.send(Transfer::done(42, vec!["out.bin".into()], "Files".into())).await;
+        r.send(Transfer::done(42, vec!["out.bin".into()], "Files".into()))
+            .await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(r.env.log.lock().unwrap()[0].title, "Sent 1 file to iPhone");
     }
@@ -1174,12 +1530,27 @@ mod tests {
     async fn a_pick_with_nothing_chosen_says_so_and_a_device_that_takes_no_files_is_refused() {
         let mut r = rig();
         r.send(Transfer::pick(5)).await;
-        assert_eq!(r.next_transfer().await, Transfer::cancel(5, Reason::NothingChosen));
+        assert_eq!(
+            r.next_transfer().await,
+            Transfer::cancel(5, Reason::NothingChosen)
+        );
         let (tx, mut out) = tokio::sync::mpsc::channel(8);
         r.hub.join(2, "Old iPad".into(), false, tx);
-        r.hub.deliver(2, Message::new(files::FILE_TRANSFER, Transfer::pick(6).payload().unwrap()), Reading::Unlocked).await;
-        let m = tokio::time::timeout(Duration::from_secs(5), out.recv()).await.unwrap().unwrap();
-        assert_eq!(Transfer::parse(&m.payload).unwrap(), Transfer::cancel(6, Reason::Off));
+        r.hub
+            .deliver(
+                2,
+                Message::new(files::FILE_TRANSFER, Transfer::pick(6).payload().unwrap()),
+                Reading::Unlocked,
+            )
+            .await;
+        let m = tokio::time::timeout(Duration::from_secs(5), out.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            Transfer::parse(&m.payload).unwrap(),
+            Transfer::cancel(6, Reason::Off)
+        );
     }
 
     #[test]

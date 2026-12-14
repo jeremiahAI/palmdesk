@@ -69,7 +69,12 @@ pub mod chunk {
         std::str::from_utf8(d.get(6..6 + n)?).ok()?;
         let total = u64::from_be_bytes(d.get(6 + n..14 + n)?.try_into().ok()?);
         let offset = u64::from_be_bytes(d.get(14 + n..22 + n)?.try_into().ok()?);
-        Some(Part { id, total, offset, bytes: &d[22 + n..] })
+        Some(Part {
+            id,
+            total,
+            offset,
+            bytes: &d[22 + n..],
+        })
     }
 }
 
@@ -245,38 +250,70 @@ pub struct Transfer {
 }
 impl Transfer {
     fn op(op: &str, transfer: u32) -> Self {
-        Self { op: op.into(), transfer: Some(transfer), ..Default::default() }
+        Self {
+            op: op.into(),
+            transfer: Some(transfer),
+            ..Default::default()
+        }
     }
     pub fn known_op(&self) -> Option<Op> {
         Op::parse(&self.op)
     }
     pub fn offer(transfer: u32, files: Vec<File>, asked: bool) -> Self {
-        Self { files: Some(files), asked: asked.then_some(true), ..Self::op("offer", transfer) }
+        Self {
+            files: Some(files),
+            asked: asked.then_some(true),
+            ..Self::op("offer", transfer)
+        }
     }
     pub fn accepted(transfer: u32) -> Self {
-        Self { accept: Some(true), ..Self::op("answer", transfer) }
+        Self {
+            accept: Some(true),
+            ..Self::op("answer", transfer)
+        }
     }
     pub fn refused(transfer: u32, reason: Reason) -> Self {
-        Self { accept: Some(false), reason: Some(reason.wire().into()), ..Self::op("answer", transfer) }
+        Self {
+            accept: Some(false),
+            reason: Some(reason.wire().into()),
+            ..Self::op("answer", transfer)
+        }
     }
     pub fn ack(transfer: u32, file: u32, offset: u64) -> Self {
-        Self { file: Some(file), offset: Some(offset), ..Self::op("ack", transfer) }
+        Self {
+            file: Some(file),
+            offset: Some(offset),
+            ..Self::op("ack", transfer)
+        }
     }
     pub fn end(transfer: u32, file: u32, sha256: String) -> Self {
-        Self { file: Some(file), sha256: Some(sha256), ..Self::op("end", transfer) }
+        Self {
+            file: Some(file),
+            sha256: Some(sha256),
+            ..Self::op("end", transfer)
+        }
     }
     pub fn done(transfer: u32, kept: Vec<String>, place: String) -> Self {
-        Self { kept: Some(kept), place: Some(place), ..Self::op("done", transfer) }
+        Self {
+            kept: Some(kept),
+            place: Some(place),
+            ..Self::op("done", transfer)
+        }
     }
     pub fn cancel(transfer: u32, reason: Reason) -> Self {
-        Self { reason: Some(reason.wire().into()), ..Self::op("cancel", transfer) }
+        Self {
+            reason: Some(reason.wire().into()),
+            ..Self::op("cancel", transfer)
+        }
     }
     pub fn pick(transfer: u32) -> Self {
         Self::op("pick", transfer)
     }
     /// Its JSON, or `None` past `MAX_PAYLOAD` (never sent).
     pub fn payload(&self) -> Option<Vec<u8>> {
-        serde_json::to_vec(self).ok().filter(|d| d.len() <= MAX_PAYLOAD)
+        serde_json::to_vec(self)
+            .ok()
+            .filter(|d| d.len() <= MAX_PAYLOAD)
     }
     pub fn parse(payload: &[u8]) -> Option<Self> {
         if payload.len() > MAX_PAYLOAD {
@@ -299,7 +336,9 @@ pub fn sha256_text(digest: &[u8]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest)
 }
 fn sha256_valid(s: &str) -> bool {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(s).is_ok_and(|d| d.len() == 32)
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(s)
+        .is_ok_and(|d| d.len() == 32)
 }
 
 // MARK: The rules
@@ -329,7 +368,11 @@ pub fn offer(t: &Transfer) -> Option<Offer> {
         return None;
     }
     let total = files.iter().fold(0u64, |a, f| a.saturating_add(f.size));
-    Some(Offer { transfer, files, total })
+    Some(Offer {
+        transfer,
+        files,
+        total,
+    })
 }
 
 /// This PC's answer to a device's offer, first failing wins; `None` accepts. `free` is read only when
@@ -386,7 +429,13 @@ pub fn admits(arrivals: &[f64], now: f64) -> (bool, Vec<f64>) {
 }
 
 /// Whether this PC may offer files to a device, `None` when it may.
-pub fn host_offers(takes_files: bool, paired: bool, locked: bool, share: bool, sending: bool) -> Option<Reason> {
+pub fn host_offers(
+    takes_files: bool,
+    paired: bool,
+    locked: bool,
+    share: bool,
+    sending: bool,
+) -> Option<Reason> {
     if !share || !takes_files {
         return Some(Reason::Off);
     }
@@ -442,7 +491,10 @@ pub mod names {
     pub fn clean(name: &str) -> String {
         let mut out = String::with_capacity(name.len());
         for c in name.chars() {
-            if matches!(c, '\0' | '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*') {
+            if matches!(
+                c,
+                '\0' | '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*'
+            ) {
                 out.push('-');
                 continue;
             }
@@ -468,8 +520,16 @@ pub mod names {
     }
     /// Windows opens a device, not a file, for these stems, whatever follows the first dot.
     pub fn reserved(name: &str) -> bool {
-        let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
-        if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "CLOCK$") {
+        let stem = name
+            .split('.')
+            .next()
+            .unwrap_or("")
+            .trim_end()
+            .to_ascii_uppercase();
+        if matches!(
+            stem.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "CLOCK$"
+        ) {
             return true;
         }
         let mut c = stem.chars();
@@ -477,7 +537,9 @@ pub mod names {
         let rest: String = c.collect();
         matches!(head.as_str(), "COM" | "LPT")
             && rest.chars().count() == 1
-            && rest.chars().all(|d| d.is_ascii_digit() || matches!(d, '\u{b9}' | '\u{b2}' | '\u{b3}'))
+            && rest
+                .chars()
+                .all(|d| d.is_ascii_digit() || matches!(d, '\u{b9}' | '\u{b2}' | '\u{b3}'))
     }
     fn unreserved(name: String) -> String {
         if !reserved(&name) {
@@ -492,7 +554,11 @@ pub mod names {
     /// is 1 to `MAX_EXTENSION_BYTES` bytes.
     pub fn split(name: &str) -> (&str, Option<&str>) {
         match name.rfind('.') {
-            Some(dot) if dot > 0 && dot < name.len() - 1 && name.len() - dot - 1 <= MAX_EXTENSION_BYTES => {
+            Some(dot)
+                if dot > 0
+                    && dot < name.len() - 1
+                    && name.len() - dot - 1 <= MAX_EXTENSION_BYTES =>
+            {
                 (&name[..dot], Some(&name[dot + 1..]))
             }
             _ => (name, None),
@@ -596,7 +662,13 @@ impl Receiver {
             files: o
                 .files
                 .iter()
-                .map(|f| Entry { id: f.id, name: names::clean(&f.name), size: f.size, written: 0, kept: None })
+                .map(|f| Entry {
+                    id: f.id,
+                    name: names::clean(&f.name),
+                    size: f.size,
+                    written: 0,
+                    kept: None,
+                })
                 .collect(),
             phase: Phase::Asking,
             current: 0,
@@ -621,19 +693,38 @@ impl Receiver {
         }
         self.phase = Phase::Receiving;
         self.last_progress = now;
-        vec![RecvAction::Send(Transfer::accepted(self.transfer)), RecvAction::Open(self.files[0].id)]
+        vec![
+            RecvAction::Send(Transfer::accepted(self.transfer)),
+            RecvAction::Open(self.files[0].id),
+        ]
     }
-    pub fn part(&mut self, id: u32, total: u64, offset: u64, count: usize, now: f64) -> Vec<RecvAction> {
+    pub fn part(
+        &mut self,
+        id: u32,
+        total: u64,
+        offset: u64,
+        count: usize,
+        now: f64,
+    ) -> Vec<RecvAction> {
         if self.phase != Phase::Receiving {
             return vec![];
         }
         let f = &self.files[self.current];
-        if id != f.id || total != f.size || offset != f.written || count == 0 || count > CHUNK_MAX || count as u64 > f.size - f.written {
+        if id != f.id
+            || total != f.size
+            || offset != f.written
+            || count == 0
+            || count > CHUNK_MAX
+            || count as u64 > f.size - f.written
+        {
             return self.stop(Reason::Damaged, true);
         }
         self.files[self.current].written += count as u64;
         self.last_progress = now;
-        vec![RecvAction::Write(id), RecvAction::Send(Transfer::ack(self.transfer, id, offset + count as u64))]
+        vec![
+            RecvAction::Write(id),
+            RecvAction::Send(Transfer::ack(self.transfer, id, offset + count as u64)),
+        ]
     }
     pub fn end(&mut self, file: Option<u32>, sha256: Option<&str>, now: f64) -> Vec<RecvAction> {
         if self.phase != Phase::Receiving {
@@ -667,7 +758,11 @@ impl Receiver {
                 self.phase = Phase::Done;
                 let names = self.kept_names();
                 vec![
-                    RecvAction::Send(Transfer::done(self.transfer, names.clone(), self.place.clone())),
+                    RecvAction::Send(Transfer::done(
+                        self.transfer,
+                        names.clone(),
+                        self.place.clone(),
+                    )),
                     RecvAction::Completed(names),
                 ]
             }
@@ -695,8 +790,12 @@ impl Receiver {
     }
     pub fn tick(&mut self, now: f64) -> Vec<RecvAction> {
         match self.phase {
-            Phase::Asking if now - self.last_progress >= ANSWER_WAIT => self.stop(Reason::NoAnswer, true),
-            Phase::Receiving | Phase::Finishing if now - self.last_progress >= STALL_LIMIT => self.stop(Reason::Stalled, true),
+            Phase::Asking if now - self.last_progress >= ANSWER_WAIT => {
+                self.stop(Reason::NoAnswer, true)
+            }
+            Phase::Receiving | Phase::Finishing if now - self.last_progress >= STALL_LIMIT => {
+                self.stop(Reason::Stalled, true)
+            }
             _ => vec![],
         }
     }
@@ -768,11 +867,18 @@ impl Sender {
             return vec![];
         }
         if t.accept == Some(true) {
-            self.phase = if self.files.is_empty() { Phase::Finishing } else { Phase::Receiving };
+            self.phase = if self.files.is_empty() {
+                Phase::Finishing
+            } else {
+                Phase::Receiving
+            };
             self.last_progress = now;
             return vec![];
         }
-        let why = t.reason.clone().unwrap_or_else(|| Reason::Declined.wire().into());
+        let why = t
+            .reason
+            .clone()
+            .unwrap_or_else(|| Reason::Declined.wire().into());
         self.phase = Phase::Cancelled(why.clone());
         vec![SendAction::Stopped(why, true)]
     }
@@ -803,8 +909,15 @@ impl Sender {
         if !matches!(self.phase, Phase::Receiving | Phase::Finishing) {
             return vec![];
         }
-        let (Some(file), Some(offset)) = (file, offset) else { return self.stop(Reason::Damaged, true) };
-        let Some(k) = self.files.iter().position(|f| f.0 == file).filter(|k| offset <= self.files[*k].1) else {
+        let (Some(file), Some(offset)) = (file, offset) else {
+            return self.stop(Reason::Damaged, true);
+        };
+        let Some(k) = self
+            .files
+            .iter()
+            .position(|f| f.0 == file)
+            .filter(|k| offset <= self.files[*k].1)
+        else {
             return self.stop(Reason::Damaged, true);
         };
         let at = self.starts[k] + offset;
@@ -851,8 +964,12 @@ impl Sender {
     }
     pub fn tick(&mut self, now: f64) -> Vec<SendAction> {
         match self.phase {
-            Phase::Asking if now - self.offered_at >= ANSWER_WAIT => self.stop(Reason::NoAnswer, true),
-            Phase::Receiving | Phase::Finishing if now - self.last_progress >= STALL_LIMIT => self.stop(Reason::Stalled, true),
+            Phase::Asking if now - self.offered_at >= ANSWER_WAIT => {
+                self.stop(Reason::NoAnswer, true)
+            }
+            Phase::Receiving | Phase::Finishing if now - self.last_progress >= STALL_LIMIT => {
+                self.stop(Reason::Stalled, true)
+            }
             _ => vec![],
         }
     }
@@ -872,13 +989,21 @@ pub fn size(bytes: u64) -> String {
     for (scale, unit) in [(1e12, "TB"), (1e9, "GB"), (1e6, "MB"), (1e3, "KB")] {
         if b >= scale {
             let v = b / scale;
-            return if v < 10. { format!("{v:.1} {unit}") } else { format!("{} {unit}", v.round() as u64) };
+            return if v < 10. {
+                format!("{v:.1} {unit}")
+            } else {
+                format!("{} {unit}", v.round() as u64)
+            };
         }
     }
     format!("{bytes} bytes")
 }
 pub fn count(n: usize) -> String {
-    if n == 1 { "1 file".into() } else { format!("{n} files") }
+    if n == 1 {
+        "1 file".into()
+    } else {
+        format!("{n} files")
+    }
 }
 
 #[cfg(test)]
@@ -886,7 +1011,12 @@ mod tests {
     use super::*;
 
     fn file(id: u32, name: &str, size: u64) -> File {
-        File { id, name: name.into(), size, kind: None }
+        File {
+            id,
+            name: name.into(),
+            size,
+            kind: None,
+        }
     }
     fn sha(byte: u8) -> String {
         sha256_text(&[byte; 32])
@@ -915,13 +1045,28 @@ mod tests {
 
     #[test]
     fn transfer_json_round_trips_with_the_mac_field_names() {
-        let t = Transfer::offer(9, vec![File { id: 1, name: "a.png".into(), size: 3, kind: Some("public.png".into()) }], true);
+        let t = Transfer::offer(
+            9,
+            vec![File {
+                id: 1,
+                name: "a.png".into(),
+                size: 3,
+                kind: Some("public.png".into()),
+            }],
+            true,
+        );
         let v: serde_json::Value = serde_json::from_slice(&t.payload().unwrap()).unwrap();
-        assert_eq!(v, serde_json::json!({"op":"offer","transfer":9,"asked":true,"files":[{"id":1,"name":"a.png","size":3,"type":"public.png"}]}));
+        assert_eq!(
+            v,
+            serde_json::json!({"op":"offer","transfer":9,"asked":true,"files":[{"id":1,"name":"a.png","size":3,"type":"public.png"}]})
+        );
         let parsed = Transfer::parse(br#"{"op":"done","transfer":9,"kept":["a.png"],"place":"Downloads \u203a Sill","droppedInto":"x","future":1}"#).unwrap();
         assert_eq!(parsed.known_op(), Some(Op::Done));
         assert_eq!(parsed.dropped_into.as_deref(), Some("x"));
-        assert_eq!(Transfer::parse(br#"{"op":"someday"}"#).unwrap().known_op(), None);
+        assert_eq!(
+            Transfer::parse(br#"{"op":"someday"}"#).unwrap().known_op(),
+            None
+        );
         assert!(Transfer::parse(&vec![b' '; MAX_PAYLOAD + 1]).is_none());
         assert!(Transfer::refused(1, Reason::Locked).passes_locked());
         assert!(Transfer::cancel(1, Reason::Locked).passes_locked());
@@ -936,27 +1081,63 @@ mod tests {
     #[test]
     fn offers_need_files_and_distinct_ids_and_never_wrap() {
         assert!(offer(&Transfer::offer(1, vec![], false)).is_none());
-        assert!(offer(&Transfer::offer(1, vec![file(1, "a", 1), file(1, "b", 1)], false)).is_none());
-        let o = offer(&Transfer::offer(1, vec![file(1, "a", u64::MAX), file(2, "b", 5)], false)).unwrap();
+        assert!(
+            offer(&Transfer::offer(
+                1,
+                vec![file(1, "a", 1), file(1, "b", 1)],
+                false
+            ))
+            .is_none()
+        );
+        let o = offer(&Transfer::offer(
+            1,
+            vec![file(1, "a", u64::MAX), file(2, "b", 5)],
+            false,
+        ))
+        .unwrap();
         assert_eq!(o.total, u64::MAX);
-        assert_eq!(answer(&o, true, true, false, true, 0, 0, || None), Some(Reason::TooBig));
+        assert_eq!(
+            answer(&o, true, true, false, true, 0, 0, || None),
+            Some(Reason::TooBig)
+        );
     }
 
     #[test]
     fn answers_follow_the_mac_order_and_limits() {
         let one = offer(&Transfer::offer(1, vec![file(1, "a", 10)], false)).unwrap();
-        let ok = |share, paired, locked, rate, mine, all| answer(&one, share, paired, locked, rate, mine, all, || Some(u64::MAX));
+        let ok = |share, paired, locked, rate, mine, all| {
+            answer(&one, share, paired, locked, rate, mine, all, || {
+                Some(u64::MAX)
+            })
+        };
         assert_eq!(ok(false, false, true, false, 1, 9), Some(Reason::Off));
         assert_eq!(ok(true, false, true, true, 0, 0), Some(Reason::NotPaired));
         assert_eq!(ok(true, true, true, true, 0, 0), Some(Reason::Locked));
         assert_eq!(ok(true, true, false, false, 0, 0), Some(Reason::Rate));
         assert_eq!(ok(true, true, false, true, 1, 1), Some(Reason::Busy));
-        assert_eq!(ok(true, true, false, true, 0, HOST_TRANSFERS), Some(Reason::Busy));
+        assert_eq!(
+            ok(true, true, false, true, 0, HOST_TRANSFERS),
+            Some(Reason::Busy)
+        );
         assert_eq!(ok(true, true, false, true, 0, 0), None);
-        let many = offer(&Transfer::offer(1, (0..=MAX_FILES as u32).map(|i| file(i, "a", 1)).collect(), false)).unwrap();
-        assert_eq!(answer(&many, true, true, false, true, 0, 0, || None), Some(Reason::TooMany));
-        assert_eq!(answer(&one, true, true, false, true, 0, 0, || Some(KEEP_FREE + 9)), Some(Reason::NoRoom));
-        assert_eq!(answer(&one, true, true, false, true, 0, 0, || Some(KEEP_FREE + 10)), None);
+        let many = offer(&Transfer::offer(
+            1,
+            (0..=MAX_FILES as u32).map(|i| file(i, "a", 1)).collect(),
+            false,
+        ))
+        .unwrap();
+        assert_eq!(
+            answer(&many, true, true, false, true, 0, 0, || None),
+            Some(Reason::TooMany)
+        );
+        assert_eq!(
+            answer(&one, true, true, false, true, 0, 0, || Some(KEEP_FREE + 9)),
+            Some(Reason::NoRoom)
+        );
+        assert_eq!(
+            answer(&one, true, true, false, true, 0, 0, || Some(KEEP_FREE + 10)),
+            None
+        );
         let (taken, kept) = admits(&[], 5.);
         assert!(taken);
         let (taken, kept) = admits(&kept, 5.1);
@@ -976,14 +1157,38 @@ mod tests {
 
     #[test]
     fn picks_and_host_offers_follow_the_switch_pairing_lock_and_spacing() {
-        assert_eq!(host_offers(false, true, false, true, false), Some(Reason::Off));
-        assert_eq!(host_offers(true, true, false, false, false), Some(Reason::Off));
-        assert_eq!(host_offers(true, false, false, true, false), Some(Reason::NotPaired));
-        assert_eq!(host_offers(true, true, true, true, false), Some(Reason::Locked));
-        assert_eq!(host_offers(true, true, false, true, true), Some(Reason::Busy));
-        assert_eq!(takes_pick(true, true, false, true, false, true, None, 0.), Some(Reason::Busy));
-        assert_eq!(takes_pick(true, true, false, true, false, false, Some(10.), 12.), Some(Reason::Rate));
-        assert_eq!(takes_pick(true, true, false, true, false, false, Some(10.), 15.), None);
+        assert_eq!(
+            host_offers(false, true, false, true, false),
+            Some(Reason::Off)
+        );
+        assert_eq!(
+            host_offers(true, true, false, false, false),
+            Some(Reason::Off)
+        );
+        assert_eq!(
+            host_offers(true, false, false, true, false),
+            Some(Reason::NotPaired)
+        );
+        assert_eq!(
+            host_offers(true, true, true, true, false),
+            Some(Reason::Locked)
+        );
+        assert_eq!(
+            host_offers(true, true, false, true, true),
+            Some(Reason::Busy)
+        );
+        assert_eq!(
+            takes_pick(true, true, false, true, false, true, None, 0.),
+            Some(Reason::Busy)
+        );
+        assert_eq!(
+            takes_pick(true, true, false, true, false, false, Some(10.), 12.),
+            Some(Reason::Rate)
+        );
+        assert_eq!(
+            takes_pick(true, true, false, true, false, false, Some(10.), 15.),
+            None
+        );
     }
 
     #[test]
@@ -992,7 +1197,10 @@ mod tests {
         assert_eq!(clean("../../etc/passwd"), "File..-..-etc-passwd");
         assert_eq!(clean(".."), "File");
         assert_eq!(clean("."), "File");
-        assert_eq!(clean("C:\\Windows\\System32\\evil.dll"), "C--Windows-System32-evil.dll");
+        assert_eq!(
+            clean("C:\\Windows\\System32\\evil.dll"),
+            "C--Windows-System32-evil.dll"
+        );
         assert_eq!(clean("\\\\server\\share\\x"), "--server-share-x");
         assert_eq!(clean("/abs/path.txt"), "-abs-path.txt");
         assert_eq!(clean("a<b>c\"d|e?f*g.txt"), "a-b-c-d-e-f-g.txt");
@@ -1003,7 +1211,17 @@ mod tests {
         assert_eq!(clean("a\u{200b}b\nc\u{2028}d.txt"), "abcd.txt");
         assert_eq!(clean(".bashrc"), "File.bashrc");
         assert_eq!(clean("photo.jpg"), "photo.jpg");
-        for reserved in ["CON", "con.txt", "Nul", "aux.tar.gz", "COM1", "lpt9.log", "COM\u{b9}.txt", "CONIN$", "PRN .txt"] {
+        for reserved in [
+            "CON",
+            "con.txt",
+            "Nul",
+            "aux.tar.gz",
+            "COM1",
+            "lpt9.log",
+            "COM\u{b9}.txt",
+            "CONIN$",
+            "PRN .txt",
+        ] {
             let c = clean(reserved);
             assert!(!names::reserved(&c), "{reserved} -> {c}");
             assert_eq!(clean(&c), c);
@@ -1030,7 +1248,11 @@ mod tests {
 
     #[test]
     fn collisions_get_numbers_and_stay_apart() {
-        let taken = std::collections::HashSet::from(["a.pdf".to_string(), "a 2.pdf".to_string(), "notes".to_string()]);
+        let taken = std::collections::HashSet::from([
+            "a.pdf".to_string(),
+            "a 2.pdf".to_string(),
+            "notes".to_string(),
+        ]);
         let is = |n: &str| taken.iter().any(|t| t.eq_ignore_ascii_case(n));
         assert_eq!(names::unique("b.pdf", is).as_deref(), Some("b.pdf"));
         assert_eq!(names::unique("A.PDF", is).as_deref(), Some("A 3.PDF"));
@@ -1039,42 +1261,97 @@ mod tests {
     }
 
     fn receiving(sizes: &[u64]) -> Receiver {
-        let files = sizes.iter().enumerate().map(|(i, s)| file(i as u32 + 1, "f.bin", *s)).collect();
+        let files = sizes
+            .iter()
+            .enumerate()
+            .map(|(i, s)| file(i as u32 + 1, "f.bin", *s))
+            .collect();
         let o = offer(&Transfer::offer(5, files, false)).unwrap();
         let mut r = Receiver::new(&o, "Downloads \u{203a} Sill".into(), 0.);
-        assert_eq!(r.accept(0.), vec![RecvAction::Send(Transfer::accepted(5)), RecvAction::Open(1)]);
+        assert_eq!(
+            r.accept(0.),
+            vec![RecvAction::Send(Transfer::accepted(5)), RecvAction::Open(1)]
+        );
         r
     }
 
     #[test]
     fn a_receiver_takes_parts_in_order_and_finishes_every_file() {
         let mut r = receiving(&[5, 0]);
-        assert_eq!(r.part(1, 5, 0, 3, 1.), vec![RecvAction::Write(1), RecvAction::Send(Transfer::ack(5, 1, 3))]);
-        assert_eq!(r.part(1, 5, 3, 2, 1.), vec![RecvAction::Write(1), RecvAction::Send(Transfer::ack(5, 1, 5))]);
-        assert_eq!(r.end(Some(1), Some(&sha(1)), 2.), vec![RecvAction::Finish(1, sha(1))]);
+        assert_eq!(
+            r.part(1, 5, 0, 3, 1.),
+            vec![
+                RecvAction::Write(1),
+                RecvAction::Send(Transfer::ack(5, 1, 3))
+            ]
+        );
+        assert_eq!(
+            r.part(1, 5, 3, 2, 1.),
+            vec![
+                RecvAction::Write(1),
+                RecvAction::Send(Transfer::ack(5, 1, 5))
+            ]
+        );
+        assert_eq!(
+            r.end(Some(1), Some(&sha(1)), 2.),
+            vec![RecvAction::Finish(1, sha(1))]
+        );
         // Nothing is taken while the file is being checked and moved.
         assert!(r.part(2, 0, 0, 1, 2.).is_empty());
-        assert_eq!(r.finished(1, Finish::Kept("f.bin".into()), 2.), vec![RecvAction::Open(2)]);
-        assert_eq!(r.end(Some(2), Some(&sha(2)), 3.), vec![RecvAction::Finish(2, sha(2))]);
+        assert_eq!(
+            r.finished(1, Finish::Kept("f.bin".into()), 2.),
+            vec![RecvAction::Open(2)]
+        );
+        assert_eq!(
+            r.end(Some(2), Some(&sha(2)), 3.),
+            vec![RecvAction::Finish(2, sha(2))]
+        );
         let out = r.finished(2, Finish::Kept("f 2.bin".into()), 3.);
-        assert_eq!(out[0], RecvAction::Send(Transfer::done(5, vec!["f.bin".into(), "f 2.bin".into()], "Downloads \u{203a} Sill".into())));
+        assert_eq!(
+            out[0],
+            RecvAction::Send(Transfer::done(
+                5,
+                vec!["f.bin".into(), "f 2.bin".into()],
+                "Downloads \u{203a} Sill".into()
+            ))
+        );
         assert!(r.is_over());
     }
 
     #[test]
     fn a_receiver_ends_damaged_on_any_out_of_order_or_oversized_part() {
-        for (id, total, offset, count) in [(2, 5, 0, 1), (1, 6, 0, 1), (1, 5, 1, 1), (1, 5, 0, 0), (1, 5, 0, 6), (1, 5, 0, CHUNK_MAX + 1)] {
+        for (id, total, offset, count) in [
+            (2, 5, 0, 1),
+            (1, 6, 0, 1),
+            (1, 5, 1, 1),
+            (1, 5, 0, 0),
+            (1, 5, 0, 6),
+            (1, 5, 0, CHUNK_MAX + 1),
+        ] {
             let mut r = receiving(&[5]);
             let out = r.part(id, total, offset, count, 1.);
-            assert_eq!(out[0], RecvAction::DeletePartials, "{id} {total} {offset} {count}");
-            assert_eq!(out[1], RecvAction::Send(Transfer::cancel(5, Reason::Damaged)));
+            assert_eq!(
+                out[0],
+                RecvAction::DeletePartials,
+                "{id} {total} {offset} {count}"
+            );
+            assert_eq!(
+                out[1],
+                RecvAction::Send(Transfer::cancel(5, Reason::Damaged))
+            );
         }
         let mut r = receiving(&[5]);
         r.part(1, 5, 0, 4, 1.);
-        assert_eq!(r.end(Some(1), Some(&sha(1)), 1.)[0], RecvAction::DeletePartials);
+        assert_eq!(
+            r.end(Some(1), Some(&sha(1)), 1.)[0],
+            RecvAction::DeletePartials
+        );
         let mut r = receiving(&[1]);
         r.part(1, 1, 0, 1, 1.);
-        assert_eq!(r.end(Some(1), Some("short"), 1.)[0], RecvAction::DeletePartials);
+        assert_eq!(
+            r.end(Some(1), Some("short"), 1.)[0],
+            RecvAction::DeletePartials
+        );
     }
 
     #[test]
@@ -1084,18 +1361,31 @@ mod tests {
         r.end(Some(1), Some(&sha(1)), 1.);
         r.finished(1, Finish::Kept("one".into()), 1.);
         r.part(2, 9, 0, 4, 1.);
-        assert_eq!(r.peer_cancelled(Some("cancelled")), vec![RecvAction::DeletePartials, RecvAction::Stopped("cancelled".into(), true)]);
+        assert_eq!(
+            r.peer_cancelled(Some("cancelled")),
+            vec![
+                RecvAction::DeletePartials,
+                RecvAction::Stopped("cancelled".into(), true)
+            ]
+        );
         assert_eq!(r.kept_names(), vec!["one".to_string()]);
         assert!(r.part(2, 9, 4, 1, 2.).is_empty());
         assert!(r.stop(Reason::Locked, true).is_empty());
         let mut r = receiving(&[9]);
         assert_eq!(
             r.stop(Reason::Locked, true),
-            vec![RecvAction::DeletePartials, RecvAction::Send(Transfer::cancel(5, Reason::Locked)), RecvAction::Stopped("locked".into(), false)]
+            vec![
+                RecvAction::DeletePartials,
+                RecvAction::Send(Transfer::cancel(5, Reason::Locked)),
+                RecvAction::Stopped("locked".into(), false)
+            ]
         );
         let mut r = receiving(&[9]);
         assert!(r.tick(STALL_LIMIT - 0.1).is_empty());
-        assert_eq!(r.tick(STALL_LIMIT)[1], RecvAction::Send(Transfer::cancel(5, Reason::Stalled)));
+        assert_eq!(
+            r.tick(STALL_LIMIT)[1],
+            RecvAction::Send(Transfer::cancel(5, Reason::Stalled))
+        );
     }
 
     #[test]
@@ -1114,15 +1404,27 @@ mod tests {
         assert_eq!(s.next(4, 4), Some(SendAction::End(2)));
         s.acked(Some(1), Some(10), 1.);
         assert_eq!(s.next(4, 4), None);
-        assert_eq!(s.done(&Transfer::done(3, vec!["a".into(), "b".into()], "x".into())), vec![SendAction::Completed]);
+        assert_eq!(
+            s.done(&Transfer::done(3, vec!["a".into(), "b".into()], "x".into())),
+            vec![SendAction::Completed]
+        );
         let mut s = Sender::new(3, vec![(1, 10)], 0.);
         s.answered(&Transfer::accepted(3), 0.);
         s.next(64, 4);
-        assert_eq!(s.acked(Some(1), Some(5), 1.)[0], SendAction::Send(Transfer::cancel(3, Reason::Damaged)));
+        assert_eq!(
+            s.acked(Some(1), Some(5), 1.)[0],
+            SendAction::Send(Transfer::cancel(3, Reason::Damaged))
+        );
         let mut s = Sender::new(3, vec![(1, 10)], 0.);
-        assert_eq!(s.answered(&Transfer::refused(3, Reason::Off), 0.), vec![SendAction::Stopped("off".into(), true)]);
+        assert_eq!(
+            s.answered(&Transfer::refused(3, Reason::Off), 0.),
+            vec![SendAction::Stopped("off".into(), true)]
+        );
         let mut s = Sender::new(3, vec![(1, 10)], 0.);
-        assert_eq!(s.tick(ANSWER_WAIT)[0], SendAction::Send(Transfer::cancel(3, Reason::NoAnswer)));
+        assert_eq!(
+            s.tick(ANSWER_WAIT)[0],
+            SendAction::Send(Transfer::cancel(3, Reason::NoAnswer))
+        );
     }
 
     #[test]

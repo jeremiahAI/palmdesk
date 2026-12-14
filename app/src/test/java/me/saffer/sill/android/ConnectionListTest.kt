@@ -6,9 +6,9 @@ import me.saffer.sill.android.net.ConnectionList.PreviewPlan
 import me.saffer.sill.android.net.ConnectionList.Section
 import me.saffer.sill.android.net.ConnectionList.Style
 import me.saffer.sill.android.net.HomeMac
-import me.saffer.sill.android.protocol.MacAddress
 import me.saffer.sill.android.net.SavedMac
 import me.saffer.sill.android.net.SavedMacs
+import me.saffer.sill.android.protocol.MacAddress
 import me.saffer.sill.android.ui.macEntries
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -199,8 +199,8 @@ class ConnectionListTest {
     private val lan = MacAddress("192.168.1.20", null, "lan", "en0")
 
     private fun record(id: String, key: Int, name: String = "MacBook Pro", addresses: List<MacAddress> = listOf(tsV4, tsV6, lan),
-                       typed: List<String> = emptyList(), paired: Double = 1.0, connected: Double? = null) = SavedMac(
-        macID = id, fingerprint = ByteArray(32) { key.toByte() }, name = name, recognitionKey = null, remotePort = 7455,
+                       typed: List<String> = emptyList(), paired: Double = 1.0, connected: Double? = null, port: Int = 7455) = SavedMac(
+        macID = id, fingerprint = ByteArray(32) { key.toByte() }, name = name, recognitionKey = null, remotePort = port,
         addresses = addresses, typedAddresses = typed, infoIssuedAt = 0.0, lastWorked = null, pairedAt = paired, lastConnectedAt = connected,
     )
 
@@ -217,6 +217,7 @@ class ConnectionListTest {
             C.sameMacRekeyed(record("A", 1, addresses = listOf(lan)), record("B", 2, addresses = listOf(lan))))
         assertFalse("a Tailscale-range address the Mac lists as LAN is not its VPN one",
             C.sameMacRekeyed(record("A", 1, addresses = listOf(tsV4.copy(kind = "lan"))), record("B", 2, addresses = listOf(tsV4.copy(kind = "lan")))))
+        assertFalse("a second host on the same Mac, on another port", C.sameMacRekeyed(a, record("B", 2, port = 7465)))
         assertFalse("another Tailscale machine", C.sameMacRekeyed(a, record("B", 2, addresses = listOf(MacAddress("100.64.0.9", null, "vpn", "tailscale")))))
     }
 

@@ -206,10 +206,11 @@ object ConnectionList {
      * common, and different fingerprints. A Mac whose key was made again (reinstalled, or a build that
      * keeps its key elsewhere) can never be reached by the old record's pin, so it is only a dead tile.
      * Tailscale gives each machine its own addresses, so a shared one is the same machine; two Macs
-     * with one name on a LAN share none and both stay.
+     * with one name on a LAN share none and both stay. A second host on the same machine (a test host
+     * on another port) is its own and stays too.
      */
     fun sameMacRekeyed(a: SavedMac, b: SavedMac): Boolean {
-        if (a.fingerprint.contentEquals(b.fingerprint)) return false
+        if (a.fingerprint.contentEquals(b.fingerprint) || a.remotePort != b.remotePort) return false
         if (!a.name.trim().equals(b.name.trim(), ignoreCase = true)) return false
         return tailscaleHosts(a).any { it in tailscaleHosts(b) }
     }

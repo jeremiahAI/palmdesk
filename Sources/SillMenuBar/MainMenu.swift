@@ -119,6 +119,9 @@ enum MainMenu {
         stream.addItem(withTitle: "Include Images", action: #selector(AppDelegate.toggleIncludeImages(_:)), keyEquivalent: "")
             .indentationLevel = 1
         stream.addItem(.separator())
+        // A drawing tablet's pen, for every host: off unless turned on (the phones' Pencil Pressure and Tilt).
+        stream.addItem(withTitle: "Pen Pressure and Tilt", action: #selector(AppDelegate.togglePenPressure(_:)), keyEquivalent: "")
+        stream.addItem(.separator())
         // Files to and from the host (ViewerFiles): no key equivalents, ⌘O and the like belong to the remote screen.
         stream.addItem(withTitle: "Send Files…", action: #selector(AppDelegate.viewerSendFiles(_:)), keyEquivalent: "")
         stream.addItem(withTitle: "Get Files…", action: #selector(AppDelegate.viewerGetFiles(_:)), keyEquivalent: "")

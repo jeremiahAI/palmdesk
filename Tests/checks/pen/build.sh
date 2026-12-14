@@ -5,7 +5,7 @@
 # and Sources/SillClientCore/PenStrokes.swift (the device's), each with its `import StreamProtocol` stripped.
 # FILE=OVERRIDE (a basename, then a path) compiles OVERRIDE in FILE's place (the mutants').
 WT=$1; OUT=$2; shift 2; T=$(mktemp -d)
-FILES=(Sources/SillHost/PenTablet.swift Sources/SillHost/CursorClass.swift Sources/SillClientCore/PenStrokes.swift)
+FILES=(Sources/SillHost/PenTablet.swift Sources/SillHost/CursorClass.swift Sources/SillClientCore/PenStrokes.swift Sources/SillClientCore/TabletPen.swift)
 cp "$WT"/Sources/StreamProtocol/*.swift "$T"/
 for rel in "${FILES[@]}"; do
     f="$(basename "$rel")"; src="$WT/$rel"

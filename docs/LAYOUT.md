@@ -1557,6 +1557,14 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   Brush Outline While Hovering `Sill.pencilBrushOutline` (off), each only for a
   pen's stroke or hover), their rows and words; pure,
   `Tests/checks/pen` with the host's PenTablet; pbxproj A045/F045).
+  A desktop viewer's tablet pen (a Wacom-style tablet, Sidecar's Pencil):
+  `TabletPen` in `Sources/SillClientCore/TabletPen.swift` (NSEvent's tablet
+  points as the same kind 45 messages, the eraser end and a mouse-mode stroke as
+  the mouse, macOS's tilt as the wire's angles, the inverse of PenTablet's; pure,
+  `Tests/checks/pen`) and `Sources/SillViewerKit/StreamView+Pen.swift` (the
+  stream view's tablet events into it; the Stream menu's Pen Pressure and Tilt,
+  `Sill.pencilPressure`, off unless turned on; cancel and leave as the window
+  loses key or the stream stops).
   InputOverlayView feeds it its Pencil touches (every coalesced reading) and
   hover and sends what it says through `PenLink` (`StreamClient.penLink`:
   `sendPen`, which counts as input and sends a hover as pointer moves go, the

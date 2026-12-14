@@ -14,6 +14,7 @@ mod still;
 mod clip;
 mod sync;
 pub mod stream_panel;
+mod files;
 pub mod this_pc;
 mod ui;
 
@@ -547,6 +548,7 @@ struct App {
     desktop_active: bool,
     /// The host's sound, its Mute, the clipboard both ways and the note under the toolbar.
     sync: sync::Sync,
+    files: files::Files,
     /// When the display indicator last changed number, for its accent flash.
     display_changed: Option<Instant>,
     /// Stream settings: the host's kind 16, this window's unanswered picks, and what the panel shows.
@@ -1190,6 +1192,7 @@ impl App {
         self.layout()?;
         self.title();
         self.sync_start(&host)?;
+        self.files_start()?;
         let muted = self.sync.muted.clone();
         let notify = self.notify.clone();
         let directory = self.directory.clone();
@@ -2401,6 +2404,9 @@ impl App {
             STOP_RECONNECT => self.stop_reconnecting()?,
             NEXT_DISPLAY => self.next_display(),
             sync::SPEAKER => self.speaker_click(),
+            files::SEND_FILES => self.pick_files(),
+            files::GET_FILES => self.get_files(),
+            files::CHIP_SURFACE => self.chip_clicked(),
             sync::MUTE_MENU => self.toggle_mute(),
             sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
             STREAM_SETTINGS => self.stream_settings()?,
@@ -2712,6 +2718,7 @@ impl App {
             append(self.source_menu, id, label)?;
         }
         self.sync_menu_items()?;
+        self.files_menu_items()?;
         self.menu_checks();
         Ok(())
     }
@@ -2923,6 +2930,7 @@ impl App {
                             self.refresh_stream_panel();
                         }
                     }
+                    Event::Files(state) => self.files_event(state)?,
                 },
                 UiEvent::Ended(g, ended) if g == self.generation => {
                     stream_panel::close();
@@ -2950,6 +2958,7 @@ impl App {
                     source_picker::forget();
                     self.commands = None;
                     self.sync_end();
+                    self.files_end();
 
                     self.layout_toolbar(false)?;
                     self.frame = [0, 0];
@@ -3727,6 +3736,10 @@ impl App {
             self.paint_note(dc, r);
             return;
         }
+        if draw.hwndItem == self.files.surface {
+            self.paint_chip(dc, r);
+            return;
+        }
         if self.toolbar.contains(&draw.hwndItem) {
             let bg = ui::rgb(0x292c32);
             ui::fill(dc, r, bg);
@@ -4124,6 +4137,7 @@ impl App {
                 }
             }
             WM_COMMAND => self.command(w.0 & 0xffff, (w.0 >> 16) & 0xffff)?,
+            WM_DROPFILES => self.dropped(windows::Win32::UI::Shell::HDROP(w.0 as *mut _)),
             EVENT_MESSAGE => self.drain()?,
             WM_TIMER => {
                 if self.closing {
@@ -4158,6 +4172,7 @@ impl App {
                 }
                 if self.is_stream {
                     self.sync_tick();
+                    self.files_tick();
                     let top = self.buttons == 0
                         && self.in_front()
                         && point.y >= 0
@@ -4868,6 +4883,7 @@ fn run_window(
         picker_catalog: serde_json::Value::Null,
         desktop_active: false,
         sync,
+        files: files::Files::new(),
         display_changed: None,
         ledger: Default::default(),
         ledger_since: Instant::now(),

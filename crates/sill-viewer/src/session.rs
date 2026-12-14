@@ -103,6 +103,10 @@ pub struct Options {
     pub script: Vec<Step>,
     /// Already received during the address-sheet handshake; replay before socket reads.
     pub initial_messages: Vec<Message>,
+    /// Headless: these files go to the host once it takes them, and the run waits for the transfer's end.
+    pub send_files: Vec<PathBuf>,
+    /// Headless: Get Files once the host gives them (its Open dialog answers), waiting for the end.
+    pub get_files: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -116,6 +120,8 @@ impl Default for Options {
             png: None,
             script: vec![],
             initial_messages: vec![],
+            send_files: vec![],
+            get_files: false,
         }
     }
 }
@@ -347,6 +353,12 @@ pub enum Command {
     Launch(String),
     /// Kind 17: one stream setting, as `stream_settings::Ledger::pick` made it.
     ChangeSettings(serde_json::Value),
+    /// Send Files: the picker's or a drop's paths.
+    SendFiles(Vec<PathBuf>),
+    /// Get Files: the host shows its Open dialog.
+    GetFiles,
+    /// The files chip's Cancel, Save or Decline.
+    Files(crate::transfer::Button),
     Redraw,
     RecreateDevice,
     Disconnect,
@@ -384,6 +396,8 @@ pub enum Event {
     Apps(Vec<crate::source_picker::App>),
     /// Kind 16, whole, for the stream settings panel.
     Settings(serde_json::Value),
+    /// What the Files menu items and the chip show, at each change.
+    Files(crate::transfer::State),
 }
 pub trait Observer {
     fn event(&mut self, event: Event) -> Result<()>;
@@ -554,6 +568,12 @@ where
     let mut decoder_resets = 0;
     let mut keyframe_requests = 0;
     let mut settings_token: u64 = 1 << 20;
+    let mut transfers = crate::transfer::Transfers::new(crate::transfer::downloads());
+    transfers.host_name(&host.name);
+    let mut files_shown: Option<crate::transfer::State> = None;
+    let mut headless_send = options.send_files;
+    let mut headless_get = options.get_files;
+    let mut ready_at: Option<f64> = None;
     loop {
         let elapsed = began.elapsed().as_secs_f64();
         if !ready && elapsed > 10. {
@@ -580,7 +600,7 @@ where
                 }
                 // Yield to the receiver between script steps, even without an explicit wait.
                 tokio::task::yield_now().await;
-            } else {
+            } else if !(transfers.busy() || !headless_send.is_empty() || headless_get) {
                 break;
             }
         }
@@ -619,6 +639,14 @@ where
                         send(&tx,Message::new(kind::CLIPBOARD,payload)).await?;
                         if let Some(r)=receipt {send(&tx,Message::new(kind::PING,r.to_vec())).await?;}
                     },
+                    Some(Command::SendFiles(paths))=>if ready {transfers.send(paths,elapsed);},
+                    Some(Command::GetFiles)=>if ready {transfers.get(elapsed);},
+                    Some(Command::Files(button))=>match button {
+                        crate::transfer::Button::Cancel=>transfers.cancel(elapsed),
+                        crate::transfer::Button::Save=>transfers.accept(elapsed),
+                        crate::transfer::Button::Decline=>transfers.decline(),
+                        crate::transfer::Button::ShowInFolder=>{},
+                    },
                     Some(Command::SendAudio)=>if ready {
                         settings_token+=1;
                         send(&tx,Message::json(kind::CHANGE_SETTINGS,&serde_json::json!({"token":settings_token,"sendAudio":true}))?).await?;
@@ -640,6 +668,7 @@ where
                             selection=Some(StartupSelection::new(selected));
                             ready=true;streaming=true;host.last_connected=Some(wire::now());if let Some(s)=store{s.upsert(host.clone())?;}
                         }
+                        transfers.catalog(&catalog);ready_at.get_or_insert(elapsed);
                         if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Catalog(catalog))?;}
                     },
                     kind::PARAMETER_SETS=>if let Ok(p)=Parameters::parse(&m.payload) && params.as_ref()!=Some(&p) {decoder.configure(&p)?;params=Some(p);need_key=true;},
@@ -656,9 +685,10 @@ where
                         let start=Instant::now();let result=p.frame(&m.payload).and_then(|mut bytes|{if need_key {let mut all=p.annex_b();all.append(&mut bytes);bytes=all;}decoder.decode(&bytes,m.timestamp)});
                         match result {Ok(n)=>{decode_ms.push(start.elapsed().as_secs_f64()*1000.);times.frames_decoded+=n as u64;if n>0{first_decoded.get_or_insert_with(Instant::now);last_decoded_at=Instant::now();if m.keyframe{need_key=false;recovery.picture_back(elapsed);}}},Err(e)=>{if e.is::<crate::video::FatalPresentation>() {return Err(e);}need_key=true;decoder.reset();decoder_resets+=1;recovery.interrupted(elapsed);}}
                     },
-                    kind::HOST_SETTINGS=>{if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&m.payload){host.os=crate::keymap::HostOs::from_wire(v["os"].as_str());host.platform=v["os"].as_str().map(str::to_owned);if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;ui.observer.event(Event::Sound(crate::sound::HostSound::from_settings(&v)))?;ui.observer.event(Event::Settings(v))?;}
+                    kind::HOST_SETTINGS=>{if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&m.payload){host.os=crate::keymap::HostOs::from_wire(v["os"].as_str());host.platform=v["os"].as_str().map(str::to_owned);transfers.settings(&v);transfers.host_name(&host.name);if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;ui.observer.event(Event::Sound(crate::sound::HostSound::from_settings(&v)))?;ui.observer.event(Event::Settings(v))?;}
                         if let Some(s)=store{s.upsert(host.clone())?;}}},
-                    kind::MAC_INFO=>{if host.apply_info(&m.payload).unwrap_or(false) {if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;}
+                    sill_core::files::FILE_CHUNK|sill_core::files::FILE_TRANSFER=>transfers.message(&m,elapsed),
+                    kind::MAC_INFO=>{if host.apply_info(&m.payload).unwrap_or(false) {transfers.host_name(&host.name);if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Host(host.clone()))?;}
                         if let Some(s)=store {s.upsert(host.clone())?;}}},
                     kind::CURSOR_SHAPE=>{if let Ok(shape)=CursorShape::decode(&m.payload) && let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Cursor(shape))?;}},
                     kind::THUMBNAIL=>if let Some(ui)=interactive.as_mut() && let Some((id,jpeg))=crate::source_picker::thumbnail(&m.payload) {ui.observer.event(Event::Thumbnail(id,jpeg.to_vec()))?;},
@@ -673,6 +703,7 @@ where
                 }
             },
             _=tick.tick()=>{
+                transfers.tick(elapsed);
                 if ready && let Some(s)=selection.as_ref() {
                     s.check_deadline(s.began.elapsed())?;
                 }
@@ -693,6 +724,36 @@ where
                 }
             },
             _=tokio::time::sleep_until(script_at.into()),if script_started && script_at>Instant::now()=>{},
+        }
+        // Headless Send Files and Get Files start once the host takes (gives) them, or are dropped after 5 s.
+        if let Some(at) = ready_at {
+            let state = transfers.state();
+            if !headless_send.is_empty() && state.send.enabled() {
+                transfers.send(std::mem::take(&mut headless_send), elapsed);
+            }
+            if headless_get && state.get.enabled() {
+                headless_get = false;
+                transfers.get(elapsed);
+            }
+            if elapsed - at > 5. && (!headless_send.is_empty() || headless_get) {
+                tracing::warn!(send = ?state.send, get = ?state.get, "files: the host doesn't take or give files now");
+                headless_send.clear();
+                headless_get = false;
+            }
+        }
+        for m in transfers.take() {
+            send(&tx, m).await?;
+        }
+        let state = transfers.state();
+        if files_shown.as_ref() != Some(&state) {
+            if let Some(ui) = interactive.as_mut() {
+                ui.observer.event(Event::Files(state.clone()))?;
+            } else if let Some(c) = &state.chip {
+                let buttons: Vec<_> = c.buttons.iter().map(|b| b.label()).collect();
+                let detail = c.detail.as_ref().map(|d| format!(" \u{b7} {d}")).unwrap_or_default();
+                eprintln!("files chip: {}{detail} {buttons:?}", c.title);
+            }
+            files_shown = Some(state);
         }
         // A live host with ticks but no decodable video must not hang an ssh job forever.
         ensure!(
@@ -731,6 +792,7 @@ fn hello(plays: bool) -> Hello {
         keys: Some("exact".into()),
         text_focus: Some(1),
         audio: (cfg!(windows) && plays).then(|| crate::sound::CODECS.iter().map(|c| (*c).into()).collect()),
+        files: Some(sill_core::files::TAKES),
         ..Default::default()
     }
 }

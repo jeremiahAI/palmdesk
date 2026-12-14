@@ -102,7 +102,8 @@ unsafe fn get_bytes(format: u32) -> Result<Vec<u8>> {
         let h = GetClipboardData(format)?;
         let h = HGLOBAL(h.0);
         let n = GlobalSize(h);
-        ensure!(n <= 32 * 1024 * 1024 && n > 0, "clipboard allocation size");
+        // An 8K screenshot as a 32-bit DIB is 133 MB.
+        ensure!(n <= 256 * 1024 * 1024 && n > 0, "clipboard allocation size");
         let ptr = GlobalLock(h);
         ensure!(!ptr.is_null(), "clipboard lock");
         let bytes = std::slice::from_raw_parts(ptr as *const u8, n).to_vec();

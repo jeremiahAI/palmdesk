@@ -274,6 +274,11 @@ pub fn view_line(host: Host) -> String {
 }
 
 /// Whether an Annex-B access unit holds an HEVC IRAP picture (NAL types 16–23): a keyframe.
+/// The shown line moves when the clipboard's note came or went since it was laid out (it sits under the note).
+pub fn line_moves(visible: bool, laid_under_note: bool, note_shows: bool) -> bool {
+    visible && laid_under_note != note_shows
+}
+
 pub fn annex_b_keyframe(au: &[u8]) -> bool {
     let mut i = 0;
     while i + 3 < au.len() {
@@ -292,6 +297,14 @@ pub fn annex_b_keyframe(au: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_moves_with_the_clipboard_note() {
+        assert!(line_moves(true, false, true), "a note came: the line goes under it");
+        assert!(line_moves(true, true, false), "the note went: the line moves up");
+        assert!(!line_moves(true, true, true));
+        assert!(!line_moves(false, false, true), "a hidden line stays put");
+    }
     use serde_json::json;
 
     fn away(away_running: bool) -> Away {

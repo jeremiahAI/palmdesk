@@ -4,6 +4,7 @@
 //! The rules and words are `crate::link_status`.
 use super::*;
 use super::ui::Theme;
+use std::cell::Cell;
 use crate::link_status::{self as rules, Host, LinkLine, Shade, Why};
 
 pub(super) const LINK_SURFACE: usize = 236;
@@ -15,6 +16,8 @@ pub(super) struct Status {
     view: bool,
     shade: Option<Shade>,
     unlocking_since: Option<Instant>,
+    /// Whether the line was last laid out under the clipboard's note, to move it when the note comes or goes.
+    under_note: Cell<bool>,
     /// Shared with the session's decoder: set while "Unlocking…" waits for a keyframe.
     pub want_keyframe: Arc<AtomicBool>,
     clock: Instant,
@@ -28,6 +31,7 @@ impl Default for Status {
             view: false,
             shade: None,
             unlocking_since: None,
+            under_note: Cell::new(false),
             want_keyframe: Arc::new(AtomicBool::new(false)),
             clock: Instant::now(),
             line_surface: HWND::default(),
@@ -128,7 +132,8 @@ impl App {
         let before = self.link_status.line.clone();
         let now = self.link_status.clock.elapsed().as_secs_f64();
         self.link_status.line.update(report, allowed, now);
-        if self.link_status.line.visible != before.visible || self.link_status.line.text != before.text {
+        let moved = rules::line_moves(self.link_status.line.visible, self.link_status.under_note.get(), self.sync.note.is_some());
+        if moved || self.link_status.line.visible != before.visible || self.link_status.line.text != before.text {
             if self.link_status.line.visible && !before.visible {
                 tracing::info!(line = self.link_status.line.text.as_deref().unwrap_or(""), "link line");
             }
@@ -157,7 +162,8 @@ impl App {
                 let width = d(520.).min(client.right - d(32.));
                 let one = self.status_text_width(text) + d(44.);
                 let (width, height) = if one <= width { (one.max(d(120.)), d(32.)) } else { (width, d(14.) + d(17.) * lines) };
-                let y = if self.sync.note.is_some() { d(96.) } else { d(60.) };
+                s.under_note.set(self.sync.note.is_some());
+                let y = if s.under_note.get() { d(96.) } else { d(60.) };
                 let _ = effects::move_window(s.line_surface, (client.right - width) / 2, y, width, height, true);
                 let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, d(16.), d(16.));
                 if SetWindowRgn(s.line_surface, Some(region), true) == 0 {

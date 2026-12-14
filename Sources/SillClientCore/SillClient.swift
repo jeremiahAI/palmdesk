@@ -372,8 +372,8 @@ public final class SillClient: ObservableObject {
     }
     public var savedHosts: [(id: String, name: String)] { client.savedMacs.filter { Self.allowSelf || $0.macID != Self.localHost.id }.map { ($0.macID, $0.name) } }
 
-    /// Multiple Mac viewer sessions share the same paired identities. Opt in only for the
-    /// windowed viewer, so a pairing or last-connected update reaches every session before
+    /// Multiple Mac viewer sessions share the same paired identities and their groups. Opt in only for
+    /// the windowed viewer, so a pairing, last-connected or group update reaches every session before
     /// another session persists its own copy of that list.
     package func observeViewerSavedHosts() {
         guard savedHostsSubscription == nil else { return }
@@ -381,7 +381,10 @@ public final class SillClient: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 let refresh = { [weak self] in
-                    guard let self, !self.client.savedMacsSeeded else { return }
+                    guard let self else { return }
+                    // Groups first: a saved list stored below drops the groups of hosts it no longer has.
+                    self.reloadGroups()
+                    guard !self.client.savedMacsSeeded else { return }
                     let saved = SavedMacs.decode(UserDefaults.standard.string(forKey: SavedMacs.defaultsKey))
                     guard saved != self.client.savedMacs else { return }
                     self.client.savedMacs = saved
@@ -390,6 +393,20 @@ public final class SillClient: ObservableObject {
                 if Thread.isMainThread { refresh() }
                 else { DispatchQueue.main.async(execute: refresh) }
             }
+    }
+
+    /// Each saved host's group, the phones' (ConnectionList): host ID → name.
+    package var groups: [String: String] { client.macGroups }
+    /// Puts a saved host in a group, or in none for nil (ConnectionList.settingGroup). Read again from the
+    /// defaults first: another viewer window's client may have changed them since.
+    package func setGroup(_ group: String?, for hostID: String) {
+        reloadGroups()
+        client.setGroup(group, for: hostID)
+    }
+    private func reloadGroups() {
+        guard !client.macGroupsSeeded else { return }
+        let stored = ConnectionList.decodeGroups(UserDefaults.standard.string(forKey: ConnectionList.groupsKey))
+        if stored != client.macGroups { client.macGroups = stored }
     }
 
     package var viewerSavedHosts: [(id: String, name: String, lastConnected: Date?)] {

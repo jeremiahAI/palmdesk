@@ -726,12 +726,18 @@ private struct DevicesView: View {
     let below: AnyView
     let connect: (ViewerDevice?, ViewerSession?) -> Void
     @State private var addressSession: ViewerSession?
+    /// The saved device whose New Group alert is up, and the name typed in it.
+    @State private var newGroupFor: String?
+    @State private var newGroupName = ""
     @AppStorage(ViewerDevices.addressHostsKey) private var addressHosts = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var devices: [ViewerDevice] { ViewerDevices.all(client: client, addressHosts: addressHosts) }
     private var shown: [ViewerDevice] {
-        let q = state.search.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? devices : devices.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        devices.filter { ViewerDevices.matches($0, query: state.search, group: groupName($0)) }
+    }
+    /// The device's group: only a saved pairing has one (as on the phones).
+    private func groupName(_ device: ViewerDevice) -> String? {
+        savedIDs.contains(device.id) ? ConnectionList.cleanGroup(client.groups[device.id]) : nil
     }
     private var selected: ViewerDevice? { state.selection.flatMap { id in devices.first { $0.id == id } } }
 
@@ -744,9 +750,13 @@ private struct DevicesView: View {
                     empty
                 } else {
                     ScrollView {
+                        let sections = ViewerDevices.sections(all, savedIDs: savedIDs, groups: client.groups)
                         VStack(alignment: .leading, spacing: 22) {
-                            group("Nearby", all.filter { $0.nearbyID != nil })
-                            group("Saved", all.filter { $0.nearbyID == nil })
+                            ForEach(sections.groups, id: \.title) { section in
+                                group(section.title, section.devices)
+                            }
+                            group("Nearby", sections.nearby)
+                            group("Saved", sections.saved)
                             if all.isEmpty {
                                 Text("No device matches “\(state.search)”.").foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity).padding(.top, 40)
@@ -763,7 +773,7 @@ private struct DevicesView: View {
             if state.inspector {
                 Divider()
                 DeviceInspector(device: selected, streaming: selected.map { state.streaming.contains($0.id) } ?? false,
-                                forget: selected.flatMap(forgetAction)) {
+                                forget: selected.flatMap(forgetAction), group: selected.flatMap(groupAction)) {
                     if let selected { connect(selected, nil) }
                 }
                 .frame(width: 250)
@@ -772,6 +782,17 @@ private struct DevicesView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: state.inspector)
         .onChange(of: state.addRequests) { _, _ in add() }
+        .alert("New Group", isPresented: Binding(get: { newGroupFor != nil }, set: { if !$0 { newGroupFor = nil } })) {
+            TextField("Name", text: $newGroupName)
+            // A blank name, or Other, names no group: Add would only take the device out of the one it is in.
+            // Only while the device is still saved: another window may have forgotten it since the alert opened.
+            Button("Add") { if let id = newGroupFor, savedIDs.contains(id) { client.setGroup(newGroupName, for: id) } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(ConnectionList.cleanGroup(newGroupName) == nil)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Saved devices in a group are listed together.")
+        }
         .alert(state.forgetting.map { "Forget “\($0.name)”?" } ?? "", isPresented: Binding(
             get: { state.forgetting != nil }, set: { if !$0 { state.forgetting = nil } }), presenting: state.forgetting) { device in
             Button("Forget Device", role: .destructive) {
@@ -799,7 +820,7 @@ private struct DevicesView: View {
     private var header: some View {
         HStack(spacing: 10) {
             TintedSymbol("ipad.and.iphone", tint: .blue, size: 28)
-            Text("Devices").font(.title2.weight(.semibold))
+            Text("Devices").font(.title2.weight(.semibold)).lineLimit(1).fixedSize()
             Spacer(minLength: 12)
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).imageScale(.small)
@@ -809,7 +830,8 @@ private struct DevicesView: View {
                         .buttonStyle(.plain).accessibilityLabel("Clear search")
                 }
             }
-            .padding(.horizontal, 8).frame(width: 170, height: 26)
+            // Narrower before the title wraps or Add Device clips, with the Inspector open in a small window.
+            .padding(.horizontal, 8).frame(minWidth: 96, idealWidth: 170, maxWidth: 170).frame(height: 26)
             .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             Picker("View", selection: $state.asList) {
                 Image(systemName: "square.grid.2x2").help("as Icons").accessibilityLabel("as Icons").tag(false)
@@ -819,7 +841,7 @@ private struct DevicesView: View {
             Button { state.inspector.toggle() } label: { Image(systemName: "sidebar.right") }
                 .help(state.inspector ? "Hide Inspector" : "Show Inspector").accessibilityLabel("Inspector")
             Button(action: add) { Label("Add Device", systemImage: "plus") }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).fixedSize()
         }
         .controlSize(.regular)
         .padding(.horizontal, 28).padding(.top, 18).padding(.bottom, 16)
@@ -850,7 +872,7 @@ private struct DevicesView: View {
                             if index > 0 { Divider().padding(.leading, 50) }
                             DeviceRow(device: device, selected: state.selection == device.id,
                                       streaming: state.streaming.contains(device.id), forget: forgetAction(device),
-                                      select: { state.selection = device.id }, connect: { connect(device, nil) })
+                                      group: groupAction(device), select: { state.selection = device.id }, connect: { connect(device, nil) })
                         }
                     }
                     .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -860,7 +882,7 @@ private struct DevicesView: View {
                         ForEach(list) { device in
                             DeviceTile(device: device, selected: state.selection == device.id,
                                        streaming: state.streaming.contains(device.id), forget: forgetAction(device),
-                                       select: { state.selection = device.id }, connect: { connect(device, nil) })
+                                       group: groupAction(device), select: { state.selection = device.id }, connect: { connect(device, nil) })
                                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
                         }
                     }
@@ -876,6 +898,37 @@ private struct DevicesView: View {
         guard ViewerDevices.canForget(device, savedIDs: savedIDs) else { return nil }
         return ForgetAction(enabled: !state.streaming.contains(device.id)) { state.forgetting = device }
     }
+    /// The device's Group menu, nil unless it is a saved pairing.
+    private func groupAction(_ device: ViewerDevice) -> GroupAction? {
+        guard savedIDs.contains(device.id) else { return nil }
+        let id = device.id
+        return GroupAction(current: groupName(device), names: ConnectionList.availableGroups(in: client.groups),
+                           set: { client.setGroup($0, for: id) },
+                           new: { newGroupName = ""; newGroupFor = id })
+    }
+}
+
+/// A saved device's Group: the group it is in now, the names to choose from (the phones' presets, then the names in
+/// use), a choice, and New Group….
+private struct GroupAction {
+    let current: String?
+    let names: [String]
+    let set: (String?) -> Void
+    let new: () -> Void
+}
+
+/// None and the groups as one choice, with the system's checkmark on the current one, then New Group….
+private struct GroupChoices: View {
+    let group: GroupAction
+    var body: some View {
+        Picker("Group", selection: Binding(get: { group.current }, set: group.set)) {
+            Text("None").tag(String?.none)
+            ForEach(group.names, id: \.self) { name in Text(name).tag(String?.some(name)) }
+        }
+        .pickerStyle(.inline).labelsHidden()
+        Divider()
+        Button("New Group\u{2026}", action: group.new)
+    }
 }
 
 /// A device's Forget, for its context menu and the Inspector: asks first (DevicesView's confirmation).
@@ -884,12 +937,16 @@ private struct ForgetAction {
     let ask: () -> Void
 }
 
-/// A device's context menu: Connect, then Forget… when it has something to forget.
+/// A device's context menu: Connect, Group (a saved device), then Forget… when it has something to forget.
 private struct DeviceMenu: View {
     let forget: ForgetAction?
+    let group: GroupAction?
     let connect: () -> Void
     var body: some View {
         Button("Connect", action: connect)
+        if let group {
+            Menu(group.current.map { "Group: \($0)" } ?? "Group") { GroupChoices(group: group) }
+        }
         if let forget {
             Divider()
             Button("Forget…", role: .destructive, action: forget.ask).disabled(!forget.enabled)
@@ -917,6 +974,7 @@ private struct DeviceTile: View {
     let selected: Bool
     let streaming: Bool
     let forget: ForgetAction?
+    let group: GroupAction?
     let select: () -> Void
     let connect: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -987,7 +1045,7 @@ private struct DeviceTile: View {
         .onHover { hovered = $0 }
         .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2), value: hovered)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
-        .contextMenu { DeviceMenu(forget: forget, connect: connect) }
+        .contextMenu { DeviceMenu(forget: forget, group: group, connect: connect) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Connect", connect)
@@ -1000,6 +1058,7 @@ private struct DeviceRow: View {
     let selected: Bool
     let streaming: Bool
     let forget: ForgetAction?
+    let group: GroupAction?
     let select: () -> Void
     let connect: () -> Void
     @State private var hovered = false
@@ -1023,7 +1082,7 @@ private struct DeviceRow: View {
         .onTapGesture(count: 2, perform: connect)
         .onTapGesture(perform: select)
         .onHover { hovered = $0 }
-        .contextMenu { DeviceMenu(forget: forget, connect: connect) }
+        .contextMenu { DeviceMenu(forget: forget, group: group, connect: connect) }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Connect", connect)
     }
@@ -1033,6 +1092,7 @@ private struct DeviceInspector: View {
     let device: ViewerDevice?
     let streaming: Bool
     let forget: ForgetAction?
+    let group: GroupAction?
     let connect: () -> Void
 
     var body: some View {
@@ -1053,6 +1113,14 @@ private struct DeviceInspector: View {
                     if let platform = device.platform { fact("System", platform) }
                     fact("Reached", device.nearbyID != nil ? "On this network" : device.address != nil ? "By address" : "Saved pairing")
                     if let address = device.address { fact("Address", address) }
+                    if let group {
+                        GridRow {
+                            Text("Group").foregroundStyle(.secondary)
+                            Menu(group.current ?? "None") { GroupChoices(group: group) }
+                                .menuStyle(.button).buttonStyle(.borderless).fixedSize()
+                                .accessibilityLabel("Group")
+                        }
+                    }
                     if let last = device.lastConnected {
                         GridRow {
                             Text("Last").foregroundStyle(.secondary)

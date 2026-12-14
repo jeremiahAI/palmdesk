@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+@_spi(iOSApp) import SillClientCore
 
 struct ViewerDevice: Identifiable, Equatable {
     let id: String
@@ -93,6 +94,33 @@ enum ViewerDevices {
             devices[device.id] = merged
         }
         return devices.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+    /// The Devices pane's sections. Saved hosts with a group come first, one section per group in the phones'
+    /// order (ConnectionList.sections: Home, Work, Personal, then other names as Finder sorts them), each keeping the
+    /// list's own order. The rest stay under the pane's own Nearby and Saved headings. Only a saved pairing has a
+    /// group, as on the phones. A host only nearby, or reached by address, has none.
+    struct Sections: Equatable {
+        var groups: [(title: String, devices: [ViewerDevice])]
+        var nearby: [ViewerDevice]
+        var saved: [ViewerDevice]
+        static func == (a: Sections, b: Sections) -> Bool {
+            a.groups.map(\.title) == b.groups.map(\.title) && a.groups.map(\.devices) == b.groups.map(\.devices)
+                && a.nearby == b.nearby && a.saved == b.saved
+        }
+    }
+    static func sections(_ devices: [ViewerDevice], savedIDs: Set<String>, groups: [String: String]) -> Sections {
+        let split = ConnectionList.sections(for: devices, macID: { savedIDs.contains($0.id) ? $0.id : nil }, groups: groups)
+        let named = split.filter { $0.title != nil && $0.title != ConnectionList.otherTitle }
+        let grouped = Set(named.flatMap { $0.items.map(\.id) })
+        let rest = devices.filter { !grouped.contains($0.id) }
+        return Sections(groups: named.map { ($0.title ?? "", $0.items) },
+                        nearby: rest.filter { $0.nearbyID != nil }, saved: rest.filter { $0.nearbyID == nil })
+    }
+    /// The search field's match: the device's name, or the name of the group it is in ("work" finds the Work section).
+    static func matches(_ device: ViewerDevice, query: String, group: String?) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return true }
+        return device.name.localizedCaseInsensitiveContains(q) || (group?.localizedCaseInsensitiveContains(q) ?? false)
     }
     static func symbol(platform: String?) -> String {
         let platform = platform?.lowercased() ?? ""

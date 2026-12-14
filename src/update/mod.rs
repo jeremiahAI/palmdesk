@@ -107,7 +107,9 @@ impl State {
     }
 }
 
-pub fn update_failed_line(why: &str, running: SemVer) -> String {
+/// `running` is named the way the offer was: with its build when the versions match.
+pub fn update_failed_line(why: &str, running: ReleaseVersion, offer: SemVer) -> String {
+    let running = feed::release_label(running.version, running.build, offer);
     format!("Couldn\u{2019}t update: {why}. Sill {running} is unchanged.")
 }
 
@@ -184,6 +186,10 @@ mod host_worker {
         }
         saved.seen_result_token = Some(res.token.clone());
         let _ = saved.save(data_dir);
+        if !res.concerns(&running_label()) {
+            // Left over from an update to a build that has since been replaced (a reinstall).
+            return None;
+        }
         // The service copied the download before installing it, so the user-side copy is spent.
         let _ = fs::remove_dir_all(data_dir.join("update"));
         let (line, ok) = res.status_line();
@@ -346,7 +352,7 @@ mod host_worker {
     ) {
         let fail = |why: &str| {
             updater.set_state(State::Failed {
-                line: update_failed_line(why, running.version),
+                line: update_failed_line(why, running, offer.version),
                 offer: Some(offer.clone()),
             });
         };
@@ -625,8 +631,20 @@ mod tests {
             ("Restarting Sill\u{2026}".into(), true)
         );
         assert_eq!(
-            update_failed_line("its signature is not valid", SemVer { major: 0, minor: 1, patch: 0 }),
+            update_failed_line(
+                "its signature is not valid",
+                ReleaseVersion { version: SemVer { major: 0, minor: 1, patch: 0 }, build: 1 },
+                SemVer { major: 0, minor: 2, patch: 0 },
+            ),
             "Couldn\u{2019}t update: its signature is not valid. Sill 0.1.0 is unchanged."
+        );
+        assert_eq!(
+            update_failed_line(
+                "its signature is not valid",
+                ReleaseVersion { version: SemVer { major: 0, minor: 1, patch: 0 }, build: 1 },
+                SemVer { major: 0, minor: 1, patch: 0 },
+            ),
+            "Couldn\u{2019}t update: its signature is not valid. Sill 0.1.0 (1) is unchanged."
         );
     }
 }

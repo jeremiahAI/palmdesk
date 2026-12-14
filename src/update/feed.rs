@@ -446,6 +446,16 @@ impl ApplyResult {
         label.split(' ').next().unwrap_or(label)
     }
 
+    /// Whether this result is about the build now running: the new one if it was installed,
+    /// the old one if it came back.
+    pub fn concerns(&self, running_label: &str) -> bool {
+        if self.outcome == "installed" {
+            self.to == running_label
+        } else {
+            self.from == running_label
+        }
+    }
+
     /// Returns `(caption, ok)` for Settings › General › Update.
     pub fn status_line(&self) -> (String, bool) {
         // Name builds only when the versions match ("0.1.0 (3) didn't start, so 0.1.0 (2) is back").
@@ -672,6 +682,8 @@ mod tests {
             ok.status_line(),
             ("Sill 0.2.0 was installed successfully.".into(), true)
         );
+        assert!(ok.concerns("0.2.0 (12)"));
+        assert!(!ok.concerns("0.1.0 (11)"));
         let rb = ApplyResult {
             outcome: "rolled_back".into(),
             why: "host exited".into(),
@@ -681,6 +693,8 @@ mod tests {
             rb.status_line(),
             ("Sill 0.2.0 didn\u{2019}t start, so 0.1.0 is back.".into(), false)
         );
+        assert!(rb.concerns("0.1.0 (11)"));
+        assert!(!rb.concerns("0.2.0 (12)"));
         let same = ApplyResult {
             from: "0.1.0 (1)".into(),
             to: "0.1.0 (3)".into(),

@@ -177,7 +177,9 @@ final class StreamView: NSView, NSTextInputClient {
         if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) }; focusObserver = nil
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }; closeObserver = nil
         guard let window, !stopped else { releaseKeys(); removeTap(); return }
-        focusObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,object: window,queue: .main) { [weak self] _ in self?.releaseKeys() }
+        focusObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,object: window,queue: .main) { [weak self] _ in
+            self?.releaseKeys(); self?.trackpad = TrackpadCapture()   // its touches' ends may go elsewhere now
+        }
         // The window's owner (ViewerWindows) disconnects the session, which stops the view once the tile's
         // picture is taken (takePicture, then willDisconnect); the closing window only lets go of input now.
         closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,object: window,queue: .main) { [weak self] _ in
@@ -277,6 +279,8 @@ final class StreamView: NSView, NSTextInputClient {
     }
     private func mouse(_ event: NSEvent,_ action: PointerAction) {
         window?.makeFirstResponder(self)
+        // A button pressed during a stroke (three-finger drag) is a drag, never also a gesture.
+        if action == .leftDown || action == .rightDown { trackpad.abandon() }
         // Send an up only for a down this view sent, or the host sees a stray release.
         if action == .leftUp || action == .rightUp { guard pressed.remove(action) != nil else { return } }
         guard let p = point(event,clamp: action == .leftUp || action == .rightUp || event.type == .leftMouseDragged || event.type == .rightMouseDragged) else { return }
@@ -325,9 +329,10 @@ final class StreamView: NSView, NSTextInputClient {
     }
     override func scrollWheel(with e: NSEvent) {
         guard !e.phase.contains(.mayBegin) else { return }
-        if trackpad.holdsScroll { return }
         // A stroke is decided as it begins (a wheel's every notch is one): pan while zoomed, else the host's.
         if e.phase.contains(.began) || (e.phase.isEmpty && e.momentumPhase.isEmpty) { panning = zoom.zoomed && !scrolling; scrollCut = false }
+        // A silent trackpad stroke's fingers (three or more) scroll nothing; a scroll they cut stays cut.
+        if trackpad.holdsScroll && !e.phase.isEmpty { scrollCut = true; return }
         if scrollCut { return }
         if panning {
             let step: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 10

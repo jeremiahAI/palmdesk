@@ -35,8 +35,8 @@ enum ViewerGestures {
             item.isEnabled = enabled
             menu.addItem(item)
         }
-        if !enabled, state?.connected == true {
-            let why = NSMenuItem(title: "This host takes no gestures", action: nil, keyEquivalent: "")
+        if !enabled {
+            let why = NSMenuItem(title: state?.connected == true ? "This host takes no gestures" : "Not Connected", action: nil, keyEquivalent: "")
             why.isEnabled = false
             menu.addItem(why)
         }
@@ -104,7 +104,19 @@ struct TrackpadCapture {
                 if phase == .ended || phase == .cancelled { ids[touch.identity as! NSObject] = nil }
             }
         }
+        // A touch this view saw begin but no longer touching, whose end went elsewhere: cancelled, so it never holds
+        // the stroke open (and the scroll silent) for good.
+        let touching = Set(event.touches(matching: .touching, in: view).map { $0.identity as! NSObject })
+        for (key, id) in ids where !touching.contains(key) {
+            recognizer.cancelled(id)
+            ids[key] = nil
+        }
         return outputs
+    }
+
+    /// A mouse button went down during the stroke (three-finger drag): its touches decide nothing.
+    mutating func abandon() {
+        for id in ids.values { recognizer.cancelled(id) }
     }
 
     private mutating func id(for touch: NSTouch, phase: Phase) -> Int {

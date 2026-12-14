@@ -270,7 +270,9 @@ enum ViewerStyle {
         case ("stroke", let name):
             // "stroke NAME": a trackpad stroke for NAME replayed through the stream view's recognizer.
             guard let target, let gesture = TrackpadGestures.Gesture(rawValue: name) else { print("stroke: no \(name)"); break }
-            print("stroke: \(name) -> \(target.streamView.testStroke(gesture))")
+            // Sent only while the window is key, as a real stroke is: say so when it isn't.
+            let key = target.window?.isKeyWindow == true
+            print("stroke: \(name) -> \(target.streamView.testStroke(gesture))\(key ? "" : " (window not key: not sent)")")
         case ("picker", _): target?.pickerOpen.toggle()
         case ("settings", _): target?.settingsShown.toggle()
         case ("source", let value):

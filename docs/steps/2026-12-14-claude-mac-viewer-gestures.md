@@ -23,3 +23,10 @@ a replayed three- or four-finger stroke (`stroke NAME`) logged on the host as it
 host)". `Tests/checks/gestures` checks the menu's items and when it is enabled.
 Not verified: real trackpad touches (no public way to make an NSTouch); whether macOS cancels a stroke it takes
 before or after the view sees it lift, and whether four fingers are free while the setting says three.
+
+Code review (high), fixed: a touch whose end went elsewhere (the window resigned key mid-stroke) is cancelled
+at the next touch event, and the capture resets when the window resigns key, so it never holds scroll off for
+good; a mouse button pressed during a stroke (three-finger drag) abandons it, so a drag is never also a gesture;
+a silent stroke's phased scroll still runs the began bookkeeping before it is dropped; "Not Connected" in the
+greyed menu. Open: whether macOS cancels the touches of a stroke it takes for itself (else the host would do it
+too), which needs a real trackpad.

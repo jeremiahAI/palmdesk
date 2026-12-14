@@ -98,9 +98,11 @@ impl App {
                 let _ = EndMenu();
             }
         }
-        // The title shown stays until host_menus_button lays the toolbar out without it.
+        // The title shown stays until host_menus_button lays the toolbar out without it, and the
+        // popups keep counting, so a late MENU_DONE of the last connection's popup is never a new one's.
         let shown = self.host_menus.shown.take();
-        self.host_menus = Menus { shown, ..Default::default() };
+        let popup = self.host_menus.popup;
+        self.host_menus = Menus { shown, popup, ..Default::default() };
         self.host_menus_button()
     }
     /// The toolbar button's title, and its width (0 hides it), from the top level.
@@ -205,10 +207,10 @@ impl App {
                     }
                     self.host_menus.open.insert(
                         sub.0 as isize,
-                        Source { version: row.version, id: id.clone(), title: row.title.clone() },
+                        Source { version: row.version, id: id.clone(), title: row.host_title.clone() },
                     );
                     // Asked for now: the answers are back before the pointer reaches the menus.
-                    if let Some(fetch) = self.host_menus.state.fetch(row.version, &id, &row.title, now) {
+                    if let Some(fetch) = self.host_menus.state.fetch(row.version, &id, &row.host_title, now) {
                         self.send(Command::Menu(sill_core::wire::kind::FETCH_MENU, fetch));
                     }
                 } else {
@@ -319,14 +321,14 @@ impl App {
                                 let id = row.id.clone().unwrap_or_default();
                                 self.host_menus.open.insert(
                                     sub.0 as isize,
-                                    Source { version: row.version, id: id.clone(), title: row.title.clone() },
+                                    Source { version: row.version, id: id.clone(), title: row.host_title.clone() },
                                 );
                                 // Asked for now, one level ahead: an open popup doesn't grow when
                                 // rows arrive in it, so the answer should be here before it opens.
                                 if row.enabled && prefetched < PREFETCH {
                                     prefetched += 1;
                                     let now = self.menus_now();
-                                    if let Some(fetch) = self.host_menus.state.fetch(row.version, &id, &row.title, now) {
+                                    if let Some(fetch) = self.host_menus.state.fetch(row.version, &id, &row.host_title, now) {
                                         self.send(Command::Menu(sill_core::wire::kind::FETCH_MENU, fetch));
                                     }
                                 }
@@ -409,7 +411,7 @@ impl App {
                     self.host_menus.rows.clear();
                     self.host_menus.open.insert(
                         sub.0 as isize,
-                        Source { version: row.version, id: row.id.clone().unwrap_or_default(), title: row.title.clone() },
+                        Source { version: row.version, id: row.id.clone().unwrap_or_default(), title: row.host_title.clone() },
                     );
                     self.host_menu_opening(sub);
                     let mut r = RECT::default();
@@ -426,7 +428,7 @@ impl App {
                     return;
                 };
                 let id = m.id.clone().unwrap_or_default();
-                let Some(Content::Rows(rows)) = self.host_menus.state.content(m.version, &id, &m.title).cloned() else {
+                let Some(Content::Rows(rows)) = self.host_menus.state.content(m.version, &id, &m.host_title).cloned() else {
                     tracing::warn!("host menus test: {menu} not fetched yet");
                     return;
                 };

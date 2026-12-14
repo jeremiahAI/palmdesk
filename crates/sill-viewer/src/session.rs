@@ -709,7 +709,7 @@ where
                     kind::PING=>send(&tx,Message::new(kind::PONG,m.payload)).await?,
                     kind::CLIPBOARD=>if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Clipboard(m.payload))?;},
                     kind::MAC_MENU=>{if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&m.payload) {
-                        if interactive.is_none() {tracing::info!(menu=%v, "host menus");}
+                        if interactive.is_none() {tracing::info!(version=%v["version"], menus=v["menus"].as_array().map(Vec::len), answering=%v["answering"], "host menus");}
                         if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Menu(v))?;}}},
                     kind::PONG if m.payload.len()==crate::clipboard::RECEIPT_LEN=>if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Receipt(m.payload[..].try_into()?))?;},
                     kind::PONG=>if m.payload.len()==8 {let sent=f64::from_be_bytes(m.payload[..].try_into()?);let now=began.elapsed().as_secs_f64();if sent.is_finite() && sent<=now{rtts.push(((now-sent)*1000.).round() as i32);}},

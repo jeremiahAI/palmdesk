@@ -9,7 +9,8 @@
 //! - One kind 27 per menu (id, title, version); an answer settles only the fetch with its token.
 //! - A fetch that waits longer than the timeout settles with "‹host› didn’t answer…".
 //! - Stale (the host says the app isn't answering): nothing is fetched, the note shows alone.
-//! - A press goes only for an enabled item, with the version and title it was shown with. A
+//! - A press goes only for an enabled item, with the version it was shown in and the title as the
+//!   host sent it (a fetch too: the host checks the title, and the one shown is cleaned). A
 //!   `pressed: false` answer is a refusal to tell the user; `pressed: true` is nothing.
 //! - Separators split sections: leading, trailing and doubled ones are dropped, as are items
 //!   without a title. `more` adds a last disabled row; nothing at all gives "No items".
@@ -41,7 +42,11 @@ pub struct Row {
     pub kind: Kind,
     /// The host's id ("2.9"); none for a note or a separator.
     pub id: Option<String>,
+    /// The title shown: control characters out, trimmed, at most 100 characters.
     pub title: String,
+    /// The title as the host sent it, sent back as it came in a fetch or a press: a host checks
+    /// it, and the cleaned one may differ.
+    pub host_title: String,
     pub enabled: bool,
     pub mark: Mark,
     /// The shortcut as the host draws it ("⇧⌘S", "Ctrl+S"); display only.
@@ -55,6 +60,7 @@ impl Row {
             kind: Kind::Note,
             id: None,
             title: text.into(),
+            host_title: String::new(),
             enabled: false,
             mark: Mark::Off,
             key: None,
@@ -66,6 +72,7 @@ impl Row {
             kind: Kind::Separator,
             id: None,
             title: String::new(),
+            host_title: String::new(),
             enabled: false,
             mark: Mark::Off,
             key: None,
@@ -168,6 +175,7 @@ impl HostMenus {
                         kind: Kind::Submenu,
                         id: Some(id.into()),
                         title,
+                        host_title: i["title"].as_str().unwrap_or_default().into(),
                         enabled: i["enabled"].as_bool() != Some(false),
                         mark: Mark::Off,
                         key: None,
@@ -279,7 +287,7 @@ impl HostMenus {
             self.choices.remove(0);
         }
         Some(Ok(
-            json!({"token": token, "version": row.version, "id": id, "title": row.title}),
+            json!({"token": token, "version": row.version, "id": id, "title": row.host_title}),
         ))
     }
     /// Every fetch that has waited `timeout` seconds settles with the no-answer line; returns
@@ -349,6 +357,7 @@ pub fn rows(items: &[Value], stale: bool, note: Option<String>, more: i64, versi
             kind: if submenu { Kind::Submenu } else { Kind::Item },
             id: Some(id.into()),
             title,
+            host_title: i["title"].as_str().unwrap_or_default().into(),
             enabled: !stale && i["enabled"].as_bool() != Some(false),
             mark,
             key: if submenu { None } else { clean(i["key"].as_str(), KEY_LIMIT) },
@@ -488,10 +497,27 @@ mod tests {
     }
 
     #[test]
+    fn titles_go_back_as_the_host_sent_them() {
+        let mut m = HostMenus::new();
+        let long = format!("  {}  ", "x".repeat(120));
+        m.receive(&json!({"version": 8, "app": "Notes", "menus": [{"id": "1", "title": long, "submenu": true}]}));
+        let row = m.top().unwrap().menus[0].clone();
+        assert_eq!(row.title, "x".repeat(98), "two spaces and 98 x within the 100 kept, trimmed");
+        assert_eq!(row.host_title, long);
+        let f = m.fetch(8, "1", &row.host_title, 0.).unwrap();
+        assert_eq!(f["title"], json!(long));
+        m.receive(&json!({"answering": f["token"], "version": 8, "items": [{"id": "1.1", "title": "\tSave\u{7}"}]}));
+        let Some(Content::Rows(rows)) = m.content(8, "1", &long).cloned() else { panic!() };
+        assert_eq!(rows[0].title, "Save");
+        let p = m.press(&rows[0]).unwrap().unwrap();
+        assert_eq!(p["title"], json!("\tSave\u{7}"));
+    }
+
+    #[test]
     fn a_row_of_an_older_tree_is_not_pressed() {
         let mut m = HostMenus::new();
         top(&mut m, 7);
-        let row = Row { kind: Kind::Item, id: Some("2.1".into()), title: "New".into(), enabled: true,
+        let row = Row { kind: Kind::Item, id: Some("2.1".into()), title: "New".into(), host_title: "New".into(), enabled: true,
             mark: Mark::Off, key: None, version: 6 };
         assert_eq!(m.press(&row), Some(Err(CHANGED.into())));
         let row = Row { version: 7, ..row };
@@ -521,7 +547,7 @@ mod tests {
         assert!(m.fetch(5, "1", "File", 0.).is_none());
         let Some(Content::Rows(rows)) = m.content(5, "1", "File") else { panic!() };
         assert_eq!(rows[0].title, "Pages isn’t responding.");
-        let row = Row { kind: Kind::Item, id: Some("1.1".into()), title: "Open".into(), enabled: true, mark: Mark::Off, key: None, version: 5 };
+        let row = Row { kind: Kind::Item, id: Some("1.1".into()), title: "Open".into(), host_title: "Open".into(), enabled: true, mark: Mark::Off, key: None, version: 5 };
         assert_eq!(m.press(&row), Some(Err("Pages isn’t responding.".into())));
     }
 
@@ -529,7 +555,7 @@ mod tests {
     fn presses_and_refusals() {
         let mut m = HostMenus::new();
         top(&mut m, 7);
-        let mut row = Row { kind: Kind::Item, id: Some("2.1".into()), title: "New".into(), enabled: false, mark: Mark::Off, key: None, version: 7 };
+        let mut row = Row { kind: Kind::Item, id: Some("2.1".into()), title: "New".into(), host_title: "New".into(), enabled: false, mark: Mark::Off, key: None, version: 7 };
         assert_eq!(m.press(&row), None);
         row.enabled = true;
         let p = m.press(&row).unwrap().unwrap();

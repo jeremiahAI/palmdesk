@@ -2189,6 +2189,9 @@ mod tests {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(CertificateDer::from(identity.certificate.clone())).unwrap();
         let host = Host::new(identity, "my-pc".into());
+        // A new host starts locked on Windows until the session watcher reports; this one is unlocked.
+        host.set_lock_reading(Reading::Unlocked);
+        host.reconcile_lock(&[]);
         let hub = crate::file_hub::start_for(&host);
         let mut client_config = rustls::ClientConfig::builder_with_provider(Arc::new(
             rustls::crypto::ring::default_provider(),
@@ -2996,6 +2999,8 @@ mod stage4b_tests {
     fn a_lock_holds_back_file_parts_and_offers_but_lets_refusals_and_cancels_through() {
         use crate::files::{self, Reason, Transfer};
         let (_dir, h) = host();
+        h.set_lock_reading(Reading::Unlocked);
+        h.reconcile_lock(&[]);
         let transfer = |t: Transfer| Message::new(files::FILE_TRANSFER, t.payload().unwrap());
         let part = Message::new(files::FILE_CHUNK, files::chunk::pack(1, 3, 0, b"abc"));
         let offer = transfer(Transfer::offer(1, vec![], true));

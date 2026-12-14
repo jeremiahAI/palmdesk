@@ -379,6 +379,51 @@ import StreamProtocol
         }
     }
 
+    /// The VPN addresses a record names (kind `vpn`: the Mac's own list's, the typed and linked ones,
+    /// the remembered ones), parsed to one spelling (lowercase, compressed IPv6, no brackets).
+    public static func vpnHosts(_ mac: SavedMac) -> Set<String> {
+        let all = mac.allAddresses + (mac.rememberedAddresses ?? []).map(\.address)
+        return Set(all.filter { $0.kind == MacAddress.vpn }.map { address in
+            if case .success(let parsed) = AddressParser.parse(address.host) { return parsed.host.lowercased() }
+            return address.host.lowercased()
+        })
+    }
+
+    /// Whether two records are one Mac under two keys: the same name, a VPN address in common, and
+    /// different keys. A Mac whose key was made again (set up again, a build that keeps its key
+    /// elsewhere) is never reached by the old record's pin, which is only a dead row and tile.
+    /// Tailscale gives each machine its own addresses, so one in common is the same machine; two Macs
+    /// of one name on a LAN share none and both stay. A second host on the same machine (a test host
+    /// on another port) is its own and stays too.
+    public static func sameMacRekeyed(_ a: SavedMac, _ b: SavedMac) -> Bool {
+        guard a.fingerprint != b.fingerprint, a.remotePort == b.remotePort,
+              a.name.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(b.name.trimmingCharacters(in: .whitespaces)) == .orderedSame
+        else { return false }
+        return !vpnHosts(a).isDisjoint(with: vpnHosts(b))
+    }
+
+    /// The records `keep` retires now that it is proven the Mac's (just paired, or its signed kind 18
+    /// taken): every other record of that Mac under an older key. Mac ID retired → `keep`'s.
+    public static func retired(by keep: SavedMac, in list: [SavedMac]) -> [String: String] {
+        var out: [String: String] = [:]
+        for mac in list where mac.macID != keep.macID && sameMacRekeyed(keep, mac) { out[mac.macID] = keep.macID }
+        return out
+    }
+
+    /// A launch's cleanup of the records an earlier build left: of each Mac's records the one last
+    /// proven its (the later of its last connection and its pairing) stays, the others go. Mac ID
+    /// retired → the Mac ID kept.
+    public static func duplicatesToRetire(_ list: [SavedMac]) -> [String: String] {
+        func proven(_ m: SavedMac) -> Date { max(m.lastConnectedAt ?? .distantPast, m.pairedAt) }
+        let newestFirst = list.sorted { (proven($0), $1.macID) > (proven($1), $0.macID) }
+        var kept: [SavedMac] = []
+        var out: [String: String] = [:]
+        for mac in newestFirst {
+            if let owner = kept.first(where: { sameMacRekeyed($0, mac) }) { out[mac.macID] = owner.macID } else { kept.append(mac) }
+        }
+        return out
+    }
+
     /// The Remote rows' order: by pairing date, except that the records of one name go together,
     /// newest first, so that while an old record of a Mac set up again is still saved (it goes the
     /// first time it is dialed where `superseding` can prove it), the one that works leads.

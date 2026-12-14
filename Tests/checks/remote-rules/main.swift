@@ -309,6 +309,41 @@ check("#309: no answer over Tailscale: the Mac's end, as before",
 // #140: the launch, a pairing, a SIGKILL and the next launch with each Keychain and UserDefaults fault, in launch.swift.
 launchModel()
 
+// MARK: One Mac, one record (2026-12-14)
+// The tablet's three "MacBook Pro" records, paired 7–9 Dec while the Mac app was reinstalled: one
+// name, one set of Tailscale addresses, three keys; only the newest key ever answers again.
+func mbp(_ seed: UInt8, paired: Double, last: Double? = nil, addresses: [MacAddress]? = nil, typed: [MacAddress]? = nil, name: String = "MacBook Pro") -> SavedMac {
+    var m = savedMac(seed, name: name, paired: paired, last: last)
+    m.addresses = addresses ?? [a("100.83.0.46", "vpn", "Tailscale"), a("fd7a:115c:a1e0::a93a:e52e", "vpn", "Tailscale"), a("192.168.68.104", "lan", "Wi-Fi")]
+    m.typedAddresses = typed
+    return m
+}
+let cur = mbp(40, paired: 900, last: 1300)
+check("rekeyed: one name and a Tailscale address in common, two keys",
+      SavedMacs.sameMacRekeyed(cur, mbp(41, paired: 700)) && SavedMacs.sameMacRekeyed(cur, mbp(41, paired: 700, name: " macbook pro")))
+check("rekeyed: a record just paired at a typed Tailscale address, in another spelling",
+      SavedMacs.sameMacRekeyed(cur, mbp(41, paired: 2000, addresses: [], typed: [a("FD7A:115C:A1E0:0::A93A:E52E", "vpn", "Tailscale")])))
+check("rekeyed: never the same key, another name, a LAN address alone, or another machine's VPN address",
+      !SavedMacs.sameMacRekeyed(cur, mbp(40, paired: 1)) && !SavedMacs.sameMacRekeyed(cur, mbp(41, paired: 1, name: "Mac mini"))
+      && !SavedMacs.sameMacRekeyed(mbp(41, paired: 1, addresses: [a("192.168.68.104", "lan", "Wi-Fi")]), mbp(42, paired: 1, addresses: [a("192.168.68.104", "lan", "Wi-Fi")]))
+      && !SavedMacs.sameMacRekeyed(cur, mbp(41, paired: 1, addresses: [a("100.64.0.77", "vpn", "Tailscale")])))
+var testHost = mbp(41, paired: 2000); testHost.remotePort = cur.remotePort + 10
+check("rekeyed: never a second host on the same Mac, on another port", !SavedMacs.sameMacRekeyed(cur, testHost))
+let paired = mbp(50, paired: 3000, addresses: [], typed: [a("100.83.0.46", "vpn", "Tailscale")])
+let studio = mbp(51, paired: 10, name: "Studio")
+check("retired(by:): a pairing retires the Mac's older keys only", SavedMacs.retired(by: paired, in: [paired, cur, mbp(41, paired: 700), studio])
+      == [cur.macID: paired.macID, mbp(41, paired: 700).macID: paired.macID] && SavedMacs.retired(by: paired, in: [paired, studio]).isEmpty)
+let old1 = mbp(41, paired: 700, last: 800), old2 = mbp(42, paired: 800, last: 850)
+check("duplicatesToRetire: of the three the one last proven stays", SavedMacs.duplicatesToRetire([old1, cur, old2, studio])
+      == [old1.macID: cur.macID, old2.macID: cur.macID])
+check("duplicatesToRetire: one record a Mac, nothing", SavedMacs.duplicatesToRetire([cur, studio]).isEmpty)
+check("duplicatesToRetire: a pairing counts as proof (never reached since, it wins over an older connection)",
+      SavedMacs.duplicatesToRetire([old1, mbp(43, paired: 900)]) == [old1.macID: mbp(43, paired: 900).macID])
+let tieA = mbp(44, paired: 5), tieB = mbp(45, paired: 5)
+let tieKeep = min(tieA.macID, tieB.macID), tieGo = max(tieA.macID, tieB.macID)
+check("duplicatesToRetire: a tie goes the same way on every launch", SavedMacs.duplicatesToRetire([tieA, tieB]) == [tieGo: tieKeep]
+      && SavedMacs.duplicatesToRetire([tieB, tieA]) == [tieGo: tieKeep])
+
 // A Mac's VPN addresses kept when a later list from it lacks them (2026-11-11), in vpnmemory.swift.
 vpnMemory()
 

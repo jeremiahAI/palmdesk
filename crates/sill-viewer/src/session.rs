@@ -237,11 +237,14 @@ struct Outgoing {
     written: Option<oneshot::Sender<std::result::Result<(), String>>>,
 }
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+/// The time one message may take on the socket: 5 s, and a clipboard image's bytes at 2 Mbit/s on top (the host's rule).
+fn write_timeout(len: usize) -> Duration {
+    WRITE_TIMEOUT + Duration::from_secs_f64(len as f64 / 250_000.)
+}
 async fn enqueue(tx: &mpsc::Sender<Outgoing>, outgoing: Outgoing) -> Result<()> {
-    ensure!(
-        outgoing.message.payload.len() <= wire::CLIENT_CAP,
-        "client payload exceeds cap"
-    );
+    // A kind 32 with an image is up to 12 MiB, as the host reads it from a device that subscribed for images.
+    let cap = if outgoing.message.kind == kind::CLIPBOARD { crate::clipboard::MAX_HOST_PAYLOAD } else { wire::CLIENT_CAP };
+    ensure!(outgoing.message.payload.len() <= cap, "client payload exceeds cap");
     tokio::time::timeout(WRITE_TIMEOUT, tx.send(outgoing))
         .await
         .context("session writer queue stalled for 5 s")?
@@ -474,9 +477,10 @@ where
     let errors = incoming.clone();
     tasks.0.push(tokio::spawn(async move {
         while let Some(m) = out.recv().await {
-            let result = tokio::time::timeout(WRITE_TIMEOUT, m.message.write(&mut writer))
+            let allowed = write_timeout(m.message.payload.len());
+            let result = tokio::time::timeout(allowed, m.message.write(&mut writer))
                 .await
-                .context("socket write stalled for 5 s")
+                .context("socket write stalled")
                 .and_then(|r| r);
             if let Err(e) = result {
                 if let Some(written) = m.written {
@@ -712,7 +716,9 @@ where
             },
             _=second.tick()=>{
                 let (age,max_age)=sample(&mut ages);let (round,max_round)=sample(&mut rtts);if max_round>=0{rtt.store(max_round as u64,Ordering::Relaxed);}
-                let stats=serde_json::json!({"fps":second_frames,"frameAgeMs":age,"frameAgeMaxMs":max_age,"rttMs":round,"rttMaxMs":max_round,"device":crate::identity::computer_name()});second_frames=0;
+                let mut stats=serde_json::json!({"fps":second_frames,"frameAgeMs":age,"frameAgeMaxMs":max_age,"rttMs":round,"rttMaxMs":max_round,"device":crate::identity::computer_name()});second_frames=0;
+                // Test only: report recording as an iPhone does while it records, to check a host's notice.
+                if std::env::var_os("SILL_TEST_RECORDING").is_some(){stats["recording"]=true.into();}
                 send(&tx,Message::json(kind::CLIENT_STATS,&stats)?).await?;
                 if let Some(ui)=interactive.as_mut(){
                     ui.observer.event(Event::Stats(LiveStats {
@@ -845,6 +851,13 @@ pub async fn prepare(mut link: TlsLink<tokio::net::TcpStream>) -> Result<Prepare
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_clipboard_image_gets_its_bytes_at_2_mbit_on_top_of_the_write_timeout() {
+        assert_eq!(super::write_timeout(0), super::WRITE_TIMEOUT);
+        // A 2 MiB PNG as base64 JSON, the most this viewer sends.
+        assert!(super::write_timeout(2_800_000) >= Duration::from_secs(16));
+        assert!(super::write_timeout(crate::clipboard::MAX_HOST_PAYLOAD) > Duration::from_secs(50));
+    }
     use super::*;
     #[test]
     fn selection_deadline_allows_15_seconds_and_stops_on_video_or_deselection() {

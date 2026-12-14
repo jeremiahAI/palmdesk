@@ -4,6 +4,7 @@ pub mod audio;
 #[cfg(windows)]
 pub mod audio_capture;
 pub mod audio_encoder;
+pub mod clip_image;
 #[cfg(windows)]
 pub mod capture;
 #[cfg(windows)]
@@ -21,6 +22,7 @@ pub mod media_clock;
 pub mod privacy;
 #[cfg(windows)]
 pub mod curtain;
+pub mod recording;
 pub mod session;
 #[cfg(windows)]
 pub mod sizer;

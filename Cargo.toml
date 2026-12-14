@@ -80,10 +80,10 @@ socket2 = { workspace = true }
 mdns-sd = { workspace = true }
 if-addrs = { workspace = true }
 fdk-aac-sys = { workspace = true }
+image = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-core = { workspace = true }
-image = { workspace = true }
 windows = { workspace = true }
 
 [build-dependencies]

@@ -49,6 +49,9 @@ pub struct WindowList {
     /// 0 off, 1 takes files from devices, 2 also gives them (Get Files).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files: Option<u32>,
+    /// 1: this host shows when a device records the stream (`ClientStats.recording`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recordings: Option<u32>,
 }
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -336,6 +339,9 @@ pub struct ClientStats {
     pub rtt_max_ms: Option<i32>,
     pub audio_behind_ms: Option<i32>,
     pub audio_late: Option<i32>,
+    /// True while this device records the stream; left out otherwise. Display only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recording: Option<bool>,
 }
 
 #[cfg(test)]

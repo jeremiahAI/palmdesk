@@ -1,4 +1,4 @@
-//! The tray flyout with sample data: `flyout_preview [hosting|streaming|empty]`.
+//! The tray flyout with sample data: `flyout_preview [hosting|streaming|recording|empty]`.
 #[cfg(windows)]
 fn main() -> anyhow::Result<()> {
     use sill_viewer::gui::flyout::{Content, Device, show};
@@ -8,16 +8,18 @@ fn main() -> anyhow::Result<()> {
         );
     }
     let state = std::env::args().nth(1).unwrap_or_else(|| "hosting".into());
-    let streaming = state == "streaming";
-    let names = ["MacBook Pro", "iPhone", "Studio iPad", "Work MacBook Air", "Living room Mac mini"];
+    let recording = state == "recording";
+    let streaming = state == "streaming" || recording;
+    let names = ["Studio iPad", "MacBook Pro", "iPhone", "Work MacBook Air", "Living room Mac mini"];
     let devices = if state == "empty" {
         vec![]
     } else {
-        names.iter().enumerate().map(|(i, n)| Device { name: (*n).into(), connected: streaming && i == 0 }).collect()
+        names.iter().enumerate().map(|(i, n)| Device { name: (*n).into(), connected: streaming && i == 0, recording: recording && i == 0 }).collect()
     };
     show(Content {
         title: if streaming { "Streaming" } else { "Hosting" },
-        status: if streaming { "Streaming Desktop to MacBook Pro".into() } else { "Waiting for a device".into() },
+        status: if streaming { "Streaming Desktop to Studio iPad".into() } else { "Waiting for a device".into() },
+        notice: recording.then(|| "Studio iPad is recording the stream.".into()),
         streaming,
         devices,
         anchor: None,

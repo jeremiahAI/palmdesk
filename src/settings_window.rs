@@ -52,6 +52,7 @@ pub fn device_caption(connected: bool, watching: Option<&str>, paired_at: f64, n
 fn privacy_rows(host: &Arc<Host>) -> Vec<Row> {
     let mut devices = host.identity.lock().unwrap().devices.clone();
     let live = host.connected_keys();
+    let recording = host.recording_keys();
     let watching = host.watching();
     let now = sill_core::wire::now();
     devices.sort_by(|a, b| {
@@ -79,7 +80,10 @@ fn privacy_rows(host: &Arc<Host>) -> Vec<Row> {
         let connected = live.contains(&device.fingerprint);
         let key = device.fingerprint.clone();
         rows.push(Row::Device {
-            caption: device_caption(connected, watching.as_deref(), device.paired_at, now),
+            caption: crate::recording::caption(
+                recording.contains(&device.fingerprint),
+                device_caption(connected, watching.as_deref(), device.paired_at, now),
+            ),
             name: device.name,
             connected,
             rename: {

@@ -166,13 +166,23 @@ impl Clipboard {
             "clipboard text too long"
         );
         if let Some(s) = &self.image {
+            let image = STANDARD.decode(s)?;
             ensure!(
-                STANDARD.decode(s)?.len() <= 700 * 1024,
+                image.len() <= crate::clip_image::MAX_IMAGE_BYTES,
                 "clipboard image too long"
             );
+            ensure!(
+                crate::clip_image::image_type(&image).is_some(),
+                "clipboard image must be PNG or JPEG"
+            );
         }
+        let cap = if self.image.is_some() {
+            sill_core::wire::CLIPBOARD_CAP
+        } else {
+            CONTROL_CAP
+        };
         ensure!(
-            serde_json::to_vec(self)?.len() <= CONTROL_CAP,
+            serde_json::to_vec(self)?.len() <= cap,
             "clipboard JSON too long"
         );
         Ok(())
@@ -196,6 +206,18 @@ impl ClipboardEcho {
         same
     }
 }
+/// Whether a subscriber takes images after its kind 32 (the Mac's `subscriberTakesImages`): what it says
+/// of `accepts` counts; a subscription without it (`{}`) is text alone; a Paste leaves what it took before.
+pub fn takes_images(clip: &Clipboard, was: bool) -> bool {
+    if clip.stop == Some(true) {
+        return false;
+    }
+    match clip.accepts {
+        Some(accepts) => accepts >= 2,
+        None if clip.has_content() => was,
+        None => false,
+    }
+}
 #[derive(Default)]
 pub struct ClipboardSubscription {
     pub active: bool,
@@ -216,9 +238,7 @@ impl ClipboardSubscription {
         ensure!(self.arrivals.len() < 4, "clipboard rate limit");
         self.arrivals.push_back(now);
         self.active = true;
-        if let Some(accepts) = clip.accepts {
-            self.images = accepts >= 2;
-        }
+        self.images = takes_images(clip, self.images);
         Ok(clip.has_content())
     }
 }
@@ -444,6 +464,55 @@ mod tests {
             }
             .validate()
             .is_err()
+        );
+        // A plain `{}` after `{"accepts":2}` is generation 1's subscription: text alone again.
+        subscription
+            .receive(
+                &Clipboard {
+                    accepts: Some(2),
+                    ..Default::default()
+                },
+                now,
+            )
+            .unwrap();
+        subscription.receive(&Clipboard::default(), now).unwrap();
+        assert!(!subscription.images);
+    }
+    #[test]
+    fn clipboard_images_take_the_mac_hosts_caps() {
+        let png = |n: usize| {
+            let mut b = b"\x89PNG\r\n\x1a\n".to_vec();
+            b.resize(n, 0);
+            b
+        };
+        let clip = |bytes: &[u8]| Clipboard {
+            image: Some(STANDARD.encode(bytes)),
+            ..Default::default()
+        };
+        // 700 KiB was this host's old cap; the Mac's is 8 MiB.
+        assert!(clip(&png(2 << 20)).validate().is_ok());
+        assert!(
+            clip(&png(crate::clip_image::MAX_IMAGE_BYTES))
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            clip(&png(crate::clip_image::MAX_IMAGE_BYTES + 1))
+                .validate()
+                .is_err()
+        );
+        let mut jpeg = vec![0xff, 0xd8, 0xff];
+        jpeg.resize(1000, 0);
+        assert!(clip(&jpeg).validate().is_ok());
+        assert!(clip(b"GIF89a").validate().is_err());
+        // Text keeps its own caps.
+        assert!(
+            Clipboard {
+                text: Some("x".repeat(CLIP_TEXT_CAP)),
+                ..Default::default()
+            }
+            .validate()
+            .is_ok()
         );
     }
     #[test]

@@ -10,6 +10,8 @@ mod render;
 pub mod settings;
 mod shell;
 mod still;
+mod clip;
+mod sync;
 pub mod this_pc;
 mod ui;
 
@@ -537,6 +539,8 @@ struct App {
     /// The host's displays while it has two or more; the Desktop streams when `desktop_active`.
     displays: Option<crate::desktop::Displays>,
     desktop_active: bool,
+    /// The host's sound, its Mute, the clipboard both ways and the note under the toolbar.
+    sync: sync::Sync,
     /// When the display indicator last changed number, for its accent flash.
     display_changed: Option<Instant>,
 }
@@ -1170,6 +1174,8 @@ impl App {
         // Deferred geometry will deliver WM_SIZE with App available.
         self.layout()?;
         self.title();
+        self.sync_start(&host)?;
+        let muted = self.sync.muted.clone();
         let notify = self.notify.clone();
         let directory = self.directory.clone();
         let settings = self.settings.clone();
@@ -1254,6 +1260,7 @@ impl App {
                             session::Interactive {
                                 commands: rx,
                                 observer: &mut bridge,
+                                sound: Some(crate::audio_out::start(muted.clone())),
                             },
                         )
                         .await;
@@ -1552,6 +1559,7 @@ impl App {
             ("Exact", EXACT),
             ("Capture keyboard (Ctrl+left-Alt releases)", CAPTURE),
             ("Full screen", FULLSCREEN),
+            ("Sound", sync::SPEAKER),
             ("Round-trip latency", 0),
             ("Disconnect", DISCONNECT),
         ] {
@@ -1600,6 +1608,7 @@ impl App {
         self.toolbar_seen = Instant::now();
         self.toolbar_visible = true;
         self.toolbar_visible = false;
+        self.speaker_changed();
         self.layout_toolbar(false)
     }
 
@@ -1660,6 +1669,7 @@ impl App {
             56,
             28,
             28,
+            if self.sync.speaker() == crate::sound::Speaker::Hidden { 0 } else { 28 },
             74,
             28,
         ];
@@ -2321,6 +2331,9 @@ impl App {
             },
             STOP_RECONNECT => self.stop_reconnecting()?,
             NEXT_DISPLAY => self.next_display(),
+            sync::SPEAKER => self.speaker_click(),
+            sync::MUTE_MENU => self.toggle_mute(),
+            sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
             FULLSCREEN => self.fullscreen()?,
             CAPTURE => {
                 if self.capture.load(Ordering::Acquire) {
@@ -2544,6 +2557,7 @@ impl App {
         }
         // A menu rebuild (catalog Null) keeps what the host last said.
         if !catalog.is_null() {
+            self.sync_catalog(&catalog);
             let displays = crate::desktop::Displays::from_catalog(&catalog);
             let active = crate::desktop::desktop_active(&catalog);
             let moved =
@@ -2625,6 +2639,7 @@ impl App {
         ] {
             append(self.source_menu, id, label)?;
         }
+        self.sync_menu_items()?;
         self.menu_checks();
         Ok(())
     }
@@ -2788,6 +2803,7 @@ impl App {
                         }
                         if let Some(old) = &self.host {
                             h.key_mode = old.key_mode;
+                            h.muted = old.muted;
                         }
                         self.host = Some(h);
                         self.title();
@@ -2809,6 +2825,9 @@ impl App {
                         }
                     }
                     Event::Stats(_) => {}
+                    event @ (Event::Sound(_) | Event::Clipboard(_) | Event::Receipt(_)) => {
+                        self.sync_event(event)?
+                    }
                 },
                 UiEvent::Ended(g, ended) if g == self.generation => {
                     let Ended {
@@ -2833,6 +2852,7 @@ impl App {
                     }
                     self.release();
                     self.commands = None;
+                    self.sync_end();
 
                     self.layout_toolbar(false)?;
                     self.frame = [0, 0];
@@ -3606,6 +3626,10 @@ impl App {
             );
             return;
         }
+        if draw.hwndItem == self.sync.surface {
+            self.paint_note(dc, r);
+            return;
+        }
         if self.toolbar.contains(&draw.hwndItem) {
             let bg = ui::rgb(0x292c32);
             ui::fill(dc, r, bg);
@@ -3644,6 +3668,7 @@ impl App {
                     if selected { p.accent } else { p.text },
                 ),
                 FULLSCREEN => t.icon(dc, "\u{e740}", r, 14., p.text),
+                sync::SPEAKER => self.draw_speaker(dc, r, bg),
                 NEXT_DISPLAY => {
                     // Monitor glyph and n/N; the number flashes accent as it changes.
                     let flash = self.display_changed.map_or(0., |at| {
@@ -4026,8 +4051,9 @@ impl App {
                     let _ = ScreenToClient(self.hwnd, &mut point);
                 }
                 if self.is_stream {
+                    self.sync_tick();
                     let top = self.buttons == 0
-                        && unsafe { GetForegroundWindow() } == self.hwnd
+                        && self.in_front()
                         && point.y >= 0
                         && point.y < self.theme.d(100.)
                         && point.x >= 0
@@ -4180,7 +4206,17 @@ impl App {
                 self.menu_exiting = true;
             }
             WM_KILLFOCUS => self.release(),
-            WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => self.release(),
+            WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => {
+                self.release();
+                if self.is_stream {
+                    self.sync_activated(false);
+                }
+            }
+            WM_ACTIVATE if self.is_stream && !self.closing => {
+                self.sync_activated(true);
+                return Ok(None);
+            }
+            WM_CLIPBOARDUPDATE if self.is_stream => self.sync_clipboard_changed(),
             WM_ACTIVATE if !self.is_stream && !self.closing => {
                 // Coming back from a stream window, whose end may have kept a
                 // new picture for its host's tile.
@@ -4611,6 +4647,7 @@ fn run_window(
     let directory = identity::default_directory()?;
     let (tx, rx) = mpsc::channel();
     let inbox = Arc::new(crate::instance::Inbox::default());
+    let sync = sync::Sync::new(&directory);
     let app = Box::new(RefCell::new(App {
         hwnd: HWND::default(),
         is_stream: initial.is_some(),
@@ -4715,6 +4752,7 @@ fn run_window(
         host_nearby: false,
         displays: None,
         desktop_active: false,
+        sync,
         display_changed: None,
     }));
     let state = Box::new(WindowState {
@@ -4797,6 +4835,7 @@ fn run_window(
                     a.is_stream,
                     msg.wParam.0 as u16,
                     GetKeyState(VK_CONTROL.0 as i32) < 0,
+                    GetKeyState(VK_SHIFT.0 as i32) < 0,
                     GetKeyState(VK_MENU.0 as i32) < 0,
                 );
                 drop(a);
@@ -4808,6 +4847,7 @@ fn run_window(
                             crate::design::LocalShortcut::Add => invoke(app, MANUAL),
                             crate::design::LocalShortcut::Settings => invoke(app, OPEN_SETTINGS),
                             crate::design::LocalShortcut::NextDisplay => invoke(app, NEXT_DISPLAY),
+                            crate::design::LocalShortcut::Mute => invoke(app, sync::MUTE_MENU),
                             crate::design::LocalShortcut::Page(page) => {
                                 if let Some(i) =
                                     crate::design::Page::ALL.iter().position(|p| *p == page)

@@ -16,6 +16,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 pub const HEADER_LEN: usize = 14;
 pub const CLIENT_CAP: usize = 1024 * 1024;
 pub const PAIR_CAP: usize = 4096;
+/// A kind 32 carrying an image (clipboard generation 2), either way: 8 MiB of PNG or JPEG as base64 JSON.
+pub const CLIPBOARD_CAP: usize = 12 << 20;
 pub mod kind {
     pub const PARAMETER_SETS: u8 = 0;
     pub const FRAME: u8 = 1;
@@ -49,6 +51,8 @@ pub mod kind {
     pub const HELLO: u8 = 23;
     pub const AUDIO: u8 = 43;
     pub const KEYFRAME_REQUEST: u8 = 44;
+    pub const GESTURE: u8 = 28;
+    pub const PEN: u8 = 45;
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Message {
@@ -81,6 +85,8 @@ impl Message {
     pub fn header(&self) -> Result<[u8; HEADER_LEN]> {
         let cap = if self.kind == kind::FRAME {
             32 << 20
+        } else if self.kind == kind::CLIPBOARD {
+            CLIPBOARD_CAP
         } else {
             4 << 20
         };
@@ -93,9 +99,17 @@ impl Message {
         Ok(h)
     }
     pub async fn read(reader: &mut (impl AsyncRead + Unpin), cap: usize) -> Result<Self> {
+        Self::read_capped(reader, |_| cap).await
+    }
+    /// As `read`, with the cap chosen by the message's kind once its header has come.
+    pub async fn read_capped(
+        reader: &mut (impl AsyncRead + Unpin),
+        cap: impl Fn(u8) -> usize,
+    ) -> Result<Self> {
         let mut h = [0; HEADER_LEN];
         reader.read_exact(&mut h).await?;
         let len = u32::from_be_bytes(h[10..14].try_into()?) as usize;
+        let cap = cap(h[0]);
         ensure!(len <= cap, "incoming payload {len} exceeds {cap}");
         let mut payload = vec![0; len];
         reader.read_exact(&mut payload).await?;

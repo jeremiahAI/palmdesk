@@ -224,12 +224,12 @@ impl HookKeys {
     }
 }
 
-/// Viewport dimensions are already in device points; scale is text scale, not DPI.
-pub fn viewport(size: [u32; 2], dpi: f64) -> sill_core::payloads::Viewport {
+/// Viewport dimensions are already in device points; scale is text scale (Aa, `text_size`), not DPI.
+pub fn viewport(size: [u32; 2], dpi: f64, scale: Option<f64>) -> sill_core::payloads::Viewport {
     sill_core::payloads::Viewport {
         width: (size[0] as f64 / dpi).clamp(1., 16384.),
         height: (size[1] as f64 / dpi).clamp(1., 16384.),
-        scale: Some(1.),
+        scale,
         fps: Some(60),
         local_cursor: Some(true),
     }
@@ -363,7 +363,7 @@ mod tests {
     }
     #[test]
     fn dpi_wheel_and_tiny_layout() {
-        let v = viewport([1920, 1080], 2.);
+        let v = viewport([1920, 1080], 2., Some(1.));
         assert_eq!((v.width, v.height, v.scale), (960., 540., Some(1.)));
         assert_eq!(wheel(120., false), [0., 0.05]);
         assert_eq!(wheel(120., true), [-0.05, 0.]);

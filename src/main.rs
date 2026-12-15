@@ -96,8 +96,14 @@ async fn main() -> Result<()> {
     #[cfg(windows)]
     match args.first().map(String::as_str) {
         Some("service") => return sill_windows::service::run(),
+        Some("curtain") => return sill_windows::curtain::helper(&args),
         Some("secure-helper") => {
             return tokio::task::spawn_blocking(sill_windows::secure::helper).await?;
+        }
+        Some("update-apply") => {
+            return std::thread::spawn(sill_windows::update::apply::run)
+                .join()
+                .map_err(|_| anyhow::anyhow!("update-apply panicked"))?;
         }
         Some("install") | Some("uninstall") => {
             let uninstall = args[0] == "uninstall";
@@ -172,6 +178,10 @@ async fn main() -> Result<()> {
             println!("Revoked {}", matches[0]);
         }
         "run" | "pair" => {
+            // A test build for the updater's rollback (docs/UPDATES.md): its host never starts.
+            if option_env!("SILL_UPDATE_TEST_FAIL_START").is_some() {
+                anyhow::bail!("this test build's host does not start (SILL_UPDATE_TEST_FAIL_START)");
+            }
             #[cfg(windows)]
             unsafe {
                 let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
@@ -198,7 +208,7 @@ async fn main() -> Result<()> {
             }
             let host = Host::new(id, computer_name());
             if command == "pair" || args.iter().any(|a| a == "--pair") {
-                session::write_pairing_response(&host)?;
+                print!("{}", session::write_pairing_response(&host)?);
             }
             #[cfg(windows)]
             let _console = sill_windows::tray::ConsoleHandler::register(&host)?;
@@ -212,6 +222,8 @@ async fn main() -> Result<()> {
                 let (clipboard_tx, clipboard) =
                     sill_windows::clipboard_windows::start(host.clone());
                 host.clipboard.set(clipboard_tx).ok();
+                let (updater, updater_worker) = sill_windows::update::start(host.clone());
+                host.updater.set(updater).ok();
                 let mut workers = vec![
                     sill_windows::session_lock::start(host.clone()),
                     sill_windows::secure::start(host.clone()),
@@ -221,10 +233,13 @@ async fn main() -> Result<()> {
                     sill_windows::audio_capture::start(host.clone()),
                     features,
                     clipboard,
+                    updater_worker,
+                    sill_windows::file_hub::start_for(&host),
                     sill_windows::cursor::start(host.clone()),
                     sill_windows::pointer::start(host.clone()),
                     sill_windows::text_focus::start(host.clone()),
                     sill_windows::features::addresses(host.clone()),
+                    sill_windows::curtain::start(host.clone()),
                 ];
                 // A hidden top-level window receives WM_ENDSESSION even when
                 // the visible tray icon is disabled.
@@ -243,6 +258,9 @@ async fn main() -> Result<()> {
             #[cfg(windows)]
             if let Some(input) = host.input.get() {
                 input.stop();
+            }
+            if let Some(files) = host.files.get() {
+                files.quit();
             }
             #[cfg(windows)]
             for worker in workers {

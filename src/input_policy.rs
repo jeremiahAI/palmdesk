@@ -261,6 +261,15 @@ impl<T> Drop for InputReceiver<T> {
     }
 }
 
+/// What a session sends the input thread: kind 8's events, kind 45's pen and kind 28's gestures,
+/// in the order they came, behind the same gates.
+#[derive(Debug, Clone)]
+pub enum Input {
+    Event(InputEvent),
+    Pen(crate::payloads::PenInput),
+    Gesture(crate::payloads::TrackpadGesture),
+}
+
 /// With no selected source, only releases are allowed to clear previously held state.
 pub fn allowed_without_source(event: &InputEvent) -> bool {
     matches!(

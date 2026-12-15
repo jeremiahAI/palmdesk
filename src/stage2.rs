@@ -78,10 +78,11 @@ pub fn icon_blob(bundle_id: &str, png: &[u8]) -> Result<Vec<u8>> {
     blob.extend(png);
     Ok(blob)
 }
-pub fn discovery_txt(key: &[u8; 32], nonce: &[u8; 6]) -> BTreeMap<String, String> {
+/// `p` is the home door as the Mac's HomeDoorTXT says it: "1" paired devices only, "0" any device (TLS either way).
+pub fn discovery_txt(key: &[u8; 32], nonce: &[u8; 6], require_pairing: bool) -> BTreeMap<String, String> {
     BTreeMap::from([
         ("os".into(), "windows".into()),
-        ("p".into(), "1".into()),
+        ("p".into(), if require_pairing { "1" } else { "0" }.into()),
         ("r".into(), crate::pairing::recognition_tag(key, nonce)),
     ])
 }
@@ -127,20 +128,40 @@ pub fn pointer_report(seen: u64, inside: bool, x: f64, y: f64) -> Value {
         json!({"inside":false,"seen":seen})
     }
 }
+/// Kind 18: this PC's name, port and the addresses a device can reach now. Its LAN addresses always (the one door
+/// serves home); its VPN ones with Remote access; with internet access too, the address name and the IPv6 address.
 pub fn mac_info(
     id: &crate::identity::Identity,
     name: &str,
     addresses: &[String],
+    door: &crate::door::Config,
     port: u16,
+    ipv6: Option<std::net::Ipv6Addr>,
 ) -> Result<Value> {
-    let addresses: Vec<_> = addresses.iter().map(|host| {
-        let vpn=is_vpn(host);
-        json!({"host":host,"port":port,"kind":if vpn {"vpn"}else{"lan"},"via":if vpn {"Tailscale"}else{"Windows"}})
-    }).collect();
+    let mut list: Vec<Value> = vec![];
+    for host in addresses {
+        let origin = host.parse().map(crate::door::own_origin).unwrap_or(crate::door::Origin::Internet);
+        match origin {
+            crate::door::Origin::Home => list.push(json!({"host":host,"port":port,"kind":"lan","via":"Windows"})),
+            crate::door::Origin::Vpn if door.remote_access => {
+                list.push(json!({"host":host,"port":port,"kind":"vpn","via":"Tailscale"}))
+            }
+            _ => {}
+        }
+    }
+    if door.internet() {
+        if let Ok((host, outside)) = crate::door::parse_address_name(&door.remote_address_name) {
+            list.push(json!({"host":host,"port":outside.unwrap_or(port),"kind":"internet","via":"Address name"}));
+        }
+        if let Some(v6) = ipv6 {
+            list.push(json!({"host":v6.to_string(),"port":port,"kind":"internet","via":"IPv6"}));
+        }
+    }
+    list.truncate(12);
     signed_info(
         &id.private_key,
         &serde_json::to_vec(
-            &json!({"v":1,"os":"windows","macID":crate::identity::mac_id(&id.fingerprint),"name":name,"issuedAt":crate::wire::now(),"remoteAccess":true,"remotePort":port,"internet":false,"addresses":addresses}),
+            &json!({"v":1,"os":"windows","macID":crate::identity::mac_id(&id.fingerprint),"name":name,"issuedAt":crate::wire::now(),"remoteAccess":door.remote_access,"remotePort":port,"internet":door.internet(),"addresses":list}),
         )?,
     )
 }
@@ -166,13 +187,23 @@ impl Clipboard {
             "clipboard text too long"
         );
         if let Some(s) = &self.image {
+            let image = STANDARD.decode(s)?;
             ensure!(
-                STANDARD.decode(s)?.len() <= 700 * 1024,
+                image.len() <= crate::clip_image::MAX_IMAGE_BYTES,
                 "clipboard image too long"
             );
+            ensure!(
+                crate::clip_image::image_type(&image).is_some(),
+                "clipboard image must be PNG or JPEG"
+            );
         }
+        let cap = if self.image.is_some() {
+            sill_core::wire::CLIPBOARD_CAP
+        } else {
+            CONTROL_CAP
+        };
         ensure!(
-            serde_json::to_vec(self)?.len() <= CONTROL_CAP,
+            serde_json::to_vec(self)?.len() <= cap,
             "clipboard JSON too long"
         );
         Ok(())
@@ -196,6 +227,18 @@ impl ClipboardEcho {
         same
     }
 }
+/// Whether a subscriber takes images after its kind 32 (the Mac's `subscriberTakesImages`): what it says
+/// of `accepts` counts; a subscription without it (`{}`) is text alone; a Paste leaves what it took before.
+pub fn takes_images(clip: &Clipboard, was: bool) -> bool {
+    if clip.stop == Some(true) {
+        return false;
+    }
+    match clip.accepts {
+        Some(accepts) => accepts >= 2,
+        None if clip.has_content() => was,
+        None => false,
+    }
+}
 #[derive(Default)]
 pub struct ClipboardSubscription {
     pub active: bool,
@@ -216,9 +259,7 @@ impl ClipboardSubscription {
         ensure!(self.arrivals.len() < 4, "clipboard rate limit");
         self.arrivals.push_back(now);
         self.active = true;
-        if let Some(accepts) = clip.accepts {
-            self.images = accepts >= 2;
-        }
+        self.images = takes_images(clip, self.images);
         Ok(clip.has_content())
     }
 }
@@ -364,7 +405,8 @@ mod tests {
         };
         let dir = tempfile::tempdir().unwrap();
         let identity = crate::identity::load(dir.path()).unwrap();
-        let value = mac_info(&identity, "my-pc", &["100.101.102.103".into()], 7455).unwrap();
+        let door = crate::door::Config { remote_access: true, ..Default::default() };
+        let value = mac_info(&identity, "my-pc", &["100.101.102.103".into()], &door, 7455, None).unwrap();
         let key = STANDARD.decode(value["key"].as_str().unwrap()).unwrap();
         let public = p256::PublicKey::from_sec1_bytes(&key).unwrap();
         let fingerprint: [u8; 32] =
@@ -385,6 +427,29 @@ mod tests {
             .unwrap();
         assert_eq!(info["addresses"][0]["kind"], "vpn");
         assert_eq!(info["remotePort"], 7455);
+    }
+    #[test]
+    fn kind_18_lists_what_the_door_serves_on_its_port() {
+        let dir = tempfile::tempdir().unwrap();
+        let identity = crate::identity::load(dir.path()).unwrap();
+        let ours: Vec<String> = ["100.101.102.103", "192.168.1.20", "2001:db8::7"].map(String::from).to_vec();
+        let info = |door: &crate::door::Config| -> Value {
+            let v = mac_info(&identity, "pc", &ours, door, 7460, Some("2001:db8::3".parse().unwrap())).unwrap();
+            serde_json::from_slice(&STANDARD.decode(v["info"].as_str().unwrap()).unwrap()).unwrap()
+        };
+        let hosts = |v: &Value| -> Vec<(String, u64, String)> {
+            v["addresses"].as_array().unwrap().iter().map(|a| (a["host"].as_str().unwrap().into(), a["port"].as_u64().unwrap(), a["via"].as_str().unwrap().into())).collect()
+        };
+        let off = info(&crate::door::Config::default());
+        assert_eq!((off["remoteAccess"].as_bool(), off["remotePort"].as_u64()), (Some(false), Some(7460)));
+        assert_eq!(hosts(&off), vec![("192.168.1.20".into(), 7460, "Windows".into()), ("2001:db8::7".into(), 7460, "Windows".into())], "its own global IPv6 serves its own network");
+        let mut door = crate::door::Config { remote_access: true, remote_port: 7460, ..Default::default() };
+        assert_eq!(hosts(&info(&door)).len(), 3);
+        door.internet_access = true;
+        door.remote_address_name = "home.example.net:17455".into();
+        let on = info(&door);
+        assert_eq!(on["internet"], true);
+        assert_eq!(&hosts(&on)[3..], &[("home.example.net".into(), 17455, "Address name".into()), ("2001:db8::3".into(), 7460, "IPv6".into())]);
     }
     #[test]
     fn current_addresses_filter_loopback_link_local_and_prioritize_tailscale() {
@@ -445,6 +510,55 @@ mod tests {
             .validate()
             .is_err()
         );
+        // A plain `{}` after `{"accepts":2}` is generation 1's subscription: text alone again.
+        subscription
+            .receive(
+                &Clipboard {
+                    accepts: Some(2),
+                    ..Default::default()
+                },
+                now,
+            )
+            .unwrap();
+        subscription.receive(&Clipboard::default(), now).unwrap();
+        assert!(!subscription.images);
+    }
+    #[test]
+    fn clipboard_images_take_the_mac_hosts_caps() {
+        let png = |n: usize| {
+            let mut b = b"\x89PNG\r\n\x1a\n".to_vec();
+            b.resize(n, 0);
+            b
+        };
+        let clip = |bytes: &[u8]| Clipboard {
+            image: Some(STANDARD.encode(bytes)),
+            ..Default::default()
+        };
+        // 700 KiB was this host's old cap; the Mac's is 8 MiB.
+        assert!(clip(&png(2 << 20)).validate().is_ok());
+        assert!(
+            clip(&png(crate::clip_image::MAX_IMAGE_BYTES))
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            clip(&png(crate::clip_image::MAX_IMAGE_BYTES + 1))
+                .validate()
+                .is_err()
+        );
+        let mut jpeg = vec![0xff, 0xd8, 0xff];
+        jpeg.resize(1000, 0);
+        assert!(clip(&jpeg).validate().is_ok());
+        assert!(clip(b"GIF89a").validate().is_err());
+        // Text keeps its own caps.
+        assert!(
+            Clipboard {
+                text: Some("x".repeat(CLIP_TEXT_CAP)),
+                ..Default::default()
+            }
+            .validate()
+            .is_ok()
+        );
     }
     #[test]
     fn menu_parent_disabling_title_changes_and_separators_refuse_actions() {
@@ -490,7 +604,8 @@ mod tests {
     }
     #[test]
     fn txt_matches_protocol_vector() {
-        let txt = discovery_txt(&[0x11; 32], &[0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6]);
+        let txt = discovery_txt(&[0x11; 32], &[0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6], true);
+        assert_eq!(discovery_txt(&[0x11; 32], &[0; 6], false)["p"], "0");
         assert_eq!(
             txt,
             BTreeMap::from([

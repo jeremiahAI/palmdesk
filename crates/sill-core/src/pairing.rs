@@ -139,8 +139,12 @@ impl PairingWindow {
         }
     }
     pub fn link(&self, fp: &[u8; 32], name: &str, addresses: &[String]) -> String {
+        self.link_on(fp, name, addresses, 7455)
+    }
+    /// The link for a host listening on `port`.
+    pub fn link_on(&self, fp: &[u8; 32], name: &str, addresses: &[String], port: u16) -> String {
         let mut link = format!(
-            "sill://pair?v=1&m={}&k={}&s={}&n={}&p=7455",
+            "sill://pair?v=1&m={}&k={}&s={}&n={}&p={port}",
             identity::mac_id(fp),
             identity::encode(fp),
             identity::encode(&self.secret),
@@ -151,6 +155,10 @@ impl PairingWindow {
             link.push_str(&percent(&address_literal(address)));
         }
         link
+    }
+    /// Five minutes after it opened.
+    pub fn expired(&self, now: Instant) -> bool {
+        now.duration_since(self.opened) >= Duration::from_secs(300)
     }
     pub fn exchange(
         &mut self,

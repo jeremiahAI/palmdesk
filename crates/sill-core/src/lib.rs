@@ -1,4 +1,5 @@
 pub mod annexb;
+pub mod files;
 pub mod host_info;
 pub mod identity;
 pub mod link;

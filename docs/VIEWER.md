@@ -26,6 +26,7 @@ sill-windows viewer list --dev-self
 sill-windows viewer pair --host my-pc:7455 --code '4829 1355 7208'
 sill-windows viewer test --host my-pc:7455 --frames 120 --fps 60 --source desktop --png last.png --json
 sill-windows viewer test --host 'Work Mac' --source 'window:Terminal' --decoder sw --script input.json
+sill-windows viewer test --host 'Work Mac' --frames 1 --record-at 2 --record-for 5
 ```
 
 Headless `viewer test` requires a previously paired host. `--host` resolves a full saved
@@ -74,6 +75,11 @@ the protocol's missing-OS default, and its ID is printed as `unpaired`.
 | `ffmpeg` | Windows-only generated FFmpeg 8.1 ABI plus handwritten macros and D3D11VA context. |
 | `decode` | Windows-only device support check, HEVC hardware/software decoding, owning GPU frames and PNG readback. |
 | `interaction` | Portable letterbox/1:1 coordinates, held keys, release chord and focus cleanup. |
+| `groups` | Saved hosts' groups (the phones' Home / Work / Personal and named groups) in `groups.json`, and the Devices grid's sections. |
+| `pen` | A Windows Ink pen as kind 45 (`PenInput`), as the iPad's Pencil and the Mac viewer send it: View → Pen pressure and tilt (off by default, for this window), only to a host whose window list says `pencil` 1 or more; the route fixed as the tip lands; the eraser end and the barrel button as the mouse; Windows' 0…1024 pressure as 0…1 and its tilt degrees as the wire's altitude and azimuth (the inverse of the host's `pen::tilt`); each point's `t` from the frame's performance counter; a cancel and a leave when the pen leaves the window, the picture or range, focus goes or the stream ends. `gui/pen` feeds it a PT_PEN pointer's WM_POINTER frames with their coalesced history; a frame it leaves goes to DefWindowProc, which promotes it to the mouse, as before. TEST ONLY `SILL_TEST_PEN='<s>[ eraser]'` turns the switch on and, that many seconds after the picture shows, sends one made-up stroke through the window's own handler, with no input to Windows. |
+| `recording` | The toolbar's recording, as the phones': count, keyframe asks, parts, space rule, light, notes, the host's sound placed by its stamps. Portable, tested on a Mac. |
+| `mp4` | A fragmented MP4 writer: HEVC passed through as `hvc1`, AAC-LC, 4 s fragments, so a crash keeps what was written. |
+| `aac` | fdk AAC: the host's ELD decoder (shared with sound playback) and the recording's LC encoder. |
 | `gui` | Win32 host list, pairing/send-keys dialogs, menus, hook, GPU presentation, cursor and SendInput evidence driver. |
 | root `viewer_cli` | Argument validation, GUI logging and view / viewer drive/list/pair/test entry points. |
 
@@ -288,7 +294,7 @@ errors go to stderr with a nonzero exit status.
 
 ## Interactive app
 
-The tray's **Connect to a Device…** entry (above **Pair new device…**) launches
+Left-clicking the tray icon, or the tray menu's default **Open Sill** entry, launches
 `<same executable> view` without a console in the signed-in user's unelevated
 session, with null standard handles and handle inheritance disabled. An elevated host refuses to launch a viewer and asks the user to start Sill normally. Direct elevated viewer launches are refused too. The host's Devices / paired-device list still means devices allowed to
 control this PC. Viewer crashes are confined to the child process.
@@ -297,10 +303,15 @@ control this PC. Viewer crashes are confined to the child process.
 
 **Connect** merges saved hosts with persistent Bonjour discovery. It starts at
 640×460, has a 520×380 minimum, and remembers its frame in a new
-`connect-frame-v1.json`. The plain native list shows Nearby / Saved / Remote
+`connect-frame-v1.json`. The plain native list shows Nearby / Needs pairing / Offline
 states and each host's key mode; select and Connect, double-click, or Return.
 **Forget** removes only that saved host. **Shortcuts / Exact** changes its saved
-key mode. **Add by Address…** / Ctrl+N opens **Add a device**, with Address and an
+key mode. A saved host's context menu has **Group**: None, the phones' presets (Home, Work,
+Personal), the names in use, and **New Group…** (up to 32 characters). The choice is kept in
+`groups.json` beside `hosts.json`, keyed by host ID; forgetting a host drops its entry. Once any host has
+a group, the Devices grid shows a section per group (presets first, then names in natural order) and
+**Other** for the rest, with arrow keys moving by drawn rows. With no groups it stays one flat grid.
+`SILL_TEST_SERVICE_TYPE=_name._tcp` browses another Bonjour type, so screenshots list no real host. **Add device** / Ctrl+N opens **Add a device**, with Address and an
 optional Pairing code. Empty code resolves the live Bonjour snapshot first. An unknown route may perform TLS only to learn the peer SPKI; it proceeds only if that key already belongs to a saved host, retaining that record's metadata and appending the new route. Unknown keys require a pairing code before Hello, streaming or input. Twelve digits pair; a `sill:` link
 uses its pinned `qr` proof and saves all keepable link endpoints. Pairing-required responses keep the sheet open, focus
 the code, and display the first-time pairing message. The entire attempt has a
@@ -401,6 +412,31 @@ Other render failures end the session immediately. Corrupt video requests recove
 without switching permanently to software. Static sources may emit no frames;
 timestamp gaps alone never reset decoding or increase recovery backoff.
 
+## Recording
+
+The stream toolbar's **Record** button (after Aa) works as the phones' and the Mac viewer's. Its
+menu has **Start Recording**, **Record Sound** (greyed, with why, while the host sends no sound)
+and **Show Recordings in File Explorer**. Start counts 3-2-1 and asks the host for a keyframe at
+"1"; the light then reads "Starting…" until a keyframe arrives (up to three asks, giving up after
+10 s), then the time and size, "0:42 · 126 MB", plus "· N min left" when space is short. A click
+cancels a count or stops a recording. The toolbar stays shown while it runs.
+
+Movies go to `Videos\Sill Recordings\Sill <date> at <time>.mp4` (or `SILL_TEST_RECORDINGS`),
+with a new part, "(2)", at each new picture size. The picture is the host's HEVC, untouched; the
+host's sound, when recorded, is decoded whatever Mute says and saved as AAC-LC 48 kHz stereo.
+Space: Start is refused under 1.5 GB free, the light warns under 3 GB or 5 minutes, and the movie
+is closed under 1 GB (`SILL_TEST_RECORDING_SPACE=<bytes>` fakes the free space). Sleep, a lost
+session or a closed window close the movie too, and the note under the toolbar says where it is.
+While the light shows, the once-a-second `ClientStats` carries `recording: true`, so the host
+shows its "being recorded" notice; `SILL_TEST_RECORDING=1` still sends it without recording.
+
+Headless: `viewer test --record-at <s>` starts `s` seconds after connecting, `--record-for <s>`
+(default 5) stops that long after the light, `--no-record-sound` leaves the sound out; the run
+waits for the movie and prints `recording: …` lines and the note.
+TEST ONLY in the window: `SILL_TEST_RECORD=<at>,<for>` presses Start `at` s after the first frame
+and Stop once the light has run `for` s; `SILL_TEST_RECORD=menu` opens the Record menu for a photo.
+`viewer.log` gets a `recording` line at each phase and the note.
+
 ## Evidence from SSH
 
 These helpers are **opt-in**; build/check never launches them:
@@ -500,15 +536,15 @@ Manual PC verification after a successful native gate:
 1. In a normal PowerShell, enter `%USERPROFILE%\Code\sill-windows-viewer`.
    Quit the current host through its tray menu before starting
    `.\target\release\sill-windows.exe run` (both use TCP 7455).
-2. Click **Connect to a Device…** twice. Check that one **Connect** window opens
-   and is focused the second time. Check that **Pair new device…** and the
+2. Click **Open Sill** twice. Check that one **Sill** window opens
+   and is focused the second time. Check that **Pair a Device…** and the
    host's incoming-device entries are unchanged.
-3. Check the previously paired hosts, names, Nearby / Saved states, **Forget**,
+3. Check the previously paired hosts, names, Nearby / Offline states, **Forget**,
    and per-host **Shortcuts / Exact**. Confirm the new viewer directory has the
    copied identity/hosts and the legacy folders still exist. This PC is hidden;
    `.\target\release\sill-windows.exe view --dev-self` exposes it, including
    when an existing Connect window receives that request.
-4. Use **Add by Address…** / Ctrl+N: try an empty address, an invalid code, a
+4. Use **Add device** / Ctrl+N: try an empty address, an invalid code, a
    saved address with an empty code, a valid 12-digit code and a `sill:` link.
    Check grouping, Return, Escape, disabled Connect while busy, timeout copy,
    and that a pairing-required host keeps the dialog open with code focus.

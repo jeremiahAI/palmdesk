@@ -93,7 +93,18 @@ impl session::Observer for LiveObserver {
                 self.stats += 1;
                 self.last = Some(s);
             }
-            session::Event::Host(_) => {}
+            session::Event::Host(_)
+            | session::Event::Sound(_)
+            | session::Event::Clipboard(_)
+            | session::Event::Receipt(_)
+            | session::Event::Thumbnail(..)
+            | session::Event::AppIcon(..)
+            | session::Event::Apps(_)
+            | session::Event::Settings(_) => {}
+            | session::Event::Files(_)
+            | session::Event::Menu(_)
+            | session::Event::Recording(_)
+            | session::Event::Recorded(_) => {}
         }
         Ok(())
     }
@@ -268,6 +279,7 @@ async fn exercise_mode(decoder: &mut impl Decoder, live: bool) -> Result<session
         os: HostOs::Mac,
         platform: None,
         key_mode: KeyMode::MacShortcuts,
+        muted: false,
         recognition_key: None,
         info_issued_at: 0.,
         last_connected: None,
@@ -353,6 +365,7 @@ async fn exercise_mode(decoder: &mut impl Decoder, live: bool) -> Result<session
                 session::Interactive {
                     commands: rx,
                     observer: &mut observer,
+                    sound: None,
                 },
             ),
         )
@@ -509,7 +522,7 @@ async fn interactive_startup_reports_ignored_pick_without_resending_over_in_memo
                 link, &mut saved, None,
                 Options { source: if missing { "window:missing" } else { "window:Untitled" }.into(), initial_messages, ..Default::default() },
                 &mut FakeDecoder { configured: false, frames: 0 },
-                session::Interactive { commands: receiver, observer: &mut observer },
+                session::Interactive { commands: receiver, observer: &mut observer, sound: None },
             ).await;
             if missing {
                 let reason = format!("{:#}", result.unwrap_err());

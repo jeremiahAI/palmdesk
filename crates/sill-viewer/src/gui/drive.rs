@@ -462,6 +462,8 @@ pub fn run(mut flags: HashMap<String, String>) -> Result<()> {
                 }
             }
             Step::Png { png } => snapshot(hwnd, &png)?,
+            // A raw message has no keyboard or mouse to drive: only `test` sends it.
+            Step::Message { .. } => bail!("a message step runs in `test`, not `drive`"),
             Step::ExactKeys { exact_keys } => {
                 // Invoke the same command as the Keys menu; all remote keys still
                 // travel through SendInput and the viewer's live keyboard hook.

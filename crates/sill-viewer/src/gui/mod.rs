@@ -1,10 +1,30 @@
 //! Native Win32 shell. TLS/decode/presentation run together off the UI thread.
+// Command ids are matched in one `match`; two arms with the same id would make one dead.
+#![deny(unreachable_patterns)]
 mod cursor;
 pub mod drive;
 mod effects;
+pub mod flyout;
+mod gestures;
 mod hook;
+mod host_menus;
+mod pen;
+pub mod pairing;
+mod picture;
 mod render;
+pub mod settings;
+mod shell;
+pub mod source_picker;
+mod still;
+mod clip;
+mod sync;
+pub mod status;
+pub mod stream_panel;
+mod files;
+mod record;
+pub mod this_pc;
 mod ui;
+mod zoom;
 
 use crate::{
     decode::{Device, HevcDecoder, Mode},
@@ -18,12 +38,23 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 type LiveLink = session::Prepared;
+/// How long a fresh Devices window shows placeholder tiles before it calls the list empty.
+const LOOKING: Duration = Duration::from_secs(4);
+fn presence_of(row: &Row, saved: &[SavedHost]) -> crate::design::Presence {
+    let host = saved.iter().find(|h| Some(&h.id) == row.id.as_ref());
+    crate::design::presence(
+        row.nearby,
+        host.is_none() && row.door == discovery::Door::PairingRequired,
+        host.and_then(|h| h.last_connected),
+        sill_core::wire::now(),
+    )
+}
 use sill_core::payloads::{CursorShape, InputEvent, PointerAction, StreamSource};
 use std::{
     cell::RefCell,
     fs::{File, OpenOptions},
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{
         Arc, Mutex,
@@ -56,6 +87,11 @@ const REMOVE: usize = 101;
 const HOST_KEYS: usize = 102;
 const HOST_SHORTCUTS: usize = 112;
 const HOST_EXACT: usize = 113;
+/// A saved host's Group menu (`crate::groups`): None, New Group…, and the names from GROUP_PICK on.
+const GROUP_NONE: usize = 114;
+const GROUP_NEW: usize = 115;
+const GROUP_PICK: usize = 140;
+const GROUP_PICK_LAST: usize = 199;
 const LIST: usize = 103;
 const MANUAL: usize = 104;
 const RECONNECT: usize = 105;
@@ -72,13 +108,33 @@ const EXACT: usize = 211;
 const FIT: usize = 220;
 const ONE: usize = 221;
 const STATS: usize = 222;
+/// View → Pinch zooms the host (`gui::gestures`).
+const PINCH_HOST: usize = 244;
+/// View → Pen pressure and tilt (`gui::pen`).
+const PEN_PRESSURE: usize = 245;
+const NEXT_DISPLAY: usize = 225;
+const STOP_RECONNECT: usize = 226;
+/// The toolbar's Stream settings button: the host's settings, from here.
+const STREAM_SETTINGS: usize = 250;
+/// The toolbar's Aa (`crate::text_size`), and its menu's entries from Off up.
+const TEXT_SIZE: usize = 252;
+const TEXT_SIZE_PICK: usize = 260;
+const TEXT_SIZE_PICK_LAST: usize = TEXT_SIZE_PICK + crate::text_size::SCALES.len();
+/// The reconnect overlay's surface: a child window, because the lost session's
+/// swapchain can keep covering the stream window's own painting.
+const RECONNECT_SURFACE: usize = 227;
 pub(super) const RECREATE_DEVICE: usize = 223;
 const SOURCE: usize = 1000;
 const SS_CENTER: u32 = 1;
+const SS_OWNERDRAW: u32 = 0x0D;
 const SS_RIGHT: u32 = 2;
 const TILE_BASE: usize = 10000;
 const DIALOG_OK: usize = 300;
 const DIALOG_CANCEL: usize = 301;
+const DETAILS_CLOSE: usize = 120;
+const OPEN_SETTINGS: usize = 121;
+/// Pane pages, by `Page::ALL` index.
+const PAGE_BASE: usize = 130;
 
 unsafe fn smsg(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if msg == WM_SETFONT {
@@ -129,9 +185,12 @@ struct Settings {
     fit: bool,
     repaint: bool,
     dpi: f64,
+    /// The window's own zoom of the picture (`zoom`): the renderer draws through it.
+    zoom: crate::zoom::ViewZoom,
 }
 struct RefreshedHosts {
     saved: Vec<SavedHost>,
+    previews: Vec<crate::preview::Loaded>,
     local: Vec<std::net::IpAddr>,
     own: Option<String>,
 }
@@ -142,9 +201,37 @@ enum UiEvent {
     Stored(std::result::Result<(), String>),
     Resolved(u64, Endpoint, std::result::Result<SavedHost, String>),
     Session(u64, Event),
-    Ended(u64, String, bool),
+    Ended(u64, Box<Ended>),
     Frame(u64, [u32; 2]),
+    /// A keyframe was presented while "Unlocking…" waited for one.
+    Keyframe(u64),
     Stats(u64, serde_json::Value),
+    /// The dial's discovery listed the host on this network.
+    Nearby(u64, bool),
+}
+/// A session worker's last word.
+struct Ended {
+    reason: String,
+    pairing_needed: bool,
+    ending: crate::reconnect::Ending,
+    /// The last frame, read back when the session ended by itself.
+    last: Option<Rgba>,
+}
+/// The automatic reconnect of a session that dropped (crate::reconnect).
+struct Reconnecting {
+    clock: crate::reconnect::Clock,
+    /// The clock's zero: when the session was lost.
+    began: Instant,
+    /// Why it was lost, as the overlay says it.
+    reason: String,
+    /// When the next dial is due, while waiting between dials.
+    due: Option<f64>,
+    last: Option<still::Still>,
+}
+impl Reconnecting {
+    fn now(&self) -> f64 {
+        self.began.elapsed().as_secs_f64()
+    }
 }
 #[derive(Clone)]
 struct Notify {
@@ -180,6 +267,8 @@ struct PresentDecoder {
     counts: Rc<RefCell<Counts>>,
     notify: Notify,
     generation: u64,
+    /// Set by the window while "Unlocking…" waits: the next keyframe presented says so, once.
+    want_keyframe: Arc<AtomicBool>,
 }
 impl Decoder for PresentDecoder {
     fn configure(&mut self, p: &Parameters) -> Result<()> {
@@ -189,6 +278,7 @@ impl Decoder for PresentDecoder {
     }
     fn decode(&mut self, b: &[u8], ts: f64) -> Result<usize> {
         let start = Instant::now();
+        let keyframe = self.want_keyframe.load(Ordering::Acquire) && crate::link_status::annex_b_keyframe(b);
         let result = self.decoder.decode(b, ts);
         self.counts
             .borrow_mut()
@@ -212,6 +302,9 @@ impl Decoder for PresentDecoder {
             if let Err(e) = self.present(&frame, settings) {
                 drop(frame);
                 return self.presentation_error(e).map(|_| 0);
+            }
+            if keyframe && self.want_keyframe.swap(false, Ordering::AcqRel) {
+                self.notify.send(UiEvent::Keyframe(self.generation));
             }
         }
         Ok(n)
@@ -244,6 +337,24 @@ impl Decoder for PresentDecoder {
     }
     fn adapter(&self) -> &str {
         self.decoder.adapter()
+    }
+}
+/// A session's end keeps a picture of the host's last frame for its tile, if the
+/// host is saved (only a saved host has a tile that shows one). Runs on the
+/// session's own thread; a frame that came out black keeps the older picture.
+fn keep_preview(directory: &Path, store: &HostStore, id: &str, decoder: &mut PresentDecoder) {
+    let saved = store
+        .load()
+        .is_ok_and(|hosts| hosts.iter().any(|h| h.id == id));
+    if !saved {
+        return;
+    }
+    match decoder
+        .rgba()
+        .and_then(|frame| crate::preview::save(directory, id, &frame))
+    {
+        Ok(kept) => tracing::info!(kept, "session-end preview"),
+        Err(e) => tracing::info!("no session-end preview: {e:#}"),
     }
 }
 impl PresentDecoder {
@@ -291,12 +402,13 @@ impl PresentDecoder {
             .renderer
             .as_mut()
             .context("missing renderer")?
-            .present(frame, settings.size, settings.fit)?
+            .present(frame, settings.size, settings.fit, settings.zoom)?
             .is_some()
         {
             if let Ok(mut current) = self.settings.lock()
                 && current.size == settings.size
                 && current.fit == settings.fit
+                && current.zoom == settings.zoom
             {
                 current.repaint = false;
             }
@@ -360,6 +472,8 @@ struct Dialog {
     id: u64,
     address_error: HWND,
     title: HWND,
+    /// New Group…: the saved host the name is for.
+    naming: Option<String>,
 }
 struct App {
     hwnd: HWND,
@@ -377,6 +491,28 @@ struct App {
     hover: Vec<f64>,
     scroll: i32,
     empty: HWND,
+    page: crate::design::Page,
+    page_anim: f64,
+    details_anim: f64,
+    /// Pane selection bar's top, in pixels; negative until first placed.
+    bar: f64,
+    pane_hover: Option<crate::design::Page>,
+    settings_hover: bool,
+    /// This PC and Activity: host facts, hover, copy feedback, filter chip.
+    pc: Option<this_pc::Status>,
+    hosting: bool,
+    page_hover: Option<this_pc::Target>,
+    copied: Option<(usize, Instant)>,
+    chip: usize,
+    chip_x: f64,
+    tracking: bool,
+    /// Per-tile entrance progress; starts below zero to stagger.
+    appear: Vec<f64>,
+    seen: std::collections::HashSet<String>,
+    brand: HICON,
+    details_close: HWND,
+    looking_until: Instant,
+    was_looking: bool,
     toolbar_seen: Instant,
     toolbar_visible: bool,
     fullscreen_restore: Option<RECT>,
@@ -392,6 +528,12 @@ struct App {
     rows: Vec<Row>,
     found: Vec<Found>,
     saved: Vec<SavedHost>,
+    /// Saved hosts' groups, and the Devices grid's sections in row order: (title, tile count). The
+    /// rows are kept section by section; a single untitled section is the flat grid.
+    groups: crate::groups::Groups,
+    sections: Vec<(Option<String>, usize)>,
+    /// Each saved host's last-screen picture, by id, for its tile.
+    previews: std::collections::HashMap<String, picture::Preview>,
     store_busy: bool,
     store_writing: bool,
     lookup: crate::address::Lookup,
@@ -427,6 +569,23 @@ struct App {
     resize_at: Option<Instant>,
     show_stats: bool,
     stats: serde_json::Value,
+    /// A touchpad's two-finger scroll in progress, and its coast (`gui::gestures`).
+    wheel: crate::gestures::Scroll,
+    /// A pinch going to the host.
+    pinch: crate::gestures::Pinch,
+    /// View → Pinch zooms the host: off, a pinch zooms the picture here.
+    pinch_on_host: bool,
+    /// The host's window list `pinch`: it takes `magnify` and `rotate`.
+    host_pinch: Option<u64>,
+    /// View → Pen pressure and tilt: off, a pen is the mouse's, as Windows makes it.
+    pen_pressure: bool,
+    /// The host's window list `pencil`: it takes kind 45.
+    host_pencil: Option<u64>,
+    /// The pen's stroke and hover as kind 45 (`crate::pen`).
+    pen: crate::pen::WindowsPen,
+    /// TEST ONLY (`SILL_TEST_PEN`): when to draw the test stroke, and since when.
+    pen_test: Option<(f64, bool)>,
+    pen_test_since: Option<Instant>,
     ime: bool,
     ime_high: Option<u16>,
     /// Last left press forwarded to the host, in frame fractions: the IME's stand-in caret.
@@ -434,6 +593,36 @@ struct App {
     unicode_packet: bool,
     closing: bool,
     cancel_connect: Arc<AtomicBool>,
+    reconnecting: Option<Reconnecting>,
+    /// The last dial found the host on this network (Bonjour), or its address is local.
+    host_nearby: bool,
+    /// The host's displays while it has two or more; the Desktop streams when `desktop_active`.
+    displays: Option<crate::desktop::Displays>,
+    /// The host's last window list, for the source picker.
+    picker_catalog: serde_json::Value,
+    desktop_active: bool,
+    /// Aa: the scale this window asks the host to size a streamed window at (none: Off), and
+    /// whether a window streams, the only time it applies (`crate::text_size`).
+    text_scale: Option<f64>,
+    window_active: bool,
+    /// `SILL_TEST_TEXT_SIZE` with `,menu`: when to open Aa's menu, once, for a harness photo.
+    text_size_test_menu: Option<Instant>,
+    /// The host's sound, its Mute, the clipboard both ways and the note under the toolbar.
+    sync: sync::Sync,
+    host_menus: host_menus::Menus,
+    files: files::Files,
+    record: record::Record,
+    /// The link's line under the toolbar and a locked host's cover (`status`).
+    link_status: status::Status,
+    /// The window's zoom of the picture and its level's pill (`zoom`).
+    zoom: zoom::Zoom,
+    /// When the display indicator last changed number, for its accent flash.
+    display_changed: Option<Instant>,
+    /// Stream settings: the host's kind 16, this window's unanswered picks, and what the panel shows.
+    ledger: crate::stream_settings::Ledger,
+    ledger_since: Instant,
+    settings_problem: Option<String>,
+    panel_view: Option<crate::stream_settings::View>,
 }
 impl App {
     fn frame_path(&self) -> PathBuf {
@@ -509,6 +698,91 @@ impl App {
     fn store(&self) -> HostStore {
         HostStore::new(&self.directory)
     }
+    /// Orders the rows section by section (`crate::groups::sections`). Only a saved host has a group.
+    fn arrange(&mut self, saved: &[SavedHost]) {
+        let sections = crate::groups::sections(
+            &self.rows,
+            |r| r.id.as_deref().filter(|id| saved.iter().any(|h| h.id == *id)),
+            &self.groups,
+        );
+        let mut rows: Vec<Option<Row>> = std::mem::take(&mut self.rows)
+            .into_iter()
+            .map(Some)
+            .collect();
+        self.sections = sections
+            .iter()
+            .map(|s| (s.title.clone(), s.items.len()))
+            .collect();
+        self.rows = sections
+            .iter()
+            .flat_map(|s| s.items.iter())
+            .filter_map(|&i| rows[i].take())
+            .collect();
+    }
+    /// The Devices grid's tiles and section headers for a content `width`.
+    fn grid_layout(&self, width: i32, scroll: i32) -> crate::design::GridLayout {
+        let counts: Vec<usize> = self.sections.iter().map(|s| s.1).collect();
+        let (counts, headed) = if counts.iter().sum::<usize>() == self.rows.len() {
+            (counts, self.sections.iter().any(|s| s.0.is_some()))
+        } else {
+            (vec![self.rows.len()], false)
+        };
+        crate::design::grid_layout(&counts, headed, width, self.theme.dpi, scroll)
+    }
+    /// A tile's accessible name: the host, its presence and, for a grouped saved host, its group (the
+    /// section headers are only painted).
+    fn tile_label(&self, row: &Row) -> String {
+        let presence = presence_of(row, &self.saved).label();
+        let saved = row
+            .id
+            .as_deref()
+            .filter(|id| self.saved.iter().any(|h| h.id == *id));
+        match crate::groups::group_of(&self.groups, saved) {
+            Some(group) => format!("{}, {}, {}", row.name, presence, group),
+            None => format!("{}, {}", row.name, presence),
+        }
+    }
+    /// The selected saved host's ID and group.
+    fn selected_saved(&self) -> Option<(String, Option<String>)> {
+        let id = self.selected()?.id.clone()?;
+        self.saved.iter().any(|h| h.id == id).then(|| {
+            let group = crate::groups::group_of(&self.groups, Some(id.as_str()));
+            (id, group)
+        })
+    }
+    fn set_group(&mut self, id: &str, group: Option<&str>) -> Result<()> {
+        let store = crate::groups::GroupStore::new(&self.directory);
+        let mut groups = store.load();
+        crate::groups::set(&mut groups, id, group);
+        store.save(&groups)?;
+        self.groups = groups;
+        let selected = self.selected().map(|r| (r.id.clone(), r.name.clone()));
+        let saved = self.saved.clone();
+        self.arrange(&saved);
+        if let Some(index) = selected.and_then(|s| {
+            self.rows
+                .iter()
+                .position(|r| (r.id.clone(), r.name.clone()) == s)
+        }) {
+            unsafe {
+                smsg(self.list, LB_SETCURSEL, WPARAM(index), LPARAM(0));
+            }
+        }
+        // Tiles draw their row by index: name them again in the new order.
+        for (h, row) in self.tiles.iter().zip(&self.rows) {
+            set_text(*h, &self.tile_label(row));
+        }
+        self.layout()?;
+        unsafe {
+            let _ = RedrawWindow(
+                Some(self.grid),
+                None,
+                None,
+                RDW_INVALIDATE | RDW_ALLCHILDREN,
+            );
+        }
+        Ok(())
+    }
     fn send(&self, c: Command) {
         if let Some(tx) = &self.commands {
             let _ = tx.send(c);
@@ -518,6 +792,10 @@ impl App {
         for e in events {
             self.send(Command::Input(e));
         }
+    }
+    fn selected_index(&self) -> Option<usize> {
+        let index = unsafe { smsg(self.list, LB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
+        (index >= 0).then_some(index as usize)
     }
     fn selected(&self) -> Option<&Row> {
         let i = unsafe { smsg(self.list, LB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
@@ -570,17 +848,17 @@ impl App {
             WINDOW_STYLE(LBS_NOTIFY as u32) | WS_VSCROLL | WS_BORDER | WS_TABSTOP,
             LIST,
         )?;
-        self.manual = self.child(w!("BUTTON"), "＋ Add by Address…", WS_TABSTOP, MANUAL)?;
+        self.manual = self.child(w!("BUTTON"), "Add device", WS_TABSTOP, MANUAL)?;
         self.child(w!("BUTTON"), "Connect", WS_TABSTOP, CONNECT)?;
-        self.child(w!("BUTTON"), "Forget", WS_TABSTOP, REMOVE)?;
-        self.child(w!("BUTTON"), "Shortcuts / Exact", WS_TABSTOP, HOST_KEYS)?;
+        self.child(w!("BUTTON"), "Unpair…", WS_TABSTOP, REMOVE)?;
+        self.child(w!("BUTTON"), "Switch keyboard mode", WS_TABSTOP, HOST_KEYS)?;
         self.status = self.child(
             w!("STATIC"),
             "Looking for devices on this network…",
             WINDOW_STYLE(0),
             0,
         )?;
-        self.child(w!("STATIC"), "Connect to a device", WINDOW_STYLE(0), 0)?;
+        self.child(w!("STATIC"), "Devices", WINDOW_STYLE(0), 0)?;
         unsafe {
             SetTimer(Some(self.hwnd), 1, 25, None);
         }
@@ -609,6 +887,7 @@ impl App {
             toolbar: false,
             grid: true,
             placements: vec![],
+            headers: vec![],
         };
         self.grid = unsafe {
             ui::create_surface(
@@ -627,8 +906,22 @@ impl App {
             )?
         };
         let length = self.children.len();
-        self.empty = self.child(w!("BUTTON"), "Add by Address…", WS_TABSTOP, MANUAL)?;
+        self.empty = self.child(w!("BUTTON"), "Add device", WS_TABSTOP, MANUAL)?;
+        self.details_close =
+            self.child(w!("BUTTON"), "Close details", WS_TABSTOP, DETAILS_CLOSE)?;
         self.children.truncate(length);
+        self.brand = unsafe {
+            LoadImageW(
+                Some(GetModuleHandleW(None)?.into()),
+                PCWSTR(1 as *const u16),
+                IMAGE_ICON,
+                self.theme.d(24.),
+                self.theme.d(24.),
+                LR_DEFAULTCOLOR,
+            )
+            .map(|h| HICON(h.0))
+            .unwrap_or_default()
+        };
         self.layout()?;
         self.store_busy(true);
         self.refresh()?;
@@ -664,53 +957,49 @@ impl App {
         }
         if !self.is_stream && self.children.len() >= 7 {
             let d = |n| self.theme.d(n);
+            let (left, right) = self.content(&r);
+            let width = right - left;
+            let devices = self.page == crate::design::Page::Devices;
+            let shown = |on: bool| if on { SW_SHOW } else { SW_HIDE };
             unsafe {
+                effects::move_window(self.manual, right - d(160.), d(26.), d(128.), d(36.), true)?;
+                // One accent action per view: the header's when devices exist,
+                // the empty state's otherwise.
+                let _ = effects::show(self.manual, shown(devices && !self.rows.is_empty()));
                 effects::move_window(
-                    self.manual,
-                    r.right - d(202.),
-                    d(28.),
-                    d(174.),
-                    d(32.),
+                    self.status,
+                    left + d(32.),
+                    d(64.),
+                    width - d(64.),
+                    d(22.),
                     true,
                 )?;
-                effects::move_window(self.status, d(28.), d(62.), r.right - d(56.), d(22.), true)?;
+                let _ = effects::show(self.status, shown(devices));
                 effects::move_window(
                     self.grid,
-                    0,
+                    left,
                     d(100.),
-                    r.right,
+                    width,
                     (r.bottom - d(100.)).max(1),
                     true,
                 )?;
                 effects::move_window(
                     self.empty,
-                    (r.right - d(156.)) / 2,
-                    (r.bottom / 2 + d(118.)).min(r.bottom - d(44.)),
-                    d(156.),
-                    d(32.),
+                    left + (width - d(132.)) / 2,
+                    ((r.bottom / 2 - d(54.)).max(d(108.)) + d(108.)).min(r.bottom - d(44.)),
+                    d(132.),
+                    d(36.),
                     true,
                 )?;
                 let _ = effects::show(
                     self.empty,
-                    if self.rows.is_empty() {
-                        SW_SHOW
-                    } else {
-                        SW_HIDE
-                    },
+                    shown(devices && self.rows.is_empty() && !self.looking()),
                 );
-                let _ = effects::show(
-                    self.grid,
-                    if self.rows.is_empty() {
-                        SW_HIDE
-                    } else {
-                        SW_SHOW
-                    },
-                );
-                let content = if self.rows.is_empty() {
+                let _ = effects::show(self.grid, shown(devices && !self.rows.is_empty()));
+                let content = if self.rows.is_empty() || !devices {
                     0
                 } else {
-                    crate::design::tile_rect(self.rows.len() - 1, r.right, self.theme.dpi, 0).y
-                        + d(168.)
+                    self.grid_layout(width, 0).bottom
                 };
                 self.scroll = self.scroll.clamp(0, (content - r.bottom).max(0));
                 let info = SCROLLINFO {
@@ -728,12 +1017,26 @@ impl App {
                 if actual.right != r.right {
                     return self.layout();
                 }
-                for (i, h) in self.tiles.iter().enumerate() {
-                    let t = crate::design::tile_rect(i, r.right, self.theme.dpi, self.scroll);
+                let grid = self.grid_layout(width, self.scroll);
+                for (h, t) in self.tiles.iter().zip(&grid.tiles) {
                     effects::move_window(*h, t.x, t.y - d(100.), t.width, t.height, true)?;
                 }
+                let headers: Vec<_> = grid
+                    .headers
+                    .iter()
+                    .zip(&self.sections)
+                    .map(|(r, (title, count))| {
+                        (
+                            ui::rect(r.x, r.y - d(100.), r.width, r.height),
+                            title.clone().unwrap_or_default(),
+                            *count,
+                        )
+                    })
+                    .collect();
+                ui::with_surface(self.grid, |s| s.headers = headers);
                 let _ = InvalidateRect(Some(self.hwnd), None, true);
             }
+            self.layout_details()?;
         }
         if self.is_stream {
             self.layout_toolbar(
@@ -752,13 +1055,27 @@ impl App {
         self.resize_at = Some(Instant::now());
         Ok(())
     }
+    fn looking(&self) -> bool {
+        self.rows.is_empty() && Instant::now() < self.looking_until
+    }
     fn refresh(&mut self) -> Result<()> {
         self.refresh_id += 1;
         let id = self.refresh_id;
         let store = self.store();
         let notify = self.notify.clone();
+        let directory = self.directory.clone();
+        let known: std::collections::HashMap<_, _> = self
+            .previews
+            .iter()
+            .map(|(id, p)| (id.clone(), p.modified))
+            .collect();
         std::thread::spawn(move || {
             let result = store.load().map(|saved| RefreshedHosts {
+                previews: crate::preview::scan(
+                    &directory,
+                    &saved.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+                    &known,
+                ),
                 saved,
                 local: discovery::local_addresses(),
                 own: identity::local_host_fingerprint(),
@@ -783,6 +1100,13 @@ impl App {
             self.options.dev_self,
             own.as_deref(),
         );
+        let store = crate::groups::GroupStore::new(&self.directory);
+        let mut groups = store.load();
+        if crate::groups::prune(&mut groups, saved.iter().map(|h| h.id.as_str())) {
+            let _ = store.save(&groups);
+        }
+        self.groups = groups;
+        self.arrange(&saved);
         unsafe {
             smsg(self.list, WM_SETREDRAW, WPARAM(0), LPARAM(0));
             smsg(self.list, LB_RESETCONTENT, WPARAM(0), LPARAM(0));
@@ -793,14 +1117,7 @@ impl App {
                 .find(|h| Some(&h.id) == r.id.as_ref())
                 .map(|h| h.key_mode)
                 .unwrap_or_default();
-            let state = crate::design::state_line(
-                r.nearby,
-                saved
-                    .iter()
-                    .find(|h| Some(&h.id) == r.id.as_ref())
-                    .and_then(|h| h.last_connected),
-                sill_core::wire::now(),
-            );
+            let state = presence_of(r, &saved).label();
             let label = format!(
                 "{}  ·  {:?}  ·  {}  ·  {}  ·  {}",
                 r.name,
@@ -835,7 +1152,8 @@ impl App {
         set_text(
             self.status,
             &match self.rows.len() {
-                0 => "Looking for devices on this network…".into(),
+                0 if self.looking() => "Looking for devices on this network…".into(),
+                0 => String::new(),
                 1 => "1 device".into(),
                 n => format!("{n} devices"),
             },
@@ -847,16 +1165,23 @@ impl App {
             }
         }
         self.hover = vec![0.; self.rows.len()];
+        // Only devices this window has not shown before animate in, staggered 30 ms apart.
+        let mut fresh = 0;
+        self.appear = self
+            .rows
+            .iter()
+            .map(|row| {
+                let key = row.id.clone().unwrap_or_else(|| row.name.clone());
+                if self.seen.insert(key) {
+                    fresh += 1;
+                    -0.15 * (fresh - 1).min(8) as f64
+                } else {
+                    1.
+                }
+            })
+            .collect();
         for (i, row) in self.rows.iter().enumerate() {
-            let state = crate::design::state_line(
-                row.nearby,
-                self.saved
-                    .iter()
-                    .find(|h| Some(&h.id) == row.id.as_ref())
-                    .and_then(|h| h.last_connected),
-                sill_core::wire::now(),
-            );
-            let label = format!("{}, {}", row.name, state);
+            let label = self.tile_label(row);
             let tile = unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -949,6 +1274,7 @@ impl App {
         self.start_live(host, None)
     }
     fn start_live(&mut self, host: SavedHost, live: Option<LiveLink>) -> Result<()> {
+        self.host_menus_reset()?;
         if !self.is_stream {
             let mut options = self
                 .request_options
@@ -986,6 +1312,10 @@ impl App {
         self.cancel_connect = Arc::new(AtomicBool::new(false));
         self.generation += 1;
         let generation = self.generation;
+        stream_panel::close();
+        self.ledger.reset();
+        self.ledger_since = Instant::now();
+        self.settings_problem = None;
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         self.commands = Some(tx);
         self.host = Some(host.clone());
@@ -996,6 +1326,10 @@ impl App {
         self.cursor_shape = None;
         self.cursor_rgba = None;
         self.sources.clear();
+        self.host_nearby = false;
+        self.displays = None;
+        self.desktop_active = false;
+        self.display_changed = None;
         self.source = self
             .options
             .source
@@ -1015,8 +1349,13 @@ impl App {
             0,
         )?;
         self.child(w!("STATIC"), "", WINDOW_STYLE(SS_CENTER), 0)?;
-        self.child(w!("BUTTON"), "Cancel", WS_TABSTOP, CLOSE)?;
-        self.child(w!("STATIC"), "", WINDOW_STYLE(0), 0)?;
+        if self.reconnecting.is_some() {
+            self.child(w!("BUTTON"), "Disconnect", WS_TABSTOP, STOP_RECONNECT)?;
+            self.reconnect_surface()?;
+        } else {
+            self.child(w!("BUTTON"), "Cancel", WS_TABSTOP, CLOSE)?;
+            self.child(w!("STATIC"), "", WINDOW_STYLE(0), 0)?;
+        }
         self.update_theme()?;
         self.layout_state()?;
         if self.options.fullscreen && self.fullscreen_restore.is_none() {
@@ -1025,15 +1364,23 @@ impl App {
         // Deferred geometry will deliver WM_SIZE with App available.
         self.layout()?;
         self.title();
+        self.sync_start(&host)?;
+        self.files_start()?;
+        self.status_start()?;
+        self.zoom_start()?;
+        let want_keyframe = self.link_status.want_keyframe.clone();
+        let muted = self.sync.muted.clone();
         let notify = self.notify.clone();
         let directory = self.directory.clone();
         let settings = self.settings.clone();
         let capture = self.capture.clone();
         let stats_path = self.options.stats_file.clone();
         let source = self.source.clone();
+        let text_scale = self.text_scale;
         let hwnd = self.hwnd.0 as usize;
         let cancel_connect = self.cancel_connect.clone();
         self.worker = Some(std::thread::spawn(move || {
+            let mut last = None;
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
                 || -> Result<()> {
                     let rt = network_runtime();
@@ -1043,7 +1390,8 @@ impl App {
                         let mut host = host;
                         let mut endpoints=host.endpoints();
                         if live.is_none() && let Ok(found)=tokio::task::spawn_blocking(||discovery::browse(Duration::from_secs(1))).await?
-                            && let Some(row)=discovery::merge(&[host.clone()],&found,None,&[],true).into_iter().find(|r|r.id.as_deref()==Some(&host.id)) {endpoints=row.addresses;}
+                            && let Some(row)=discovery::merge(&[host.clone()],&found,None,&[],true).into_iter().find(|r|r.id.as_deref()==Some(&host.id)) {
+                                notify.send(UiEvent::Nearby(generation,row.nearby));endpoints=row.addresses;}
 
                         if cancel_connect.load(Ordering::Acquire){return Ok(());}
                         let (link, endpoint) = if let Some(link) = live {
@@ -1077,6 +1425,7 @@ impl App {
                             counts: counts.clone(),
                             notify: notify.clone(),
                             generation,
+                            want_keyframe: want_keyframe.clone(),
                         };
                         let stats = stats_path
                             .map(|p| OpenOptions::new().create(true).append(true).open(p))
@@ -1089,16 +1438,16 @@ impl App {
                             stats,
                         };
                         let initial = *settings.lock().map_err(|_| anyhow::anyhow!("settings poisoned"))?;
-                        let viewport = crate::interaction::viewport(initial.size, initial.dpi);
+                        let viewport = crate::interaction::viewport(initial.size, initial.dpi, text_scale);
                         let options = session::Options {
                             source,
                             initial_messages: prepared.messages,
                             width: viewport.width,
                             height: viewport.height,
-                            scale: viewport.scale.unwrap_or(1.),
+                            scale: viewport.scale,
                             ..Default::default()
                         };
-                        session::run_interactive(
+                        let ended = session::run_interactive(
                             prepared.link,
                             &mut host,
                             Some(&store),
@@ -1107,21 +1456,44 @@ impl App {
                             session::Interactive {
                                 commands: rx,
                                 observer: &mut bridge,
+                                sound: Some(crate::audio_out::start(muted.clone())),
                             },
                         )
-                        .await?;
-                        Ok(())
+                        .await;
+                        keep_preview(&directory, &store, &host.id, &mut decoder);
+                        // The overlay dims this frame while the session reconnects.
+                        if ended.is_err() {
+                            last = decoder.rgba().ok();
+                        }
+                        // Release the swapchain now, or DWM keeps its last frame over the
+                        // window's own painting.
+                        if let Some(renderer) = decoder.renderer.take() {
+                            renderer.retire();
+                        }
+                        ended.map(|_| ())
                     })
                 },
             ));
             let pairing_needed = matches!(&result, Ok(Err(e)) if e.is::<session::PairingNeeded>());
+            let ending = match &result {
+                Ok(r) => session::ending(r),
+                Err(_) => crate::reconnect::Ending::Deliberate,
+            };
             let reason = match result {
                 Ok(Ok(())) => "Disconnected".into(),
                 Ok(Err(e)) => format!("{e:#}"),
                 Err(_) => "Session worker panicked; see viewer.log".into(),
             };
             tracing::info!("session ended: {reason}");
-            notify.send(UiEvent::Ended(generation, reason, pairing_needed));
+            notify.send(UiEvent::Ended(
+                generation,
+                Box::new(Ended {
+                    reason,
+                    pairing_needed,
+                    ending,
+                    last,
+                }),
+            ));
         }));
         Ok(())
     }
@@ -1188,7 +1560,12 @@ impl App {
             self.view_menu = CreatePopupMenu()?;
             append(self.view_menu, FIT, "Fit")?;
             append(self.view_menu, ONE, "1:1")?;
+            append(self.view_menu, zoom::ZOOM_IN, "Zoom in\tCtrl+=")?;
+            append(self.view_menu, zoom::ZOOM_OUT, "Zoom out\tCtrl+-")?;
+            append(self.view_menu, zoom::ZOOM_FIT, "Zoom to fit\tCtrl+0")?;
             append(self.view_menu, STATS, "Show stats")?;
+            append(self.view_menu, PINCH_HOST, "Pinch zooms the host")?;
+            append(self.view_menu, PEN_PRESSURE, "Pen pressure and tilt")?;
             append(
                 self.view_menu,
                 CAPTURE,
@@ -1249,6 +1626,50 @@ impl App {
                     })
                 .0,
             );
+            CheckMenuItem(
+                self.view_menu,
+                PINCH_HOST as u32,
+                (MF_BYCOMMAND
+                    | if self.pinch_on_host {
+                        MF_CHECKED
+                    } else {
+                        MF_UNCHECKED
+                    })
+                .0,
+            );
+            // Only a host that takes a pinch can have one.
+            let _ = EnableMenuItem(
+                self.view_menu,
+                PINCH_HOST as u32,
+                MF_BYCOMMAND
+                    | if self.host_pinch.is_some_and(|g| g >= 1) {
+                        MF_ENABLED
+                    } else {
+                        MF_GRAYED
+                    },
+            );
+            CheckMenuItem(
+                self.view_menu,
+                PEN_PRESSURE as u32,
+                (MF_BYCOMMAND
+                    | if self.pen_pressure {
+                        MF_CHECKED
+                    } else {
+                        MF_UNCHECKED
+                    })
+                .0,
+            );
+            // Only a host that takes a pen can have one.
+            let _ = EnableMenuItem(
+                self.view_menu,
+                PEN_PRESSURE as u32,
+                MF_BYCOMMAND
+                    | if crate::pen::pen_mode(true, true, self.host_pencil) {
+                        MF_ENABLED
+                    } else {
+                        MF_GRAYED
+                    },
+            );
             let _ = CheckMenuRadioItem(
                 self.source_menu,
                 FIT as u32,
@@ -1274,7 +1695,7 @@ impl App {
             .host
             .as_ref()
             .map(|h| h.name.as_str())
-            .unwrap_or("Connect");
+            .unwrap_or("Sill");
         let title = if self.show_stats && self.host.is_some() {
             format!(
                 "{} — {:.1} fps — {} — decode {:.2}/{:.2} ms p50/p95 — keyboard {}",
@@ -1293,9 +1714,9 @@ impl App {
             name.into()
         };
         set_text(self.hwnd, &title);
-        if let Some(capture) = self.toolbar.get(3) {
+        if let Some(capture) = self.toolbar_button(CAPTURE) {
             set_text(
-                *capture,
+                capture,
                 if self.capture.load(Ordering::Acquire) {
                     "Release keyboard (Ctrl+left-Alt releases)"
                 } else {
@@ -1308,15 +1729,15 @@ impl App {
                 let _ = InvalidateRect(Some(*h), None, false);
             }
         }
-        if let Some(rtt) = self.toolbar.get(5) {
+        if let Some(rtt) = self.toolbar_button(0) {
             let ms = self.stats["rtt_ms"].as_i64().unwrap_or(-1);
             set_text(
-                *rtt,
-                &if ms >= 0 {
+                rtt,
+                &(if ms >= 0 {
                     format!("Round-trip latency: {ms} ms")
                 } else {
                     "Round-trip latency unknown".into()
-                },
+                } + &self.away_tag().map(|a| format!(" · {a}")).unwrap_or_default()),
             );
         }
     }
@@ -1343,6 +1764,7 @@ impl App {
             toolbar: true,
             grid: false,
             placements: vec![],
+            headers: vec![],
         };
         self.toolbar_panel = unsafe {
             ui::create_surface(
@@ -1378,10 +1800,16 @@ impl App {
         };
         for (label, id) in [
             ("Source ▾", SOURCE_PICKER),
+            ("The host app's menus", host_menus::HOST_MENUS),
+            ("Next display (Ctrl+D)", NEXT_DISPLAY),
             ("Shortcuts", MAC),
             ("Exact", EXACT),
+            ("Text size", TEXT_SIZE),
+            ("Record", record::RECORD),
             ("Capture keyboard (Ctrl+left-Alt releases)", CAPTURE),
+            ("Stream settings", STREAM_SETTINGS),
             ("Full screen", FULLSCREEN),
+            ("Sound", sync::SPEAKER),
             ("Round-trip latency", 0),
             ("Disconnect", DISCONNECT),
         ] {
@@ -1430,9 +1858,213 @@ impl App {
         self.toolbar_seen = Instant::now();
         self.toolbar_visible = true;
         self.toolbar_visible = false;
+        self.speaker_changed();
+        self.text_size_changed();
         self.layout_toolbar(false)
     }
 
+    fn stream_view(&self) -> crate::stream_settings::View {
+        crate::stream_settings::View::new(
+            &self.ledger,
+            &self.host_name(),
+            self.ledger_since.elapsed() > Duration::from_secs(4),
+            self.settings_problem.as_deref(),
+        )
+    }
+    /// The toolbar's Stream settings button: opens the panel under it, or closes it.
+    fn stream_settings(&mut self) -> Result<()> {
+        if stream_panel::is_open() {
+            stream_panel::close();
+            return Ok(());
+        }
+        if !stream_panel::should_open() || self.commands.is_none() {
+            return Ok(());
+        }
+        let Some(button) = self.toolbar_button(STREAM_SETTINGS) else { return Ok(()) };
+        self.release();
+        let mut anchor = RECT::default();
+        unsafe {
+            GetWindowRect(button, &mut anchor)?;
+        }
+        let view = self.stream_view();
+        self.panel_view = Some(view.clone());
+        stream_panel::show(self.hwnd, anchor, view, self.theme.dpi)?;
+        self.invalidate_toolbar_button(STREAM_SETTINGS);
+        Ok(())
+    }
+    /// The ledger moved or time passed: the panel shows the new view, if it changed.
+    fn refresh_stream_panel(&mut self) {
+        if !stream_panel::is_open() {
+            return;
+        }
+        let view = self.stream_view();
+        if self.panel_view.as_ref() != Some(&view) {
+            self.panel_view = Some(view.clone());
+            stream_panel::update(view);
+        }
+    }
+    /// A pick from the panel, or the panel closing.
+    fn stream_pick(&mut self, field: usize, raw: i64) {
+        use crate::stream_settings::{Field, Value1};
+        if field == stream_panel::CLOSED {
+            self.panel_view = None;
+            self.invalidate_toolbar_button(STREAM_SETTINGS);
+            return;
+        }
+        let Some(field) = Field::from_index(field) else { return };
+        let value = Value1::decode(field, raw);
+        if let Some(change) = self.ledger.pick(field, value, sill_core::wire::now()) {
+            tracing::info!(%change, "stream setting");
+            self.settings_problem = None;
+            self.send(Command::ChangeSettings(change));
+        }
+        self.refresh_stream_panel();
+    }
+    /// Aa's Off, by the host's settings and what streams (`text_size::offers_off`).
+    fn text_size_offers_off(&self) -> bool {
+        use crate::stream_settings::{Field, Value1};
+        let host = self.ledger.host.as_ref();
+        let vd = self
+            .ledger
+            .displayed()
+            .and_then(|v| match v.get(&Field::VirtualDisplay) {
+                Some(Value1::Switch(on)) => Some(*on),
+                _ => None,
+            });
+        crate::text_size::offers_off(
+            host.and_then(|h| h.os.as_deref()),
+            vd,
+            self.window_active,
+            host.and_then(|h| h.on_virtual_display),
+        )
+    }
+    fn text_size_why(&self) -> Option<&'static str> {
+        crate::text_size::unavailable(self.window_active, self.link_status.view)
+    }
+    /// Aa's label or availability may have changed: redraw it and update its tooltip.
+    pub(super) fn text_size_changed(&self) {
+        self.invalidate_toolbar_button(TEXT_SIZE);
+        let Some(h) = self.toolbar_button(TEXT_SIZE) else {
+            return;
+        };
+        let mut tip = wide(&crate::text_size::tooltip(
+            self.text_scale,
+            self.text_size_offers_off(),
+            self.text_size_why(),
+        ));
+        let tool = TTTOOLINFOW {
+            cbSize: std::mem::size_of::<TTTOOLINFOW>() as u32,
+            hwnd: self.toolbar_panel,
+            uId: h.0 as usize,
+            lpszText: windows::core::PWSTR(tip.as_mut_ptr()),
+            ..Default::default()
+        };
+        unsafe {
+            smsg(
+                self.tooltip,
+                TTM_UPDATETIPTEXTW,
+                WPARAM(0),
+                LPARAM((&tool as *const TTTOOLINFOW) as isize),
+            );
+        }
+    }
+    /// Aa's menu under its button: Off (where offered) and the scales, the current one
+    /// ticked; while it can't apply, its scale and why, greyed.
+    fn text_size_menu(&mut self) -> Result<()> {
+        use crate::text_size::*;
+        let Some(button) = self.toolbar_button(TEXT_SIZE) else {
+            return Ok(());
+        };
+        let offers_off = self.text_size_offers_off();
+        let at = position(self.text_scale, offers_off);
+        unsafe {
+            let cleanup = PopupMenu(CreatePopupMenu()?);
+            let menu = cleanup.0;
+            if let Some(why) = self.text_size_why() {
+                for line in [format!("Text size: {}", title(at)), why.to_string()] {
+                    AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, PCWSTR(wide(&line).as_ptr()))?;
+                }
+            } else {
+                for (i, d) in detents(offers_off).into_iter().enumerate() {
+                    let flags = if d == at {
+                        MF_STRING | MF_CHECKED
+                    } else {
+                        MF_STRING
+                    };
+                    // The id names the entry by its place among all six, Off first.
+                    let index = if offers_off { i } else { i + 1 };
+                    AppendMenuW(
+                        menu,
+                        flags,
+                        TEXT_SIZE_PICK + index,
+                        PCWSTR(wide(&title(d)).as_ptr()),
+                    )?;
+                }
+            }
+            let mut r = RECT::default();
+            GetWindowRect(button, &mut r)?;
+            self.release();
+            self.menu_open = true;
+            let hwnd = self.hwnd;
+            let point = POINT {
+                x: r.left,
+                y: r.bottom + self.theme.d(4.),
+            };
+            effects::defer(move || {
+                popup(hwnd, cleanup.0, Some(point));
+                drop(cleanup);
+            });
+        }
+        Ok(())
+    }
+    /// A pick from Aa's menu, by its place among Off and the five scales.
+    fn pick_text_size(&mut self, index: usize) {
+        let Some(d) = crate::text_size::detents(true).get(index).copied() else {
+            return;
+        };
+        let scale = crate::text_size::scale_at(d);
+        if scale == self.text_scale {
+            return;
+        }
+        self.text_scale = scale;
+        tracing::info!(?scale, "text size");
+        self.text_size_changed();
+        if let Ok(s) = self.settings.lock().map(|s| *s)
+            && !s.size.contains(&0)
+        {
+            let dpi = unsafe { GetDpiForWindow(self.hwnd) } as f64 / 96.;
+            self.send(Command::Viewport(crate::interaction::viewport(
+                s.size, dpi, scale,
+            )));
+        }
+    }
+    fn toolbar_button(&self, id: usize) -> Option<HWND> {
+        self.toolbar
+            .iter()
+            .copied()
+            .find(|h| unsafe { GetDlgCtrlID(*h) } as usize == id)
+    }
+    fn invalidate_toolbar_button(&self, id: usize) {
+        if let Some(h) = self.toolbar_button(id) {
+            unsafe {
+                let _ = InvalidateRect(Some(h), None, false);
+            }
+        }
+    }
+    /// Next display: the Desktop moves to the host's next display. While a
+    /// window streams, the first press brings the Desktop back instead, as the
+    /// phones' Desktop button does. Nothing on a host with one display.
+    fn next_display(&mut self) {
+        if self.commands.is_none() || self.frame == [0, 0] || self.displays.is_none() {
+            return;
+        }
+        if self.desktop_active {
+            tracing::info!("next display");
+            self.send(Command::NextDisplay);
+        } else {
+            let _ = self.command(SOURCE, 0);
+        }
+    }
     fn show_toolbar(&mut self, visible: bool) -> Result<()> {
         if visible != self.toolbar_visible {
             self.toolbar_visible = visible;
@@ -1455,8 +2087,24 @@ impl App {
             GetClientRect(self.hwnd, &mut r)?;
         }
         let d = |n| self.theme.d(n);
-        let widths = [78, 78, 56, 28, 28, 74, 28];
-        let total = d(428.);
+        let shows_display = self.desktop_active && self.displays.is_some();
+        let widths = [
+            if self.away_tag().is_some() { 122 } else { 78 },
+            self.host_menus_width(),
+            if shows_display { 56 } else { 0 },
+            78,
+            56,
+            40,
+            if self.commands.is_some() { self.record_width() } else { 0 },
+            28,
+            28,
+            28,
+            if self.sync.speaker() == crate::sound::Speaker::Hidden { 0 } else { 28 },
+            74,
+            28,
+        ];
+        let shown = widths.iter().filter(|w| **w > 0).count() as i32;
+        let total = d(24.) + d(widths.iter().sum::<i32>() as f64) + d(14.) + d(4.) * (shown - 2);
         let mut x = d(12.);
         unsafe {
             effects::move_window(
@@ -1472,6 +2120,17 @@ impl App {
                 let _ = DeleteObject(region.into());
             }
             for (i, (h, width)) in self.toolbar.iter().zip(widths).enumerate() {
+                let _ = effects::show(
+                    *h,
+                    if width > 0 {
+                        SW_SHOWNOACTIVATE
+                    } else {
+                        SW_HIDE
+                    },
+                );
+                if width == 0 {
+                    continue;
+                }
                 effects::move_window(*h, x, d(8.), d(width as f64), d(28.), true)?;
                 x += d(width as f64 + if i == 0 { 14. } else { 4. });
             }
@@ -1492,6 +2151,8 @@ impl App {
         self.unicode_packet = false;
         let events = self.keyboard.release();
         self.events(events);
+        self.gesture_cancel();
+        self.pen_gone();
         if self.buttons & 1 != 0 {
             self.send(Command::Input(input::pointer(
                 PointerAction::LeftUp,
@@ -1552,8 +2213,13 @@ impl App {
             fit: true,
             repaint: true,
             dpi: 1.,
+            zoom: Default::default(),
         });
-        FrameRect::layout(s.size, self.frame, s.fit)
+        // Every point sent to the host maps through the picture as drawn, zoomed or not.
+        s.zoom.rect(
+            FrameRect::layout(s.size, self.frame, s.fit),
+            [s.size[0] as f64, s.size[1] as f64],
+        )
     }
     /// Anchor the IME's composition and candidate windows to the stand-in caret: the last
     /// left press sent to the host, else the pointer. The protocol carries no remote caret.
@@ -1636,6 +2302,36 @@ impl App {
     fn open_dialog(&mut self, endpoint: Option<Endpoint>) -> Result<()> {
         self.make_dialog(endpoint, false)
     }
+    /// New Group…: the Send keys dialog's shape, asking for a group name for `host`.
+    fn open_new_group(&mut self, host: String) -> Result<()> {
+        // Another sheet would only take focus back and drop this: close it first.
+        self.close_dialog();
+        self.make_dialog(None, false)?;
+        let Some(d) = self.dialog.as_mut() else {
+            return Ok(());
+        };
+        d.naming = Some(host);
+        set_text(d.hwnd, "New Group");
+        set_text(d.title, "New Group");
+        set_text(d.connect, "Add");
+        unsafe {
+            smsg(
+                d.edit,
+                EM_SETLIMITTEXT,
+                WPARAM(crate::groups::MAX_LEN),
+                LPARAM(0),
+            );
+            smsg(
+                d.edit,
+                EM_SETCUEBANNER,
+                WPARAM(1),
+                LPARAM(w!("Name").0 as isize),
+            );
+            let _ = effects::enable(d.connect, false);
+            let _ = InvalidateRect(Some(d.hwnd), None, true);
+        }
+        Ok(())
+    }
     fn make_dialog(&mut self, endpoint: Option<Endpoint>, adding: bool) -> Result<()> {
         if let Some(d) = &self.dialog {
             unsafe {
@@ -1654,6 +2350,7 @@ impl App {
             toolbar: false,
             grid: false,
             placements: vec![],
+            headers: vec![],
         };
         let px = |n| crate::design::px(n as f64, dpi);
         let title = if adding { "Add a device" } else { "Send keys" };
@@ -1891,6 +2588,7 @@ impl App {
             id: self.dialog_id,
             address_error,
             title: title_control,
+            naming: None,
         });
         unsafe {
             effects::defer(move || {
@@ -1911,6 +2609,18 @@ impl App {
             return Ok(());
         }
         let value = text(dialog.edit);
+        if let Some(host) = dialog.naming.clone() {
+            // Only while the host is still saved: it may have been forgotten since the sheet opened.
+            if !self.saved.iter().any(|h| h.id == host) {
+                self.close_dialog();
+                return Ok(());
+            }
+            if crate::groups::clean(&value).is_some() {
+                self.close_dialog();
+                self.set_group(&host, Some(&value))?;
+            }
+            return Ok(());
+        }
         if let Some(address) = dialog.address {
             let action = crate::address::action(&text(address), &value);
             if let crate::address::Action::Invalid(message) = action {
@@ -2051,8 +2761,17 @@ impl App {
         }
         match id {
             id if id >= TILE_BASE && id < TILE_BASE + self.tiles.len() => {
-                self.select_tile(id - TILE_BASE, false)?;
-                self.connect_selected()?;
+                let index = id - TILE_BASE;
+                let again = self.selected_index() == Some(index);
+                self.select_tile(index, false)?;
+                if again || !self.docks_details() {
+                    self.connect_selected()?;
+                }
+            }
+            DETAILS_CLOSE => self.deselect()?,
+            OPEN_SETTINGS => shell::open_settings()?,
+            id if (PAGE_BASE..PAGE_BASE + crate::design::Page::ALL.len()).contains(&id) => {
+                self.show_page(crate::design::Page::ALL[id - PAGE_BASE])?;
             }
             CONNECT_WINDOW => {
                 let hwnd = self.hwnd;
@@ -2065,13 +2784,9 @@ impl App {
                 });
             }
             MANUAL => self.open_add(None)?,
-            SOURCE_PICKER => {
-                self.release();
-                self.menu_open = true;
-                let hwnd = self.hwnd;
-                let menu = self.source_menu;
-                effects::defer(move || popup(hwnd, menu, None));
-            }
+            SOURCE_PICKER => self.toggle_picker(),
+            host_menus::HOST_MENUS => self.open_host_menus()?,
+            source_picker::PICKER_PICK => self.picked(),
             RECONNECT => {
                 tracing::info!("Reconnect clicked");
                 let result = self
@@ -2091,6 +2806,19 @@ impl App {
             CLOSE => unsafe {
                 let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
             },
+            STOP_RECONNECT => self.stop_reconnecting()?,
+            NEXT_DISPLAY => self.next_display(),
+            sync::SPEAKER => self.speaker_click(),
+            files::SEND_FILES => self.pick_files(),
+            files::GET_FILES => self.get_files(),
+            files::CHIP_SURFACE => self.chip_clicked(),
+            sync::MUTE_MENU => self.toggle_mute(),
+            sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
+            STREAM_SETTINGS => self.stream_settings()?,
+            TEXT_SIZE => self.text_size_menu()?,
+            record::RECORD => self.record_click()?,
+            record::RECORD_START..=record::RECORD_SHOW => self.record_command(id),
+            TEXT_SIZE_PICK..=TEXT_SIZE_PICK_LAST => self.pick_text_size(id - TEXT_SIZE_PICK),
             FULLSCREEN => self.fullscreen()?,
             CAPTURE => {
                 if self.capture.load(Ordering::Acquire) {
@@ -2102,10 +2830,23 @@ impl App {
             CONNECT => self.connect_selected()?,
             LIST if notification == LBN_DBLCLK as usize => self.connect_selected()?,
             REMOVE => {
-                let id = self
+                let (id, name) = self
                     .selected()
-                    .and_then(|r| r.id.clone())
+                    .and_then(|r| Some((r.id.clone()?, r.name.clone())))
                     .context("Select a saved host")?;
+                let text =
+                    format!("Unpair {name}? You will need to pair again before connecting to it.");
+                let answer = unsafe {
+                    MessageBoxW(
+                        Some(self.hwnd),
+                        PCWSTR(wide(&text).as_ptr()),
+                        w!("Unpair device"),
+                        MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
+                    )
+                };
+                if answer != IDOK {
+                    return Ok(());
+                }
                 self.store_busy(true);
                 self.store_writing = true;
                 let store = self.store();
@@ -2115,6 +2856,24 @@ impl App {
                         store.remove(&id).map_err(|e| format!("{e:#}")),
                     ))
                 });
+            }
+            GROUP_NONE | GROUP_PICK..=GROUP_PICK_LAST => {
+                let (host, _) = self
+                    .selected_saved()
+                    .context("Pair this host to group it")?;
+                let names = crate::groups::available(&self.groups);
+                let group = (id != GROUP_NONE)
+                    .then(|| names.get(id - GROUP_PICK).cloned())
+                    .flatten();
+                if id == GROUP_NONE || group.is_some() {
+                    self.set_group(&host, group.as_deref())?;
+                }
+            }
+            GROUP_NEW => {
+                let (host, _) = self
+                    .selected_saved()
+                    .context("Pair this host to group it")?;
+                self.open_new_group(host)?;
             }
             HOST_KEYS | HOST_SHORTCUTS | HOST_EXACT => {
                 let host_id = self
@@ -2174,6 +2933,7 @@ impl App {
                     s.fit = id == FIT;
                     s.repaint = true;
                 }
+                self.zoom_reset();
                 self.menu_checks();
                 self.update_cursor();
                 self.send(Command::Redraw);
@@ -2182,10 +2942,25 @@ impl App {
                 }
             }
             RECREATE_DEVICE => self.send(Command::RecreateDevice),
+            zoom::ZOOM_IN | zoom::ZOOM_OUT | zoom::ZOOM_FIT => self.zoom_command(id),
             STATS => {
                 self.show_stats = !self.show_stats;
                 self.menu_checks();
                 self.title();
+            }
+            PEN_PRESSURE => {
+                self.pen_gone();
+                self.pen_pressure = !self.pen_pressure;
+                self.menu_checks();
+            }
+            PINCH_HOST => {
+                self.gesture_cancel();
+                self.pinch_on_host = !self.pinch_on_host;
+                // One pinch at a time: the host's zoom starts from this viewer's whole picture.
+                if self.pinch_on_host {
+                    self.zoom_reset();
+                }
+                self.menu_checks();
             }
             302 | 303
                 if notification == EN_SETFOCUS as usize
@@ -2194,6 +2969,18 @@ impl App {
                 if let Some(d) = &self.dialog {
                     unsafe {
                         let _ = InvalidateRect(Some(d.hwnd), None, false);
+                    }
+                }
+            }
+            302 if notification == EN_CHANGE as usize
+                && self.dialog.as_ref().is_some_and(|d| d.naming.is_some()) =>
+            {
+                if let Some(d) = &self.dialog {
+                    unsafe {
+                        let _ = effects::enable(
+                            d.connect,
+                            crate::groups::clean(&text(d.edit)).is_some(),
+                        );
                     }
                 }
             }
@@ -2278,18 +3065,21 @@ impl App {
         Ok(())
     }
     fn catalog(&mut self, catalog: serde_json::Value) -> Result<()> {
-        self.sources = catalog["windows"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|w| {
-                Some((
-                    u32::try_from(w["id"].as_u64()?).ok()?,
-                    w["title"].as_str().unwrap_or("Untitled").to_owned(),
-                ))
-            })
-            .take(4000)
-            .collect();
+        // A menu rebuild (catalog Null) keeps the windows the host last listed.
+        if !catalog.is_null() {
+            self.sources = catalog["windows"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|w| {
+                    Some((
+                        u32::try_from(w["id"].as_u64()?).ok()?,
+                        w["title"].as_str().unwrap_or("Untitled").to_owned(),
+                    ))
+                })
+                .take(4000)
+                .collect();
+        }
         if let Some(wanted) = self.source.strip_prefix("window:")
             && let Some((_, title)) = self
                 .sources
@@ -2299,11 +3089,92 @@ impl App {
             self.source = title.clone();
             self.title();
         }
+        // A menu rebuild (catalog Null) keeps what the host last said.
+        if !catalog.is_null() {
+            let pinch = catalog["pinch"].as_u64();
+            if pinch != self.host_pinch {
+                self.gesture_cancel();
+                self.host_pinch = pinch;
+                self.menu_checks();
+            }
+            let pencil = catalog["pencil"].as_u64();
+            if pencil != self.host_pencil {
+                self.pen_gone();
+                self.host_pencil = pencil;
+                self.menu_checks();
+            }
+            self.sync_catalog(&catalog);
+            self.status_catalog(&catalog);
+            let displays = crate::desktop::Displays::from_catalog(&catalog);
+            let active = crate::desktop::desktop_active(&catalog);
+            // Aa applies only while a window streams, and not in the off-console view.
+            self.window_active = catalog["active"].get("window").is_some();
+            self.text_size_changed();
+            let moved =
+                self.displays.as_ref().map(|d| d.current) != displays.as_ref().map(|d| d.current);
+            if moved && self.displays.is_some() && displays.is_some() && ui::animations() {
+                self.display_changed = Some(Instant::now());
+            }
+            if displays != self.displays || active != self.desktop_active {
+                self.displays = displays;
+                self.desktop_active = active;
+                self.layout_toolbar(self.toolbar_visible)?;
+                self.invalidate_toolbar_button(NEXT_DISPLAY);
+                if let (Some(d), Some(h)) = (&self.displays, self.toolbar_button(NEXT_DISPLAY)) {
+                    let mut tip = wide(&d.tooltip());
+                    let tool = TTTOOLINFOW {
+                        cbSize: std::mem::size_of::<TTTOOLINFOW>() as u32,
+                        hwnd: self.toolbar_panel,
+                        uId: h.0 as usize,
+                        lpszText: windows::core::PWSTR(tip.as_mut_ptr()),
+                        ..Default::default()
+                    };
+                    unsafe {
+                        smsg(
+                            self.tooltip,
+                            TTM_UPDATETIPTEXTW,
+                            WPARAM(0),
+                            LPARAM((&tool as *const TTTOOLINFOW) as isize),
+                        );
+                    }
+                }
+            }
+            self.picker_catalog_changed(&catalog);
+        }
         unsafe {
             while GetMenuItemCount(Some(self.source_menu)) > 1 {
                 DeleteMenu(self.source_menu, 1, MF_BYPOSITION)?;
             }
+            let desktop = self
+                .displays
+                .as_ref()
+                .map(|d| d.label())
+                .unwrap_or_else(|| "Desktop".into());
+            let _ = ModifyMenuW(
+                self.source_menu,
+                SOURCE as u32,
+                MF_BYCOMMAND | MF_STRING,
+                SOURCE,
+                PCWSTR(wide(&desktop).as_ptr()),
+            );
         }
+        if self.displays.is_some() {
+            append(self.source_menu, NEXT_DISPLAY, "Next display\tCtrl+D")?;
+            unsafe {
+                let _ = EnableMenuItem(
+                    self.source_menu,
+                    NEXT_DISPLAY as u32,
+                    MF_BYCOMMAND
+                        | if self.desktop_active {
+                            MF_ENABLED
+                        } else {
+                            MF_GRAYED
+                        },
+                );
+                AppendMenuW(self.source_menu, MF_SEPARATOR, 0, None)?;
+            }
+        }
+        append(self.source_menu, SOURCE_PICKER, "Choose Source…\tCtrl+O")?;
         for (i, (_, title)) in self.sources.iter().enumerate() {
             append(self.source_menu, SOURCE + i + 1, &title.replace('&', "&&"))?;
         }
@@ -2320,6 +3191,8 @@ impl App {
         ] {
             append(self.source_menu, id, label)?;
         }
+        self.sync_menu_items()?;
+        self.files_menu_items()?;
         self.menu_checks();
         Ok(())
     }
@@ -2336,10 +3209,16 @@ impl App {
                     if id == self.refresh_id && self.commands.is_none() && !self.closing =>
                 {
                     match result {
-                        Ok(RefreshedHosts { saved, local, own }) => {
+                        Ok(RefreshedHosts {
+                            saved,
+                            previews,
+                            local,
+                            own,
+                        }) => {
                             if !self.store_writing && !self.lookup.pending() {
                                 self.store_busy(false);
                             }
+                            self.take_previews(previews);
                             self.refreshed(saved, local, own)?;
                         }
                         Err(e) => {
@@ -2436,13 +3315,26 @@ impl App {
                         }
                     }
                 }
+                UiEvent::Keyframe(g) if g == self.generation => self.status_keyframe(),
                 UiEvent::Frame(g, size) if g == self.generation => {
+                    if self.reconnecting.take().is_some() {
+                        tracing::info!("reconnected");
+                    }
                     if self.frame == [0, 0] {
                         self.toolbar_seen = Instant::now();
                         self.show_toolbar(true)?;
+                        self.record_first_frame();
+                        if crate::text_size::test_hook().is_some_and(|(_, menu)| menu) {
+                            self.text_size_test_menu =
+                                Some(Instant::now() + std::time::Duration::from_secs(4));
+                        }
                     }
                     let resized = self.frame != size;
                     self.frame = size;
+                    if resized {
+                        self.zoom_reset();
+                        self.layout_zoom();
+                    }
                     if resized && self.ime {
                         self.place_ime();
                     }
@@ -2462,9 +3354,11 @@ impl App {
                         }
                     }
                 }
+                UiEvent::Nearby(g, nearby) if g == self.generation => self.host_nearby = nearby,
                 UiEvent::Stats(g, stats) if g == self.generation => {
                     self.stats = stats;
                     self.title();
+                    self.pen_test_tick();
                 }
                 UiEvent::Session(g, event) if g == self.generation => match event {
                     Event::Host(mut h) => {
@@ -2473,6 +3367,7 @@ impl App {
                         }
                         if let Some(old) = &self.host {
                             h.key_mode = old.key_mode;
+                            h.muted = old.muted;
                         }
                         self.host = Some(h);
                         self.title();
@@ -2494,10 +3389,70 @@ impl App {
                         }
                     }
                     Event::Stats(_) => {}
+                    event @ (Event::Sound(_) | Event::Clipboard(_) | Event::Receipt(_)) => {
+                        self.sync_event(event)?
+                    }
+                    Event::Thumbnail(id, jpeg) => source_picker::thumbnail(id, &jpeg),
+                    Event::AppIcon(bundle, png) => source_picker::app_icon(bundle, &png),
+                    Event::Apps(apps) => source_picker::apps(apps),
+                    Event::Settings(v) => {
+                        if let Some(state) = crate::stream_settings::HostState::parse(&v) {
+                            let refused = self.ledger.receive(state);
+                            self.text_size_changed();
+                            if let Some(field) = refused.first() {
+                                self.settings_problem = Some(format!(
+                                    "{} kept its {} as it was.",
+                                    self.host_name(),
+                                    match field {
+                                        crate::stream_settings::Field::Bitrate => "quality",
+                                        crate::stream_settings::Field::CaptureScale => "resolution",
+                                        crate::stream_settings::Field::MaxFps => "frame rate",
+                                        crate::stream_settings::Field::PrioritizeSpeed => "encoding speed",
+                                        crate::stream_settings::Field::VirtualDisplay => "virtual display setting",
+                                        crate::stream_settings::Field::SendAudio => "sound setting",
+                                    }
+                                ));
+                            }
+                            self.refresh_stream_panel();
+                            self.status_tick();
+                            self.layout_toolbar(self.toolbar_visible)?;
+                        }
+                    }
+                    Event::Files(state) => self.files_event(state)?,
+                    Event::Recording(shown) => self.record_event(shown)?,
+                    Event::Recorded(outcome) => self.recorded_event(outcome),
+                    Event::Menu(v) => self.host_menus_event(v)?,
                 },
-                UiEvent::Ended(g, reason, pairing_needed) if g == self.generation => {
+                UiEvent::Ended(g, ended) if g == self.generation => {
+                    stream_panel::close();
+                    self.host_menus_reset()?;
+                    let Ended {
+                        reason,
+                        pairing_needed,
+                        ending,
+                        last,
+                    } = *ended;
+                    let name = self
+                        .host
+                        .as_ref()
+                        .map(|h| h.name.clone())
+                        .unwrap_or_else(|| "the device".into());
+                    let outcome = crate::reconnect::outcome(&ending, &name);
+                    let streamed = self.frame != [0, 0];
+                    let comes_back = outcome.reconnect
+                        && !pairing_needed
+                        && !self.closing
+                        && (streamed || self.reconnecting.is_some());
+                    if !comes_back {
+                        self.reconnecting = None;
+                    }
                     self.release();
+                    source_picker::forget();
                     self.commands = None;
+                    self.sync_end();
+                    self.files_end();
+                    self.record.shown = crate::recording::Shown::IDLE;
+                    self.status_end();
 
                     self.layout_toolbar(false)?;
                     self.frame = [0, 0];
@@ -2510,17 +3465,40 @@ impl App {
                     unsafe {
                         let _ = InvalidateRect(Some(self.hwnd), None, true);
                     }
-                    self.show_ended(&if reason == "Disconnected" {
-                        format!(
-                            "Disconnected from {}.",
-                            self.host
-                                .as_ref()
-                                .map(|h| h.name.as_str())
-                                .unwrap_or("device")
-                        )
-                    } else {
-                        reason.clone()
-                    })?;
+                    if comes_back {
+                        let lost = match self.reconnecting.as_mut() {
+                            Some(r) if !streamed => {
+                                let now = r.now();
+                                r.clock.failed(now);
+                                false
+                            }
+                            _ => true,
+                        };
+                        if lost {
+                            tracing::info!(reason = %outcome.line, "session lost; reconnecting");
+                            self.reconnecting = Some(Reconnecting {
+                                clock: crate::reconnect::Clock::new(0., outcome.remote_allowed),
+                                began: Instant::now(),
+                                reason: outcome.line,
+                                due: None,
+                                last: last.as_ref().and_then(still::Still::new),
+                            });
+                        }
+                        self.reconnect_step()?;
+                        continue;
+                    }
+                    self.show_ended(
+                        &if matches!(
+                            ending,
+                            crate::reconnect::Ending::Goodbye { .. }
+                                | crate::reconnect::Ending::SourceGone
+                        ) || reason == "Disconnected"
+                        {
+                            outcome.line
+                        } else {
+                            reason.clone()
+                        },
+                    )?;
                     if pairing_needed {
                         let endpoint = self.host.as_ref().and_then(|h| {
                             h.last_worked
@@ -2578,6 +3556,212 @@ impl App {
         }
         Ok(())
     }
+    /// Asks the reconnect clock what to do now: dial, wait (WM_TIMER looks
+    /// again when the dial is due), or give up and show the ended screen.
+    fn reconnect_step(&mut self) -> Result<()> {
+        let Some(r) = self.reconnecting.as_mut() else {
+            return Ok(());
+        };
+        let nearby = self.host_nearby
+            || self
+                .host
+                .as_ref()
+                .and_then(|h| h.last_worked.as_ref())
+                .is_some_and(|e| crate::reconnect::nearby(&e.host));
+        let now = r.now();
+        match r.clock.next(nearby, now) {
+            crate::reconnect::Step::Dial => {
+                r.due = None;
+                tracing::info!(attempt = r.clock.failures() + 1, nearby, "reconnect dial");
+                let started = self
+                    .host
+                    .clone()
+                    .context("no host to reconnect to")
+                    .and_then(|host| self.start(host));
+                if let Err(e) = started {
+                    tracing::warn!("reconnect dial did not start: {e:#}");
+                    self.commands = None;
+                    if let Some(r) = self.reconnecting.as_mut() {
+                        let now = r.now();
+                        r.clock.failed(now);
+                    }
+                    return self.reconnect_step();
+                }
+            }
+            crate::reconnect::Step::Wait(at) => {
+                r.due = Some(at);
+                let ours = self
+                    .children
+                    .get(9)
+                    .is_some_and(|h| unsafe { GetDlgCtrlID(*h) } as usize == STOP_RECONNECT);
+                if !ours {
+                    self.show_reconnecting()?;
+                }
+            }
+            crate::reconnect::Step::Stop => {
+                let name = self
+                    .host
+                    .as_ref()
+                    .map(|h| h.name.clone())
+                    .unwrap_or_default();
+                tracing::info!("reconnect stopped");
+                let reason = std::mem::take(&mut r.reason);
+                self.reconnecting = None;
+                self.show_ended(&crate::reconnect::stopped_line(&name, &reason))?;
+            }
+        }
+        self.invalidate_overlay();
+        Ok(())
+    }
+    /// The overlay's controls between dials: the same four children a dial
+    /// makes, so the Disconnect button stays put from one to the next.
+    fn show_reconnecting(&mut self) -> Result<()> {
+        while self.children.len() > 7 {
+            if let Some(h) = self.children.pop() {
+                unsafe {
+                    let _ = effects::destroy(h);
+                }
+            }
+        }
+        self.child(w!("STATIC"), "", WINDOW_STYLE(SS_CENTER), 0)?;
+        self.child(w!("STATIC"), "", WINDOW_STYLE(SS_CENTER), 0)?;
+        self.child(w!("BUTTON"), "Disconnect", WS_TABSTOP, STOP_RECONNECT)?;
+        self.reconnect_surface()?;
+        self.update_theme()?;
+        self.layout_state()
+    }
+    /// The overlay's owner-drawn surface, behind every other child.
+    fn reconnect_surface(&mut self) -> Result<()> {
+        let h = self.child(
+            w!("STATIC"),
+            "",
+            WINDOW_STYLE(SS_OWNERDRAW) | WS_CLIPSIBLINGS,
+            RECONNECT_SURFACE,
+        )?;
+        unsafe {
+            effects::position(
+                h,
+                Some(HWND_BOTTOM),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )?;
+        }
+        Ok(())
+    }
+    /// Repaints the overlay (the stream window's own painting may be covered).
+    fn invalidate_overlay(&self) {
+        if let Some(h) = self.children.get(10) {
+            unsafe {
+                let _ = InvalidateRect(Some(*h), None, false);
+            }
+        }
+    }
+    /// The overlay's entrance, 0..1: 200 ms, eased; at once without animations.
+    fn overlay_in(&self) -> f64 {
+        match &self.reconnecting {
+            Some(r) if ui::animations() => {
+                crate::design::ease_out((r.began.elapsed().as_secs_f64() / 0.2).min(1.))
+            }
+            _ => 1.,
+        }
+    }
+    /// The overlay card, centred in the client rectangle `r`.
+    fn overlay_card(&self, r: &RECT) -> RECT {
+        let d = |n| self.theme.d(n);
+        let (w, h) = (d(380.).min(r.right - d(32.)), d(192.));
+        ui::rect((r.right - w) / 2, (r.bottom - h) / 2, w, h)
+    }
+    /// The lost session's last frame, dimmed, under a card that says what is
+    /// happening and offers Disconnect.
+    fn paint_reconnecting(&self, dc: HDC, r: RECT, rc: &Reconnecting) {
+        let t = &self.theme;
+        let p = t.palette;
+        let d = |n| t.d(n);
+        let enter = self.overlay_in();
+        if let Some(last) = &rc.last {
+            let fit = self.settings.lock().map(|s| s.fit).unwrap_or(true);
+            let f = FrameRect::layout([r.right as u32, r.bottom as u32], last.size(), fit);
+            last.draw(
+                dc,
+                ui::rect(f.x as i32, f.y as i32, f.width as i32, f.height as i32),
+                0.6 * enter,
+            );
+        }
+        let card = self.overlay_card(&r);
+        let ink = |c| ui::mix(COLORREF(0), c, enter);
+        ui::rounded(dc, card, d(12.), d(1.), ink(p.card), ink(p.stroke));
+        let text = |c| ui::mix(p.card, c, enter);
+        let x = card.left + d(20.);
+        let w = card.right - card.left - d(40.);
+        ui::spinner(
+            dc,
+            ui::rect(
+                (card.left + card.right) / 2 - d(10.),
+                card.top + d(20.),
+                d(20.),
+                d(20.),
+            ),
+            text(p.accent),
+        );
+        let name = self
+            .host
+            .as_ref()
+            .map(|h| h.name.as_str())
+            .unwrap_or("the device");
+        t.text(
+            dc,
+            &format!("Reconnecting to {name}…"),
+            ui::rect(x, card.top + d(52.), w, d(22.)),
+            15.,
+            600,
+            text(p.text),
+            DT_CENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+        );
+        t.text(
+            dc,
+            &rc.clock.line(name, &rc.reason),
+            ui::rect(x, card.top + d(78.), w, d(36.)),
+            13.,
+            400,
+            text(p.muted),
+            DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS,
+        );
+        let wait = rc.due.map(|due| due - rc.now()).unwrap_or(0.);
+        if wait >= 2. {
+            t.text(
+                dc,
+                &format!("Trying again in {} s", wait.ceil() as u64),
+                ui::rect(x, card.top + d(114.), w, d(18.)),
+                12.,
+                400,
+                text(p.muted),
+                DT_CENTER | DT_SINGLELINE,
+            );
+        }
+    }
+    /// Disconnect on the overlay: stop reconnecting, cancel a dial under way.
+    fn stop_reconnecting(&mut self) -> Result<()> {
+        self.reconnecting = None;
+        if self.commands.is_some() {
+            // The cancelled dial ends as Deliberate, and its Ended shows the screen.
+            self.cancel_connect.store(true, Ordering::Release);
+            self.send(Command::Disconnect);
+            return Ok(());
+        }
+        let name = self
+            .host
+            .as_ref()
+            .map(|h| h.name.clone())
+            .unwrap_or_default();
+        self.show_ended(&format!("Disconnected from {name}."))?;
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+        }
+        Ok(())
+    }
     fn show_ended(&mut self, reason: &str) -> Result<()> {
         while self.children.len() > 7 {
             if let Some(h) = self.children.pop() {
@@ -2612,6 +3796,33 @@ impl App {
             GetClientRect(self.hwnd, &mut r)?;
         }
         let d = |n| self.theme.d(n);
+        if self.reconnecting.is_some() {
+            let card = self.overlay_card(&r);
+            unsafe {
+                for i in [7, 8] {
+                    let _ = effects::show(self.children[i], SW_HIDE);
+                }
+                effects::move_window(self.children[10], 0, 0, r.right, r.bottom, true)?;
+                let _ = effects::show(self.children[10], SW_SHOW);
+                effects::move_window(
+                    self.children[9],
+                    (card.left + card.right) / 2 - d(56.),
+                    card.top + d(140.),
+                    d(112.),
+                    d(32.),
+                    true,
+                )?;
+                let _ = effects::show(
+                    self.children[9],
+                    if self.overlay_in() >= 1. {
+                        SW_SHOW
+                    } else {
+                        SW_HIDE
+                    },
+                );
+            }
+            return Ok(());
+        }
         let x = (r.right - d(420.)) / 2;
         let y = (r.bottom - d(180.)) / 2;
         unsafe {
@@ -2645,6 +3856,9 @@ impl App {
     }
 
     fn mouse(&mut self, msg: u32, w: WPARAM, l: LPARAM) -> Result<()> {
+        if !self.is_stream {
+            return self.pane_mouse(msg, l);
+        }
         if self.commands.is_none() {
             return Ok(());
         }
@@ -2672,6 +3886,11 @@ impl App {
                     return Ok(());
                 }
             }
+        }
+        // Ctrl+wheel (a touchpad's pinch) zooms this window's view, and the wheel pans it while
+        // zoomed: neither reaches the host.
+        if matches!(msg, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) && self.zoom_wheel(msg, w, point) {
+            return Ok(());
         }
         let rect = self.rect();
         let inside = rect.fractions(point.x as f64, point.y as f64);
@@ -2721,6 +3940,9 @@ impl App {
             _ => None,
         };
         if let Some(action) = action {
+            if matches!(action, PointerAction::LeftDown | PointerAction::RightDown) {
+                self.gesture_cancel();
+            }
             self.send(Command::Input(input::pointer(action, self.xy)));
         }
         if msg == WM_LBUTTONDOWN {
@@ -2740,14 +3962,33 @@ impl App {
             }
         }
         if matches!(msg, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) {
-            let [dx, dy] =
-                crate::interaction::wheel((w.0 >> 16) as i16 as f64, msg == WM_MOUSEHWHEEL);
-            self.send(Command::Input(input::scroll(self.xy, dx, dy)?));
+            self.gesture_wheel(msg, w)?;
         }
         // Middle/X buttons have no representation in the existing host protocol.
         Ok(())
     }
-    fn paint(&self, dc: HDC) -> Result<()> {
+    fn paint(&self, target: HDC) -> Result<()> {
+        // Draw off-screen and copy once, so animation frames never flicker.
+        let mut r = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut r);
+        }
+        if self.is_stream || r.right <= 0 || r.bottom <= 0 {
+            return self.paint_into(target);
+        }
+        unsafe {
+            let dc = CreateCompatibleDC(Some(target));
+            let bitmap = CreateCompatibleBitmap(target, r.right, r.bottom);
+            let previous = SelectObject(dc, bitmap.into());
+            let result = self.paint_into(dc);
+            let _ = BitBlt(target, 0, 0, r.right, r.bottom, Some(dc), 0, 0, SRCCOPY);
+            SelectObject(dc, previous);
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(dc);
+            result
+        }
+    }
+    fn paint_into(&self, dc: HDC) -> Result<()> {
         unsafe {
             let mut r = RECT::default();
             let _ = GetClientRect(self.hwnd, &mut r);
@@ -2756,35 +3997,68 @@ impl App {
             let d = |n| t.d(n);
             ui::fill(dc, r, if self.is_stream { COLORREF(0) } else { p.bg });
             if !self.is_stream {
+                self.paint_pane(dc, r);
+                if self.page != crate::design::Page::Devices {
+                    self.paint_page(dc, r);
+                    return Ok(());
+                }
+                let (left, right) = self.content(&r);
+                self.paint_details(dc, r);
                 t.text(
                     dc,
-                    "Connect to a device",
-                    ui::rect(d(28.), d(24.), r.right - d(240.), d(32.)),
-                    22.,
+                    "Devices",
+                    ui::rect(left + d(32.), d(24.), right - left - d(200.), d(36.)),
+                    26.,
                     700,
                     p.text,
                     DT_SINGLELINE | DT_END_ELLIPSIS,
                 );
-                if self.rows.is_empty() {
+                if self.looking() {
+                    // Placeholder tiles in the grid's own geometry, so nothing jumps
+                    // when the first device arrives.
+                    for i in 0..3 {
+                        let tile = crate::design::tile_rect(i, right - left, t.dpi, 0);
+                        let tile = ui::rect(left + tile.x, tile.y, tile.width, tile.height);
+                        ui::rounded(dc, tile, d(12.), d(1.), p.card, p.stroke);
+                        let band = ui::rect(
+                            tile.left + 1,
+                            tile.top + 1,
+                            tile.right - tile.left - 2,
+                            d(95.),
+                        );
+                        ui::fill(dc, band, p.band);
+                        for (y, w) in [(108., 0.55), (134., 0.35)] {
+                            let width = ((tile.right - tile.left - d(24.)) as f64 * w) as i32;
+                            ui::rounded(
+                                dc,
+                                ui::rect(tile.left + d(12.), tile.top + d(y), width, d(12.)),
+                                d(4.),
+                                0,
+                                p.band,
+                                p.band,
+                            );
+                        }
+                    }
+                } else if self.rows.is_empty() {
                     let y = (r.bottom / 2 - d(54.)).max(d(108.));
                     t.icon(
                         dc,
                         "\u{e975}",
-                        ui::rect(0, y, r.right, d(54.)),
+                        ui::rect(left, y, right - left, d(54.)),
                         44.,
-                        p.accent,
+                        p.muted,
                     );
                     t.text(
                         dc,
                         "No devices yet",
-                        ui::rect(0, y + d(66.), r.right, d(26.)),
+                        ui::rect(left, y + d(66.), right - left, d(26.)),
                         17.,
                         600,
                         p.text,
                         DT_CENTER | DT_SINGLELINE,
                     );
-                    t.text(dc,"Devices running Sill on this network show up here. To reach one over Tailscale or the internet, add it by address.",ui::rect((r.right-d(380.))/2,y+d(102.),d(380.),d(54.)),13.,400,p.muted,DT_CENTER|DT_WORDBREAK);
                 }
+            } else if self.reconnecting.is_some() {
             } else if self.frame == [0, 0] {
                 let y = (r.bottom - d(180.)) / 2;
                 let icon = if self.commands.is_some() {
@@ -2814,100 +4088,162 @@ impl App {
         let id = draw.CtlID as usize;
         let dc = draw.hDC;
         let r = draw.rcItem;
+        if id == RECONNECT_SURFACE {
+            if let Some(rc) = &self.reconnecting {
+                // Off-screen first, so the spinner's frames never flicker.
+                unsafe {
+                    let buffer = CreateCompatibleDC(Some(dc));
+                    let bitmap = CreateCompatibleBitmap(dc, r.right, r.bottom);
+                    let previous = SelectObject(buffer, bitmap.into());
+                    ui::fill(buffer, r, COLORREF(0));
+                    self.paint_reconnecting(buffer, r, rc);
+                    let _ = BitBlt(dc, 0, 0, r.right, r.bottom, Some(buffer), 0, 0, SRCCOPY);
+                    SelectObject(buffer, previous);
+                    let _ = DeleteObject(bitmap.into());
+                    let _ = DeleteDC(buffer);
+                }
+            }
+            return;
+        }
         if id >= TILE_BASE {
             ui::fill(dc, r, p.bg);
             let i = id - TILE_BASE;
             let Some(row) = self.rows.get(i) else {
                 return;
             };
+            // Entrance: fade up from the background and rise 10 px.
+            let enter = crate::design::ease_out(self.appear.get(i).copied().unwrap_or(1.));
+            if enter <= 0. {
+                return;
+            }
+            let fade = |c| ui::mix(p.bg, c, enter);
+            let rise = ((1. - enter) * d(10.) as f64) as i32;
+            let r = RECT {
+                top: r.top + rise,
+                bottom: r.bottom + rise,
+                ..r
+            };
             let amount = self.hover.get(i).copied().unwrap_or(0.);
             let focus = draw.itemState.0 & ODS_FOCUS.0 != 0;
             let amount = if focus { 1. } else { amount };
+            let chosen = self.selected_index() == Some(i);
+            let hue = self.hue(row);
+            let stroke = if chosen {
+                p.accent
+            } else {
+                ui::mix(p.stroke, hue, 0.6 * amount)
+            };
             ui::rounded(
                 dc,
                 r,
                 d(12.),
-                d(1.),
-                ui::mix(p.card, p.accent, 0.12 * amount),
-                ui::mix(p.stroke, p.accent, 0.55 * amount),
+                if chosen { d(2.) } else { d(1.) },
+                fade(ui::mix(p.card, hue, 0.06 * amount)),
+                fade(stroke),
             );
             unsafe {
                 let saved = SaveDC(dc);
+                let inset = if chosen { 2 } else { 1 };
                 let clip = CreateRoundRectRgn(
-                    r.left + 1,
-                    r.top + 1,
-                    r.right - 1,
-                    r.bottom - 1,
+                    r.left + inset,
+                    r.top + inset,
+                    r.right - inset,
+                    r.bottom - inset,
                     d(24.),
                     d(24.),
                 );
                 SelectClipRgn(dc, Some(clip));
-                ui::fill(
-                    dc,
-                    ui::rect(r.left + 1, r.top + 1, r.right - r.left - 2, d(96.) - 1),
-                    ui::mix(p.band, p.accent, 0.12 * amount),
-                );
+                let tint = if t.dark { 0.3 } else { 0.16 };
+                let band = ui::rect(r.left, r.top, r.right - r.left, d(96.));
+                ui::fill(dc, band, fade(ui::mix(p.card, hue, tint + 0.08 * amount)));
+                if let Some(picture) = self.preview_of(row) {
+                    // The host's last screen, cropped to fill the band, over a
+                    // hairline in the device's colour.
+                    picture.draw(
+                        dc,
+                        ui::rect(band.left, band.top, band.right - band.left, d(95.)),
+                        enter,
+                    );
+                    ui::fill(
+                        dc,
+                        ui::rect(band.left, band.top + d(95.), band.right - band.left, d(1.)),
+                        fade(ui::mix(p.stroke, hue, 0.5)),
+                    );
+                }
                 let _ = RestoreDC(dc, saved);
                 let _ = DeleteObject(clip.into());
             }
             let host = self.saved.iter().find(|h| Some(&h.id) == row.id.as_ref());
-            t.icon(
-                dc,
-                ui::glyph(crate::design::platform(
-                    host.and_then(|h| h.platform_hint()),
-                    &row.name,
-                )),
-                ui::rect(r.left, r.top, r.right - r.left, d(96.)),
-                30.,
-                ui::mix(p.card, p.text, 0.85),
-            );
+            let lift = (amount * d(3.) as f64) as i32;
+            if self.preview_of(row).is_none() {
+                t.icon(
+                    dc,
+                    ui::glyph(crate::design::platform(
+                        host.and_then(|h| h.platform_hint()),
+                        &row.name,
+                    )),
+                    ui::rect(r.left, r.top - lift, r.right - r.left, d(96.)),
+                    32.,
+                    fade(hue),
+                );
+            }
             t.text(
                 dc,
                 &row.name,
                 ui::rect(
-                    r.left + d(12.),
+                    r.left + d(14.),
                     r.top + d(108.),
-                    r.right - r.left - d(24.),
+                    r.right - r.left - d(28.),
                     d(20.),
                 ),
                 14.,
-                500,
-                p.text,
+                600,
+                fade(p.text),
                 DT_SINGLELINE | DT_END_ELLIPSIS,
             );
-            let state = crate::design::state_line(
-                row.nearby,
-                host.and_then(|h| h.last_connected),
-                sill_core::wire::now(),
-            );
-            let x = if row.nearby {
-                t.text(
-                    dc,
-                    "●",
-                    ui::rect(r.left + d(12.), r.top + d(134.), d(10.), d(14.)),
-                    7.,
-                    400,
-                    ui::rgb(0x64cd89),
-                    DT_SINGLELINE | DT_VCENTER,
-                );
-                d(22.)
-            } else {
-                d(12.)
-            };
+            let presence = presence_of(row, &self.saved);
+            let (dot, color) = shell::presence_mark(presence, &p);
             t.text(
                 dc,
-                if row.nearby { "Nearby" } else { &state },
+                dot,
+                ui::rect(r.left + d(14.), r.top + d(134.), d(10.), d(14.)),
+                8.,
+                400,
+                fade(color),
+                DT_SINGLELINE | DT_VCENTER,
+            );
+            t.text(
+                dc,
+                &presence.label(),
                 ui::rect(
-                    r.left + x,
+                    r.left + d(26.),
                     r.top + d(132.),
-                    r.right - r.left - x - d(12.),
+                    r.right - r.left - d(38.),
                     d(18.),
                 ),
                 12.,
                 400,
-                p.muted,
+                fade(if presence == crate::design::Presence::NeedsPairing {
+                    p.warn
+                } else {
+                    p.muted
+                }),
                 DT_SINGLELINE | DT_END_ELLIPSIS,
             );
+            return;
+        }
+        if draw.hwndItem == self.sync.surface {
+            self.paint_note(dc, r);
+            return;
+        }
+        if draw.hwndItem == self.files.surface {
+            self.paint_chip(dc, r);
+            return;
+        }
+        if self.paint_status(draw.hwndItem, dc, r) {
+            return;
+        }
+        if self.paint_zoom(draw.hwndItem, dc, r) {
             return;
         }
         if self.toolbar.contains(&draw.hwndItem) {
@@ -2923,6 +4259,7 @@ impl App {
                     .as_ref()
                     .is_some_and(|h| h.key_mode == KeyMode::Exact),
                 CAPTURE => self.capture.load(Ordering::Acquire),
+                STREAM_SETTINGS => stream_panel::is_open(),
                 _ => false,
             };
             if id == MAC || id == EXACT || selected {
@@ -2948,19 +4285,87 @@ impl App {
                     if selected { p.accent } else { p.text },
                 ),
                 FULLSCREEN => t.icon(dc, "\u{e740}", r, 14., p.text),
+                sync::SPEAKER => self.draw_speaker(dc, r, bg),
+                record::RECORD => self.draw_record(dc, r, bg),
+                TEXT_SIZE => {
+                    let color = if self.text_size_why().is_some() {
+                        p.muted
+                    } else if self.text_scale.is_some() {
+                        p.accent
+                    } else {
+                        p.text
+                    };
+                    t.text(
+                        dc,
+                        &crate::text_size::label(self.text_scale),
+                        r,
+                        12.,
+                        600,
+                        color,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
+                }
+                STREAM_SETTINGS => t.icon(
+                    dc,
+                    "\u{e9e9}",
+                    r,
+                    14.,
+                    if selected { p.accent } else { p.text },
+                ),
+                NEXT_DISPLAY => {
+                    // Monitor glyph and n/N; the number flashes accent as it changes.
+                    let flash = self.display_changed.map_or(0., |at| {
+                        1. - crate::design::ease_out((at.elapsed().as_secs_f64() / 0.4).min(1.))
+                    });
+                    if flash > 0. {
+                        ui::rounded(dc, r, d(5.), 0, ui::mix(bg, p.accent, 0.35 * flash), bg);
+                    }
+                    t.icon(
+                        dc,
+                        "\u{e7f4}",
+                        ui::rect(d(4.), 0, d(20.), r.bottom),
+                        14.,
+                        p.text,
+                    );
+                    let badge = self
+                        .displays
+                        .as_ref()
+                        .map(|d| d.badge())
+                        .unwrap_or_default();
+                    t.text(
+                        dc,
+                        &badge,
+                        ui::rect(d(26.), 0, r.right - d(28.), r.bottom),
+                        12.,
+                        600,
+                        ui::mix(p.text, p.accent, flash),
+                        DT_VCENTER | DT_SINGLELINE,
+                    );
+                }
                 DISCONNECT => t.icon(dc, "\u{e711}", r, 14., p.text),
                 0 => {
                     use crate::design::RttColor::*;
                     let color = match crate::design::rtt_color(self.stats["rtt_ms"].as_f64()) {
                         Unknown => p.muted,
-                        Green => ui::rgb(0x64cd89),
-                        Amber => ui::rgb(0xe6b95c),
-                        Red => ui::rgb(0xf07178),
+                        Green => p.ok,
+                        Amber => p.warn,
+                        Red => p.error,
                     };
+                    // "Away" before the round trip while the host counts this connection as away.
+                    let left = if self.away_tag().is_some() {
+                        let tag = ui::rect(0, d(5.), d(40.), r.bottom - d(10.));
+                        let wash = ui::mix(bg, p.accent, 0.22);
+                        ui::rounded(dc, tag, d(4.), d(1.), wash, ui::mix(bg, p.accent, 0.6));
+                        t.text(dc, "Away", tag, 10., 600, p.accent, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                        d(44.)
+                    } else {
+                        0
+                    };
+                    let r = ui::rect(left, 0, r.right - left, r.bottom);
                     t.text(
                         dc,
                         "●",
-                        ui::rect(0, 0, d(14.), r.bottom),
+                        ui::rect(r.left, 0, d(14.), r.bottom),
                         9.,
                         400,
                         color,
@@ -2974,7 +4379,7 @@ impl App {
                     t.text(
                         dc,
                         &label,
-                        ui::rect(d(16.), 0, r.right - d(16.), r.bottom),
+                        ui::rect(r.left + d(16.), 0, r.right - r.left - d(16.), r.bottom),
                         12.,
                         400,
                         p.text,
@@ -2995,13 +4400,46 @@ impl App {
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 ),
             }
+        } else if id == DETAILS_CLOSE {
+            let hot = draw.itemState.0 & (ODS_SELECTED.0 | ODS_FOCUS.0) != 0;
+            ui::fill(dc, r, p.card);
+            if hot {
+                ui::rounded(
+                    dc,
+                    r,
+                    d(6.),
+                    0,
+                    ui::mix(p.card, p.text, 0.1),
+                    ui::mix(p.card, p.text, 0.1),
+                );
+            }
+            t.icon(dc, "\u{e711}", r, 12., p.text);
         } else {
-            ui::fill(dc, r, if self.is_stream { COLORREF(0) } else { p.bg });
+            // The details pane sits on the card colour; Connect leads there,
+            // and Add device steps back while a device is selected.
+            let details = matches!(id, CONNECT | REMOVE | HOST_KEYS);
+            let chosen = self.selected_index().is_some() && self.docks_details();
+            ui::fill(
+                dc,
+                r,
+                if id == STOP_RECONNECT {
+                    p.card
+                } else if self.is_stream {
+                    COLORREF(0)
+                } else if details {
+                    p.card
+                } else {
+                    p.bg
+                },
+            );
             ui::button(
                 t,
                 draw,
                 &text(draw.hwndItem),
-                id == RECONNECT || draw.hwndItem == self.empty,
+                id == RECONNECT
+                    || id == CONNECT
+                    || draw.hwndItem == self.empty
+                    || (draw.hwndItem == self.manual && !chosen),
                 false,
                 None,
             );
@@ -3062,19 +4500,93 @@ impl App {
         unsafe {
             GetClientRect(self.hwnd, &mut r)?;
         }
-        let tile = crate::design::tile_rect(index, r.right, self.theme.dpi, self.scroll);
+        let had = self.selected_index();
+        let (left, right) = self.content(&r);
+        let grid = self.grid_layout(right - left, self.scroll);
+        let Some(&tile) = grid.tiles.get(index) else {
+            return Ok(());
+        };
+        // The first tile of a section brings its header into view with it.
+        let first = !grid.headers.is_empty()
+            && self
+                .sections
+                .iter()
+                .scan(0, |start, s| {
+                    let here = *start;
+                    *start += s.1;
+                    Some(here)
+                })
+                .any(|start| start == index);
+        let tile = crate::design::Rect {
+            y: tile.y
+                - if first {
+                    self.theme.d(crate::design::SECTION_HEADER)
+                } else {
+                    0
+                },
+            height: tile.height
+                + if first {
+                    self.theme.d(crate::design::SECTION_HEADER)
+                } else {
+                    0
+                },
+            ..tile
+        };
         if tile.y < self.theme.d(100.) {
             self.scroll -= (self.theme.d(100.) - tile.y).max(0);
         } else if tile.y + tile.height > r.bottom - self.theme.d(12.) {
             self.scroll += tile.y + tile.height - r.bottom + self.theme.d(12.);
         }
+        if had.is_none() {
+            // The details pane slides in on first selection.
+            self.details_anim = 0.;
+            unsafe {
+                let _ = InvalidateRect(Some(self.manual), None, false);
+            }
+        }
         self.layout()?;
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+            for h in [had.and_then(|i| self.tiles.get(i)), self.tiles.get(index)]
+                .into_iter()
+                .flatten()
+            {
+                let _ = InvalidateRect(Some(*h), None, false);
+            }
+        }
         if focus {
             unsafe {
                 let _ = effects::focus(Some(self.tiles[index]));
             }
         }
         Ok(())
+    }
+    /// Clears the selection; the details pane closes and the grid takes the width back.
+    fn deselect(&mut self) -> Result<()> {
+        let Some(had) = self.selected_index() else {
+            return Ok(());
+        };
+        unsafe {
+            smsg(self.list, LB_SETCURSEL, WPARAM(usize::MAX), LPARAM(0));
+            let _ = InvalidateRect(Some(self.manual), None, false);
+        }
+        self.layout()?;
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+            if let Some(h) = self.tiles.get(had) {
+                let _ = InvalidateRect(Some(*h), None, false);
+            }
+        }
+        Ok(())
+    }
+    /// With room for details, one click selects and a second click connects.
+    fn docks_details(&self) -> bool {
+        let mut r = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut r);
+        }
+        let dips = r.right as f64 * 96. / self.theme.dpi.max(1) as f64;
+        crate::design::shell(dips, true, false).details > 0.
     }
     fn dispatch(&mut self, msg: u32, w: WPARAM, l: LPARAM) -> Result<Option<LRESULT>> {
         match msg {
@@ -3111,6 +4623,38 @@ impl App {
                         .selected()
                         .and_then(|r| self.saved.iter().find(|h| Some(&h.id) == r.id.as_ref()))
                     {
+                        let group = crate::groups::group_of(&self.groups, Some(host.id.as_str()));
+                        let names = crate::groups::available(&self.groups);
+                        let sub = CreatePopupMenu()?;
+                        append(sub, GROUP_NONE, "None")?;
+                        for (i, name) in names
+                            .iter()
+                            .take(GROUP_PICK_LAST - GROUP_PICK + 1)
+                            .enumerate()
+                        {
+                            append(sub, GROUP_PICK + i, name)?;
+                        }
+                        let checked = group
+                            .as_ref()
+                            .and_then(|g| names.iter().position(|n| n == g))
+                            .map_or(GROUP_NONE, |i| GROUP_PICK + i);
+                        let _ = CheckMenuRadioItem(
+                            sub,
+                            GROUP_NONE as u32,
+                            (GROUP_PICK + names.len().min(GROUP_PICK_LAST - GROUP_PICK + 1) - 1)
+                                as u32,
+                            checked as u32,
+                            MF_BYCOMMAND.0,
+                        );
+                        AppendMenuW(sub, MF_SEPARATOR, 0, None)?;
+                        append(sub, GROUP_NEW, "New Group…")?;
+                        let label = group.map_or("Group".to_string(), |g| format!("Group: {g}"));
+                        AppendMenuW(
+                            menu,
+                            MF_POPUP,
+                            sub.0 as usize,
+                            PCWSTR(wide(&label).as_ptr()),
+                        )?;
                         append(menu, REMOVE, "Forget")?;
                         append(menu, HOST_SHORTCUTS, "Shortcuts")?;
                         append(menu, HOST_EXACT, "Exact")?;
@@ -3159,6 +4703,8 @@ impl App {
                 self.layout()?;
             }
             WM_SETTINGCHANGE => self.update_theme()?,
+            // PBT_APMSUSPEND: a recording is closed before this PC sleeps.
+            WM_POWERBROADCAST if w.0 == 4 => self.record_suspend(),
             INPUT_STATE_MESSAGE => {
                 return Ok(Some(LRESULT(
                     (self.frame != [0, 0]) as isize
@@ -3181,14 +4727,22 @@ impl App {
                 return Ok(None);
             }
             CAPTURE_READY => self.capture_ready()?,
+            stream_panel::PICK => self.stream_pick(w.0, l.0 as i64),
             MENU_DONE => {
+                if !self.host_menus_closed(l.0) {
+                    return Ok(Some(LRESULT(0)));
+                }
                 self.menu_open = false;
                 self.menu_exiting = true;
-                if w.0 != 0 && !self.closing {
+                if w.0 != 0 && !self.closing && !self.host_menu_chosen(w.0) {
                     self.command(w.0, 0)?;
                 }
             }
+            WM_INITMENUPOPUP if self.host_menu_opening(HMENU(w.0 as *mut _)) => {
+                return Ok(Some(LRESULT(0)));
+            }
             WM_COMMAND => self.command(w.0 & 0xffff, (w.0 >> 16) & 0xffff)?,
+            WM_DROPFILES => self.dropped(windows::Win32::UI::Shell::HDROP(w.0 as *mut _)),
             EVENT_MESSAGE => self.drain()?,
             WM_TIMER => {
                 if self.closing {
@@ -3203,20 +4757,60 @@ impl App {
                     return Ok(Some(LRESULT(0)));
                 }
                 self.drain()?;
+                self.host_menus_tick();
+                if !self.is_stream && self.was_looking != self.looking() {
+                    self.was_looking = self.looking();
+                    if self.rows.is_empty() {
+                        set_text(self.status, "");
+                    }
+                    self.layout()?;
+                    unsafe {
+                        let _ = InvalidateRect(Some(self.hwnd), None, true);
+                    }
+                }
+                if !self.is_stream {
+                    self.shell_tick()?;
+                }
                 let mut point = POINT::default();
                 unsafe {
                     let _ = GetCursorPos(&mut point);
                     let _ = ScreenToClient(self.hwnd, &mut point);
                 }
                 if self.is_stream {
+                    self.gesture_tick();
+                    self.sync_tick();
+                    self.files_tick();
+                    self.record_tick()?;
+                    self.status_tick();
+                    let over_toolbar = self.toolbar_visible && {
+                        let mut r = RECT::default();
+                        let mut screen = point;
+                        unsafe {
+                            let _ = GetWindowRect(self.toolbar_panel, &mut r);
+                            let _ = ClientToScreen(self.hwnd, &mut screen);
+                        }
+                        screen.x >= r.left && screen.x < r.right && screen.y >= r.top && screen.y < r.bottom
+                    };
+                    self.zoom_tick(point, over_toolbar);
                     let top = self.buttons == 0
-                        && unsafe { GetForegroundWindow() } == self.hwnd
+                        && self.in_front()
                         && point.y >= 0
                         && point.y < self.theme.d(100.)
                         && point.x >= 0
                         && point.x < self.settings.lock().map(|s| s.size[0]).unwrap_or(0) as i32;
-                    if top || self.menu_open {
+                    let panel = stream_panel::is_open();
+                    let test = crate::text_size::test_hook().is_some();
+                    // A recording's light stays in view while it runs.
+                    let recording = self.recording();
+                    if top || self.menu_open || source_picker::is_open() || panel || test || recording {
                         self.toolbar_seen = Instant::now();
+                    }
+                    if self.text_size_test_menu.is_some_and(|at| Instant::now() >= at) {
+                        self.text_size_test_menu = None;
+                        self.text_size_menu()?;
+                    }
+                    if self.ledger.expire(sill_core::wire::now()) || panel {
+                        self.refresh_stream_panel();
                     }
                     self.show_toolbar(crate::design::toolbar_visible(
                         self.commands.is_some() && self.frame != [0, 0],
@@ -3225,21 +4819,45 @@ impl App {
                         self.menu_open,
                         self.toolbar_seen.elapsed().as_millis(),
                     ))?;
-                    if self.commands.is_some() && self.frame == [0, 0] {
+                    if let Some(r) = &self.reconnecting {
+                        let arrived = self.overlay_in() >= 1.
+                            && self
+                                .children
+                                .get(9)
+                                .is_some_and(|h| !unsafe { IsWindowVisible(*h) }.as_bool());
+                        if arrived {
+                            self.layout_state()?;
+                        }
+                        if r.due.is_some_and(|due| r.now() >= due) {
+                            self.reconnect_step()?;
+                        } else if ui::animations() || r.began.elapsed().subsec_millis() < 50 {
+                            // Motion every tick; without it, once a second for the countdown.
+                            self.invalidate_overlay();
+                        }
+                    } else if self.commands.is_some() && self.frame == [0, 0] {
                         unsafe {
                             let _ = InvalidateRect(Some(self.hwnd), None, false);
                         }
+                    }
+                    if self
+                        .display_changed
+                        .is_some_and(|t| t.elapsed() < Duration::from_millis(400))
+                    {
+                        self.invalidate_toolbar_button(NEXT_DISPLAY);
                     }
                 } else {
                     let mut r = RECT::default();
                     unsafe {
                         GetClientRect(self.hwnd, &mut r)?;
                     }
+                    let (left, right) = self.content(&r);
+                    let grid = self.grid_layout(right - left, self.scroll);
                     for (i, h) in self.tiles.iter().enumerate() {
-                        let tile =
-                            crate::design::tile_rect(i, r.right, self.theme.dpi, self.scroll);
-                        let hot = point.x >= tile.x
-                            && point.x < tile.x + tile.width
+                        let Some(&tile) = grid.tiles.get(i) else {
+                            break;
+                        };
+                        let hot = point.x >= left + tile.x
+                            && point.x < left + tile.x + tile.width
                             && point.y >= tile.y.max(self.theme.d(100.))
                             && point.y < tile.y + tile.height;
                         let goal = if hot { 1. } else { 0. };
@@ -3294,13 +4912,16 @@ impl App {
                         .map_err(|_| anyhow::anyhow!("settings poisoned"))?;
                     if !s.size.contains(&0) {
                         let dpi = unsafe { GetDpiForWindow(self.hwnd) } as f64 / 96.;
-                        self.send(Command::Viewport(crate::interaction::viewport(s.size, dpi)));
+                        self.send(Command::Viewport(crate::interaction::viewport(s.size, dpi, self.text_scale)));
                     }
                 }
             }
             WM_SIZE => {
+                source_picker::close(false);
                 self.layout()?;
                 self.layout_state()?;
+                self.layout_status();
+                self.layout_zoom();
                 if self.ime {
                     self.place_ime();
                 }
@@ -3339,9 +4960,26 @@ impl App {
             WM_EXITMENULOOP => {
                 self.menu_open = false;
                 self.menu_exiting = true;
+                self.host_menus_exit_loop();
             }
             WM_KILLFOCUS => self.release(),
-            WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => self.release(),
+            WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => {
+                self.release();
+                if self.is_stream {
+                    self.sync_activated(false);
+                }
+            }
+            WM_ACTIVATE if self.is_stream && !self.closing => {
+                self.sync_activated(true);
+                return Ok(None);
+            }
+            WM_CLIPBOARDUPDATE if self.is_stream => self.sync_clipboard_changed(),
+            WM_ACTIVATE if !self.is_stream && !self.closing => {
+                // Coming back from a stream window, whose end may have kept a
+                // new picture for its host's tile.
+                self.refresh()?;
+                return Ok(None);
+            }
             WM_CAPTURECHANGED if self.buttons != 0 && unsafe { GetCapture() } != self.hwnd => {
                 self.release()
             }
@@ -3432,6 +5070,13 @@ impl App {
             WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP
             | WM_MBUTTONDOWN | WM_MBUTTONUP | WM_XBUTTONDOWN | WM_XBUTTONUP | WM_MOUSEWHEEL
             | WM_MOUSEHWHEEL => self.mouse(msg, w, l)?,
+            WM_MOUSELEAVE => self.pane_leave(),
+            WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERLEAVE
+            | WM_POINTERCAPTURECHANGED => {
+                if !self.pen_pointer(msg, w)? {
+                    return Ok(None);
+                }
+            }
             WM_SETCURSOR => {
                 let mut p = POINT::default();
                 unsafe {
@@ -3495,6 +5140,9 @@ impl App {
                 }
                 self.requests.close();
                 self.save_frame();
+                if self.is_stream {
+                    self.sync_close();
+                }
                 self.closing = true;
                 self.cancel_connect.store(true, Ordering::Release);
                 self.release();
@@ -3765,6 +5413,7 @@ fn run_window(
     let directory = identity::default_directory()?;
     let (tx, rx) = mpsc::channel();
     let inbox = Arc::new(crate::instance::Inbox::default());
+    let sync = sync::Sync::new(&directory);
     let app = Box::new(RefCell::new(App {
         hwnd: HWND::default(),
         is_stream: initial.is_some(),
@@ -3784,6 +5433,25 @@ fn run_window(
         hover: vec![],
         scroll: 0,
         empty: HWND::default(),
+        page: crate::design::Page::Devices,
+        page_anim: 1.,
+        details_anim: 1.,
+        bar: -1.,
+        pane_hover: None,
+        settings_hover: false,
+        pc: None,
+        hosting: false,
+        page_hover: None,
+        copied: None,
+        chip: 0,
+        chip_x: 0.,
+        tracking: false,
+        appear: vec![],
+        seen: Default::default(),
+        brand: HICON::default(),
+        details_close: HWND::default(),
+        looking_until: Instant::now() + LOOKING,
+        was_looking: true,
         toolbar_seen: Instant::now(),
         toolbar_visible: false,
         fullscreen_restore: None,
@@ -3799,6 +5467,9 @@ fn run_window(
         rows: vec![],
         found: vec![],
         saved: vec![],
+        groups: Default::default(),
+        sections: vec![],
+        previews: Default::default(),
         store_busy: false,
         store_writing: false,
         lookup: crate::address::Lookup::default(),
@@ -3817,6 +5488,7 @@ fn run_window(
             fit: true,
             repaint: true,
             dpi: 1.,
+            zoom: Default::default(),
         })),
         capture: Arc::new(AtomicBool::new(false)),
         capture_on_frame: false,
@@ -3839,12 +5511,40 @@ fn run_window(
         resize_at: None,
         show_stats: false,
         stats: serde_json::Value::Null,
+        wheel: Default::default(),
+        pinch: Default::default(),
+        pinch_on_host: false,
+        host_pinch: None,
+        pen_pressure: pen::pen_test().is_some(),
+        host_pencil: None,
+        pen: Default::default(),
+        pen_test: pen::pen_test(),
+        pen_test_since: None,
         ime: false,
         ime_high: None,
         ime_at: None,
         unicode_packet: false,
         closing: false,
         cancel_connect: Arc::new(AtomicBool::new(false)),
+        reconnecting: None,
+        host_nearby: false,
+        displays: None,
+        picker_catalog: serde_json::Value::Null,
+        desktop_active: false,
+        text_scale: crate::text_size::test_hook().map(|(s, _)| s).unwrap_or(None),
+        window_active: false,
+        text_size_test_menu: None,
+        sync,
+        files: files::Files::new(),
+        record: record::Record::new(),
+        host_menus: Default::default(),
+        link_status: status::Status::default(),
+        zoom: zoom::Zoom::default(),
+        display_changed: None,
+        ledger: Default::default(),
+        ledger_since: Instant::now(),
+        settings_problem: None,
+        panel_view: None,
     }));
     let state = Box::new(WindowState {
         app,
@@ -3861,12 +5561,12 @@ fn run_window(
             } else {
                 w!("SillConnect")
             },
-            w!("Connect"),
+            w!("Sill"),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
-            (if initial.is_some() { 1100 } else { 640 }) * GetDpiForSystem() as i32 / 96,
-            (if initial.is_some() { 720 } else { 460 }) * GetDpiForSystem() as i32 / 96,
+            (if initial.is_some() { 1100 } else { 1040 }) * GetDpiForSystem() as i32 / 96,
+            (if initial.is_some() { 720 } else { 660 }) * GetDpiForSystem() as i32 / 96,
             None,
             None,
             Some(instance.into()),
@@ -3907,6 +5607,9 @@ fn run_window(
                 break;
             }
             ensure!(result != -1, "GetMessageW failed");
+            if source_picker::key(&msg) {
+                continue;
+            }
             let dialog = app.borrow().dialog.as_ref().map(|d| d.hwnd);
             if dialog.is_some() && msg.message == WM_KEYDOWN && matches!(msg.wParam.0, 13 | 27) {
                 invoke(
@@ -3926,6 +5629,7 @@ fn run_window(
                     a.is_stream,
                     msg.wParam.0 as u16,
                     GetKeyState(VK_CONTROL.0 as i32) < 0,
+                    GetKeyState(VK_SHIFT.0 as i32) < 0,
                     GetKeyState(VK_MENU.0 as i32) < 0,
                 );
                 drop(a);
@@ -3935,6 +5639,20 @@ fn run_window(
                         match shortcut {
                             crate::design::LocalShortcut::Connect => invoke(app, CONNECT_WINDOW),
                             crate::design::LocalShortcut::Add => invoke(app, MANUAL),
+                            crate::design::LocalShortcut::Settings => invoke(app, OPEN_SETTINGS),
+                            crate::design::LocalShortcut::NextDisplay => invoke(app, NEXT_DISPLAY),
+                            crate::design::LocalShortcut::Mute => invoke(app, sync::MUTE_MENU),
+                            crate::design::LocalShortcut::Sources => invoke(app, SOURCE_PICKER),
+                            crate::design::LocalShortcut::ZoomIn => invoke(app, zoom::ZOOM_IN),
+                            crate::design::LocalShortcut::ZoomOut => invoke(app, zoom::ZOOM_OUT),
+                            crate::design::LocalShortcut::ZoomFit => invoke(app, zoom::ZOOM_FIT),
+                            crate::design::LocalShortcut::Page(page) => {
+                                if let Some(i) =
+                                    crate::design::Page::ALL.iter().position(|p| *p == page)
+                                {
+                                    invoke(app, PAGE_BASE + i);
+                                }
+                            }
                             crate::design::LocalShortcut::Close => {
                                 if dialog.is_some() {
                                     invoke(app, DIALOG_CANCEL);
@@ -3985,14 +5703,16 @@ fn run_window(
                     continue;
                 }
                 if let Some(index) = current {
-                    let width = a.settings.lock().map(|s| s.size[0]).unwrap_or(640);
-                    let columns =
-                        crate::design::grid_columns(width as f64 * 96. / a.theme.dpi as f64);
+                    let mut client = RECT::default();
+                    let _ = GetClientRect(a.hwnd, &mut client);
+                    let (left, right) = a.content(&client);
+                    let grid = a.grid_layout(right - left, 0);
+                    let step = |s| Some(crate::design::grid_step(&grid.tiles, index, s));
                     let next = match msg.wParam.0 as u16 {
-                        0x25 => Some(index.saturating_sub(1)),
-                        0x27 => Some((index + 1).min(a.tiles.len() - 1)),
-                        0x26 => Some(index.saturating_sub(columns)),
-                        0x28 => Some((index + columns).min(a.tiles.len() - 1)),
+                        0x25 => step(crate::design::Step::Left),
+                        0x27 => step(crate::design::Step::Right),
+                        0x26 => step(crate::design::Step::Up),
+                        0x28 => step(crate::design::Step::Down),
                         0x24 => Some(0),
                         0x23 => Some(a.tiles.len() - 1),
                         _ => None,
@@ -4011,7 +5731,20 @@ fn run_window(
                         if msg.lParam.0 & (1 << 30) != 0 {
                             continue;
                         }
-                        invoke(app, TILE_BASE + index);
+                        let selected = app.borrow_mut().select_tile(index, false);
+                        effects::flush();
+                        if selected.is_ok() {
+                            invoke(app, CONNECT);
+                        }
+                        continue;
+                    }
+                    if msg.wParam.0 == VK_ESCAPE.0 as usize && a.docks_details() {
+                        let result = a.deselect();
+                        drop(a);
+                        effects::flush();
+                        if let Err(e) = result {
+                            error(hwnd, &format!("{e:#}"));
+                        }
                         continue;
                     }
                 }
@@ -4058,6 +5791,9 @@ fn register_classes() -> Result<()> {
             lpszClassName: w!("SillViewer"),
             lpfnWndProc: Some(wndproc),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
+            // Icon 1 in the host executable's app.rc; the stock icon when absent.
+            hIcon: LoadIconW(Some(instance.into()), PCWSTR(1 as *const u16))
+                .or_else(|_| LoadIconW(None, IDI_APPLICATION))?,
             hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0),
             ..Default::default()
         };

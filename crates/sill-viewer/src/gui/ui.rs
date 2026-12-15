@@ -241,6 +241,23 @@ impl Theme {
             let _ = DeleteObject(f.into());
         }
     }
+    /// How wide `s` draws in the body face.
+    pub fn text_width(&self, dc: HDC, s: &str, size: f64, weight: i32) -> i32 {
+        unsafe {
+            let f = font(self.dpi, size, weight, &self.face);
+            let old = SelectObject(dc, f.into());
+            let mut r = RECT::default();
+            DrawTextW(
+                dc,
+                &mut s.encode_utf16().collect::<Vec<_>>(),
+                &mut r,
+                DT_SINGLELINE | DT_CALCRECT | DT_NOPREFIX,
+            );
+            SelectObject(dc, old);
+            let _ = DeleteObject(f.into());
+            r.right - r.left
+        }
+    }
     /// Codes and addresses: Consolas, with extra space between characters.
     pub fn mono(&self, dc: HDC, s: &str, r: RECT, size: f64, color: COLORREF, spacing: i32) {
         unsafe {
@@ -478,6 +495,8 @@ pub struct Surface {
     pub toolbar: bool,
     pub grid: bool,
     pub placements: Vec<(HWND, RectPlacement)>,
+    /// The Devices grid's section headers: where, the group's name, its host count.
+    pub headers: Vec<(RECT, String, usize)>,
 }
 #[cfg(test)]
 thread_local! { static SURFACE_DROPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
@@ -782,6 +801,37 @@ pub unsafe extern "system" fn surface_proc(hwnd: HWND, msg: u32, w: WPARAM, l: L
                     ),
                     rgb(0x454850),
                 );
+            } else if s.grid {
+                for (band, title, count) in &s.headers {
+                    let t = &s.theme;
+                    let d = |n| t.d(n);
+                    let width = t
+                        .text_width(dc, title, 15., 600)
+                        .min(band.right - band.left - d(48.));
+                    let top = band.bottom - d(30.);
+                    t.text(
+                        dc,
+                        title,
+                        rect(band.left + d(4.), top, width + d(2.), d(22.)),
+                        15.,
+                        600,
+                        p.muted,
+                        DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
+                    );
+                    let label = count.to_string();
+                    let pill = (t.text_width(dc, &label, 12., 600) + d(14.)).max(d(22.));
+                    let badge = rect(band.left + d(14.) + width, top + d(2.), pill, d(18.));
+                    rounded(dc, badge, d(9.), 0, p.band, p.band);
+                    t.text(
+                        dc,
+                        &label,
+                        badge,
+                        12.,
+                        600,
+                        p.muted,
+                        DT_SINGLELINE | DT_VCENTER | DT_CENTER,
+                    );
+                }
             } else {
                 for id in [302, 303] {
                     if let Ok(edit) = GetDlgItem(Some(hwnd), id) {
@@ -961,6 +1011,7 @@ mod tests {
             toolbar: false,
             grid: false,
             placements: vec![],
+            headers: vec![],
         }
     }
     fn register() {

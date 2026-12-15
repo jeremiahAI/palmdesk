@@ -31,7 +31,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<(String, HashMap<
             return Ok(("help".into(), HashMap::new()));
         }
         ensure!(key.starts_with("--"), "expected --option");
-        let value = if matches!(key.as_str(), "--json" | "--dev-self" | "--fullscreen" | "--get-files") {
+        let value = if matches!(key.as_str(), "--json" | "--dev-self" | "--fullscreen" | "--get-files" | "--no-record-sound") {
             "true".into()
         } else {
             args.next()
@@ -67,7 +67,7 @@ pub async fn run(args: Vec<String>) -> Result<()> {
     }
     if matches!(command.as_str(), "--help" | "help") {
         println!(
-            "sill-windows view [--host <addr|name|id>] [--source desktop|window:<title>] [--fullscreen] [--stats-file path] [--dev-self]\nsill-windows viewer drive --script input.json [--title <prefix>]\nsill-windows viewer list [--seconds 3] [--dev-self]\nsill-windows viewer pair --host <addr> --code <12 digits>\nsill-windows viewer test --host <addr|name|id> [--frames 120] [--fps 60|120] [--source desktop|window:<title>] [--png out.png] [--script input.json] [--decoder auto|hw|sw] [--width 1280 --height 720] [--send-files a;b] [--get-files] [--json]"
+            "sill-windows view [--host <addr|name|id>] [--source desktop|window:<title>] [--fullscreen] [--stats-file path] [--dev-self]\nsill-windows viewer drive --script input.json [--title <prefix>]\nsill-windows viewer list [--seconds 3] [--dev-self]\nsill-windows viewer pair --host <addr> --code <12 digits>\nsill-windows viewer test --host <addr|name|id> [--frames 120] [--fps 60|120] [--source desktop|window:<title>] [--png out.png] [--script input.json] [--decoder auto|hw|sw] [--width 1280 --height 720] [--send-files a;b] [--get-files] [--record-at S [--record-for S] [--no-record-sound]] [--json]"
         );
         return Ok(());
     }
@@ -154,6 +154,17 @@ pub async fn run(args: Vec<String>) -> Result<()> {
                     .collect();
             }
             options.get_files = flags.remove("--get-files").is_some();
+            // A recording: Start S s after connecting, Stop S s (5) after the light, into
+            // SILL_TEST_RECORDINGS when set; the console's "recording: …" lines.
+            let record_for = flags.remove("--record-for");
+            let no_sound = flags.remove("--no-record-sound").is_some();
+            if let Some(at) = flags.remove("--record-at") {
+                options.record = Some(sill_viewer::recording::Headless {
+                    at: at.parse()?,
+                    seconds: record_for.as_deref().map_or(Ok(5.), str::parse)?,
+                    sound: !no_sound,
+                });
+            }
             if let Some(path) = flags.remove("--script") {
                 options.script = serde_json::from_slice(&std::fs::read(path)?)?;
             }

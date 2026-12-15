@@ -4,12 +4,18 @@ pub mod discovery;
 #[cfg(windows)]
 pub mod ffmpeg;
 pub mod gestures;
+pub mod groups;
 pub mod host_menus;
 pub mod hosts;
 pub mod identity;
 pub mod input;
 pub mod keymap;
+#[cfg(any(windows, test))]
+pub mod aac;
+pub mod mp4;
 pub mod pair;
+pub mod pen;
+pub mod recording;
 pub mod session;
 pub mod stream_settings;
 pub mod text_size;

@@ -1,8 +1,8 @@
 //! The host's sound on this PC: kind 43 in, FDK AAC-ELD decoding and a WASAPI shared-mode
 //! output, all on one COM thread of its own. Muted, it decodes nothing and holds no device.
 use crate::sound::{self, Audio, Format};
-use anyhow::{Result, ensure};
-use fdk_aac_sys::*;
+use anyhow::Result;
+use crate::aac::Decoder;
 use std::{
     collections::VecDeque,
     sync::{
@@ -63,45 +63,6 @@ impl Jitter {
     pub fn clear(&mut self) {
         self.samples.clear();
         self.playing = false;
-    }
-}
-
-struct Decoder(HANDLE_AACDECODER);
-impl Drop for Decoder {
-    fn drop(&mut self) {
-        unsafe { aacDecoder_Close(self.0) }
-    }
-}
-impl Decoder {
-    fn new(cookie: &[u8]) -> Result<Self> {
-        let decoder = Self(unsafe { aacDecoder_Open(TRANSPORT_TYPE_TT_MP4_RAW, 1) });
-        ensure!(!decoder.0.is_null(), "FDK returned a null decoder");
-        let mut asc = cookie.to_vec();
-        let mut ptr = asc.as_mut_ptr();
-        let len = asc.len() as u32;
-        let status = unsafe { aacDecoder_ConfigRaw(decoder.0, &mut ptr, &len) };
-        ensure!(status == 0, "AAC-ELD cookie refused: {status:#x}");
-        Ok(decoder)
-    }
-    /// One packet to interleaved stereo; the frames it gave.
-    fn decode(&mut self, packet: &[u8], out: &mut [i16]) -> Result<usize> {
-        let mut bytes = packet.to_vec();
-        let mut ptr = bytes.as_mut_ptr();
-        let size = bytes.len() as u32;
-        let mut valid = size;
-        let status = unsafe { aacDecoder_Fill(self.0, &mut ptr, &size, &mut valid) };
-        ensure!(status == 0, "AAC-ELD fill: {status:#x}");
-        let status =
-            unsafe { aacDecoder_DecodeFrame(self.0, out.as_mut_ptr(), out.len() as i32, 0) };
-        ensure!(status == 0, "AAC-ELD decode: {status:#x}");
-        let info = unsafe { &*aacDecoder_GetStreamInfo(self.0) };
-        ensure!(
-            info.numChannels == CHANNELS as i32 && info.sampleRate == RATE as i32,
-            "AAC-ELD stream is {} ch at {} Hz",
-            info.numChannels,
-            info.sampleRate
-        );
-        Ok((info.frameSize.max(0) as usize).min(out.len() / CHANNELS))
     }
 }
 

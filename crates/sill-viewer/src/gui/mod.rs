@@ -1,4 +1,6 @@
 //! Native Win32 shell. TLS/decode/presentation run together off the UI thread.
+// Command ids are matched in one `match`; two arms with the same id would make one dead.
+#![deny(unreachable_patterns)]
 mod cursor;
 pub mod drive;
 mod effects;
@@ -6,6 +8,7 @@ pub mod flyout;
 mod gestures;
 mod hook;
 mod host_menus;
+mod pen;
 pub mod pairing;
 mod picture;
 mod render;
@@ -18,6 +21,7 @@ mod sync;
 pub mod status;
 pub mod stream_panel;
 mod files;
+mod record;
 pub mod this_pc;
 mod ui;
 mod zoom;
@@ -83,6 +87,11 @@ const REMOVE: usize = 101;
 const HOST_KEYS: usize = 102;
 const HOST_SHORTCUTS: usize = 112;
 const HOST_EXACT: usize = 113;
+/// A saved host's Group menu (`crate::groups`): None, New Group…, and the names from GROUP_PICK on.
+const GROUP_NONE: usize = 114;
+const GROUP_NEW: usize = 115;
+const GROUP_PICK: usize = 140;
+const GROUP_PICK_LAST: usize = 199;
 const LIST: usize = 103;
 const MANUAL: usize = 104;
 const RECONNECT: usize = 105;
@@ -101,12 +110,14 @@ const ONE: usize = 221;
 const STATS: usize = 222;
 /// View → Pinch zooms the host (`gui::gestures`).
 const PINCH_HOST: usize = 244;
+/// View → Pen pressure and tilt (`gui::pen`).
+const PEN_PRESSURE: usize = 245;
 const NEXT_DISPLAY: usize = 225;
 const STOP_RECONNECT: usize = 226;
 /// The toolbar's Stream settings button: the host's settings, from here.
 const STREAM_SETTINGS: usize = 250;
 /// The toolbar's Aa (`crate::text_size`), and its menu's entries from Off up.
-const TEXT_SIZE: usize = 251;
+const TEXT_SIZE: usize = 252;
 const TEXT_SIZE_PICK: usize = 260;
 const TEXT_SIZE_PICK_LAST: usize = TEXT_SIZE_PICK + crate::text_size::SCALES.len();
 /// The reconnect overlay's surface: a child window, because the lost session's
@@ -461,6 +472,8 @@ struct Dialog {
     id: u64,
     address_error: HWND,
     title: HWND,
+    /// New Group…: the saved host the name is for.
+    naming: Option<String>,
 }
 struct App {
     hwnd: HWND,
@@ -515,6 +528,10 @@ struct App {
     rows: Vec<Row>,
     found: Vec<Found>,
     saved: Vec<SavedHost>,
+    /// Saved hosts' groups, and the Devices grid's sections in row order: (title, tile count). The
+    /// rows are kept section by section; a single untitled section is the flat grid.
+    groups: crate::groups::Groups,
+    sections: Vec<(Option<String>, usize)>,
     /// Each saved host's last-screen picture, by id, for its tile.
     previews: std::collections::HashMap<String, picture::Preview>,
     store_busy: bool,
@@ -560,6 +577,15 @@ struct App {
     pinch_on_host: bool,
     /// The host's window list `pinch`: it takes `magnify` and `rotate`.
     host_pinch: Option<u64>,
+    /// View → Pen pressure and tilt: off, a pen is the mouse's, as Windows makes it.
+    pen_pressure: bool,
+    /// The host's window list `pencil`: it takes kind 45.
+    host_pencil: Option<u64>,
+    /// The pen's stroke and hover as kind 45 (`crate::pen`).
+    pen: crate::pen::WindowsPen,
+    /// TEST ONLY (`SILL_TEST_PEN`): when to draw the test stroke, and since when.
+    pen_test: Option<(f64, bool)>,
+    pen_test_since: Option<Instant>,
     ime: bool,
     ime_high: Option<u16>,
     /// Last left press forwarded to the host, in frame fractions: the IME's stand-in caret.
@@ -585,6 +611,7 @@ struct App {
     sync: sync::Sync,
     host_menus: host_menus::Menus,
     files: files::Files,
+    record: record::Record,
     /// The link's line under the toolbar and a locked host's cover (`status`).
     link_status: status::Status,
     /// The window's zoom of the picture and its level's pill (`zoom`).
@@ -670,6 +697,91 @@ impl App {
     }
     fn store(&self) -> HostStore {
         HostStore::new(&self.directory)
+    }
+    /// Orders the rows section by section (`crate::groups::sections`). Only a saved host has a group.
+    fn arrange(&mut self, saved: &[SavedHost]) {
+        let sections = crate::groups::sections(
+            &self.rows,
+            |r| r.id.as_deref().filter(|id| saved.iter().any(|h| h.id == *id)),
+            &self.groups,
+        );
+        let mut rows: Vec<Option<Row>> = std::mem::take(&mut self.rows)
+            .into_iter()
+            .map(Some)
+            .collect();
+        self.sections = sections
+            .iter()
+            .map(|s| (s.title.clone(), s.items.len()))
+            .collect();
+        self.rows = sections
+            .iter()
+            .flat_map(|s| s.items.iter())
+            .filter_map(|&i| rows[i].take())
+            .collect();
+    }
+    /// The Devices grid's tiles and section headers for a content `width`.
+    fn grid_layout(&self, width: i32, scroll: i32) -> crate::design::GridLayout {
+        let counts: Vec<usize> = self.sections.iter().map(|s| s.1).collect();
+        let (counts, headed) = if counts.iter().sum::<usize>() == self.rows.len() {
+            (counts, self.sections.iter().any(|s| s.0.is_some()))
+        } else {
+            (vec![self.rows.len()], false)
+        };
+        crate::design::grid_layout(&counts, headed, width, self.theme.dpi, scroll)
+    }
+    /// A tile's accessible name: the host, its presence and, for a grouped saved host, its group (the
+    /// section headers are only painted).
+    fn tile_label(&self, row: &Row) -> String {
+        let presence = presence_of(row, &self.saved).label();
+        let saved = row
+            .id
+            .as_deref()
+            .filter(|id| self.saved.iter().any(|h| h.id == *id));
+        match crate::groups::group_of(&self.groups, saved) {
+            Some(group) => format!("{}, {}, {}", row.name, presence, group),
+            None => format!("{}, {}", row.name, presence),
+        }
+    }
+    /// The selected saved host's ID and group.
+    fn selected_saved(&self) -> Option<(String, Option<String>)> {
+        let id = self.selected()?.id.clone()?;
+        self.saved.iter().any(|h| h.id == id).then(|| {
+            let group = crate::groups::group_of(&self.groups, Some(id.as_str()));
+            (id, group)
+        })
+    }
+    fn set_group(&mut self, id: &str, group: Option<&str>) -> Result<()> {
+        let store = crate::groups::GroupStore::new(&self.directory);
+        let mut groups = store.load();
+        crate::groups::set(&mut groups, id, group);
+        store.save(&groups)?;
+        self.groups = groups;
+        let selected = self.selected().map(|r| (r.id.clone(), r.name.clone()));
+        let saved = self.saved.clone();
+        self.arrange(&saved);
+        if let Some(index) = selected.and_then(|s| {
+            self.rows
+                .iter()
+                .position(|r| (r.id.clone(), r.name.clone()) == s)
+        }) {
+            unsafe {
+                smsg(self.list, LB_SETCURSEL, WPARAM(index), LPARAM(0));
+            }
+        }
+        // Tiles draw their row by index: name them again in the new order.
+        for (h, row) in self.tiles.iter().zip(&self.rows) {
+            set_text(*h, &self.tile_label(row));
+        }
+        self.layout()?;
+        unsafe {
+            let _ = RedrawWindow(
+                Some(self.grid),
+                None,
+                None,
+                RDW_INVALIDATE | RDW_ALLCHILDREN,
+            );
+        }
+        Ok(())
     }
     fn send(&self, c: Command) {
         if let Some(tx) = &self.commands {
@@ -775,6 +887,7 @@ impl App {
             toolbar: false,
             grid: true,
             placements: vec![],
+            headers: vec![],
         };
         self.grid = unsafe {
             ui::create_surface(
@@ -886,8 +999,7 @@ impl App {
                 let content = if self.rows.is_empty() || !devices {
                     0
                 } else {
-                    crate::design::tile_rect(self.rows.len() - 1, width, self.theme.dpi, 0).y
-                        + d(168.)
+                    self.grid_layout(width, 0).bottom
                 };
                 self.scroll = self.scroll.clamp(0, (content - r.bottom).max(0));
                 let info = SCROLLINFO {
@@ -905,10 +1017,23 @@ impl App {
                 if actual.right != r.right {
                     return self.layout();
                 }
-                for (i, h) in self.tiles.iter().enumerate() {
-                    let t = crate::design::tile_rect(i, width, self.theme.dpi, self.scroll);
+                let grid = self.grid_layout(width, self.scroll);
+                for (h, t) in self.tiles.iter().zip(&grid.tiles) {
                     effects::move_window(*h, t.x, t.y - d(100.), t.width, t.height, true)?;
                 }
+                let headers: Vec<_> = grid
+                    .headers
+                    .iter()
+                    .zip(&self.sections)
+                    .map(|(r, (title, count))| {
+                        (
+                            ui::rect(r.x, r.y - d(100.), r.width, r.height),
+                            title.clone().unwrap_or_default(),
+                            *count,
+                        )
+                    })
+                    .collect();
+                ui::with_surface(self.grid, |s| s.headers = headers);
                 let _ = InvalidateRect(Some(self.hwnd), None, true);
             }
             self.layout_details()?;
@@ -975,6 +1100,13 @@ impl App {
             self.options.dev_self,
             own.as_deref(),
         );
+        let store = crate::groups::GroupStore::new(&self.directory);
+        let mut groups = store.load();
+        if crate::groups::prune(&mut groups, saved.iter().map(|h| h.id.as_str())) {
+            let _ = store.save(&groups);
+        }
+        self.groups = groups;
+        self.arrange(&saved);
         unsafe {
             smsg(self.list, WM_SETREDRAW, WPARAM(0), LPARAM(0));
             smsg(self.list, LB_RESETCONTENT, WPARAM(0), LPARAM(0));
@@ -1049,7 +1181,7 @@ impl App {
             })
             .collect();
         for (i, row) in self.rows.iter().enumerate() {
-            let label = format!("{}, {}", row.name, presence_of(row, &self.saved).label());
+            let label = self.tile_label(row);
             let tile = unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -1433,6 +1565,7 @@ impl App {
             append(self.view_menu, zoom::ZOOM_FIT, "Zoom to fit\tCtrl+0")?;
             append(self.view_menu, STATS, "Show stats")?;
             append(self.view_menu, PINCH_HOST, "Pinch zooms the host")?;
+            append(self.view_menu, PEN_PRESSURE, "Pen pressure and tilt")?;
             append(
                 self.view_menu,
                 CAPTURE,
@@ -1510,6 +1643,28 @@ impl App {
                 PINCH_HOST as u32,
                 MF_BYCOMMAND
                     | if self.host_pinch.is_some_and(|g| g >= 1) {
+                        MF_ENABLED
+                    } else {
+                        MF_GRAYED
+                    },
+            );
+            CheckMenuItem(
+                self.view_menu,
+                PEN_PRESSURE as u32,
+                (MF_BYCOMMAND
+                    | if self.pen_pressure {
+                        MF_CHECKED
+                    } else {
+                        MF_UNCHECKED
+                    })
+                .0,
+            );
+            // Only a host that takes a pen can have one.
+            let _ = EnableMenuItem(
+                self.view_menu,
+                PEN_PRESSURE as u32,
+                MF_BYCOMMAND
+                    | if crate::pen::pen_mode(true, true, self.host_pencil) {
                         MF_ENABLED
                     } else {
                         MF_GRAYED
@@ -1609,6 +1764,7 @@ impl App {
             toolbar: true,
             grid: false,
             placements: vec![],
+            headers: vec![],
         };
         self.toolbar_panel = unsafe {
             ui::create_surface(
@@ -1649,6 +1805,7 @@ impl App {
             ("Shortcuts", MAC),
             ("Exact", EXACT),
             ("Text size", TEXT_SIZE),
+            ("Record", record::RECORD),
             ("Capture keyboard (Ctrl+left-Alt releases)", CAPTURE),
             ("Stream settings", STREAM_SETTINGS),
             ("Full screen", FULLSCREEN),
@@ -1938,6 +2095,7 @@ impl App {
             78,
             56,
             40,
+            if self.commands.is_some() { self.record_width() } else { 0 },
             28,
             28,
             28,
@@ -1994,6 +2152,7 @@ impl App {
         let events = self.keyboard.release();
         self.events(events);
         self.gesture_cancel();
+        self.pen_gone();
         if self.buttons & 1 != 0 {
             self.send(Command::Input(input::pointer(
                 PointerAction::LeftUp,
@@ -2143,6 +2302,36 @@ impl App {
     fn open_dialog(&mut self, endpoint: Option<Endpoint>) -> Result<()> {
         self.make_dialog(endpoint, false)
     }
+    /// New Group…: the Send keys dialog's shape, asking for a group name for `host`.
+    fn open_new_group(&mut self, host: String) -> Result<()> {
+        // Another sheet would only take focus back and drop this: close it first.
+        self.close_dialog();
+        self.make_dialog(None, false)?;
+        let Some(d) = self.dialog.as_mut() else {
+            return Ok(());
+        };
+        d.naming = Some(host);
+        set_text(d.hwnd, "New Group");
+        set_text(d.title, "New Group");
+        set_text(d.connect, "Add");
+        unsafe {
+            smsg(
+                d.edit,
+                EM_SETLIMITTEXT,
+                WPARAM(crate::groups::MAX_LEN),
+                LPARAM(0),
+            );
+            smsg(
+                d.edit,
+                EM_SETCUEBANNER,
+                WPARAM(1),
+                LPARAM(w!("Name").0 as isize),
+            );
+            let _ = effects::enable(d.connect, false);
+            let _ = InvalidateRect(Some(d.hwnd), None, true);
+        }
+        Ok(())
+    }
     fn make_dialog(&mut self, endpoint: Option<Endpoint>, adding: bool) -> Result<()> {
         if let Some(d) = &self.dialog {
             unsafe {
@@ -2161,6 +2350,7 @@ impl App {
             toolbar: false,
             grid: false,
             placements: vec![],
+            headers: vec![],
         };
         let px = |n| crate::design::px(n as f64, dpi);
         let title = if adding { "Add a device" } else { "Send keys" };
@@ -2398,6 +2588,7 @@ impl App {
             id: self.dialog_id,
             address_error,
             title: title_control,
+            naming: None,
         });
         unsafe {
             effects::defer(move || {
@@ -2418,6 +2609,18 @@ impl App {
             return Ok(());
         }
         let value = text(dialog.edit);
+        if let Some(host) = dialog.naming.clone() {
+            // Only while the host is still saved: it may have been forgotten since the sheet opened.
+            if !self.saved.iter().any(|h| h.id == host) {
+                self.close_dialog();
+                return Ok(());
+            }
+            if crate::groups::clean(&value).is_some() {
+                self.close_dialog();
+                self.set_group(&host, Some(&value))?;
+            }
+            return Ok(());
+        }
         if let Some(address) = dialog.address {
             let action = crate::address::action(&text(address), &value);
             if let crate::address::Action::Invalid(message) = action {
@@ -2613,6 +2816,8 @@ impl App {
             sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
             STREAM_SETTINGS => self.stream_settings()?,
             TEXT_SIZE => self.text_size_menu()?,
+            record::RECORD => self.record_click()?,
+            record::RECORD_START..=record::RECORD_SHOW => self.record_command(id),
             TEXT_SIZE_PICK..=TEXT_SIZE_PICK_LAST => self.pick_text_size(id - TEXT_SIZE_PICK),
             FULLSCREEN => self.fullscreen()?,
             CAPTURE => {
@@ -2651,6 +2856,24 @@ impl App {
                         store.remove(&id).map_err(|e| format!("{e:#}")),
                     ))
                 });
+            }
+            GROUP_NONE | GROUP_PICK..=GROUP_PICK_LAST => {
+                let (host, _) = self
+                    .selected_saved()
+                    .context("Pair this host to group it")?;
+                let names = crate::groups::available(&self.groups);
+                let group = (id != GROUP_NONE)
+                    .then(|| names.get(id - GROUP_PICK).cloned())
+                    .flatten();
+                if id == GROUP_NONE || group.is_some() {
+                    self.set_group(&host, group.as_deref())?;
+                }
+            }
+            GROUP_NEW => {
+                let (host, _) = self
+                    .selected_saved()
+                    .context("Pair this host to group it")?;
+                self.open_new_group(host)?;
             }
             HOST_KEYS | HOST_SHORTCUTS | HOST_EXACT => {
                 let host_id = self
@@ -2725,6 +2948,11 @@ impl App {
                 self.menu_checks();
                 self.title();
             }
+            PEN_PRESSURE => {
+                self.pen_gone();
+                self.pen_pressure = !self.pen_pressure;
+                self.menu_checks();
+            }
             PINCH_HOST => {
                 self.gesture_cancel();
                 self.pinch_on_host = !self.pinch_on_host;
@@ -2741,6 +2969,18 @@ impl App {
                 if let Some(d) = &self.dialog {
                     unsafe {
                         let _ = InvalidateRect(Some(d.hwnd), None, false);
+                    }
+                }
+            }
+            302 if notification == EN_CHANGE as usize
+                && self.dialog.as_ref().is_some_and(|d| d.naming.is_some()) =>
+            {
+                if let Some(d) = &self.dialog {
+                    unsafe {
+                        let _ = effects::enable(
+                            d.connect,
+                            crate::groups::clean(&text(d.edit)).is_some(),
+                        );
                     }
                 }
             }
@@ -2855,6 +3095,12 @@ impl App {
             if pinch != self.host_pinch {
                 self.gesture_cancel();
                 self.host_pinch = pinch;
+                self.menu_checks();
+            }
+            let pencil = catalog["pencil"].as_u64();
+            if pencil != self.host_pencil {
+                self.pen_gone();
+                self.host_pencil = pencil;
                 self.menu_checks();
             }
             self.sync_catalog(&catalog);
@@ -3077,6 +3323,7 @@ impl App {
                     if self.frame == [0, 0] {
                         self.toolbar_seen = Instant::now();
                         self.show_toolbar(true)?;
+                        self.record_first_frame();
                         if crate::text_size::test_hook().is_some_and(|(_, menu)| menu) {
                             self.text_size_test_menu =
                                 Some(Instant::now() + std::time::Duration::from_secs(4));
@@ -3111,6 +3358,7 @@ impl App {
                 UiEvent::Stats(g, stats) if g == self.generation => {
                     self.stats = stats;
                     self.title();
+                    self.pen_test_tick();
                 }
                 UiEvent::Session(g, event) if g == self.generation => match event {
                     Event::Host(mut h) => {
@@ -3171,6 +3419,8 @@ impl App {
                         }
                     }
                     Event::Files(state) => self.files_event(state)?,
+                    Event::Recording(shown) => self.record_event(shown)?,
+                    Event::Recorded(outcome) => self.recorded_event(outcome),
                     Event::Menu(v) => self.host_menus_event(v)?,
                 },
                 UiEvent::Ended(g, ended) if g == self.generation => {
@@ -3201,6 +3451,7 @@ impl App {
                     self.commands = None;
                     self.sync_end();
                     self.files_end();
+                    self.record.shown = crate::recording::Shown::IDLE;
                     self.status_end();
 
                     self.layout_toolbar(false)?;
@@ -4035,6 +4286,7 @@ impl App {
                 ),
                 FULLSCREEN => t.icon(dc, "\u{e740}", r, 14., p.text),
                 sync::SPEAKER => self.draw_speaker(dc, r, bg),
+                record::RECORD => self.draw_record(dc, r, bg),
                 TEXT_SIZE => {
                     let color = if self.text_size_why().is_some() {
                         p.muted
@@ -4250,7 +4502,36 @@ impl App {
         }
         let had = self.selected_index();
         let (left, right) = self.content(&r);
-        let tile = crate::design::tile_rect(index, right - left, self.theme.dpi, self.scroll);
+        let grid = self.grid_layout(right - left, self.scroll);
+        let Some(&tile) = grid.tiles.get(index) else {
+            return Ok(());
+        };
+        // The first tile of a section brings its header into view with it.
+        let first = !grid.headers.is_empty()
+            && self
+                .sections
+                .iter()
+                .scan(0, |start, s| {
+                    let here = *start;
+                    *start += s.1;
+                    Some(here)
+                })
+                .any(|start| start == index);
+        let tile = crate::design::Rect {
+            y: tile.y
+                - if first {
+                    self.theme.d(crate::design::SECTION_HEADER)
+                } else {
+                    0
+                },
+            height: tile.height
+                + if first {
+                    self.theme.d(crate::design::SECTION_HEADER)
+                } else {
+                    0
+                },
+            ..tile
+        };
         if tile.y < self.theme.d(100.) {
             self.scroll -= (self.theme.d(100.) - tile.y).max(0);
         } else if tile.y + tile.height > r.bottom - self.theme.d(12.) {
@@ -4342,6 +4623,38 @@ impl App {
                         .selected()
                         .and_then(|r| self.saved.iter().find(|h| Some(&h.id) == r.id.as_ref()))
                     {
+                        let group = crate::groups::group_of(&self.groups, Some(host.id.as_str()));
+                        let names = crate::groups::available(&self.groups);
+                        let sub = CreatePopupMenu()?;
+                        append(sub, GROUP_NONE, "None")?;
+                        for (i, name) in names
+                            .iter()
+                            .take(GROUP_PICK_LAST - GROUP_PICK + 1)
+                            .enumerate()
+                        {
+                            append(sub, GROUP_PICK + i, name)?;
+                        }
+                        let checked = group
+                            .as_ref()
+                            .and_then(|g| names.iter().position(|n| n == g))
+                            .map_or(GROUP_NONE, |i| GROUP_PICK + i);
+                        let _ = CheckMenuRadioItem(
+                            sub,
+                            GROUP_NONE as u32,
+                            (GROUP_PICK + names.len().min(GROUP_PICK_LAST - GROUP_PICK + 1) - 1)
+                                as u32,
+                            checked as u32,
+                            MF_BYCOMMAND.0,
+                        );
+                        AppendMenuW(sub, MF_SEPARATOR, 0, None)?;
+                        append(sub, GROUP_NEW, "New Group…")?;
+                        let label = group.map_or("Group".to_string(), |g| format!("Group: {g}"));
+                        AppendMenuW(
+                            menu,
+                            MF_POPUP,
+                            sub.0 as usize,
+                            PCWSTR(wide(&label).as_ptr()),
+                        )?;
                         append(menu, REMOVE, "Forget")?;
                         append(menu, HOST_SHORTCUTS, "Shortcuts")?;
                         append(menu, HOST_EXACT, "Exact")?;
@@ -4390,6 +4703,8 @@ impl App {
                 self.layout()?;
             }
             WM_SETTINGCHANGE => self.update_theme()?,
+            // PBT_APMSUSPEND: a recording is closed before this PC sleeps.
+            WM_POWERBROADCAST if w.0 == 4 => self.record_suspend(),
             INPUT_STATE_MESSAGE => {
                 return Ok(Some(LRESULT(
                     (self.frame != [0, 0]) as isize
@@ -4465,6 +4780,7 @@ impl App {
                     self.gesture_tick();
                     self.sync_tick();
                     self.files_tick();
+                    self.record_tick()?;
                     self.status_tick();
                     let over_toolbar = self.toolbar_visible && {
                         let mut r = RECT::default();
@@ -4484,7 +4800,9 @@ impl App {
                         && point.x < self.settings.lock().map(|s| s.size[0]).unwrap_or(0) as i32;
                     let panel = stream_panel::is_open();
                     let test = crate::text_size::test_hook().is_some();
-                    if top || self.menu_open || source_picker::is_open() || panel || test {
+                    // A recording's light stays in view while it runs.
+                    let recording = self.recording();
+                    if top || self.menu_open || source_picker::is_open() || panel || test || recording {
                         self.toolbar_seen = Instant::now();
                     }
                     if self.text_size_test_menu.is_some_and(|at| Instant::now() >= at) {
@@ -4533,9 +4851,11 @@ impl App {
                         GetClientRect(self.hwnd, &mut r)?;
                     }
                     let (left, right) = self.content(&r);
+                    let grid = self.grid_layout(right - left, self.scroll);
                     for (i, h) in self.tiles.iter().enumerate() {
-                        let tile =
-                            crate::design::tile_rect(i, right - left, self.theme.dpi, self.scroll);
+                        let Some(&tile) = grid.tiles.get(i) else {
+                            break;
+                        };
                         let hot = point.x >= left + tile.x
                             && point.x < left + tile.x + tile.width
                             && point.y >= tile.y.max(self.theme.d(100.))
@@ -4751,6 +5071,12 @@ impl App {
             | WM_MBUTTONDOWN | WM_MBUTTONUP | WM_XBUTTONDOWN | WM_XBUTTONUP | WM_MOUSEWHEEL
             | WM_MOUSEHWHEEL => self.mouse(msg, w, l)?,
             WM_MOUSELEAVE => self.pane_leave(),
+            WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERLEAVE
+            | WM_POINTERCAPTURECHANGED => {
+                if !self.pen_pointer(msg, w)? {
+                    return Ok(None);
+                }
+            }
             WM_SETCURSOR => {
                 let mut p = POINT::default();
                 unsafe {
@@ -5141,6 +5467,8 @@ fn run_window(
         rows: vec![],
         found: vec![],
         saved: vec![],
+        groups: Default::default(),
+        sections: vec![],
         previews: Default::default(),
         store_busy: false,
         store_writing: false,
@@ -5187,6 +5515,11 @@ fn run_window(
         pinch: Default::default(),
         pinch_on_host: false,
         host_pinch: None,
+        pen_pressure: pen::pen_test().is_some(),
+        host_pencil: None,
+        pen: Default::default(),
+        pen_test: pen::pen_test(),
+        pen_test_since: None,
         ime: false,
         ime_high: None,
         ime_at: None,
@@ -5203,6 +5536,7 @@ fn run_window(
         text_size_test_menu: None,
         sync,
         files: files::Files::new(),
+        record: record::Record::new(),
         host_menus: Default::default(),
         link_status: status::Status::default(),
         zoom: zoom::Zoom::default(),
@@ -5372,14 +5706,13 @@ fn run_window(
                     let mut client = RECT::default();
                     let _ = GetClientRect(a.hwnd, &mut client);
                     let (left, right) = a.content(&client);
-                    let columns = crate::design::grid_columns(
-                        (right - left) as f64 * 96. / a.theme.dpi as f64,
-                    );
+                    let grid = a.grid_layout(right - left, 0);
+                    let step = |s| Some(crate::design::grid_step(&grid.tiles, index, s));
                     let next = match msg.wParam.0 as u16 {
-                        0x25 => Some(index.saturating_sub(1)),
-                        0x27 => Some((index + 1).min(a.tiles.len() - 1)),
-                        0x26 => Some(index.saturating_sub(columns)),
-                        0x28 => Some((index + columns).min(a.tiles.len() - 1)),
+                        0x25 => step(crate::design::Step::Left),
+                        0x27 => step(crate::design::Step::Right),
+                        0x26 => step(crate::design::Step::Up),
+                        0x28 => step(crate::design::Step::Down),
                         0x24 => Some(0),
                         0x23 => Some(a.tiles.len() - 1),
                         _ => None,

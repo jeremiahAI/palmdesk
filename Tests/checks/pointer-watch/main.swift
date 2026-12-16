@@ -62,7 +62,7 @@ func waitUntil(_ cond: () -> Bool) -> Bool {
     for _ in 0..<3000 { if cond() { return true }; usleep(1000) }
     return cond()
 }
-/// Time for a re-read that should not have started to show that it did (they run on sill.pointer).
+/// Time for a re-read that should not have started to show that it did (they run on dev.palmdesk.pointer).
 func quiet() { usleep(60_000) }
 func watch(synthetic: Bool = false, path: TestPointerPath? = nil, clock: Clock, location: Location,
            windows: Windows = Windows(), after: Double = 0.1, anyway: Double = 2) -> PointerWatch {
@@ -237,7 +237,7 @@ do {
     check(every(false, false, false, f120) == nil && every(true, false, false, f24) == nil, "none of it: the tick")
 }
 
-// MARK: A regular-mode window: its bounds and on-screen flag, re-read on sill.pointer
+// MARK: A regular-mode window: its bounds and on-screen flag, re-read on dev.palmdesk.pointer
 
 do {
     let c = Clock(), l = Location(), wins = Windows()
@@ -249,7 +249,7 @@ do {
     w.setGeometry(.window(7, first), fps: 60)
     check(waitUntil { wins.calls.count == 1 }, "a window geometry is re-read at once")
     check(waitUntil { w.sample(devices: both)?.x == 0.25 }, "the re-read's bounds replace the coordinator's")
-    check(wins.labels.allSatisfy { $0 == "sill.pointer" }, "re-read on sill.pointer, never on the sampling thread: \(wins.labels)")
+    check(wins.labels.allSatisfy { $0 == "dev.palmdesk.pointer" }, "re-read on dev.palmdesk.pointer, never on the sampling thread: \(wins.labels)")
     for _ in 0..<5 { _ = w.sample(devices: both) }
     quiet()
     check(wins.calls.count == 1, "a still pointer, the clock still: no re-read")

@@ -289,9 +289,17 @@ public final class SillClient: ObservableObject {
     /// The host's Send Audio, for every device, as a phone's Settings panel sets it.
     package func setHostSendsAudio(_ on: Bool) { client.changeSettings(HostSettingsChange(sendAudio: on)) }
     /// The stream window became key or stopped being (StreamClient.viewerWindowKey).
-    package func windowKey(_ key: Bool) { client.viewerWindowKey(key) }
+    package func windowKey(_ key: Bool) {
+        #if os(macOS)
+        client.viewerWindowKey(key)
+        #endif
+    }
     /// The clipboard changed while the stream window is key.
-    package func clipboardMayHaveChanged() { client.sendViewerClipboard() }
+    package func clipboardMayHaveChanged() {
+        #if os(macOS)
+        client.sendViewerClipboard()
+        #endif
+    }
     /// Share Clipboard (on unless turned off) and Include Images (off unless turned on): the phones' keys,
     /// one switch for every host.
     package static var shareClipboard: Bool {
@@ -311,7 +319,9 @@ public final class SillClient: ObservableObject {
     /// Share Clipboard or Include Images moved (their keys are StreamClient's, read at each decision).
     package func clipboardSwitchesChanged() {
         client.updateClipboardSubscription()
+        #if os(macOS)
         if StreamClient.clipboardOn { client.sendViewerClipboard() }
+        #endif
     }
 
     // MARK: Files to and from the host (ViewerFiles; the phones' DeviceFiles)
@@ -562,7 +572,9 @@ public final class SillClient: ObservableObject {
         state.recordingRow = c.recordingRow
         state.recordSoundRow = RecordingPolicy.soundRow(macHasSound: c.macHasSound, sendAudio: c.settings.displayed?.sendAudio)
         state.recordingNote = c.recordingNote
+        #if os(macOS)
         state.recordingMovies = c.recordingMovies
+        #endif
         return state
     }
 }

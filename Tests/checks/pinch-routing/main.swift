@@ -127,8 +127,8 @@ check("the footnote, the review's words: \(footnote)", footnote ==
       "Zoom Picture magnifies the picture on this iPad, up to 5×, and sends nothing. Zoom on Studio sends the pinch to the app under your fingers, as Studio’s trackpad would, so Maps, Safari or Preview zoom their own content. On a trackpad, it goes where the pointer is.")
 check("the footnote on an iPhone and for an unnamed Mac", R.footnote(mac: "the Mac", device: "iPhone", macTakesPinch: true).hasPrefix("Zoom Picture magnifies the picture on this iPhone")
       && R.footnote(mac: "the Mac", device: "iPhone", macTakesPinch: true).contains("as the Mac’s trackpad would"))
-check("the footnote for a Mac that cannot take the pinch: update Palmdesk there",
-      R.footnote(mac: "Studio", device: "iPad", macTakesPinch: false) == "Update Palmdesk on Studio to send pinches to its apps.")
+check("the footnote for a Mac that cannot take the pinch: update Palmdesk or Sill there",
+      R.footnote(mac: "Studio", device: "iPad", macTakesPinch: false) == "Update Palmdesk or Sill on Studio to send pinches to its apps.")
 check("Rotate's footnote, the review's words",
       R.rotateFootnote == "Turn two fingers to rotate what’s under them in apps that rotate, such as Preview, Photos and Maps.")
 

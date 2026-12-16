@@ -1,0 +1,987 @@
+//! Platform-independent stage 2 wire shapes, checked against the unmodified Kotlin client.
+use anyhow::{Result, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
+#[cfg(test)]
+use p256::ecdsa::{Signature, SigningKey};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, VecDeque};
+use std::time::{Duration, Instant};
+
+pub const CLIP_TEXT_CAP: usize = 256 * 1024;
+pub const CONTROL_CAP: usize = 1024 * 1024;
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AppInfo {
+    pub name: String,
+    #[serde(rename = "bundleID")]
+    pub bundle_id: String,
+}
+pub fn dedup_apps(apps: &mut Vec<AppInfo>) {
+    let mut seen = std::collections::HashSet::new();
+    apps.retain(|a| seen.insert(a.bundle_id.clone()));
+}
+pub fn next_display_index(index: usize, count: usize) -> usize {
+    let n = count.max(1);
+    (index.min(n - 1) + 1) % n
+}
+pub use crate::pairing::address_literal;
+/// Permanent content failures are consumed once; lock contention has a bounded retry budget.
+#[derive(Default)]
+pub struct ClipboardReadProgress {
+    pub sequence: u32,
+    pub attempts: u8,
+}
+impl ClipboardReadProgress {
+    pub fn complete(&mut self, current: u32, transient: bool) -> bool {
+        self.attempts += 1;
+        if !transient || self.attempts >= 5 {
+            self.sequence = current;
+            self.attempts = 0;
+            true
+        } else {
+            false
+        }
+    }
+}
+#[derive(Deserialize)]
+pub struct LaunchApp {
+    #[serde(rename = "bundleID")]
+    pub bundle_id: String,
+}
+#[derive(Deserialize)]
+pub struct WindowCommand {
+    pub id: u32,
+    pub action: String,
+}
+
+pub fn cursor_blob(hot_x: f32, hot_y: f32, width: f32, height: f32, png: &[u8]) -> Result<Vec<u8>> {
+    crate::payloads::CursorShape {
+        hot_x,
+        hot_y,
+        width,
+        height,
+        png: png.to_vec(),
+    }
+    .encode()
+}
+
+pub fn icon_blob(bundle_id: &str, png: &[u8]) -> Result<Vec<u8>> {
+    ensure!(
+        bundle_id.len() <= u16::MAX as usize
+            && !png.is_empty()
+            && bundle_id.len() + png.len() + 2 <= CONTROL_CAP,
+        "icon size"
+    );
+    let mut blob = (bundle_id.len() as u16).to_be_bytes().to_vec();
+    blob.extend(bundle_id.as_bytes());
+    blob.extend(png);
+    Ok(blob)
+}
+/// `p` is the home door as the Mac's HomeDoorTXT says it: "1" paired devices only, "0" any device (TLS either way).
+pub fn discovery_txt(key: &[u8; 32], nonce: &[u8; 6], require_pairing: bool) -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("os".into(), "windows".into()),
+        ("p".into(), if require_pairing { "1" } else { "0" }.into()),
+        ("r".into(), crate::pairing::recognition_tag(key, nonce)),
+    ])
+}
+pub fn signed_info(private_key: &[u8], info: &[u8]) -> Result<Value> {
+    Ok(serde_json::to_value(sill_core::host_info::sign(
+        private_key,
+        info,
+    )?)?)
+}
+pub fn usable_addresses(lines: &str) -> Vec<String> {
+    use std::net::IpAddr;
+    let mut addresses: Vec<_> = lines
+        .lines()
+        .filter_map(|s| s.trim().parse::<IpAddr>().ok())
+        .filter(|ip| match ip {
+            IpAddr::V4(a) => {
+                !a.is_loopback() && !a.is_unspecified() && !a.is_link_local() && !a.is_multicast()
+            }
+            IpAddr::V6(a) => {
+                !a.is_loopback()
+                    && !a.is_unspecified()
+                    && !a.is_unicast_link_local()
+                    && !a.is_multicast()
+            }
+        })
+        .map(|a| a.to_string())
+        .collect();
+    addresses.sort_by_key(|s| (!is_vpn(s), s.clone()));
+    addresses.dedup();
+    addresses
+}
+pub fn is_vpn(host: &str) -> bool {
+    host.parse::<std::net::Ipv4Addr>()
+        .is_ok_and(|a| a.octets()[0] == 100 && (64..=127).contains(&a.octets()[1]))
+        || host.starts_with("fd7a:115c:a1e0:")
+        || host.ends_with(".ts.net")
+}
+pub fn pointer_report(seen: u64, inside: bool, x: f64, y: f64) -> Value {
+    let inside = inside && x.is_finite() && y.is_finite();
+    if inside {
+        json!({"inside":true,"seen":seen,"x":((x*10000.).round()/10000.).clamp(0.,0.9999),"y":((y*10000.).round()/10000.).clamp(0.,0.9999)})
+    } else {
+        json!({"inside":false,"seen":seen})
+    }
+}
+/// Kind 18: this PC's name, port and the addresses a device can reach now. Its LAN addresses always (the one door
+/// serves home); its VPN ones with Remote access; with internet access too, the address name and the IPv6 address.
+pub fn mac_info(
+    id: &crate::identity::Identity,
+    name: &str,
+    addresses: &[String],
+    door: &crate::door::Config,
+    port: u16,
+    ipv6: Option<std::net::Ipv6Addr>,
+) -> Result<Value> {
+    let mut list: Vec<Value> = vec![];
+    for host in addresses {
+        let origin = host.parse().map(crate::door::own_origin).unwrap_or(crate::door::Origin::Internet);
+        match origin {
+            crate::door::Origin::Home => list.push(json!({"host":host,"port":port,"kind":"lan","via":"Windows"})),
+            crate::door::Origin::Vpn if door.remote_access => {
+                list.push(json!({"host":host,"port":port,"kind":"vpn","via":"Tailscale"}))
+            }
+            _ => {}
+        }
+    }
+    if door.internet() {
+        if let Ok((host, outside)) = crate::door::parse_address_name(&door.remote_address_name) {
+            list.push(json!({"host":host,"port":outside.unwrap_or(port),"kind":"internet","via":"Address name"}));
+        }
+        if let Some(v6) = ipv6 {
+            list.push(json!({"host":v6.to_string(),"port":port,"kind":"internet","via":"IPv6"}));
+        }
+    }
+    list.truncate(12);
+    signed_info(
+        &id.private_key,
+        &serde_json::to_vec(
+            &json!({"v":1,"os":"windows","macID":crate::identity::mac_id(&id.fingerprint),"name":name,"issuedAt":crate::wire::now(),"remoteAccess":door.remote_access,"remotePort":port,"internet":door.internet(),"addresses":list}),
+        )?,
+    )
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct Clipboard {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepts: Option<u32>,
+}
+impl Clipboard {
+    pub fn validate(&self) -> Result<()> {
+        if self.stop == Some(true) {
+            return Ok(());
+        }
+        ensure!(
+            self.text.as_ref().is_none_or(|s| s.len() <= CLIP_TEXT_CAP),
+            "clipboard text too long"
+        );
+        if let Some(s) = &self.image {
+            let image = STANDARD.decode(s)?;
+            ensure!(
+                image.len() <= crate::clip_image::MAX_IMAGE_BYTES,
+                "clipboard image too long"
+            );
+            ensure!(
+                crate::clip_image::image_type(&image).is_some(),
+                "clipboard image must be PNG or JPEG"
+            );
+        }
+        let cap = if self.image.is_some() {
+            sill_core::wire::CLIPBOARD_CAP
+        } else {
+            CONTROL_CAP
+        };
+        ensure!(
+            serde_json::to_vec(self)?.len() <= cap,
+            "clipboard JSON too long"
+        );
+        Ok(())
+    }
+    pub fn has_content(&self) -> bool {
+        self.text.as_ref().is_some_and(|s| !s.is_empty()) || self.image.is_some()
+    }
+}
+/// Suppress the exact Windows sequence just written, not the next unrelated local copy.
+#[derive(Default)]
+pub struct ClipboardEcho {
+    applied: Option<u32>,
+}
+impl ClipboardEcho {
+    pub fn applied(&mut self, sequence: u32) {
+        self.applied = Some(sequence);
+    }
+    pub fn suppress(&mut self, sequence: u32) -> bool {
+        let same = self.applied == Some(sequence);
+        self.applied = None;
+        same
+    }
+}
+/// Whether a subscriber takes images after its kind 32 (the Mac's `subscriberTakesImages`): what it says
+/// of `accepts` counts; a subscription without it (`{}`) is text alone; a Paste leaves what it took before.
+pub fn takes_images(clip: &Clipboard, was: bool) -> bool {
+    if clip.stop == Some(true) {
+        return false;
+    }
+    match clip.accepts {
+        Some(accepts) => accepts >= 2,
+        None if clip.has_content() => was,
+        None => false,
+    }
+}
+#[derive(Default)]
+pub struct ClipboardSubscription {
+    pub active: bool,
+    pub images: bool,
+    arrivals: VecDeque<Instant>,
+}
+impl ClipboardSubscription {
+    pub fn receive(&mut self, clip: &Clipboard, now: Instant) -> Result<bool> {
+        // stop is unconditional, including when the rate limit has been exhausted.
+        if clip.stop == Some(true) {
+            self.active = false;
+            self.images = false;
+            return Ok(false);
+        }
+        clip.validate()?;
+        self.arrivals
+            .retain(|t| now.duration_since(*t) < Duration::from_secs(1));
+        ensure!(self.arrivals.len() < 4, "clipboard rate limit");
+        self.arrivals.push_back(now);
+        self.active = true;
+        self.images = takes_images(clip, self.images);
+        Ok(clip.has_content())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MenuNode {
+    pub id: String,
+    pub title: String,
+    pub enabled: bool,
+    pub separator: bool,
+    pub checked: bool,
+    pub shortcut: Option<String>,
+    pub children: Vec<MenuNode>,
+    pub more: usize,
+    pub submenu: bool,
+    pub command: Option<u32>,
+}
+impl MenuNode {
+    pub fn wire(&self) -> Value {
+        if self.separator {
+            return json!({"separator":true});
+        }
+        let mut v =
+            json!({"id":self.id,"title":self.title,"enabled":self.enabled,"submenu":self.submenu});
+        if self.checked {
+            v["mark"] = json!("✓");
+        }
+        if let Some(key) = &self.shortcut {
+            v["key"] = json!(key);
+        }
+        v
+    }
+}
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub struct MenuTree {
+    pub window: u32,
+    pub nodes: Vec<MenuNode>,
+}
+impl MenuTree {
+    /// Children and check marks can change during WM_INITMENU/UIA expansion without invalidating peers.
+    pub fn refresh(&mut self, next: Self, target: Option<&str>) -> bool {
+        let signature = |tree: &Self| {
+            tree.nodes
+                .iter()
+                .map(|n| (&n.id, &n.title, n.enabled))
+                .map(|(id, t, e)| (id.clone(), t.clone(), e))
+                .collect::<Vec<_>>()
+        };
+        let moved = target.is_some_and(|path| self.path_titles(path) != next.path_titles(path));
+        let changed = self.window != next.window || signature(self) != signature(&next) || moved;
+        *self = next;
+        changed
+    }
+    /// Includes ancestor titles and ignores volatile enabled/check state.
+    pub fn path_titles(&self, id: &str) -> Option<Vec<String>> {
+        let mut nodes = &self.nodes;
+        let mut titles = vec![];
+        let mut prefix = String::new();
+        for part in id.split('.') {
+            if !prefix.is_empty() {
+                prefix.push('.');
+            }
+            prefix.push_str(part);
+            let node = nodes.iter().find(|n| n.id == prefix)?;
+            titles.push(node.title.clone());
+            nodes = &node.children;
+        }
+        Some(titles)
+    }
+    pub fn find(&self, id: &str) -> Option<&MenuNode> {
+        fn search<'a>(nodes: &'a [MenuNode], id: &str, enabled: bool) -> Option<&'a MenuNode> {
+            for n in nodes {
+                if n.id == id {
+                    return (enabled && n.enabled && !n.separator).then_some(n);
+                }
+                if let Some(n) = search(&n.children, id, enabled && n.enabled) {
+                    return Some(n);
+                }
+            }
+            None
+        }
+        search(&self.nodes, id, true)
+    }
+    pub fn digest(&self) -> [u8; 32] {
+        Sha256::digest(format!("{self:?}").as_bytes()).into()
+    }
+    pub fn top(&self, version: u64, token: Option<u64>, app: &str, bundle: &str) -> Value {
+        let mut v = json!({"version":version,"app":app,"bundleID":bundle,"menus":self.nodes.iter().map(MenuNode::wire).collect::<Vec<_>>()});
+        if let Some(t) = token {
+            v["answering"] = json!(t);
+        }
+        v
+    }
+    pub fn reply(&self, version: u64, request: &MenuRequest, press: bool) -> Value {
+        let mut reply = json!({"version":version,"answering":request.token});
+        let node = request.id.as_deref().and_then(|id| self.find(id));
+        let valid = request.version == Some(version)
+            && node.is_some_and(|n| request.title.as_ref() == Some(&n.title));
+        if !valid {
+            reply["stale"] = json!(true);
+            reply["note"] = json!("The menus changed. Open the menu again.");
+            if press {
+                reply["pressed"] = json!(false);
+            } else {
+                reply["menu"] = json!(request.id);
+            }
+        } else if press {
+            reply["pressed"] = json!(node.unwrap().command.is_some() || node.unwrap().submenu);
+        } else {
+            let n = node.unwrap();
+            reply["menu"] = json!(n.id);
+            reply["items"] = json!(
+                n.children
+                    .iter()
+                    .take(500)
+                    .map(MenuNode::wire)
+                    .collect::<Vec<_>>()
+            );
+            let more = n.more + n.children.len().saturating_sub(500);
+            if more > 0 {
+                reply["more"] = json!(more);
+            }
+        }
+        reply
+    }
+}
+#[derive(Clone, Deserialize)]
+pub struct MenuRequest {
+    pub token: Option<u64>,
+    pub version: Option<u64>,
+    pub id: Option<String>,
+    pub title: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn signed_envelope_public_key_matches_the_tls_certificate() {
+        use p256::{
+            ecdsa::{VerifyingKey, signature::Verifier},
+            pkcs8::EncodePublicKey,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let identity = crate::identity::load(dir.path()).unwrap();
+        let door = crate::door::Config { remote_access: true, ..Default::default() };
+        let value = mac_info(&identity, "my-pc", &["100.101.102.103".into()], &door, 7455, None).unwrap();
+        let key = STANDARD.decode(value["key"].as_str().unwrap()).unwrap();
+        let public = p256::PublicKey::from_sec1_bytes(&key).unwrap();
+        let fingerprint: [u8; 32] =
+            Sha256::digest(public.to_public_key_der().unwrap().as_bytes()).into();
+        assert_eq!(fingerprint, identity.fingerprint);
+        let info = STANDARD.decode(value["info"].as_str().unwrap()).unwrap();
+        let sig =
+            Signature::from_der(&STANDARD.decode(value["sig"].as_str().unwrap()).unwrap()).unwrap();
+        VerifyingKey::from(public).verify(&info, &sig).unwrap();
+        let info: Value = serde_json::from_slice(&info).unwrap();
+        assert_eq!(
+            info["macID"],
+            crate::identity::mac_id(&identity.fingerprint)
+        );
+        assert_eq!(info["os"], "windows");
+        VerifyingKey::from(public)
+            .verify(&serde_json::to_vec(&info).unwrap(), &sig)
+            .unwrap();
+        assert_eq!(info["addresses"][0]["kind"], "vpn");
+        assert_eq!(info["remotePort"], 7455);
+    }
+    #[test]
+    fn kind_18_lists_what_the_door_serves_on_its_port() {
+        let dir = tempfile::tempdir().unwrap();
+        let identity = crate::identity::load(dir.path()).unwrap();
+        let ours: Vec<String> = ["100.101.102.103", "192.168.1.20", "2001:db8::7"].map(String::from).to_vec();
+        let info = |door: &crate::door::Config| -> Value {
+            let v = mac_info(&identity, "pc", &ours, door, 7460, Some("2001:db8::3".parse().unwrap())).unwrap();
+            serde_json::from_slice(&STANDARD.decode(v["info"].as_str().unwrap()).unwrap()).unwrap()
+        };
+        let hosts = |v: &Value| -> Vec<(String, u64, String)> {
+            v["addresses"].as_array().unwrap().iter().map(|a| (a["host"].as_str().unwrap().into(), a["port"].as_u64().unwrap(), a["via"].as_str().unwrap().into())).collect()
+        };
+        let off = info(&crate::door::Config::default());
+        assert_eq!((off["remoteAccess"].as_bool(), off["remotePort"].as_u64()), (Some(false), Some(7460)));
+        assert_eq!(hosts(&off), vec![("192.168.1.20".into(), 7460, "Windows".into()), ("2001:db8::7".into(), 7460, "Windows".into())], "its own global IPv6 serves its own network");
+        let mut door = crate::door::Config { remote_access: true, remote_port: 7460, ..Default::default() };
+        assert_eq!(hosts(&info(&door)).len(), 3);
+        door.internet_access = true;
+        door.remote_address_name = "home.example.net:17455".into();
+        let on = info(&door);
+        assert_eq!(on["internet"], true);
+        assert_eq!(&hosts(&on)[3..], &[("home.example.net".into(), 17455, "Address name".into()), ("2001:db8::3".into(), 7460, "IPv6".into())]);
+    }
+    #[test]
+    fn current_addresses_filter_loopback_link_local_and_prioritize_tailscale() {
+        assert_eq!(
+            usable_addresses(
+                "127.0.0.1\n169.254.1.1\n::1\nfe80::1\n192.168.1.2\n100.101.102.103\nfd7a:115c:a1e0::1\n192.168.1.2\n0.0.0.0\n::\n"
+            ),
+            vec!["100.101.102.103", "fd7a:115c:a1e0::1", "192.168.1.2"]
+        );
+        assert!(!is_vpn("100.10.1.2"));
+        assert!(is_vpn("100.100.1.2"));
+    }
+    #[test]
+    fn physical_pointer_reports_exact_count_and_omit_outside_coordinates() {
+        assert_eq!(
+            pointer_report(12, true, 0.421333, 0.187333),
+            json!({"inside":true,"seen":12,"x":0.4213,"y":0.1873})
+        );
+        assert_eq!(
+            pointer_report(13, false, 0.5, 0.5),
+            json!({"inside":false,"seen":13})
+        );
+        assert_eq!(pointer_report(14, true, 0.999999, 0.)["x"], 0.9999);
+    }
+    #[test]
+    fn clipboard_images_require_explicit_subscription_capability() {
+        let mut subscription = ClipboardSubscription::default();
+        let now = Instant::now();
+        subscription.receive(&Clipboard::default(), now).unwrap();
+        assert!(subscription.active);
+        assert!(!subscription.images);
+        subscription
+            .receive(
+                &Clipboard {
+                    accepts: Some(2),
+                    ..Default::default()
+                },
+                now,
+            )
+            .unwrap();
+        assert!(subscription.images);
+        subscription
+            .receive(
+                &Clipboard {
+                    stop: Some(true),
+                    accepts: Some(2),
+                    ..Default::default()
+                },
+                now,
+            )
+            .unwrap();
+        assert!(!subscription.active);
+        assert!(
+            Clipboard {
+                image: Some("!!!!".into()),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
+        // A plain `{}` after `{"accepts":2}` is generation 1's subscription: text alone again.
+        subscription
+            .receive(
+                &Clipboard {
+                    accepts: Some(2),
+                    ..Default::default()
+                },
+                now,
+            )
+            .unwrap();
+        subscription.receive(&Clipboard::default(), now).unwrap();
+        assert!(!subscription.images);
+    }
+    #[test]
+    fn clipboard_images_take_the_mac_hosts_caps() {
+        let png = |n: usize| {
+            let mut b = b"\x89PNG\r\n\x1a\n".to_vec();
+            b.resize(n, 0);
+            b
+        };
+        let clip = |bytes: &[u8]| Clipboard {
+            image: Some(STANDARD.encode(bytes)),
+            ..Default::default()
+        };
+        // 700 KiB was this host's old cap; the Mac's is 8 MiB.
+        assert!(clip(&png(2 << 20)).validate().is_ok());
+        assert!(
+            clip(&png(crate::clip_image::MAX_IMAGE_BYTES))
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            clip(&png(crate::clip_image::MAX_IMAGE_BYTES + 1))
+                .validate()
+                .is_err()
+        );
+        let mut jpeg = vec![0xff, 0xd8, 0xff];
+        jpeg.resize(1000, 0);
+        assert!(clip(&jpeg).validate().is_ok());
+        assert!(clip(b"GIF89a").validate().is_err());
+        // Text keeps its own caps.
+        assert!(
+            Clipboard {
+                text: Some("x".repeat(CLIP_TEXT_CAP)),
+                ..Default::default()
+            }
+            .validate()
+            .is_ok()
+        );
+    }
+    #[test]
+    fn menu_parent_disabling_title_changes_and_separators_refuse_actions() {
+        let child = MenuNode {
+            id: "0.0".into(),
+            title: "Save".into(),
+            enabled: true,
+            separator: false,
+            checked: true,
+            shortcut: Some("Ctrl+S".into()),
+            more: 0,
+            children: vec![],
+            submenu: false,
+            command: Some(5),
+        };
+        let mut tree = MenuTree {
+            window: 1,
+            nodes: vec![MenuNode {
+                id: "0".into(),
+                title: "File".into(),
+                enabled: false,
+                separator: false,
+                checked: false,
+                shortcut: None,
+                more: 0,
+                children: vec![child],
+                submenu: true,
+                command: None,
+            }],
+        };
+        assert!(tree.find("0.0").is_none());
+        tree.nodes[0].enabled = true;
+        let request = MenuRequest {
+            token: Some(1),
+            version: Some(1),
+            id: Some("0.0".into()),
+            title: Some("Old title".into()),
+        };
+        assert_eq!(tree.reply(1, &request, true)["pressed"], false);
+        tree.nodes[0].children[0].separator = true;
+        assert!(tree.find("0.0").is_none());
+        assert_eq!(tree.nodes[0].children[0].wire(), json!({"separator":true}));
+    }
+    #[test]
+    fn txt_matches_protocol_vector() {
+        let txt = discovery_txt(&[0x11; 32], &[0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6], true);
+        assert_eq!(discovery_txt(&[0x11; 32], &[0; 6], false)["p"], "0");
+        assert_eq!(
+            txt,
+            BTreeMap::from([
+                ("os".into(), "windows".into()),
+                ("p".into(), "1".into()),
+                ("r".into(), "oaKjpKWmL4V47Ctm".into())
+            ])
+        );
+    }
+    #[test]
+    fn cursor_and_icon_kotlin_byte_layout() {
+        let b = cursor_blob(1., 2., 16., 32., b"PNG").unwrap();
+        assert_eq!(&b[..4], &[0x3f, 0x80, 0, 0]);
+        assert_eq!(&b[12..16], &32f32.to_be_bytes());
+        assert_eq!(&b[16..], b"PNG");
+        assert_eq!(icon_blob("é", b"P").unwrap(), vec![0, 2, 0xc3, 0xa9, b'P']);
+        assert!(cursor_blob(0., 0., f32::NAN, 1., b"P").is_err());
+    }
+    #[test]
+    fn app_list_is_array_with_exact_bundle_id() {
+        assert_eq!(
+            serde_json::to_value([AppInfo {
+                name: "Settings".into(),
+                bundle_id: "A!B".into()
+            }])
+            .unwrap(),
+            json!([{"name":"Settings","bundleID":"A!B"}])
+        );
+    }
+    #[test]
+    fn signed_info_standard_base64_der_and_exact_bytes() {
+        use p256::ecdsa::{VerifyingKey, signature::Verifier};
+        // Same JSON shape as PROTOCOL 2.8; the spec has no fixed signature vector.
+        let key = SigningKey::from_bytes((&[1u8; 32]).into()).unwrap();
+        use p256::pkcs8::EncodePrivateKey;
+        let info = br#"{"v":1,"macID":"9MAGJQ55FET6EQ97","name":"Work PC","issuedAt":1765140000.123,"remoteAccess":true,"remotePort":7455,"internet":false,"addresses":[]}"#;
+        let v = signed_info(key.to_pkcs8_der().unwrap().as_bytes(), info).unwrap();
+        assert_eq!(STANDARD.decode(v["info"].as_str().unwrap()).unwrap(), info);
+        let public = STANDARD.decode(v["key"].as_str().unwrap()).unwrap();
+        assert_eq!(public.len(), 65);
+        assert_eq!(public[0], 4);
+        let sig =
+            Signature::from_der(&STANDARD.decode(v["sig"].as_str().unwrap()).unwrap()).unwrap();
+        let verifier = VerifyingKey::from_sec1_bytes(&public).unwrap();
+        verifier.verify(info, &sig).unwrap();
+        assert!(verifier.verify(b"changed", &sig).is_err());
+        assert!(v["key"].as_str().unwrap().ends_with('='));
+    }
+    #[test]
+    fn clipboard_caps_stop_rate_and_echo() {
+        let mut s = ClipboardSubscription::default();
+        let now = Instant::now();
+        for _ in 0..4 {
+            s.receive(&Clipboard::default(), now).unwrap();
+        }
+        assert!(s.receive(&Clipboard::default(), now).is_err());
+        s.receive(
+            &Clipboard {
+                stop: Some(true),
+                text: Some("x".repeat(CLIP_TEXT_CAP + 1)),
+                ..Default::default()
+            },
+            now,
+        )
+        .unwrap();
+        assert!(!s.active);
+        assert!(
+            Clipboard {
+                text: Some("é".repeat(CLIP_TEXT_CAP / 2 + 1)),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            Clipboard {
+                text: Some("\u{1}".repeat(CLIP_TEXT_CAP)),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
+        let mut e = ClipboardEcho::default();
+        e.applied(10);
+        assert!(e.suppress(10));
+        assert!(!e.suppress(11));
+        e.applied(12);
+        assert!(!e.suppress(13));
+    }
+    #[test]
+    fn menus_shape_shortcuts_and_stale_identity() {
+        let node = MenuNode {
+            id: "0".into(),
+            title: "File".into(),
+            enabled: true,
+            separator: false,
+            checked: false,
+            shortcut: Some("Ctrl+F".into()),
+            more: 0,
+            children: vec![],
+            submenu: false,
+            command: Some(42),
+        };
+        let tree = MenuTree {
+            window: 1,
+            nodes: vec![node],
+        };
+        let request = MenuRequest {
+            token: Some(5),
+            version: Some(2),
+            id: Some("0".into()),
+            title: Some("File".into()),
+        };
+        assert_eq!(tree.reply(2, &request, true)["pressed"], true);
+        assert_eq!(tree.reply(3, &request, true)["pressed"], false);
+        let top = tree.top(2, Some(5), "App", "id");
+        assert!(top["menus"].is_array());
+        assert_eq!(top["menus"][0]["key"], "Ctrl+F");
+        assert_eq!(top["answering"], 5);
+    }
+}
+
+#[cfg(test)]
+mod regression_tests {
+    use super::*;
+    fn node(id: &str, title: &str) -> MenuNode {
+        MenuNode {
+            id: id.into(),
+            title: title.into(),
+            enabled: true,
+            separator: false,
+            checked: false,
+            shortcut: None,
+            children: vec![],
+            more: 0,
+            submenu: false,
+            command: Some(1),
+        }
+    }
+    fn fixture() -> MenuTree {
+        let mut file = node("0", "File");
+        file.submenu = true;
+        file.command = None;
+        file.children = vec![node("0.0", "Open")];
+        MenuTree {
+            window: 1,
+            nodes: vec![file],
+        }
+    }
+    #[test]
+    fn dedup_aliases_with_different_sorted_names() {
+        let mut apps = vec![("Alpha", "id"), ("Middle", "other"), ("Zeta", "id")]
+            .into_iter()
+            .map(|(name, id)| AppInfo {
+                name: name.into(),
+                bundle_id: id.into(),
+            })
+            .collect();
+        dedup_apps(&mut apps);
+        assert_eq!(
+            apps.iter()
+                .map(|a| a.bundle_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["id", "other"]
+        );
+    }
+    #[test]
+    fn menu_reply_omits_zero_more_and_failed_items() {
+        let mut tree = fixture();
+        let query = MenuRequest {
+            token: Some(2),
+            version: Some(1),
+            id: Some("0".into()),
+            title: Some("File".into()),
+        };
+        let reply = tree.reply(1, &query, false);
+        assert!(reply["items"].is_array());
+        assert!(reply.get("more").is_none());
+        assert!(tree.reply(2, &query, false).get("items").is_none());
+        tree.nodes[0].more = 823;
+        assert_eq!(tree.reply(1, &query, false)["more"], 823);
+    }
+    #[test]
+    fn menu_children_refresh_without_invalidating_version() {
+        let mut tree = fixture();
+        let mut next = tree.clone();
+        next.nodes[0].children[0].checked = true;
+        next.nodes[0].children[0].enabled = false;
+        next.nodes[0].children.push(node("0.1", "Save"));
+        assert!(!tree.refresh(next, Some("0.0")));
+        assert!(tree.nodes[0].children[0].checked);
+        assert!(!tree.nodes[0].children[0].enabled);
+        let mut next = tree.clone();
+        next.nodes[0].children[0].title = "New item".into();
+        assert!(tree.refresh(next, Some("0.0")));
+    }
+    #[test]
+    fn menu_top_signature_and_requested_ancestors_invalidate() {
+        let mut tree = fixture();
+        let mut next = tree.clone();
+        next.nodes[0].enabled = false;
+        assert!(tree.refresh(next, None));
+        let mut tree = fixture();
+        let mut next = tree.clone();
+        next.window = 2;
+        assert!(tree.refresh(next, None));
+        let mut tree = fixture();
+        let mut submenu = node("0.0", "Recent");
+        submenu.submenu = true;
+        submenu.children.push(node("0.0.0", "Document"));
+        tree.nodes[0].children = vec![submenu];
+        let mut next = tree.clone();
+        next.nodes[0].children[0].title = "Other".into();
+        assert!(tree.refresh(next, Some("0.0.0")));
+    }
+    #[test]
+    fn clipboard_permanent_rejection_consumes_sequence_once() {
+        let mut read = ClipboardReadProgress {
+            sequence: 11,
+            attempts: 0,
+        };
+        assert!(read.complete(12, false));
+        assert_eq!(read.sequence, 12);
+        assert_eq!(read.attempts, 0);
+    }
+    #[test]
+    fn clipboard_lock_retry_budget_advances_sequence() {
+        let mut read = ClipboardReadProgress {
+            sequence: 11,
+            attempts: 0,
+        };
+        for _ in 0..4 {
+            assert!(!read.complete(12, true));
+            assert_eq!(read.sequence, 11);
+        }
+        assert!(read.complete(12, true));
+        assert_eq!(read.sequence, 12);
+    }
+    #[test]
+    fn clipboard_text_paste_keeps_negotiated_image_capability() {
+        let mut sub = ClipboardSubscription::default();
+        let now = Instant::now();
+        sub.receive(
+            &Clipboard {
+                accepts: Some(2),
+                ..Default::default()
+            },
+            now,
+        )
+        .unwrap();
+        sub.receive(
+            &Clipboard {
+                text: Some("paste".into()),
+                ..Default::default()
+            },
+            now,
+        )
+        .unwrap();
+        assert!(sub.images);
+        sub.receive(
+            &Clipboard {
+                accepts: Some(1),
+                ..Default::default()
+            },
+            now,
+        )
+        .unwrap();
+        assert!(!sub.images);
+    }
+    #[test]
+    fn monitor_removal_clamps_before_cycling() {
+        assert_eq!(next_display_index(2, 2), 0);
+        assert_eq!(next_display_index(0, 2), 1);
+        assert_eq!(next_display_index(8, 0), 0);
+    }
+    #[test]
+    fn ipv6_pairing_addresses_use_brackets() {
+        assert_eq!(address_literal("fd7a:115c:a1e0::1"), "[fd7a:115c:a1e0::1]");
+        assert_eq!(address_literal("100.101.102.103"), "100.101.102.103");
+        let window = crate::pairing::PairingWindow::new(&[0; 32]);
+        assert!(
+            window
+                .link(&[0; 32], "host", &["::1".into()])
+                .contains("&a=%5B::1%5D")
+        );
+    }
+}
+
+/// Text focus as sent (kind 64): `field` and `caret` as [x, y, w, h] fractions of the picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Focus {
+    pub editable: bool,
+    pub secure: bool,
+    pub field: Option<[f64; 4]>,
+    pub caret: Option<[f64; 4]>,
+}
+
+impl Focus {
+    /// The wire JSON: no frame keys when there are none, as a host without frames sends.
+    pub fn json(&self) -> serde_json::Value {
+        let mut v = serde_json::json!({"editable": self.editable, "secure": self.editable && self.secure});
+        let frame = |f: [f64; 4]| serde_json::json!({"x": f[0], "y": f[1], "w": f[2], "h": f[3]});
+        if self.editable {
+            if let Some(f) = self.field { v["field"] = frame(f); }
+            if let Some(f) = self.caret { v["caret"] = frame(f); }
+        }
+        v
+    }
+}
+
+/// `rect` (screen pixels, left/top/right/bottom) as fractions of `picture`, rounded to a thousandth so
+/// sub-pixel jitter is no change; None when either is empty or the rect is off the picture.
+pub fn picture_frame(rect: (i32, i32, i32, i32), picture: (i32, i32, i32, i32)) -> Option<[f64; 4]> {
+    let (pw, ph) = ((picture.2 - picture.0) as f64, (picture.3 - picture.1) as f64);
+    let (w, h) = ((rect.2 - rect.0) as f64, (rect.3 - rect.1) as f64);
+    if pw <= 0.0 || ph <= 0.0 || w < 0.0 || h <= 0.0 {
+        return None;
+    }
+    if rect.0 >= picture.2 || rect.2 < picture.0 || rect.1 >= picture.3 || rect.3 <= picture.1 {
+        return None;
+    }
+    let r = |v: f64| (v * 1000.0).round() / 1000.0;
+    Some([
+        r((rect.0 - picture.0) as f64 / pw),
+        r((rect.1 - picture.1) as f64 / ph),
+        r(w / pw),
+        r(h / ph),
+    ])
+}
+
+pub fn uia_text_focus(
+    is_edit: bool,
+    is_document: bool,
+    read_only: Option<bool>,
+    text_edit: bool,
+    password: bool,
+) -> (bool, bool) {
+    let editable = read_only != Some(true)
+        && (is_edit || password || (is_document && (read_only == Some(false) || text_edit)));
+    (editable, editable && password)
+}
+#[cfg(test)]
+mod frame_tests {
+    use super::{Focus, picture_frame};
+    #[test]
+    fn frames_are_fractions_of_the_picture_and_absent_off_it() {
+        let p = (100, 50, 1100, 550);
+        assert_eq!(picture_frame((600, 300, 800, 350), p), Some([0.5, 0.5, 0.2, 0.1]));
+        assert_eq!(picture_frame((0, 0, 50, 20), p), None);
+        assert_eq!(picture_frame((600, 600, 650, 620), p), None);
+        assert_eq!(picture_frame((600, 300, 600, 318), p).map(|f| f[2]), Some(0.0));
+        assert_eq!(picture_frame((600, 300, 610, 300), p), None);
+        assert_eq!(picture_frame((600, 300, 610, 310), (0, 0, 0, 0)), None);
+        assert_eq!(picture_frame((101, 50, 102, 51), (0, 0, 3000, 3000)).unwrap()[0], 0.034);
+    }
+    #[test]
+    fn json_carries_frames_only_when_editable_and_present() {
+        let bare = Focus { editable: true, ..Default::default() }.json();
+        assert!(bare.get("field").is_none() && bare.get("caret").is_none());
+        let f = Some([0.5, 0.5, 0.2, 0.1]);
+        let framed = Focus { editable: true, secure: false, field: f, caret: f }.json();
+        assert_eq!(framed["field"]["y"], 0.5);
+        assert_eq!(framed["caret"]["h"], 0.1);
+        let off = Focus { editable: false, secure: true, field: f, caret: f }.json();
+        assert!(off.get("field").is_none() && off["secure"] == false);
+    }
+}
+#[cfg(test)]
+mod focus_tests {
+    use super::uia_text_focus as focus;
+    #[test]
+    fn authoritative_uia_respects_readonly_passwords_and_noneditable_controls() {
+        assert_eq!(focus(true, false, Some(true), false, true), (false, false));
+        assert_eq!(focus(false, false, None, false, false), (false, false));
+        assert_eq!(focus(false, true, None, false, false), (false, false));
+        assert_eq!(focus(false, true, Some(false), false, false), (true, false));
+        assert_eq!(focus(true, false, None, false, true), (true, true));
+    }
+}

@@ -1,7 +1,8 @@
 1 24 "app.manifest"
-1 ICON "assets/sill.ico"
-2 ICON "assets/sill-streaming.ico"
-3 ICON "assets/sill-attention.ico"
+1 ICON "assets/palmdesk.ico"
+2 ICON "assets/palmdesk-streaming.ico"
+3 ICON "assets/palmdesk-attention.ico"
+4 ICON "assets/palmdesk-tray.ico"
 
 1 VERSIONINFO
  FILEVERSION 0,1,0,0

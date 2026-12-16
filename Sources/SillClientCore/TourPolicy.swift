@@ -284,8 +284,6 @@ import CoreGraphics
     public var trackpadMode: Bool? = false
     /// This device's Hold to Lock Modifiers (ModifierLock, #268): off unless turned on.
     public var holdToLock = false
-    /// Settings offers the App Icon group here (AppIconChoice.offered).
-    public var appIcon = true
     /// The Mac's Open Apps on the Virtual Desktop (`StreamSettings.virtualDesktopApps`, on unless turned off): nil for
     /// a Mac without it.
     public var virtualDesktopApps: Bool? = nil
@@ -305,7 +303,6 @@ import CoreGraphics
         rotateOnMac: Bool = false,
         trackpadMode: Bool? = false,
         holdToLock: Bool = false,
-        appIcon: Bool = true,
         virtualDesktopApps: Bool? = nil,
         files: Bool = false
     ) {
@@ -321,7 +318,6 @@ import CoreGraphics
         self.rotateOnMac = rotateOnMac
         self.trackpadMode = trackpadMode
         self.holdToLock = holdToLock
-        self.appIcon = appIcon
         self.virtualDesktopApps = virtualDesktopApps
         self.files = files
     }
@@ -876,13 +872,11 @@ import CoreGraphics
 
     /// What's New in Sill 0.7: five rows at most, a release replaces them all (tour-pass, 2026-12-08; Noah the same
     /// day: the row for the Virtual Desktop's 5 or 30 seconds out, so the card fits the open Duo held upright). In this order: the Virtual Desktop (#408, #395) with its apps (#452);
-    /// this device's Touch Mode (#178), Hold to Lock Modifiers (#268) and App Icon
-    /// (#390); then, where those leave room (VoiceOver, an older Mac, no icons), set B's Start Recording (#284) and
+    /// this device's Touch Mode (#178), Hold to Lock Modifiers (#268); then, where those leave room, Start Recording (#284) and
     /// Send Files and Send Photos (#391); last, darkening the Mac's screen (#400). Each row names its feature as the
     /// screen does and says where its switch is: "in Settings" for this device's pane, Sill on ‹Mac› and its Settings
     /// tab for a Mac's own. A row about what this device or this Mac cannot use is left out: Touch Mode under
-    /// VoiceOver (the picture is no accessibility element) and where it is not offered, App Icon where iOS cannot
-    /// change it, the Mac's own rows for a Mac without the Virtual Desktop's setting (a Sill for Mac before 0.7, which
+    /// VoiceOver (the picture is no accessibility element) and where it is not offered, the Mac's own rows for a Mac without the Virtual Desktop's setting (a Sill for Mac before 0.7, which
     /// the Virtual Desktop's row tells to update), Send Files where this session cannot send. 0.7's earlier rows went
     /// to the basics (Hold, Then Drag on the picture's card, Arrow Keys on an iPhone's keys card) or to their own
     /// footnotes in Settings (Hide Thumbnails While Typing; Sill for Mac with no screen, and its lock when the last
@@ -927,10 +921,6 @@ import CoreGraphics
             rows.append(row("lock.fill", [strong(holdToLockTitle), plain(" is on: \(capsSpoken) can lock with their \(holdToLockAction) action.")]))
         case (false, true):
             rows.append(row("lock.fill", [strong(holdToLockTitle), plain(", in Settings, lets \(capsSpoken) lock until released.")]))
-        }
-        // App Icon (#390): where iOS can change it.
-        if f.appIcon {
-            rows.append(row("app.badge", [strong("App Icon"), plain(", in Settings, changes Palmdesk’s icon on this \(device).")]))
         }
         // Darkening the Mac's screen (#400): Sill for Mac's Settings › Devices. Last; set B's rows go before it.
         let darken = newMac

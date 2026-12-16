@@ -514,8 +514,7 @@ main() {
     zip=".build/$stem.zip"
     dmg=".build/$stem.dmg"
     check_signature "$app"
-    # make-app.sh only warns when Quick Look or actool can't make the icon (a build machine without
-    # them, such as a CI runner, would still build); a release must not ship the generic icon.
+    # Require both outputs from actool before signing the release.
     [ -f "$app/Contents/Resources/Assets.car" ] && [ -f "$app/Contents/Resources/AppIcon.icns" ] \
         || fail "$app has no icon (Assets.car and AppIcon.icns): make-app.sh's warning above says why"
     say "Palmdesk $version ($build) for $(lipo -archs "$app/Contents/MacOS/Palmdesk")."

@@ -44,8 +44,7 @@ import StreamProtocol
 /// and whose gesture rows, as accessibility actions, do their gestures
 /// (`client.sendGesture`), since VoiceOver keeps three fingers for itself; on an iPhone, Keys (Arrow Keys,
 /// `PhoneKeyRow.arrowKeysKey`, #287); on an iPad, Apple Pencil's switches, `PencilSettings`: Pencil Pressure and
-/// Tilt and, while it is on, the three under it; then Take the Tour, App Icon (the Home
-/// Screen icon, AppIconPicker), and last this app's version, "Sill 0.6.2 (1400)" (VersionLine).
+/// Tilt and, while it is on, the three under it; then Take the Tour and this app's version, "Sill 0.6.2 (1400)" (VersionLine).
 struct HostSettingsPanel: View {
     @ObservedObject var client: StreamClient
     /// Done, Esc or ⌘., and the VoiceOver escape gesture.
@@ -209,8 +208,6 @@ struct HostSettingsPanel: View {
     /// Lock Modifiers and its footnote (#268; every device's).
     /// `fullscreen`, to Full Screen's row and its footnote (docs/full-screen-plan.md).
     /// `vdesk`, to the Virtual Desktop's switch and its footnotes (phase 2b of docs/virtual-desktop-plan.md).
-    /// `appicon`, to the App Icon group's title, so a photo shows its categories, and on a tall screen its
-    /// footnote and the version under it (docs/app-icons-plan.md).
     /// `pencil`, to the iPad's Pencil Pressure and Tilt row and the rows under it.
     /// `files`, to the Files rows (Send Files, Send Photos; docs/files-plan.md §9) and their footnote.
     private static var startsAt: String? {
@@ -233,7 +230,6 @@ struct HostSettingsPanel: View {
         case "fullscreen"?: return fullScreenRowID
         case "vdesk"?: return virtualDesktopID
         case "keys"?: return keysGroupID
-        case "appicon"?: return appIconID
         case "recording"?: return recordingRowsID
         case "pencil"?: return pencilRowID
         case "files"?: return filesRowsID
@@ -262,7 +258,6 @@ struct HostSettingsPanel: View {
     private static let virtualDesktopID = "virtualDesktop"
     private static let recordingRowsID = "recording"
     private static let hideThumbnailsRowID = "hideThumbnails"
-    private static let appIconID = "appIcon"
     private static let filesRowsID = "files"
     /// `UIAccessibility.isVoiceOverRunning`; DEBUG `-SillVoiceOver 1` says it is, for the harness's
     /// photos of the group's VoiceOver footnote.
@@ -799,26 +794,7 @@ struct HostSettingsPanel: View {
             // Both are this device's own: its gestures, its Pencil (an iPad's) and its keys, then the tour.
             thisDevice
             tour
-            appIcon
             versionLine
-        }
-    }
-
-    /// Sill's Home Screen icon, chosen here beside the version (Noah, 2026-11-18; docs/app-icons-plan.md): the
-    /// group's title, the categories of icons (AppIconPicker), and under them what the choice changes and the way
-    /// back (AppIconChoice). Only where iOS can change the icon.
-    @ViewBuilder private var appIcon: some View {
-        if AppIconPicker.offered {
-            Text(AppIconChoice.Copy.title)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Palette.muted)
-                .padding(.horizontal, 14)
-                .padding(.top, 6)
-                .padding(.bottom, 6)
-                .accessibilityAddTraits(.isHeader)
-                .id(Self.appIconID)
-            Rows { AppIconPicker() }
-            Footnote(text: AppIconChoice.Copy.footnote(device: device))
         }
     }
 

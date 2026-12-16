@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="340" y1="0" x2="685" y2="1024"><stop offset="0.0" stop-color="#FF8030" stop-opacity="1"/><stop offset="0.33333" stop-color="#FF480C" stop-opacity="1"/><stop offset="0.66667" stop-color="#F02309" stop-opacity="1"/><stop offset="1.0" stop-color="#D91122" stop-opacity="1"/></linearGradient>
+<radialGradient id="g1" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="690"><stop offset="0.0" stop-color="#FFDB59" stop-opacity=".85"/><stop offset="0.5" stop-color="#FFAC28" stop-opacity=".4"/><stop offset="1.0" stop-color="#FFA22C" stop-opacity="0"/></radialGradient>
+<radialGradient id="g2" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="590"><stop offset="0.0" stop-color="#FF810E" stop-opacity=".9"/><stop offset="1.0" stop-color="#FF7400" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="0" y="0" width="1024" height="1024" rx="0" fill="url(#g0)" opacity="1"/>
+<g transform="translate(280 185) scale(1 0.85507)">
+<circle cx="0" cy="0" r="690" fill="url(#g1)" opacity="1"/>
+</g>
+<g transform="translate(1024 794) scale(1 1.01695)">
+<circle cx="0" cy="0" r="590" fill="url(#g2)" opacity="1"/>
+</g>
+</svg>

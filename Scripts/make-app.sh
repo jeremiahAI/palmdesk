@@ -122,41 +122,17 @@ if [ "${SILL_RELEASE_NIGHTLY:-}" = 1 ]; then
 fi
 printf 'APPL????' > "$stage/Contents/PkgInfo"
 
-# The icon. Packaging/AppIcon.icon, the Icon Composer document both apps use (design/AppIcon.svg's
-# iMac and iPad in layers, so the system draws them in Liquid Glass; design/README.md), goes to
-# actool, the compiler Xcode uses, which turns it into Assets.car (macOS 26+ masks and lights it)
-# plus an AppIcon.icns masked for macOS 14–15; a legacy .icns alone shows shrunk inside a grey tile
-# (seen on macOS 27). Sill for Mac keeps this one icon: the iOS app's alternate icons
-# (Packaging/AppIconCommunity.icon) are not compiled here. Without that document, Quick Look renders
-# design/AppIcon.svg, the flat original, as the one layer of a generated one. Cached in .build/icon
-# until the SVG, that document or this script changes.
-icon_out="$PWD/.build/icon"   # absolute: actool resolves relative paths in its helper's directory, not ours
-if [ ! -f "$icon_out/compiled/Assets.car" ] || [ design/AppIcon.svg -nt "$icon_out/compiled/Assets.car" ] \
+# Compile the shared Press icon for the Mac app and its legacy AppIcon.icns.
+doc="$PWD/Packaging/AppIcon.icon"
+icon_out="$PWD/.build/icon"
+if [ ! -f "$icon_out/compiled/Assets.car" ] || [ ! -f "$icon_out/compiled/AppIcon.icns" ] \
    || [ "$0" -nt "$icon_out/compiled/Assets.car" ] \
-   || { [ -d Packaging/AppIcon.icon ] && [ -n "$(find Packaging/AppIcon.icon -newer "$icon_out/compiled/Assets.car" 2>/dev/null)" ]; }; then
-    rm -rf "$icon_out"; mkdir -p "$icon_out/compiled"
-    if [ -d Packaging/AppIcon.icon ]; then
-        doc="$PWD/Packaging/AppIcon.icon"
-    else
-        doc="$icon_out/AppIcon.icon"
-        mkdir -p "$doc/Assets"
-        qlmanage -t -s 1024 -o "$icon_out" "$PWD/design/AppIcon.svg" >/dev/null 2>&1 || true
-        mv "$icon_out/AppIcon.svg.png" "$doc/Assets/Sill.png" 2>/dev/null || true
-        cat > "$doc/icon.json" <<'JSON'
-{
-  "fill" : { "solid" : "srgb:0.00000,0.00000,0.00000,1.00000" },
-  "groups" : [ { "layers" : [ { "image-name" : "Sill.png", "name" : "Sill" } ] } ],
-  "supported-platforms" : { "squares" : [ "macOS" ] }
-}
-JSON
-    fi
-    if [ -f "$doc/icon.json" ] && { [ "$doc" = "$PWD/Packaging/AppIcon.icon" ] || [ -f "$doc/Assets/Sill.png" ]; }; then
-        xcrun actool --compile "$icon_out/compiled" --platform macosx --minimum-deployment-target 14.0 \
-            --app-icon AppIcon --output-partial-info-plist "$icon_out/partial.plist" "$doc" >/dev/null \
-            || echo "warning: actool could not compile the icon; Palmdesk.app gets the generic icon" >&2
-    else
-        echo "warning: Quick Look did not render design/AppIcon.svg; Palmdesk.app gets the generic icon" >&2
-    fi
+   || [ -n "$(find "$doc" -newer "$icon_out/compiled/Assets.car")" ]; then
+    rm -rf "$icon_out"
+    mkdir -p "$icon_out/compiled"
+    xcrun actool --compile "$icon_out/compiled" --platform macosx --minimum-deployment-target 14.0 \
+        --app-icon AppIcon --output-partial-info-plist "$icon_out/partial.plist" "$doc" >/dev/null \
+        || echo "warning: actool could not compile the icon; Palmdesk.app gets the generic icon" >&2
 fi
 cp "$icon_out"/compiled/* "$stage/Contents/Resources/" 2>/dev/null || true
 

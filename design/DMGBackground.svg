@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The Sill.dmg window's background, 660 x 400 points (Scripts/make-dmg.sh renders it at 1x and 2x).
      The two icons sit on it where the .DS_Store puts them: Sill.app centred at (170, 180),
-     Applications at (490, 180), 128 points each, their names below. The arrow's greys are the app
-     icon's (AppIcon.svg), its space grey glass. Keep every edge white (#ffffff, make-dmg.sh's
+     Applications at (490, 180), 128 points each, their names below.
+     Keep every edge white (#ffffff, make-dmg.sh's
      backgroundColor and Finder's own fill in Light Mode): the window is sized for macOS 27's 32-point
      title bar, so under macOS 14's and 15's 28-point one it shows 4 points of white below the picture,
      and a window someone makes larger shows white beyond it. -->

@@ -12,7 +12,7 @@ LAYOUT = os.path.join(WT, "Sources/SillClientCore/PhonePortraitLayout.swift")
 # Every file the check compiles but main.swift (run.sh's line).
 SOURCES = [F, LAYOUT] + [os.path.join(WT, p) for p in [
     "Sources/SillClientCore/DuoPosture.swift", "Sources/SillClientCore/TouchHold.swift", "Sources/SillClientCore/PhoneKeyRow.swift", "iOSClient/PhoneKeyboardLift.swift",
-    "Sources/SillClientCore/FullScreenPolicy.swift", "Sources/SillClientCore/PointerPresence.swift", "iOSClient/AppIconChoice.swift",
+    "Sources/SillClientCore/FullScreenPolicy.swift", "Sources/SillClientCore/PointerPresence.swift",
     "Sources/StreamProtocol/VirtualDesktopWords.swift"]]
 MUTANTS = [
     # When it shows by itself.
@@ -193,8 +193,6 @@ MUTANTS = [
     ("Hold to Lock on unless set", "    var holdToLock = false\n", "    var holdToLock = true\n"),
     ("Hold to Lock's caps read as cmd under VoiceOver", 'capsSpoken = "Command, Option, Control or Shift"', 'capsSpoken = "cmd, opt, ctrl or shift"'),
     ("Hold to Lock not by its switch's name", 'static let holdToLockTitle = "Hold to Lock Modifiers"', 'static let holdToLockTitle = "Hold to Lock"'),
-    ("App Icon where it is not offered", "        if f.appIcon {\n", "        if true {\n"),
-    ("App Icon not by its group's name", "strong(AppIconChoice.Copy.title)", 'strong("Icon")'),
     ("darkening never named", "        let darken = newMac\n", "        let darken = false\n"),
     ("darkening's room given to set B", "var room = 6 - rows.count - (darken == nil ? 0 : 1)", "var room = 6 - rows.count"),
     ("Start Recording never", '        if room > 0 {\n            rows.append(row("record.circle"', '        if false {\n            rows.append(row("record.circle"'),

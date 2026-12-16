@@ -6,7 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-/** Sill's look: dark, quiet, the app icon's blue as the accent (design/AppIcon.svg's #9bb7ff). */
+/** Palmdesk's dark theme with a blue accent. */
 object SillColors {
     val accent = Color(0xFF8FAEFF)
     val background = Color(0xFF000000)

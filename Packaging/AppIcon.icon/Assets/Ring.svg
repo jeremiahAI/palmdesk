@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<radialGradient id="g3" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="341"><stop offset="0.0" stop-color="#8D0806" stop-opacity=".95"/><stop offset=".62" stop-color="#990D05" stop-opacity=".79"/><stop offset=".81" stop-color="#C71606" stop-opacity=".28"/><stop offset="1.0" stop-color="#C71606" stop-opacity="0"/></radialGradient>
+<linearGradient id="g4" gradientUnits="userSpaceOnUse" x1="220" y1="127" x2="495" y2="589"><stop offset="0.0" stop-color="#FFFBCA" stop-opacity="1"/><stop offset="0.33333" stop-color="#FFB748" stop-opacity="1"/><stop offset="0.66667" stop-color="#FF5320" stop-opacity="1"/><stop offset="1.0" stop-color="#FFAD51" stop-opacity="1"/></linearGradient>
+<linearGradient id="g5" gradientUnits="userSpaceOnUse" x1="238" y1="133" x2="530" y2="570"><stop offset="0.0" stop-color="#FFCD57" stop-opacity="1"/><stop offset="0.33333" stop-color="#FF8823" stop-opacity="1"/><stop offset="0.66667" stop-color="#FF4314" stop-opacity="1"/><stop offset="1.0" stop-color="#FFA850" stop-opacity="1"/></linearGradient>
+<radialGradient id="g6" gradientUnits="userSpaceOnUse" cx="450" cy="460" r="320"><stop offset="0.0" stop-color="#FFDF8D" stop-opacity="1"/><stop offset="0.33333" stop-color="#FF8D15" stop-opacity="1"/><stop offset="0.66667" stop-color="#FA3404" stop-opacity="1"/><stop offset="1.0" stop-color="#AF1306" stop-opacity="1"/></radialGradient>
+<linearGradient id="g7" gradientUnits="userSpaceOnUse" x1="210" y1="163" x2="460" y2="545"><stop offset="0.0" stop-color="#FFFCBE" stop-opacity=".12"/><stop offset="0.5" stop-color="#FFFFBB" stop-opacity=".09"/><stop offset="1.0" stop-color="#FFE48A" stop-opacity=".96"/></linearGradient>
+<radialGradient id="g8" gradientUnits="userSpaceOnUse" cx="387" cy="362" r="241"><stop offset="0.0" stop-color="#FFF5BA" stop-opacity="0"/><stop offset=".80" stop-color="#FFCD64" stop-opacity="0"/><stop offset=".87" stop-color="#FF9400" stop-opacity=".3"/><stop offset=".93" stop-color="#FFF88B" stop-opacity=".3"/><stop offset=".98" stop-color="#FF540A" stop-opacity=".2"/><stop offset="1.0" stop-color="#FFFDDD" stop-opacity=".34"/></radialGradient>
+<linearGradient id="g9" gradientUnits="userSpaceOnUse" x1="181" y1="156" x2="593" y2="568"><stop offset="0.0" stop-color="#FFFFFF" stop-opacity="1"/><stop offset=".27" stop-color="#FFFFFF" stop-opacity=".9"/><stop offset=".53" stop-color="#FFFFFF" stop-opacity=".05"/><stop offset=".86" stop-color="#FFFFFF" stop-opacity=".5"/><stop offset="1.0" stop-color="#FFFFFF" stop-opacity=".15"/></linearGradient>
+<radialGradient id="g10" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="56"><stop offset="0.0" stop-color="#FFF7BE" stop-opacity=".79"/><stop offset="0.5" stop-color="#FFEF92" stop-opacity=".16"/><stop offset="1.0" stop-color="#FFF3CF" stop-opacity="0"/></radialGradient>
+<radialGradient id="g11" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="188"><stop offset="0.0" stop-color="#FFFFDF" stop-opacity=".94"/><stop offset="0.5" stop-color="#FFCF63" stop-opacity=".44"/><stop offset="1.0" stop-color="#FFA831" stop-opacity="0"/></radialGradient>
+</defs>
+<g transform="translate(412 405) scale(1 1.0)">
+<circle cx="0" cy="0" r="341" fill="url(#g3)" opacity="1"/>
+</g>
+<circle cx="387" cy="362" r="241" fill="url(#g4)" opacity="1"/>
+<circle cx="387" cy="362" r="235" fill="url(#g5)" opacity="1"/>
+<circle cx="387" cy="362" r="210" fill="url(#g6)" opacity="1"/>
+<circle cx="387" cy="362" r="205" fill="none" stroke="url(#g7)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<circle cx="387" cy="362" r="241" fill="url(#g8)" opacity="1"/>
+<circle cx="387" cy="362" r="241" fill="none" stroke="url(#g9)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<g transform="translate(239 181) scale(1 0.83929)">
+<circle cx="0" cy="0" r="56" fill="url(#g10)" opacity="1"/>
+</g>
+<g transform="translate(387 359) scale(1 1.0)">
+<circle cx="0" cy="0" r="188" fill="url(#g11)" opacity="1"/>
+</g>
+</svg>

@@ -95,7 +95,7 @@ impl TrayState {
     /// Icon resource id in app.rc.
     fn resource(self) -> u16 {
         match self {
-            Self::Idle => 1,
+            Self::Idle => 4,
             Self::Streaming => 2,
             Self::Attention => 3,
         }

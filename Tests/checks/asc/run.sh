@@ -329,7 +329,7 @@ start
 run long whats-new "${common[@]}" --api-base "$base" --version 0.6.0 --build 983 --whats-new "$work/long.txt" --poll-seconds 0 --wait-minutes 0.3
 check "long exit 0" status_is long 0
 check "long: a warning" has long "What to Test was"
-check "long: what was sent fits and ends with the link" log "[len(e['body']['data']['attributes']['whatsNew'].encode('utf-16-le')) // 2 <= 4000 and e['body']['data']['attributes']['whatsNew'].endswith('… and more: https://github.com/Saffsanity/sill/releases/tag/nightly') for e in E if e['path'] == '/v1/betaBuildLocalizations' and e['method'] == 'POST'] == [True]"
+check "long: what was sent fits and ends with the link" log "[len(e['body']['data']['attributes']['whatsNew'].encode('utf-16-le')) // 2 <= 4000 and e['body']['data']['attributes']['whatsNew'].endswith('… and more: https://github.com/jeremiahAI/palmdesk/releases/tag/nightly') for e in E if e['path'] == '/v1/betaBuildLocalizations' and e['method'] == 'POST'] == [True]"
 stop
 
 # 18. Export compliance missing: exit 1, nothing given.

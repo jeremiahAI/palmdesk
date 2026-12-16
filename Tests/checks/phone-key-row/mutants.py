@@ -14,7 +14,7 @@ CONTENT = "var content: CGFloat { CGFloat(count) * capWidth + CGFloat(max(0, cou
 MUTANTS = [
     # K1 the switch.
     ("M1 Arrow Keys on by default", "static let arrowKeysDefault = false", "static let arrowKeysDefault = true"),
-    ("M2 the switch under another key", "static let arrowKeysKey = \"Sill.arrowKeys\"", "static let arrowKeysKey = \"Sill.arrowKey\""),
+    ("M2 the switch under another key", "static let arrowKeysKey = \"Palmdesk.arrowKeys\"", "static let arrowKeysKey = \"Palmdesk.arrowKey\""),
     ("M3 offered on an iPad", "static func offered(phoneArrangement: Bool) -> Bool { phoneArrangement }",
         "static func offered(phoneArrangement: Bool) -> Bool { true }"),
     # K2 the caps.

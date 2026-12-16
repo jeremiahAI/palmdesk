@@ -253,6 +253,6 @@ class HomeDiscovery(context: Context, private val onChange: (List<HomeMac>) -> U
 
     companion object {
         const val SERVICE_TYPE = "_sill._tcp"
-        private const val TAG = "SillHome"
+        private const val TAG = "PalmdeskHome"
     }
 }

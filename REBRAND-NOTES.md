@@ -113,17 +113,18 @@ directories use Palmdesk.
 - **Mac** uses `UpdatePolicy.palmdeskUpdateChecksEnabled = false` to block
   manual, scheduled and nightly checks, cached offers and installs. Settings
   links to [Palmdesk releases](https://github.com/jeremiahAI/palmdesk/releases).
-  The dormant feed points to the fork, but its trust policy needs a Palmdesk
-  Developer ID, notarization and signing keys before enabling it.
+  The feed points to the fork. Both update key lists are empty, and the pinned
+  signing policy uses `PALMDESKTEAM` pending a Palmdesk Developer ID.
 - **Windows** reads the fork’s GitHub releases and selects the highest stable
-  `windows-v*` version in the 30 most recent releases. Feed, initial download
-  and release-page URLs are restricted to the fork. GitHub’s release CDN
+  `windows-v*` version on the first page that contains one, searching up to
+  five pages of 30 releases. Feed, initial download and release-page URLs
+  are restricted to the fork. GitHub’s release CDN
   redirects and signed manifest verification remain in use. The compiled
   production release key list is currently empty, so a production install
   needs a Palmdesk release key before accepting signed downloads.
 - **iOS and Android** use the fork’s releases for viewer update links or
-  downloads. A device install or store export requires a Palmdesk provisioning
-  team. Palmdesk uses new installation identities and requires pairing again.
+  downloads. iOS release signing uses the Palmdesk provisioning team set in
+  `PALMDESK_TEAM_ID`. Palmdesk uses new installation identities and requires pairing again.
   The shared `sill://` scheme lets both clients scan existing pairing codes.
   The operating system chooses which client opens a tapped pairing link when
   both are installed.

@@ -1652,7 +1652,7 @@ struct ConnectScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens the App Store.")
+            .accessibilityHint("Opens Palmdesk releases on GitHub.")
         }
 
         // Every row of one Mac in its group, a row taken for it by its name too (ConnectionList.tileMac).

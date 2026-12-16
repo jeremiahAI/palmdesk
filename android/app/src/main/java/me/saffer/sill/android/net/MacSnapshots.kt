@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
  * thread). `versions` changes for a Mac whenever its picture does, for the screen to load it again.
  */
 object MacSnapshots {
-    private const val TAG = "SillTiles"
+    private const val TAG = "PalmdeskTiles"
     private const val JPEG_QUALITY = 72
 
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "sill-snapshots").apply { isDaemon = true } }

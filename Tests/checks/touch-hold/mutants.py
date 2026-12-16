@@ -37,7 +37,7 @@ MUTANTS = [
     ("R2 reset keeps the hold", "        start = nil\n        isDragging = false\n    }", "        isDragging = false\n    }"),
     # The switch, Hold, Then Drag (PR #292): on by default (Noah, 2026-11-20), a right click at once while off.
     ("G1 off by default", "static let defaultOn = true", "static let defaultOn = false"),
-    ("G2 another key", 'static let key = "Sill.holdThenDrag"', 'static let key = "Sill.holdDrag"'),
+    ("G2 another key", 'static let key = "Palmdesk.holdThenDrag"', 'static let key = "Palmdesk.holdDrag"'),
     ("G3 the switch ignored (always the drag)", "guard drags else { return [.rightClick(point)] }", "guard drags || true else { return [.rightClick(point)] }"),
     ("G4 off: no right click at the hold", "guard drags else { return [.rightClick(point)] }", "guard drags else { return [] }"),
     ("G5 off: the hold held (its lift right-clicks again, its moves drag)", "guard drags else { return [.rightClick(point)] }",

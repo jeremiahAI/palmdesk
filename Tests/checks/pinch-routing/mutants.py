@@ -33,8 +33,8 @@ MUTANTS = [
     # The switches.
     ("P10 Zoom on Mac by default", "static let zoomOnMacDefault = false", "static let zoomOnMacDefault = true"),
     ("P11 Rotate on Mac on by default", "static let rotateDefault = false", "static let rotateDefault = true"),
-    ("P12 Pinch's key another (the PR's key lost)", 'static let zoomOnMacKey = "Sill.pinchZoomsMac"', 'static let zoomOnMacKey = "Sill.zoomOnMac"'),
-    ("P13 Rotate's key another (-Sill.rotateOnMac 1 does nothing)", 'static let rotateKey = "Sill.rotateOnMac"', 'static let rotateKey = "Sill.rotate"'),
+    ("P12 Pinch's key another (the PR's key lost)", 'static let zoomOnMacKey = "Palmdesk.pinchZoomsMac"', 'static let zoomOnMacKey = "Palmdesk.zoomOnMac"'),
+    ("P13 Rotate's key another (-Palmdesk.rotateOnMac 1 does nothing)", 'static let rotateKey = "Palmdesk.rotateOnMac"', 'static let rotateKey = "Palmdesk.rotate"'),
     ("P14 the panel's switch ignored", "case let flag as Bool: return flag", "case let flag as Bool: return flag && standard"),
     ("P15 a launch argument's string read as YES alone", "case let text as String: return NSString(string: text).boolValue",
      'case let text as String: return text == "YES"'),

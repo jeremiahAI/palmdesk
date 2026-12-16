@@ -24,7 +24,7 @@ final class ViewerSyncTests: XCTestCase {
         XCTAssertTrue(SoundMuteStore(defaults: defaults).muted(host: "A"), "kept across launches")
         store.set(false, host: "A")
         XCTAssertFalse(store.muted(host: "A"))
-        XCTAssertNil(defaults.object(forKey: "Sill.soundMuted"), "never the phones' one global key")
+        XCTAssertNil(defaults.object(forKey: "Palmdesk.soundMuted"), "never the phones' one global key")
     }
 
     func testMuteGoesWithForgetAndFollowsANewKey() {

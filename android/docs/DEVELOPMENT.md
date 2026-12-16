@@ -95,7 +95,7 @@ mkdir -m 700 /tmp/sillhost
 SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_ORIGIN=vpn \
 SILL_TEST_REMOTE_DIR=/tmp/sillhost SILL_TEST_INPUT_LOG=1 .build/release/SillHost --synthetic --remote=47455
 adb reverse tcp:47455 tcp:47455
-adb shell am start -n me.saffer.sill.android/.MainActivity --es pairAddress 127.0.0.1:47455 --es pairCode <the code it printed>
+adb shell am start -n dev.palmdesk.android/me.saffer.sill.android.MainActivity --es pairAddress 127.0.0.1:47455 --es pairCode <the code it printed>
 ```
 
 DEBUG-only extras: `pairUrl` (a `sill://pair` link, no confirmation), `pairAddress` with `pairCode`,

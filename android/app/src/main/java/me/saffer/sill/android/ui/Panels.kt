@@ -299,7 +299,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                     Note("Lets devices reach ${client.macName} without a shared Wi‑Fi network, the way AirDrop does. While it’s on, streaming over Wi‑Fi can stutter.")
                     if (!canChange) Note("Only a paired device at home can change this.")
                 }
-                if (state?.persistent == false) Note("SillHost keeps these until it quits.")
+                if (state?.persistent == false) Note("The host keeps these until it quits.")
             }
             val word = deviceWord(androidx.compose.ui.platform.LocalContext.current)
             Group("This $word")

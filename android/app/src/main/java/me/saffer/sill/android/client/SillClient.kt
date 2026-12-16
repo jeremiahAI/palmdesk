@@ -377,7 +377,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         }
         prefs.groups = groups
         store.removeAll(retired.keys)
-        Log.i("SillSaved", "retired ${retired.size} saved record(s) of a Mac paired again under a new key")
+        Log.i("PalmdeskSaved", "retired ${retired.size} saved record(s) of a Mac paired again under a new key")
     }
 
     fun forget(mac: SavedMac) {

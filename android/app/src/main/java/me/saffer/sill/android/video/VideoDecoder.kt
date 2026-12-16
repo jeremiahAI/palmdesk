@@ -334,7 +334,7 @@ class VideoDecoder(private val events: Events) {
     }
 
     companion object {
-        private const val TAG = "SillVideo"
+        private const val TAG = "PalmdeskVideo"
 
         /** The best decoder that takes this size: hardware first, then software. */
         fun decoderFor(w: Int, h: Int): String? {

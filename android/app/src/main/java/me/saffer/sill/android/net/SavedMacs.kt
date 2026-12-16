@@ -117,7 +117,7 @@ class SavedMacs(context: Context) {
      */
     private fun save(list: List<SavedMac>) {
         val ok = prefs.edit().putString(KEY, JSONArray(list.map { it.toJson() }).toString()).commit()
-        if (!ok) android.util.Log.w("SillSaved", "the saved Macs could not be written")
+        if (!ok) android.util.Log.w("PalmdeskSaved", "the saved Macs could not be written")
     }
 
     companion object {

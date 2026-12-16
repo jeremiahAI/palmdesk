@@ -1184,20 +1184,21 @@ final class AppUpdater {
     /// The watcher's word that it put the old copy back (the token, then why).
     nonisolated static var restoredNote: URL { notes.appendingPathComponent("Update Now restored.txt") }
 
-    /// At launch: when another genuine Sill of this account is running (the one that launched this copy
-    /// after an update, which quits once this one has finished launching), this one starts nothing until it
-    /// has quit, at most `Policy.launchWait`, then quits itself. True when it waits (`start` comes later).
-    /// Only a process that satisfies Sill's requirement counts (review 3, N7: anything can claim the bundle
-    /// identifier). From applicationDidFinishLaunching; the Timer is a run-loop one (it may call NSApp.terminate).
-    /// Whether the other one has quit is the kernel's word (ProcessLife) as well as AppKit's: `isTerminated`
-    /// alone never changed in a Sill that had only just launched, so the first real update's new copy waited
-    /// the whole 30 s for a Sill that had quit after 0.2 s, and left (the rehearsal, 2026-11-15).
+    /// At launch, wait for the previous Palmdesk process to quit before starting.
+    /// Once Palmdesk has a Developer ID team, only a process satisfying the pinned requirement counts.
+    /// The timer checks both AppKit and the kernel because AppKit can lag behind process exit.
     static func waitForOtherSill(then start: @escaping @MainActor () -> Void) -> Bool {
         guard let id = Bundle.main.bundleIdentifier else { return false }
         let own = ProcessInfo.processInfo.processIdentifier
         let candidates = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { $0.processIdentifier != own && !$0.isTerminated }
-        let genuine = Set(UpdateInstaller.genuine(candidates.map(\.processIdentifier), requirement: Policy.Trust.release.signer))
-        let others = candidates.filter { genuine.contains($0.processIdentifier) }
+        let others: [NSRunningApplication]
+        if Policy.developerIDTeam == "PALMDESKTEAM" {
+            // Local builds can be ad hoc signed. The bundle ID is enough for this launch wait.
+            others = candidates
+        } else {
+            let genuine = Set(UpdateInstaller.genuine(candidates.map(\.processIdentifier), requirement: Policy.Trust.release.signer))
+            others = candidates.filter { genuine.contains($0.processIdentifier) }
+        }
         guard !others.isEmpty else { return false }
         let pids = others.map { String($0.processIdentifier) }.joined(separator: ", ")
         // Each as the kernel knows it now, its pid and when it started; none with that pid any more is gone already.

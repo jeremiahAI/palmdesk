@@ -54,11 +54,12 @@ enum UpdateInstallPolicy {
         case arrayContaining(key: String, value: String)
     }
 
-    /// Sill's own designated requirement as v0.6.1 carries it (`codesign -d -r-`), in the order
-    /// Security's language reads best: Apple's anchor, the Developer ID intermediate
-    /// (1.2.840.113635.100.6.2.6), a Developer ID Application leaf (1.2.840.113635.100.6.1.13), the
-    /// team, the identifier.
-    static let pinnedRequirement = "anchor apple generic and identifier \"me.saffer.sill.mac\" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"9B2KKVM937\""
+    static let bundleIdentifier = "dev.palmdesk.mac"
+    // Placeholder until Palmdesk has a Developer ID team.
+    static let developerIDTeam = "PALMDESKTEAM"
+
+    /// The Apple Developer ID requirement for a Palmdesk release.
+    static let pinnedRequirement = "anchor apple generic and identifier \"\(bundleIdentifier)\" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"\(developerIDTeam)\""
 
     // MARK: Endpoints
 
@@ -1233,11 +1234,11 @@ extension UpdateInstallPolicy.Trust {
     /// The only Trust Palmdesk.app uses.
     static let release = UpdateInstallPolicy.Trust(
         signer: UpdateInstallPolicy.pinnedRequirement, notarized: true, bundleName: "Palmdesk.app", executable: "Palmdesk",
-        identifier: "me.saffer.sill.mac", teamID: "9B2KKVM937", stapledTicket: true, hardenedRuntime: true,
+        identifier: UpdateInstallPolicy.bundleIdentifier, teamID: UpdateInstallPolicy.developerIDTeam, stapledTicket: true, hardenedRuntime: true,
         runningRequirement: true,
-        entitlements: [.string(key: "com.apple.application-identifier", value: "9B2KKVM937.me.saffer.sill.mac"),
-                       .string(key: "com.apple.developer.team-identifier", value: "9B2KKVM937"),
-                       .arrayContaining(key: "keychain-access-groups", value: "9B2KKVM937.me.saffer.sill.mac")],
+        entitlements: [.string(key: "com.apple.application-identifier", value: "\(UpdateInstallPolicy.developerIDTeam).\(UpdateInstallPolicy.bundleIdentifier)"),
+                       .string(key: "com.apple.developer.team-identifier", value: UpdateInstallPolicy.developerIDTeam),
+                       .arrayContaining(key: "keychain-access-groups", value: "\(UpdateInstallPolicy.developerIDTeam).\(UpdateInstallPolicy.bundleIdentifier)")],
         // A key in both lists is trusted for neither (plan §16.2: the nightly key is never the update key; the third
         // security pass's N10 a: the code refuses it, not only the check), and the tests' key, which anyone can make,
         // for nothing.

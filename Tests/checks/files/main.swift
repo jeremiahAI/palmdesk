@@ -70,7 +70,7 @@ eq(json(FileTransfer.accepted(transfer: 5)), #"{"accept":true,"op":"answer","tra
 eq(json(FileTransfer.refused(transfer: 5, reason: .locked)), #"{"accept":false,"op":"answer","reason":"locked","transfer":5}"#, "an answer's no")
 eq(json(FileTransfer.ack(transfer: 5, file: 7, offset: 65536)), #"{"file":7,"offset":65536,"op":"ack","transfer":5}"#, "an ack")
 eq(json(FileTransfer.end(transfer: 5, file: 7, sha256: "x")), #"{"file":7,"op":"end","sha256":"x","transfer":5}"#, "an end")
-eq(json(FileTransfer.done(transfer: 5, kept: ["a.pdf", "b"], place: "Downloads › Palmdesk")),
+eq(json(FileTransfer.done(transfer: 5, kept: ["a.pdf", "b"], place: "Downloads › Sill")),
    #"{"kept":["a.pdf","b"],"op":"done","place":"Downloads › Sill","transfer":5}"#, "a done")
 eq(json(FileTransfer.cancel(transfer: 5, reason: .stalled)), #"{"op":"cancel","reason":"stalled","transfer":5}"#, "a cancel")
 eq(json(FileTransfer.pick(transfer: 5)), #"{"op":"pick","transfer":5}"#, "a pick")

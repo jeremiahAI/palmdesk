@@ -18,7 +18,7 @@ import os
 ///   its own with a bound (LockPolicy.sessionBound), once at start whatever the others say (the first
 ///   reading needs every witness), then only to confirm an unlock the others say
 ///   (LockPolicy.readsSession): one that does not answer in time counts as locked until it does;
-/// - in Sill.app, loginwindow's notifications and NSWorkspace's session notifications
+/// - in Palmdesk.app, loginwindow's notifications and NSWorkspace's session notifications
 ///   (`watchNotifications`, registered `.deliverImmediately`, so none waits while Sill is not active),
 ///   whose handler (`note`) sets the reading itself, before any other work and with no WindowServer call.
 /// The CLI has the first three. LockPolicy.Reader makes the reading of them, and the moment it changes,
@@ -31,7 +31,7 @@ import os
 /// TEST ONLY, on a test host only (DoorPolicy.isTestHost; TestHooks says elsewhere that each is ignored):
 /// SILL_TEST_LOCKED=1 (this session's screen locked for the run), SILL_TEST_LOCKED_FILE=<path> (read at
 /// each look: 1 screen locked, 2 off console, anything else nothing), SILL_TEST_LOCK_NOTIFY=<name> (the
-/// screen's lock state from a notify name of the test's own, under me.saffer.sill.test.),
+/// screen's lock state from a notify name of the test's own, under dev.palmdesk.test.),
 /// SILL_TEST_LOCK_NOTE='<s> <name>[; …]' (notifications delivered to `note` on cue, nothing posted),
 /// SILL_TEST_LOCK_IGNORE_MAC=1 (this Mac's own witnesses read as unlocked and the session dictionary is
 /// never read, so the test's hooks alone decide: a live check runs while this Mac's screen is locked) and
@@ -56,8 +56,8 @@ package final class SessionLock: @unchecked Sendable {
         var started = false
     }
     private let state = OSAllocatedUnfairLock(initialState: Inner())
-    private let queue = DispatchQueue(label: "sill.lock", qos: .userInitiated)
-    private let sessionQueue = DispatchQueue(label: "sill.lock.session", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "dev.palmdesk.lock", qos: .userInitiated)
+    private let sessionQueue = DispatchQueue(label: "dev.palmdesk.lock.session", qos: .userInitiated)
 
     // On `queue`.
     private var store: SCDynamicStore?
@@ -67,7 +67,7 @@ package final class SessionLock: @unchecked Sendable {
     private var settleTimer: DispatchSourceTimer?
     private var settleAt: Double?
     private var hooks = Hooks()
-    /// Sill.app's observer of the notifications (main thread).
+    /// Palmdesk.app's observer of the notifications (main thread).
     private var observer: NoteObserver?
 
     /// TEST ONLY hooks, read once at `start` on a test host.
@@ -159,7 +159,7 @@ package final class SessionLock: @unchecked Sendable {
 
     private func registerConsole() {
         var context = SCDynamicStoreContext(version: 0, info: nil, retain: nil, release: nil, copyDescription: nil)
-        guard let store = SCDynamicStoreCreate(nil, "Sill" as CFString, { _, _, _ in
+        guard let store = SCDynamicStoreCreate(nil, "Palmdesk" as CFString, { _, _, _ in
             SessionLock.shared.look(cause: "the console's user")         // on `queue` (the store's queue)
         }, &context) else { return }
         let key = SCDynamicStoreKeyCreateConsoleUser(nil)
@@ -309,7 +309,7 @@ package final class SessionLock: @unchecked Sendable {
         queue.async { [weak self] in self?.look(cause: name) }
     }
 
-    /// Sill.app: loginwindow's lock, unlock and console notifications and NSWorkspace's session ones, each
+    /// Palmdesk.app: loginwindow's lock, unlock and console notifications and NSWorkspace's session ones, each
     /// delivered at once (`.deliverImmediately`), also while Sill is not active. Call once, on the main
     /// thread under the AppKit loop.
     package func watchNotifications() {
@@ -393,7 +393,7 @@ package final class SessionLock: @unchecked Sendable {
     }
 }
 
-/// Sill.app's observer of the lock notifications: each to SessionLock.note, on the thread that delivered it.
+/// Palmdesk.app's observer of the lock notifications: each to SessionLock.note, on the thread that delivered it.
 private final class NoteObserver: NSObject {
     @objc func received(_ n: Notification) { SessionLock.shared.note(n.name.rawValue) }
 }

@@ -71,10 +71,10 @@ MUTANTS = [
     ("AQ-D9 the keys' words swapped", H + "HostConfig.swift",
      '\\(darkenKeysLock ? "locks" : "passes") → \\(new.darkenKeysLock ? "locks" : "passes")',
      '\\(darkenKeysLock ? "passes" : "locks") → \\(new.darkenKeysLock ? "passes" : "locks")'),
-    # A Mac with no screen's display (PR #200), the Mac's alone: on in both (Noah on #61), its switch in Sill.app and the CLI.
+    # A Mac with no screen's display (PR #200), the Mac's alone: on in both (Noah on #61), its switch in Palmdesk.app and the CLI.
     ("AQ-H1 standard makes no display for a Mac with no screen", H + "HostConfig.swift", "headlessDisplay: true, virtualDesktop: false,\n",
      "headlessDisplay: false, virtualDesktop: false,\n"),
-    ("AQ-H2 Sill.app's display for a Mac with no screen off", H + "HostConfig.swift", "        c.sendAudio = true\n",
+    ("AQ-H2 Palmdesk.app's display for a Mac with no screen off", H + "HostConfig.swift", "        c.sendAudio = true\n",
      "        c.sendAudio = true\n        c.headlessDisplay = false\n"),
     ("AQ-H3 its change unnamed", H + "HostConfig.swift",
      '        if headlessDisplay != new.headlessDisplay { parts.append("headless display \\(onOff(headlessDisplay)) → \\(onOff(new.headlessDisplay))") }\n', ""),
@@ -153,14 +153,14 @@ MUTANTS = [
     ("AQ25 a device's Send Audio laid over nothing", H + "DeviceSettings.swift", "        if let v = change.sendAudio { c.sendAudio = v }\n", ""),
     ("AQ26 a device's Send Audio dropped away from home", H + "DeviceSettings.swift", "        rest.captureScale = nil\n",
      "        rest.captureScale = nil\n        rest.sendAudio = nil\n"),
-    # Sill.app's defaults: the CLI's with the virtual display on (Noah, 2026-10-27).
-    ("AQ27 Sill.app's virtual display off (the default before 2026-10-27)", H + "HostConfig.swift",
+    # Palmdesk.app's defaults: the CLI's with the virtual display on (Noah, 2026-10-27).
+    ("AQ27 Palmdesk.app's virtual display off (the default before 2026-10-27)", H + "HostConfig.swift",
      "        c.virtualDisplay = true\n", "        c.virtualDisplay = false\n"),
     ("AQ28 the CLI's virtual display on by default", H + "HostConfig.swift",
      "prioritizeSpeed: false, virtualDisplay: false, directWireless: false,", "prioritizeSpeed: false, virtualDisplay: true, directWireless: false,"),
-    ("AQ29 Sill.app's defaults another knob off the CLI's too", H + "HostConfig.swift",
+    ("AQ29 Palmdesk.app's defaults another knob off the CLI's too", H + "HostConfig.swift",
      "        c.virtualDisplay = true\n", "        c.virtualDisplay = true\n        c.directWireless = true\n"),
-    ("AQ30 Sill.app's Send Audio off (the default before 2026-10-27)", H + "HostConfig.swift",
+    ("AQ30 Palmdesk.app's Send Audio off (the default before 2026-10-27)", H + "HostConfig.swift",
      "        c.sendAudio = true\n", "        c.sendAudio = false\n"),
     # Direct Wireless only from a paired session at home (2026-10-29, the security scan's finding 8).
     ("AQ31 Direct Wireless from an unpaired session (the rule before 2026-10-29)", H + "DeviceSettings.swift",

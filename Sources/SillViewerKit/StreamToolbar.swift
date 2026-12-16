@@ -233,7 +233,7 @@ public enum StreamToolbarPreviews {
         func toolbar(_ sound: HostSound, muted: Bool, rtt: Int = 4, away: AwayQuality? = nil,
                      files: FilePolicy.Offering = .hidden, textSize: ViewerTextSize? = nil,
                      recording: ViewerRecording? = ViewerRecording(row: .start, soundRow: .shown)) -> some View {
-            StreamToolbar(hostName: host, source: "Safari \u{2014} Sill", sourceIcon: nil, rttMs: rtt,
+            StreamToolbar(hostName: host, source: "Safari \u{2014} Palmdesk", sourceIcon: nil, rttMs: rtt,
                           away: AwayCopy.headerLine(away), exact: .constant(false), capture: .constant(false),
                           sound: sound, muted: muted, settings: settings(.sending), settingsShown: .constant(false),
                           filesSend: files, filesGet: files, textSize: textSize, recording: recording)
@@ -279,7 +279,7 @@ public enum StreamToolbarPreviews {
                                                 virtualDisplay: false, directWireless: nil, sendAudio: true,
                                                 virtualDesktop: nil, virtualDesktopApps: nil)
                 state.virtualDisplayAvailable = false
-                state.virtualDisplayNote = "Install the Sill display driver on \(host) to use it."
+                state.virtualDisplayNote = "Install the Palmdesk display driver on \(host) to use it."
             }
             var shown = state.settings
             if pending.contains(.bitrate) { shown.bitrate = QualityPreset.ultra.rawValue }
@@ -366,7 +366,7 @@ public enum StreamToolbarPreviews {
             ("toolbar-textsize-desktop", AnyView(toolbar(.sending, muted: false, textSize: ViewerTextSize(scale: 1.25, offersOff: true, available: false)))),
             ("files-offering", files(sent(.offering))),
             ("files-sending", files(sent(.sending, acked: 1_080_000))),
-            ("files-sent", files(sent(.done(FileTransfer(op: "done", transfer: 1, place: "Downloads\\Sill"))))),
+            ("files-sent", files(sent(.done(FileTransfer(op: "done", transfer: 1, place: "Downloads\\Palmdesk"))))),
             ("files-folder", files(sent(.stopped(reason: DeviceFilesCopy.folderReason, message: nil, byPeer: false, name: "Photos")))),
             ("files-off", files(sent(.stopped(reason: FileReason.off.rawValue, message: nil, byPeer: true, name: nil)))),
             ("files-picking", files(got(.picking))),

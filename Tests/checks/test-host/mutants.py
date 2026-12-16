@@ -11,7 +11,7 @@ FOLDER = "return (f.bundlePath as NSString).pathExtension.lowercased() == \"app\
 NOTE = "guard isSillApp(f), (f.bundlePath as NSString).pathExtension.lowercased() != \"app\" else { return nil }"
 MUTANTS = [
     # The rule.
-    ("Sill's identifier mistyped", "static let sill = \"me.saffer.sill.mac\"", "static let sill = \"me.saffer.sill.app\""),
+    ("Sill's identifier mistyped", "static let sill = \"dev.palmdesk.mac\"", "static let sill = \"dev.palmdesk.app\""),
     ("the rule before the fix: the folder's extension alone",
      "        " + SIGNED + "\n        switch f.signature {",
      "        return (f.bundlePath as NSString).pathExtension == \"app\"\n        switch f.signature {"),
@@ -27,7 +27,7 @@ MUTANTS = [
     ("the .app folder is no witness", "        " + FOLDER + "\n    }", "        return false\n    }"),
     ("the .app folder in its own case", FOLDER, "return (f.bundlePath as NSString).pathExtension == \"app\""),
     # The note.
-    ("a note for Sill.app in its .app too", NOTE, "guard isSillApp(f) else { return nil }"),
+    ("a note for Palmdesk.app in its .app too", NOTE, "guard isSillApp(f) else { return nil }"),
     ("a note for the bare binary too", NOTE, "guard (f.bundlePath as NSString).pathExtension.lowercased() != \"app\" else { return nil }"),
     ("the note's reasons out of order: a certificate before Sill's identifier",
      "        if let id = f.signingIdentifier, id.lowercased() == sill {\n            why = \"signed \\(id)\"\n        } else if f.signature == .certificate {\n            why = \"signed with a certificate\"\n",

@@ -12,7 +12,7 @@ import AppKit
 
 extension StreamClient {
     /// Where this device's mute is kept: local, per device, remembered across launches.
-    public static let soundMutedKey = "Sill.soundMuted"
+    public static let soundMutedKey = "Palmdesk.soundMuted"
 
     /// The Mac has sound: its settings on this connection carry Send Audio, on or off (Sill for Mac with
     /// sound, and SillHost), so the Settings panel's Mute switch shows (Noah, 2026-10-27: Send Audio and

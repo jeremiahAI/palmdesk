@@ -22,7 +22,7 @@ check(H.slop == 8, "the slop is 8 pt: \(H.slop)")
 
 // MARK: - The switch: Hold, Then Drag, this device's own, on unless turned off (PR #292; Noah, 2026-11-20)
 
-check(H.key == "Sill.holdThenDrag", "the switch's key: \(H.key)")
+check(H.key == "Palmdesk.holdThenDrag", "the switch's key: \(H.key)")
 check(H.defaultOn == true, "on unless turned off (Noah, 2026-11-20): a hold drags or right-clicks at the lift until its owner asks for the right click at once")
 check(H.title == "Hold, Then Drag", "the switch's title: \(H.title)")
 check(H.footnote == "Touch and hold a moment, then move your finger to drag what’s under it: a window, a slider or a selection. Lift without moving to right-click. Off, touch and hold right-clicks at once.",

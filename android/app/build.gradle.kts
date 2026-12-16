@@ -8,7 +8,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "me.saffer.sill.android"
+        applicationId = "dev.palmdesk.android"
         // Android 10: TLS 1.3 and ALPN on SSLSocket (Conscrypt), which the doors require.
         minSdk = 29
         targetSdk = 36

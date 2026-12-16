@@ -128,9 +128,9 @@ import StreamProtocol
 /// the cap, what is never saved, the VPN addresses a later list lacks, names for display, and
 /// recognising a TXT tag.
 @_spi(iOSApp) public enum SavedMacs {
-    /// UserDefaults key, JSON text. `-Sill.savedMacs '<JSON>'` seeds a run (the argument domain is
+    /// UserDefaults key, JSON text. `-Palmdesk.savedMacs '<JSON>'` seeds a run (the argument domain is
     /// never written); `'[]'` empties it.
-    public static let defaultsKey = "Sill.savedMacs"
+    public static let defaultsKey = "Palmdesk.savedMacs"
     public static let cap = 16
     /// How long a VPN address the Mac no longer lists is still dialed, from when the Mac last listed
     /// it: 90 days, a season. A VPN keeps a machine's addresses while the machine stays in it
@@ -438,7 +438,7 @@ import StreamProtocol
     }
 
     /// DEBUG `-SillForgetHomeTLS 1` (§3.4, §7.9): `homeTLS` cleared on every saved Mac, so a DEBUG
-    /// build dials an older Sill.app (another branch's) plainly again.
+    /// build dials an older Palmdesk.app (another branch's) plainly again.
     public static func forgettingHomeTLS(_ list: [SavedMac]) -> [SavedMac] {
         list.map { mac in
             var next = mac

@@ -4,7 +4,7 @@ import UIKit
 import StreamProtocol
 
 /// Settings: the Mac's streaming settings, changed from here the way the Sill menu on the Mac changes
-/// them (one change, one apply, at most one short restart; Sill.app saves them), then this device's own.
+/// them (one change, one apply, at most one short restart; Palmdesk.app saves them), then this device's own.
 ///
 /// A whole-screen pane over the stream screen on every device and in every layout (Noah, 2026-11-18:
 /// "Whole screen everywhere: Settings covers the stream completely on every device, with Done to go back,
@@ -139,7 +139,7 @@ struct HostSettingsPanel: View {
     @AppStorage(PencilSettings.brushOutlineKey) private var pencilOutline = false
     /// This device's hold before a thumbnail's lights (issue #113, ThumbnailHold): 0.5 s unless changed,
     /// read by every bar's thumbnails at once, never sent. Read for its changes; the length through
-    /// `ThumbnailHold.seconds(stored:)`, which takes `-Sill.thumbnailHold 0.3`'s string too.
+    /// `ThumbnailHold.seconds(stored:)`, which takes `-Palmdesk.thumbnailHold 0.3`'s string too.
     @AppStorage(ThumbnailHold.key) private var storedThumbnailHold = ThumbnailHold.standard
     private var thumbnailHold: Double {
         _ = storedThumbnailHold
@@ -717,7 +717,7 @@ struct HostSettingsPanel: View {
                     .disabled(send == nil)
                     .accessibilityLabel("Send Audio, beta")
                     .accessibilityInputLabels(["Send Audio"])
-                    .accessibilityHint(send == nil ? "Update Sill on \(mac) to use this." : "")
+                    .accessibilityHint(send == nil ? "Update Palmdesk or Sill on \(mac) to use this." : "")
                     .rowFrame()
                     // Mute, right under Send Audio (Noah, 2026-10-27): this device's own (`soundMuted`,
                     // off by default, remembered, never sent), the only control of the Mac's sound on the
@@ -769,7 +769,7 @@ struct HostSettingsPanel: View {
                 }
                 awayFromHome
             } else if olderMac {
-                Label("Update Sill on \(mac) to change these from here.", systemImage: "arrow.down.circle")
+                Label("Update Palmdesk or Sill on \(mac) to change these from here.", systemImage: "arrow.down.circle")
                     .font(.body)
                     .foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1014,7 +1014,7 @@ struct HostSettingsPanel: View {
                 case .connected:
                     if let r = remoteRoute { Footnote(text: "Connected \(r.phrase).") }
                 case .reaches:
-                    Footnote(text: "Away from home, Sill reaches \(mac) \(Self.reach(info)).")
+                    Footnote(text: "Away from home, Palmdesk reaches \(mac) \(Self.reach(info)).")
                 case .turnOnRemoteAccess:
                     Footnote(text: Self.turnOnRemoteAccess(mac))
                 }
@@ -1039,7 +1039,7 @@ struct HostSettingsPanel: View {
 
     /// With Remote Access off on the Mac: how to reach it away from home.
     static func turnOnRemoteAccess(_ mac: String) -> String {
-        "To reach \(mac) away from home, turn on Remote Access in Sill’s Settings on the Mac."
+        "To reach \(mac) away from home, turn on Remote Access in the host app’s settings on your Mac."
     }
 
     // MARK: This device
@@ -1526,7 +1526,7 @@ struct HostSettingsPanel: View {
         case false?:
             return "Beta. Turn this on to hear what streams on every connected device; \(mac) keeps playing it too." + mute
         case nil:
-            return "Beta. Update Sill on \(mac) to hear its sound on this \(device)."
+            return "Beta. Update Palmdesk or Sill on \(mac) to hear its sound on this \(device)."
         }
     }
 
@@ -1599,7 +1599,7 @@ struct HostSettingsPanel: View {
     /// Under the switch: where the gestures go and what they do, or why nothing happens.
     private var gesturesFooter: String {
         guard gesturesOn else { return "Three-finger strokes do nothing while this is off." }
-        guard macTakesGestures else { return "Update Sill on \(mac) to use these." }
+        guard macTakesGestures else { return "Update Palmdesk or Sill on \(mac) to use these." }
         // VoiceOver keeps three-finger swipes and taps for itself, and no touch of them reaches Sill.
         var text = voiceOver ? "VoiceOver keeps three-finger gestures for itself, so the rows above do them on \(mac) instead."
             : "Three fingers on the trackpad or over the stream."

@@ -1,6 +1,6 @@
 #!/bin/bash
-# AppIdentity (Sources/SillMenuBar), which launches are Sill.app itself and so take no test hook (the
-# security scan of 2026-10-18, finding 1; fixed 2026-10-29): Sill.app's code is Sill.app wherever it runs from, by its
+# AppIdentity (Sources/SillMenuBar), which launches are Palmdesk.app itself and so take no test hook (the
+# security scan of 2026-10-18, finding 1; fixed 2026-10-29): Palmdesk.app's code is Palmdesk.app wherever it runs from, by its
 # signing identifier (the kernel's), a certificate, a bundle that says it is Sill or a .app folder,
 # and only the bare SillMenuBar binary as swift build makes it is a test host; with IdentityStorePlan,
 # a renamed copy never reads SILL_TEST_REMOTE_DIR's trust list. Its reader runs for real on copies of

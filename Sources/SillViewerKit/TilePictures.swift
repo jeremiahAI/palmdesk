@@ -18,7 +18,7 @@ import CoreMedia
 
     private static var directory: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Sill", isDirectory: true)
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Palmdesk", isDirectory: true)
             .appendingPathComponent("TilePictures", isDirectory: true)
     }
 

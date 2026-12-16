@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes the Sill.app people download: built and signed with Developer ID, notarized by Apple, the
+# Makes the Palmdesk.app people download: built and signed with Developer ID, notarized by Apple, the
 # ticket stapled, in a disk image and in a zip, each checked the way Gatekeeper will check it on
 # someone else's Mac.
 #
@@ -10,7 +10,7 @@
 #                                    the same identity, then stops before notarytool and prints what
 #                                    a real run would do next
 #   Scripts/release.sh --publish     everything, then a GitHub Release (tag v<version>) with the
-#                                    assets Sill.dmg, Sill.dmg.sha256, Sill.zip and Sill.zip.sha256,
+#                                    assets Palmdesk.dmg, Palmdesk.dmg.sha256, Palmdesk.zip and Palmdesk.zip.sha256,
 #                                    fixed names the site's download page links (needs gh, signed
 #                                    in, and the tag pushed: origin's v<version> must name HEAD)
 #   SILL_RELEASE_TAG=v0.3.0 Scripts/release.sh --check-tag
@@ -18,7 +18,7 @@
 #   Scripts/release.sh --nightly [--dry-run | --publish]
 #                                    a nightly of main's head (.github/workflows/nightly.yml): built,
 #                                    signed, notarized, stapled and checked exactly as a release, but
-#                                    untagged, its files named Sill-nightly-<yyyymmdd>-<sha7>.dmg and
+#                                    untagged, its files named Palmdesk-nightly-<yyyymmdd>-<sha7>.dmg and
 #                                    .zip; --publish puts them on the rolling pre-release "nightly"
 #                                    (made when missing, the seven newest nightlies kept, its notes the
 #                                    pull requests merged since the last release and its commit's sha)
@@ -33,9 +33,9 @@
 # `xcrun notarytool store-credentials` (a dry run only warns when it is missing).
 # docs/release-checklist.md says how to get both, and what to do with the zip.
 #
-# --publish makes the release in SILL_RELEASE_REPO, by default Saffsanity/sill: the one repository
-# whose releases every Sill.app's update check reads (Sources/SillMenuBar/UpdatePolicy.swift,
-# `feed`). A release anywhere else can be downloaded, but no Sill.app offers it, and the script
+# --publish makes the release in SILL_RELEASE_REPO, by default jeremiahAI/palmdesk: the one repository
+# whose releases every Palmdesk.app's update check reads (Sources/SillMenuBar/UpdatePolicy.swift,
+# `feed`). A release anywhere else can be downloaded, but no Palmdesk.app offers it, and the script
 # warns before it builds and again as it publishes.
 #
 # A nightly (--nightly; docs/release-checklist.md, "Nightlies") skips only what makes a release a
@@ -43,7 +43,7 @@
 # SILL_RELEASE_NIGHTLY=1) and the GitHub Release v<version>. Its files carry the night's date (UTC,
 # or SILL_NIGHTLY_DATE=YYYYMMDD) and the commit, and --publish updates the pre-release with the tag
 # "nightly" in SILL_RELEASE_REPO: never "latest", never a plain release (it refuses a release of that
-# tag that isn't a pre-release), so no Sill.app's update check is ever pointed at it (UpdatePolicy reads
+# tag that isn't a pre-release), so no Palmdesk.app's update check is ever pointed at it (UpdatePolicy reads
 # /releases/latest, which never lists a pre-release, and refuses one anyway). The tag is moved to the
 # commit built; the newest SILL_NIGHTLY_KEEP builds' files stay (7), older ones are deleted; the notes
 # are SILL_NIGHTLY_NOTES (a Markdown file), or Scripts/nightly-notes.sh's, and end with the commit's
@@ -53,7 +53,7 @@
 # - make-app.sh --release signs with the hardened runtime and a secure timestamp and without
 #   get-task-allow, which notarization requires, and refuses any signature but Developer ID, and
 #   any HEAD but the commit tagged v<version> (Packaging/Info.plist's CFBundleShortVersionString),
-#   the tag every Sill.app's update check compares with the version it runs. A dry run only
+#   the tag every Palmdesk.app's update check compares with the version it runs. A dry run only
 #   warns about the tag: it rehearses on any commit, and its zip is never notarized.
 # - ditto -c -k --keepParent is the zip Apple's notarization docs use; it keeps the bundle intact.
 # - Notarization is Apple's automated malware scan, not App Review. Apple also publishes the
@@ -62,20 +62,20 @@
 # - The zip is made again after stapling: the first one, the one sent to Apple, has no ticket.
 # - A copy unpacked from the final zip must pass `stapler validate` and `spctl` as "Notarized
 #   Developer ID": that zip is exactly what people download.
-# - Then Sill.dmg (Scripts/make-dmg.sh, which says how it is made and checks it): the stapled app
+# - Then Palmdesk.dmg (Scripts/make-dmg.sh, which says how it is made and checks it): the stapled app
 #   beside a link to Applications, the drag every Mac app asks for. The image is signed with the
 #   same Developer ID and sent to Apple on its own, since Gatekeeper judges the image before it
 #   opens it; its ticket is stapled to it. It must pass hdiutil verify, stapler validate, spctl's
 #   open context as "Notarized Developer ID" (how Gatekeeper judges a downloaded image), and the
-#   Sill.app inside it the app's checks. The image is made from the stapled app, so a copy dragged
+#   Palmdesk.app inside it the app's checks. The image is made from the stapled app, so a copy dragged
 #   out of it carries its own ticket and opens on a Mac that is offline.
 # - The zip stays in every release for now: the site's download page links it until a release
 #   carries the disk image (then the page moves, docs/release-checklist.md, part 2), and links that
-#   name Sill.zip elsewhere, such as v0.3.0's notes, keep working.
+#   name Palmdesk.zip elsewhere, such as v0.3.0's notes, keep working.
 # - --publish checks origin's tag before it builds: `gh release create` makes a tag the release's
 #   repository lacks from its default branch's tip, so the release (and its source archives) would
 #   name another commit than the one built, and pushing the real tag later would be refused. In
-#   Saffsanity/sill it also passes --verify-tag, so gh itself refuses a tag that isn't there. In
+#   jeremiahAI/palmdesk it also passes --verify-tag, so gh itself refuses a tag that isn't there. In
 #   the release workflow the commit checked out is origin's tag, so there the local tag is checked
 #   (SILL_RELEASE_TAG) and origin is not asked: its checkout keeps no credentials.
 set -euo pipefail
@@ -86,7 +86,7 @@ usage: Scripts/release.sh [--dry-run | --publish | --check-tag]
        Scripts/release.sh --nightly [--dry-run | --publish]
 
   SILL_SIGN_IDENTITY='Developer ID Application: … (TEAMID)' SILL_NOTARY_PROFILE=sill-notary Scripts/release.sh
-      builds Sill.app with make-app.sh --release, zips it, has Apple notarize it, staples the
+      builds Palmdesk.app with make-app.sh --release, zips it, has Apple notarize it, staples the
       ticket, zips it again, checks the zip's copy with stapler and spctl; then puts the stapled
       app in a disk image (make-dmg.sh), signs it, has Apple notarize it, staples it, checks it
       with hdiutil, stapler and spctl, and prints both files' paths and SHA-256 (--publish puts
@@ -96,19 +96,19 @@ usage: Scripts/release.sh [--dry-run | --publish | --check-tag]
       notarytool and prints the rest.
   --publish
       after the checks, creates the GitHub Release v<version> in $SILL_RELEASE_REPO
-      (default Saffsanity/sill) with Sill.dmg, Sill.zip and their .sha256 files, the names the
+      (default jeremiahAI/palmdesk) with Palmdesk.dmg, Palmdesk.zip and their .sha256 files, the names the
       site links.
       Before building, it checks that gh reaches that repository and the release isn't there yet,
       and refuses unless origin has the tag v<version> and it names HEAD (git push origin
-      v<version>). Every Sill.app's update check reads only Saffsanity/sill's releases: one
-      published anywhere else can be downloaded, but no Sill.app offers it.
+      v<version>). Every Palmdesk.app's update check reads only jeremiahAI/palmdesk's releases: one
+      published anywhere else can be downloaded, but no Palmdesk.app offers it.
   --check-tag
       only checks that $SILL_RELEASE_TAG is v<version> of Packaging/Info.plist (and, when the tag
       is here, that it names the commit checked out), then exits.
 
   --nightly
       main's head as a nightly: the same build, signature, notarization and checks, without the tag
-      rule, as .build/Sill-nightly-<yyyymmdd>-<sha7>.dmg and .zip; with --publish, the rolling
+      rule, as .build/Palmdesk-nightly-<yyyymmdd>-<sha7>.dmg and .zip; with --publish, the rolling
       pre-release "nightly" in $SILL_RELEASE_REPO gets them (the seven newest nightlies kept), and its
       notes (docs/release-checklist.md, "Nightlies").
 
@@ -217,7 +217,7 @@ preflight_problems() {
     if [ "$dry_run" = 0 ] && [ "$nightly" = 0 ] && ! head_is_release_tag; then
         version="$(plist_value CFBundleShortVersionString Packaging/Info.plist)" || version="<version>"
         tags="$(git tag --points-at HEAD 2>/dev/null | tr '\n' ' ' | sed 's/ $//' || true)"
-        echo "HEAD is not tagged v$version (it is tagged '${tags:-nothing}'). A release is built only from the commit tagged v + Packaging/Info.plist's CFBundleShortVersionString, which every Sill.app's update check compares with the version it runs: commit the version, then git tag v$version and git push origin v$version."
+        echo "HEAD is not tagged v$version (it is tagged '${tags:-nothing}'). A release is built only from the commit tagged v + Packaging/Info.plist's CFBundleShortVersionString, which every Palmdesk.app's update check compares with the version it runs: commit the version, then git tag v$version and git push origin v$version."
     fi
     if [ "$dry_run" = 0 ] && [ "$publish" = 1 ] && [ "$nightly" = 0 ] && ! in_release_workflow \
         && version="$(plist_value CFBundleShortVersionString Packaging/Info.plist)"; then
@@ -287,9 +287,9 @@ remote_tag_problem() {
     fi
 }
 
-# The one repository whose releases every Sill.app's update check reads
+# The one repository whose releases every Palmdesk.app's update check reads
 # (Sources/SillMenuBar/UpdatePolicy.swift, `feed`).
-feed_repo=Saffsanity/sill
+feed_repo=jeremiahAI/palmdesk
 
 # Whether $1, a repository as gh takes it ([HOST/]OWNER/REPO, or its URL), is `feed_repo`.
 is_feed_repo() {
@@ -300,11 +300,11 @@ is_feed_repo() {
     [ "$r" = "$want" ] || [ "$r" = "github.com/$want" ]
 }
 
-# A release anywhere but `feed_repo` can be downloaded, but no Sill.app offers it. Said before a
+# A release anywhere but `feed_repo` can be downloaded, but no Palmdesk.app offers it. Said before a
 # --publish run builds, and again as it publishes.
 feed_warning() {
     if ! is_feed_repo "$1"; then
-        echo "warning: the release goes to $1, not $feed_repo. It can be downloaded there, but no Sill.app will offer it: every Sill.app's update check reads only $feed_repo's releases (docs/release-checklist.md, part 2, Publish)." >&2
+        echo "warning: the release goes to $1, not $feed_repo. It can be downloaded there, but no Palmdesk.app will offer it: every Palmdesk.app's update check reads only $feed_repo's releases (docs/release-checklist.md, part 2, Publish)." >&2
     fi
 }
 
@@ -315,7 +315,7 @@ feed_warning() {
 check_signature() {
     local app="$1" details entitlements arch archs
     codesign --verify --strict --deep "$app" || fail "codesign can't verify $app"
-    archs="$(lipo -archs "$app/Contents/MacOS/Sill")" || fail "lipo can't read $app/Contents/MacOS/Sill"
+    archs="$(lipo -archs "$app/Contents/MacOS/Palmdesk")" || fail "lipo can't read $app/Contents/MacOS/Palmdesk"
     for arch in $archs; do
         details="$(codesign -dvvv --architecture "$arch" "$app" 2>&1)"
         grep -q '^Authority=Developer ID Application: ' <<<"$details" || fail "$app ($arch) is not signed with Developer ID"
@@ -401,7 +401,7 @@ notarize() {
 
 # Gatekeeper's verdict on the disk image, as a browser leaves it in Downloads: its checksum, a valid
 # stapled ticket, "Notarized Developer ID" in spctl's open context (how Gatekeeper judges an image
-# before it mounts it), and the Sill.app inside it judged as check_gatekeeper judges the app.
+# before it mounts it), and the Palmdesk.app inside it judged as check_gatekeeper judges the app.
 check_disk_image() {
     local dmg="$1" verdict output line mounted
     hdiutil verify "$dmg" >/dev/null 2>&1 || fail "hdiutil verify: $dmg's checksum is wrong"
@@ -424,8 +424,8 @@ check_disk_image() {
     dmg_device="$(printf '%s\n' "$output" | awk -F'\t' '$1 ~ /^\/dev\/disk/ { sub(/[ \t]+$/, "", $1); print $1; exit }')"
     line="$(printf '%s\n' "$output" | awk -F'\t' '$2 ~ /Apple_HFS/ { print; exit }')"
     mounted="$(printf '%s' "$line" | awk -F'\t' '{ print $NF }')"
-    [ -n "$dmg_device" ] && [ -n "$line" ] && [ -d "$mounted/Sill.app" ] || { printf '%s\n' "$output" >&2; fail "$dmg mounted no Sill.app"; }
-    check_gatekeeper "$mounted/Sill.app"
+    [ -n "$dmg_device" ] && [ -n "$line" ] && [ -d "$mounted/Palmdesk.app" ] || { printf '%s\n' "$output" >&2; fail "$dmg mounted no Palmdesk.app"; }
+    check_gatekeeper "$mounted/Palmdesk.app"
     hdiutil detach "$dmg_device" -quiet || hdiutil detach "$dmg_device" -force -quiet
     dmg_device=""
     rmdir "$dmg_mounts" 2>/dev/null || true
@@ -493,10 +493,10 @@ main() {
     fi
 
     if [ "$nightly" = 1 ]; then
-        say "Building and signing Sill.app, a nightly (Scripts/make-app.sh --release)"
+        say "Building and signing Palmdesk.app, a nightly (Scripts/make-app.sh --release)"
         SILL_RELEASE_NIGHTLY=1 Scripts/make-app.sh --release
     else
-        say "Building and signing Sill.app (Scripts/make-app.sh --release)"
+        say "Building and signing Palmdesk.app (Scripts/make-app.sh --release)"
         if [ "$dry_run" = 1 ]; then
             SILL_RELEASE_DRY_RUN=1 Scripts/make-app.sh --release
         else
@@ -504,13 +504,13 @@ main() {
         fi
     fi
 
-    local app=.build/Sill.app version build zip dmg stem
+    local app=.build/Palmdesk.app version build zip dmg stem
     # Read as make-app.sh's last line reads it: the version from Packaging/Info.plist, and the
     # build number (the commit count) it stamped into the bundle.
     version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
     build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")"
     # The files' names, and their notary logs': Sill-<version> for a release, the night's for a nightly.
-    if [ "$nightly" = 1 ]; then stem="$(nightly_stem)"; else stem="Sill-$version"; fi
+    if [ "$nightly" = 1 ]; then stem="$(nightly_stem)"; else stem="Palmdesk-$version"; fi
     zip=".build/$stem.zip"
     dmg=".build/$stem.dmg"
     check_signature "$app"
@@ -518,7 +518,7 @@ main() {
     # them, such as a CI runner, would still build); a release must not ship the generic icon.
     [ -f "$app/Contents/Resources/Assets.car" ] && [ -f "$app/Contents/Resources/AppIcon.icns" ] \
         || fail "$app has no icon (Assets.car and AppIcon.icns): make-app.sh's warning above says why"
-    say "Sill $version ($build) for $(lipo -archs "$app/Contents/MacOS/Sill"). The site says Apple silicon: change that if this ever lists x86_64."
+    say "Palmdesk $version ($build) for $(lipo -archs "$app/Contents/MacOS/Palmdesk")."
     # The disk image is made only after the app's notarization; its tool and background now, so a
     # problem with either stops the run before anything goes to Apple.
     Scripts/make-dmg.sh --prepare
@@ -544,7 +544,7 @@ A real run goes on with:
   Scripts/make-dmg.sh --sign "\$SILL_SIGN_IDENTITY" $app $dmg   (again, now with the stapled app inside)
   xcrun notarytool submit $dmg (the same way; its log .build/$stem-dmg-notary-log.json), then xcrun stapler staple $dmg
   hdiutil verify, xcrun stapler validate and spctl -a -vv -t open --context context:primary-signature on $dmg,
-    then xcrun stapler validate and spctl -a -vv -t exec on the Sill.app inside it
+    then xcrun stapler validate and spctl -a -vv -t exec on the Palmdesk.app inside it
   shasum -a 256 $dmg $zip
 DRY
         exit 0
@@ -564,21 +564,21 @@ DRY
     unpacked="$(mktemp -d "${TMPDIR:-/tmp}/sill-release.XXXXXX")"
     ditto -x -k "$zip" "$unpacked"
     check_gatekeeper "$app"
-    check_gatekeeper "$unpacked/Sill.app"
+    check_gatekeeper "$unpacked/Palmdesk.app"
 
     say "Making the disk image $dmg with the stapled app (Scripts/make-dmg.sh)"
     Scripts/make-dmg.sh --sign "$SILL_SIGN_IDENTITY" "$app" "$dmg"
     notarize "$dmg" ".build/$stem-dmg-notary.plist" ".build/$stem-dmg-notary-log.json"
     say "Stapling the ticket to $dmg"
     xcrun stapler staple "$dmg"
-    say "Checking $dmg, and the Sill.app inside it"
+    say "Checking $dmg, and the Palmdesk.app inside it"
     check_disk_image "$dmg"
 
     local sha dmg_sha
     sha="$(shasum -a 256 "$zip" | awk '{ print $1 }')"
     dmg_sha="$(shasum -a 256 "$dmg" | awk '{ print $1 }')"
     echo
-    echo "Sill $version ($build) is notarized and stapled, in a disk image and in a zip:"
+    echo "Palmdesk $version ($build) is notarized and stapled, in a disk image and in a zip:"
     shasum -a 256 "$dmg" "$zip"
     if [ "$publish" = 1 ] && [ "$nightly" = 1 ]; then
         publish_nightly "$zip" "$dmg" "$version" "$build"
@@ -590,15 +590,15 @@ DRY
         echo "  SHA-256  $sha  $(basename "$zip")"
     else
         echo "Next (docs/release-checklist.md): Scripts/release.sh --publish creates the GitHub Release"
-        echo "v$version with Sill.dmg, Sill.zip and their .sha256 files, which https://getsill.app/download links."
+        echo "v$version with Palmdesk.dmg, Palmdesk.zip and their .sha256 files, which https://github.com/jeremiahAI/palmdesk/releases links."
         echo "It refuses to start until origin has the tag: git push origin v$version."
-        echo "  SHA-256  $dmg_sha  Sill.dmg"
-        echo "  SHA-256  $sha  Sill.zip"
+        echo "  SHA-256  $dmg_sha  Palmdesk.dmg"
+        echo "  SHA-256  $sha  Palmdesk.zip"
     fi
 }
 
-# The GitHub Release the site's download page links: tag v<version>, assets named exactly Sill.dmg,
-# Sill.dmg.sha256, Sill.zip and Sill.zip.sha256 so /releases/latest/download/<name> keeps working
+# The GitHub Release the site's download page links: tag v<version>, assets named exactly Palmdesk.dmg,
+# Palmdesk.dmg.sha256, Palmdesk.zip and Palmdesk.zip.sha256 so /releases/latest/download/<name> keeps working
 # release after release.
 publish_release() {
     local zip="$1" dmg="$2" version="$3" build="$4" sha="$5" dmg_sha="$6"
@@ -611,14 +611,14 @@ publish_release() {
     # holds the source's tags, so there gh makes one, which nothing reads.
     if is_feed_repo "$repo"; then verify=1; else feed_warning "$repo"; fi
     dir="$(mktemp -d "${TMPDIR:-/tmp}/sill-publish.XXXXXX")"
-    cp "$dmg" "$dir/Sill.dmg"
-    cp "$zip" "$dir/Sill.zip"
-    (cd "$dir" && shasum -a 256 Sill.dmg > Sill.dmg.sha256 && shasum -a 256 Sill.zip > Sill.zip.sha256)
+    cp "$dmg" "$dir/Palmdesk.dmg"
+    cp "$zip" "$dir/Palmdesk.zip"
+    (cd "$dir" && shasum -a 256 Palmdesk.dmg > Palmdesk.dmg.sha256 && shasum -a 256 Palmdesk.zip > Palmdesk.zip.sha256)
     say "Creating the GitHub Release v$version in $repo"
-    if ! gh release create "v$version" "$dir/Sill.dmg" "$dir/Sill.dmg.sha256" "$dir/Sill.zip" "$dir/Sill.zip.sha256" \
+    if ! gh release create "v$version" "$dir/Palmdesk.dmg" "$dir/Palmdesk.dmg.sha256" "$dir/Palmdesk.zip" "$dir/Palmdesk.zip.sha256" \
         --repo "$repo" ${verify:+--verify-tag} \
-        --title "Sill $version" \
-        --notes "Sill for Mac $version ($build), notarized. SHA-256 of Sill.dmg: $dmg_sha. SHA-256 of Sill.zip: $sha. Download at https://getsill.app/download"; then
+        --title "Palmdesk $version" \
+        --notes "Palmdesk for Mac $version ($build), notarized. SHA-256 of Palmdesk.dmg: $dmg_sha. SHA-256 of Palmdesk.zip: $sha. Download at https://github.com/jeremiahAI/palmdesk/releases"; then
         rm -rf "$dir"
         fail "gh release create failed for v$version in $repo (its message is above). If it left a draft release there, delete it before trying again."
     fi
@@ -626,7 +626,7 @@ publish_release() {
     echo "Published: https://github.com/$repo/releases/tag/v$version"
     if [ -n "$verify" ]; then
         echo "The site's Download button already points at the newest release. If site/download.html"
-        echo "still links Sill.zip, this release is the one to move it to Sill.dmg now: the comment there"
+        echo "still links Palmdesk.zip, this release is the one to move it to Palmdesk.dmg now: the comment there"
         echo "has the new lines (docs/release-checklist.md, part 2)."
     else
         echo "The site's Download button links $feed_repo's newest release: point site/download.html's GitHub links at $repo while releases go there."
@@ -637,7 +637,7 @@ publish_release() {
 # (.github/workflows/nightly.yml) runs release.sh --nightly --publish, and sources this file for
 # nightly_last_sha, its skip rule.
 
-# Sill for iPhone and iPad's public beta on TestFlight (docs/release-checklist.md, TestFlight §7): the
+# Palmdesk for iPhone and iPad's public beta on TestFlight (docs/release-checklist.md, TestFlight §7): the
 # pre-release's notes carry its link, as the README and the download page do, since every night's
 # notes replace the last; a new link is changed here too.
 nightly_testflight_link=https://testflight.apple.com/join/6v7nqyn3
@@ -653,12 +653,12 @@ nightly_date() {
     printf '%s\n' "$date"
 }
 
-# A nightly's files' stem: Sill-nightly-<yyyymmdd>-<the commit's first seven hex digits>.
+# A nightly's files' stem: Palmdesk-nightly-<yyyymmdd>-<the commit's first seven hex digits>.
 nightly_stem() {
     local date head
     date="$(nightly_date)" || return 1
     head="$(git rev-parse HEAD 2>/dev/null)" || { echo "error: not in a git checkout" >&2; return 1; }
-    printf 'Sill-nightly-%s-%s\n' "$date" "${head:0:7}"
+    printf 'Palmdesk-nightly-%s-%s\n' "$date" "${head:0:7}"
 }
 
 # The commit the pre-release "nightly" in the repository $1 was built from, as the comment at the end
@@ -688,12 +688,12 @@ nightly_publish_problems() {
 }
 
 # Given a release's assets as "<name><tab><created at>" lines on stdin, the stems of the nightlies
-# among them, newest first, one a line: an asset named Sill-nightly-<yyyymmdd>-<sha>.dmg, .zip, or
+# among them, newest first, one a line: an asset named Palmdesk-nightly-<yyyymmdd>-<sha>.dmg, .zip, or
 # either with .sha256, belongs to the stem before its extension, and a stem is as new as its newest
 # asset (ISO 8601 times, as GitHub gives them, sort as text). Other assets are left out.
 nightly_stems() {
     awk -F '\t' '
-        $1 ~ /^Sill-nightly-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9a-f]+\.(dmg|zip)(\.sha256)?$/ {
+        $1 ~ /^Palmdesk-nightly-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9a-f]+\.(dmg|zip)(\.sha256)?$/ {
             stem = $1; sub(/\.(dmg|zip)(\.sha256)?$/, "", stem)
             if (!(stem in newest) || $2 > newest[stem]) newest[stem] = $2
         }
@@ -718,7 +718,7 @@ nightly_prune_names() {
     # The stems through the environment: awk's -v refuses a value with a newline in it (macOS's awk).
     printf '%s\n' "$listing" | SILL_PRUNE_STEMS="$stems" awk -F '\t' '
         BEGIN { n = split(ENVIRON["SILL_PRUNE_STEMS"], list, "\n"); for (i = 1; i <= n; i++) old[list[i]] = 1 }
-        $1 ~ /^Sill-nightly-/ { stem = $1; sub(/\.(dmg|zip)(\.sha256)?$/, "", stem); if (stem in old) print $1 }'
+        $1 ~ /^Palmdesk-nightly-/ { stem = $1; sub(/\.(dmg|zip)(\.sha256)?$/, "", stem); if (stem in old) print $1 }'
 }
 
 # The pre-release's notes, in Markdown, on stdout: what a nightly is, the newest build's files and
@@ -732,22 +732,22 @@ nightly_body() {
     if grep -m1 'static let nightlyKeys' Sources/SillMenuBar/UpdateManifest.swift 2>/dev/null | grep -q '"'; then
         offered='Sill offers a nightly only to a Mac whose Settings › General has "Use nightly builds" turned on (off unless you turn it on).'
     else
-        offered="Sill's update check never offers a nightly."
+        offered="Palmdesk’s update checks are disabled."
     fi
-    date="${stem#Sill-nightly-}"
+    date="${stem#Palmdesk-nightly-}"
     date="${date%%-*}"
     url="https://github.com/$repo/releases/download/nightly"
     cat <<BODY
-**Not a release.** A nightly is Sill for Mac built from \`main\` on a night it changed: signed with Developer ID and notarized like a release, but not tried by hand, so it can break. $offered To go back, download the release from https://getsill.app/download and replace Sill in your Applications folder: a nightly keeps its settings, permissions and paired devices where the release keeps them, so nothing has to be set up again either way.
+**Not a release.** A nightly is Palmdesk for Mac built from \`main\` on a night it changed: signed with Developer ID and notarized like a release, but not tried by hand, so it can break. $offered To go back, download the release from https://github.com/jeremiahAI/palmdesk/releases and replace Sill in your Applications folder: a nightly keeps its settings, permissions and paired devices where the release keeps them, so nothing has to be set up again either way.
 
-**Newest: Sill for Mac $version ($build), ${date:0:4}-${date:4:2}-${date:6:2}, from [\`${head:0:7}\`](https://github.com/$repo/commit/$head)**
+**Newest: Palmdesk for Mac $version ($build), ${date:0:4}-${date:4:2}-${date:6:2}, from [\`${head:0:7}\`](https://github.com/$repo/commit/$head)**
 
 | File | SHA-256 |
 |---|---|
 | [$stem.dmg]($url/$stem.dmg) | \`$dmg_sha\` |
 | [$stem.zip]($url/$stem.zip) | \`$zip_sha\` |
 
-The same night's Sill for iPhone and iPad goes to TestFlight. Sill for iPhone and iPad's public beta: $nightly_testflight_link
+The same night's Palmdesk for iPhone and iPad goes to TestFlight. Palmdesk for iPhone and iPad's public beta: $nightly_testflight_link
 
 $(cat "$notes")
 BODY
@@ -796,8 +796,8 @@ publish_nightly() {
         gh api -X PATCH "repos/$repo/git/refs/tags/nightly" -f sha="$head" -F force=true --silent >/dev/null 2>&1 || true
         say "Creating the pre-release nightly in $repo, at ${head:0:12}"
         gh release create nightly "$dir/$stem.dmg" "$dir/$stem.dmg.sha256" "$dir/$stem.zip" "$dir/$stem.zip.sha256" \
-            --repo "$repo" --prerelease --latest=false --target "$head" --title "Sill nightly $version ($build)" \
-            --notes "Sill for Mac's nightly: the notes follow in a moment." \
+            --repo "$repo" --prerelease --latest=false --target "$head" --title "Palmdesk nightly $version ($build)" \
+            --notes "Palmdesk for Mac's nightly: the notes follow in a moment." \
             || { rm -rf "$dir"; fail "gh release create failed for the pre-release nightly in $repo (its message is above). The notarized files are $dmg and $zip."; }
     fi
     listing="$(gh api "repos/$repo/releases/tags/nightly" --jq '.assets[] | [.name, .created_at] | @tsv')" \
@@ -811,19 +811,19 @@ publish_nightly() {
     done <<<"$names"
     while IFS= read -r kept; do
         [ -n "$kept" ] && [ "$kept" != "$stem" ] || continue
-        day="${kept#Sill-nightly-}"
+        day="${kept#Palmdesk-nightly-}"
         day="${day%%-*}"
         older="$older- ${day:0:4}-${day:4:2}-${day:6:2}, \`${kept##*-}\`: [$kept.dmg](https://github.com/$repo/releases/download/nightly/$kept.dmg), [$kept.zip](https://github.com/$repo/releases/download/nightly/$kept.zip)"$'\n'
     done < <(printf '%s\n' "$listing" | nightly_stems | head -n "$keep")
     nightly_body "$repo" "$version" "$build" "$stem" "$dmg_sha" "$zip_sha" "$notes" "${older%$'\n'}" >"$dir/body.md"
     say "Writing the pre-release's title and notes (built from ${head:0:12})"
-    day="${stem#Sill-nightly-}"
+    day="${stem#Palmdesk-nightly-}"
     day="${day%%-*}"
     gh release edit nightly --repo "$repo" --prerelease --latest=false \
-        --title "Sill nightly $version ($build), ${day:0:4}-${day:4:2}-${day:6:2}" --notes-file "$dir/body.md" \
+        --title "Palmdesk nightly $version ($build), ${day:0:4}-${day:4:2}-${day:6:2}" --notes-file "$dir/body.md" \
         || { rm -rf "$dir"; fail "gh release edit failed for the pre-release nightly in $repo: its files are up, its notes and sha are not (its message is above)."; }
     rm -rf "$dir"
-    echo "Published: https://github.com/$repo/releases/tag/nightly ($stem: Sill for Mac $version ($build))"
+    echo "Published: https://github.com/$repo/releases/tag/nightly ($stem: Palmdesk for Mac $version ($build))"
 }
 
 # Sourced (to test its functions), the script only defines them.

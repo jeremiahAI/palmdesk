@@ -9,3 +9,5 @@ Sill, its wire protocol (Sources/StreamProtocol) and Sill for Mac are by Noah Sa
 (https://github.com/Saffsanity/sill), Copyright 2026 Noah Saffer.
 
 Both are licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This is a modified version of Sill renamed Palmdesk.

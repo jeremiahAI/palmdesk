@@ -31,7 +31,7 @@ import Foundation
 // • the host: `HostConfig` (`validated()`, `changes(to:)`), `streamSettings(away:)`, `applying`
 //   and `DeviceSettings.accepted` in DeviceSettings.swift, and `StreamCoordinator.restartNeeded`
 //   when the running pipeline depends on it;
-// • Sill.app: `HostSettings` (its key, registered default, load and `save(changedFrom:)`),
+// • Palmdesk.app: `HostSettings` (its key, registered default, load and `save(changedFrom:)`),
 //   `DebugHooks.apply` (`-SillSetAfter`), and the status menu and Settings panes when the Mac
 //   shows it;
 // • the device: `SettingsField` and `HostSettingsChange.fields`, `only` and `adding`
@@ -131,7 +131,7 @@ public struct RunningStream: Codable, Hashable, Sendable {
 }
 
 /// Away from home (docs/remote-bundle-plan.md §5): the Mac's two qualities, which one runs, and
-/// which one this connection's controls set. From a host with an identity (Sill.app; SillHost
+/// which one this connection's controls set. From a host with an identity (Palmdesk.app; SillHost
 /// --remote or --pairing); nil from any other host, which has one quality for every device. One
 /// without a remote door (SillHost --pairing alone) sends it too, and no connection there is ever
 /// away (`thisConnectionAway` and `awayRunning` false). Every field is required: a host that sends
@@ -209,7 +209,7 @@ public struct HostSettingsState: Codable, Hashable, Sendable {
     /// the home quality for any other, so a pick is answered in the field it asked about, from an
     /// older device too.
     public var settings: StreamSettings
-    /// Sill.app saves changes; SillHost keeps them until it quits.
+    /// Palmdesk.app saves changes; SillHost keeps them until it quits.
     public var persistent: Bool
     /// False: this host cannot run the virtual display at all (SillHost without --virtual-display).
     public var virtualDisplayAvailable: Bool
@@ -315,7 +315,7 @@ public struct HostSettingsChange: Codable, Hashable, Sendable {
     /// the Mac's value; one before took it from any session at home.
     public var directWireless: Bool?
     /// Send Audio from a device's Settings panel: a host applies it for every device, on or off, from
-    /// either door, and Sill.app saves it as a menu click (Noah, 2026-10-27: docs/audio-plan.md's Q8 as
+    /// either door, and Palmdesk.app saves it as a menu click (Noah, 2026-10-27: docs/audio-plan.md's Q8 as
     /// revised). The beta's hosts (2026-10-20 to 27) refused it, on or off, and named it in their log
     /// ("send audio (set on this Mac only)"), so a device's switch went back to the Mac's value.
     public var sendAudio: Bool?

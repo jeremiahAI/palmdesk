@@ -16,7 +16,7 @@
 # usage: Scripts/privacy-probe/run.sh [REPORT]      (default .build/privacy-probe/report.txt; appended to)
 #        Scripts/privacy-probe/run.sh --build-only  (compiles, runs nothing)
 # Builds under .build/privacy-probe/: the test window's app (window.swift in a bundle of its own,
-# me.saffer.sill.privacyprobe, never activated) and the probe (probe.swift: AppKit and ScreenCaptureKit, no encoder;
+# dev.palmdesk.privacyprobe, never activated) and the probe (probe.swift: AppKit and ScreenCaptureKit, no encoder;
 # refused if either links VideoToolbox). Needs Screen Recording and Accessibility for the app this runs in, an unlocked
 # screen, and no device connected to Sill (quitting Sill is simplest). Ctrl-C ends it at any time, the screen back at once.
 set -u

@@ -11,7 +11,7 @@ import dnssd
 ///
 /// TEST ONLY: SILL_TEST_NO_ROUTER=1 skips the query on a host that does not advertise.
 final class RouterAddress: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "sill.router", qos: .utility)
+    private let queue = DispatchQueue(label: "dev.palmdesk.router", qos: .utility)
     private var ref: DNSServiceRef?
     private let onChange: @MainActor (RemoteStatus.Router) -> Void
 

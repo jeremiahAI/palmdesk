@@ -1,6 +1,6 @@
 #!/bin/bash
 # CatalogLook (Sources/SillHost/CatalogLook.swift) on its own: whether a capture may be built from the
-# catalog's last look at the windows and displays, or the catalog looks again first (2026-10-28: Sill.app
+# catalog's last look at the windows and displays, or the catalog looks again first (2026-10-28: Palmdesk.app
 # 36.5 hours with no device, the look's display gone, the Desktop refused by ScreenCaptureKit and the
 # screen black), at the rule's edges and in 20,000 random looks; the Desktop's line and its one more
 # try's; the age's words.

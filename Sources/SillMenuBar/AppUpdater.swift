@@ -4,7 +4,7 @@ import Observation
 import Security
 import StreamProtocol
 
-/// Update Now and Automatically update Sill in Sill.app (docs/one-click-update-plan.md §5 and §15): where
+/// Update Now and Automatically update Palmdesk in Palmdesk.app (docs/one-click-update-plan.md §5 and §15): where
 /// Sill runs (the facts UpdateInstallPolicy decides from), the steps run through UpdateInstaller, the
 /// launch of the new copy, the watcher that puts the old copy back if the new one doesn't run, the quit,
 /// the wait at launch for a Sill that is quitting, and the clean-up after a start. One state machine for
@@ -30,9 +30,9 @@ final class AppUpdater {
     private(set) var refusal: Policy.Refusal?
     /// Where the old copy is when it could not be put back (the person's way back).
     private(set) var keptAt: String?
-    /// Update Now exists in this build: Sill.app itself, in a .app bundle, with an update key compiled in.
+    /// Update Now exists in this build: Palmdesk.app itself, in a .app bundle, with an update key compiled in.
     let available: Bool
-    /// Sill.app itself, in a .app bundle, with a version: it answers an update's watcher whatever its own
+    /// Palmdesk.app itself, in a .app bundle, with a version: it answers an update's watcher whatever its own
     /// key list says (a later Sill without Update Now must still tell the watcher it runs, or it is put back).
     @ObservationIgnored private let isApp: Bool
     /// What the automatic update remembers, its switch among it (AutoUpdateStore's, mirrored for Settings):
@@ -110,10 +110,10 @@ final class AppUpdater {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         runningVersion = version.flatMap(Policy.strictVersion)
         isApp = bundled && bundle.pathExtension == "app" && runningVersion != nil
-        let available = isApp && !trust.updateKeys.isEmpty
+        let available = UpdatePolicy.palmdeskUpdateChecksEnabled && isApp && !trust.updateKeys.isEmpty
         self.available = available
-        installer = UpdateInstaller(trust: trust, endpoints: .github, userAgent: "Sill/\(version ?? "unknown")")
-        nightlyInstaller = UpdateInstaller(trust: trust, endpoints: .nightly, userAgent: "Sill/\(version ?? "unknown")")
+        installer = UpdateInstaller(trust: trust, endpoints: .github, userAgent: "Palmdesk/\(version ?? "unknown")")
+        nightlyInstaller = UpdateInstaller(trust: trust, endpoints: .nightly, userAgent: "Palmdesk/\(version ?? "unknown")")
         runningBuild = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap { UpdateManifest.isDigits($0, 1...9) ? Int($0) : nil }
         runningIsNightly = Bundle.main.object(forInfoDictionaryKey: "SillChannel") as? String == UpdateManifest.nightlyTag
         // Read only where the switch can be: a build without an update key reads no keychain item.
@@ -348,9 +348,9 @@ final class AppUpdater {
         // Turning it on is the one write that may replace an item Sill couldn't read (A3: it starts afresh).
         remember(replacingUnreadable: on) { Auto.switched($0, on: on) }
         if memory.on == on {
-            print("Automatically update Sill: \(on ? "on" : "off").")
+            print("Automatically update Palmdesk: \(on ? "on" : "off").")
         } else {
-            print("Automatically update Sill couldn’t be turned on: Sill’s keychain item couldn’t be written (\(store.problem ?? "no keychain group")).")
+            print("Automatically update Palmdesk couldn’t be turned on: Palmdesk’s keychain item couldn’t be written (\(store.problem ?? "no keychain group")).")
         }
         loggedAutomatic = nil
         if memory.on {
@@ -369,7 +369,7 @@ final class AppUpdater {
         // Turning it on may replace an item Sill couldn't read, as the automatic switch does (A3: it starts afresh).
         remember(replacingUnreadable: on) { Auto.switchedNightly($0, on: on) }
         print(memory.nightly == on ? "Use nightly builds: \(on ? "on" : "off")."
-              : "Use nightly builds couldn’t be turned on: Sill’s keychain item couldn’t be written (\(store.problem ?? "no keychain group")).")
+              : "Use nightly builds couldn’t be turned on: Palmdesk’s keychain item couldn’t be written (\(store.problem ?? "no keychain group")).")
         if memory.nightly {
             lookAtNightly { [weak self] in self?.considerAutomatic() }
         } else {
@@ -415,9 +415,9 @@ final class AppUpdater {
             case .success(let build):
                 self.lookedRelease = Policy.ReleaseBuild(tag: latest.tag, build: build)
                 let newer = Policy.isNewer(latest.version, build: build, than: running, runningBuild: runningBuild, byBuild: false, overNightly: true)
-                print("Update: Sill \(latest.version) is build \(build) and this nightly is build \(runningBuild.map(String.init) ?? "unknown"): \(newer ? "the release has this nightly’s code, so it is offered" : "this nightly is newer, so the release isn’t offered").")
+                print("Update: Palmdesk \(latest.version) is build \(build) and this nightly is build \(runningBuild.map(String.init) ?? "unknown"): \(newer ? "the release has this nightly’s code, so it is offered" : "this nightly is newer, so the release isn’t offered").")
             case .failure(let f):
-                print("Update: Sill \(latest.version)’s signed build couldn’t be read (\(Policy.logText(f))).")
+                print("Update: Palmdesk \(latest.version)’s signed build couldn’t be read (\(Policy.logText(f))).")
             }
             then()
         }
@@ -501,7 +501,7 @@ final class AppUpdater {
         quietTimer = timer
         RunLoop.main.add(timer, forMode: .common)
         if let target {
-            print("Update: Sill \(target.version) is checked and waits to be installed once no device has been connected for \(Auto.quietMinutes) minutes.")
+            print("Update: Palmdesk \(target.version) is checked and waits to be installed once no device has been connected for \(Auto.quietMinutes) minutes.")
         }
     }
 
@@ -520,12 +520,12 @@ final class AppUpdater {
               let running = runningVersion else { return }
         let now = Date()
         guard memory.on, checkOn() else {
-            print("Automatic update: \(memory.on ? "the daily check is off" : "the switch is off"); Sill \(target.version) isn’t installed by itself.")
+            print("Automatic update: \(memory.on ? "the daily check is off" : "the switch is off"); Palmdesk \(target.version) isn’t installed by itself.")
             cancelUpdate()
             return
         }
         if let since = waitingSince, Auto.waitedTooLong(since: since, now: now) {
-            print("Automatic update: no moment without a device in \(Int(Auto.maxWait / 3600)) hours; Sill \(target.version) waits for a later check.")
+            print("Automatic update: no moment without a device in \(Int(Auto.maxWait / 3600)) hours; Palmdesk \(target.version) waits for a later check.")
             remember { Auto.forgive($0, target.version, build: target.build) }
             cancelUpdate()
             return
@@ -575,7 +575,7 @@ final class AppUpdater {
             return
         }
         holding = true
-        print("Automatic update: no device connected for \(Auto.quietMinutes) minutes; new sessions are held while Sill \(target.version) is installed.")
+        print("Automatic update: no device connected for \(Auto.quietMinutes) minutes; new sessions are held while Palmdesk \(target.version) is installed.")
         send(.quiet(nil))
     }
 
@@ -649,7 +649,7 @@ final class AppUpdater {
             // Quit while the install step ran (AppDelegate): the new copy is in place, checked twice, and starts the
             // next time Sill is opened; Sill doesn't start it against the quit.
             if quitting {
-                print("Update: Sill \(checked.map { "\($0.version)" } ?? "") is installed and starts the next time Sill opens (Sill is quitting).")
+                print("Update: Palmdesk \(checked.map { "\($0.version)" } ?? "") is installed and starts the next time Palmdesk opens (Palmdesk is quitting).")
                 return
             }
             launchNewCopy(run)
@@ -688,9 +688,9 @@ final class AppUpdater {
                 self.prepared = p
                 let nightly = p.release.channel == .nightly
                 if nightly {
-                    print("Update: \(Policy.name(version: p.release.version, build: p.release.build))’s manifest is signed with Sill’s nightly key \(p.manifest.keyID) at \(UpdateManifest.dateText(p.manifest.signedAt)): \(p.manifest.size) bytes, SHA-256 \(p.manifest.sha256), commit \(p.manifest.commit ?? "-").")
+                    print("Update: \(Policy.name(version: p.release.version, build: p.release.build))’s manifest is signed with Palmdesk’s nightly key \(p.manifest.keyID) at \(UpdateManifest.dateText(p.manifest.signedAt)): \(p.manifest.size) bytes, SHA-256 \(p.manifest.sha256), commit \(p.manifest.commit ?? "-").")
                 } else {
-                    print("Update: Sill \(p.release.version)’s release is signed with Sill’s update key \(p.manifest.keyID) at \(UpdateManifest.dateText(p.manifest.signedAt)): \(p.manifest.size) bytes, SHA-256 \(p.manifest.sha256).")
+                    print("Update: Palmdesk \(p.release.version)’s release is signed with Palmdesk’s update key \(p.manifest.keyID) at \(UpdateManifest.dateText(p.manifest.signedAt)): \(p.manifest.size) bytes, SHA-256 \(p.manifest.sha256).")
                 }
                 guard self.state.mode == .automatic else { self.send(.fetched(nil)); return }
                 // The cooling-off counts from this Sill's first read of this verified manifest, kept across launches
@@ -802,8 +802,8 @@ final class AppUpdater {
                 if prepared.release.channel != .nightly {
                     self.remember { Auto.signedRelease($0, c.version) }
                 }
-                let signedWith = manifest.channel == .nightly ? "the nightly signed with Sill’s nightly key" : "the release signed with Sill’s update key"
-                print("Update: Sill \(c.version) (\(c.build)) checked both ways: Apple’s signature for Developer ID \(installer.trust.teamID ?? "-") as \(installer.trust.identifier) and its notarization, and every slice the code \(signedWith) \(manifest.keyID) names; newer than \(running).")
+                let signedWith = manifest.channel == .nightly ? "the nightly signed with Palmdesk’s nightly key" : "the release signed with Palmdesk’s update key"
+                print("Update: Palmdesk \(c.version) (\(c.build)) checked both ways: Apple’s signature for Developer ID \(installer.trust.teamID ?? "-") as \(installer.trust.identifier) and its notarization, and every slice the code \(signedWith) \(manifest.keyID) names; newer than \(running).")
                 self.send(.checked(nil, devices: self.devices()))
             }
         }
@@ -857,7 +857,7 @@ final class AppUpdater {
                 self.log(f)
                 self.send(.installed(f))
             case .success:
-                print("Update: replaced \(bundle.path) with Sill \(checked.version); Sill \(running) is kept at \(unpacked.path) until \(checked.version) has run for \(Int(Policy.provedAfter)) s.")
+                print("Update: replaced \(bundle.path) with Palmdesk \(checked.version); Palmdesk \(running) is kept at \(unpacked.path) until \(checked.version) has run for \(Int(Policy.provedAfter)) s.")
                 self.send(.installed(nil))
             }
         }
@@ -875,7 +875,7 @@ final class AppUpdater {
         config.addsToRecentItems = false
         config.promptsUserIfNeeded = false
         config.allowsRunningApplicationSubstitution = false
-        print("Update: starting Sill \(checked.version) from \(bundle.path).")
+        print("Update: starting Palmdesk \(checked.version) from \(bundle.path).")
         let started = Date()
         NSWorkspace.shared.openApplication(at: bundle, configuration: config) { [weak self] app, error in
             let message = error?.localizedDescription
@@ -891,7 +891,7 @@ final class AppUpdater {
             return
         }
         guard let app else { didNotStart(run, error ?? "macOS didn’t start it"); return }
-        guard app.processIdentifier != own else { didNotStart(run, "macOS handed back this Sill instead of starting the new one"); return }
+        guard app.processIdentifier != own else { didNotStart(run, "macOS handed back this Palmdesk instead of starting the new one"); return }
         let requirement = installer.launchRequirement(checked)
         let deadline = started.addingTimeInterval(Policy.launchWait)
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
@@ -904,10 +904,10 @@ final class AppUpdater {
                     timer.invalidate()
                     guard UpdateInstaller.process(app.processIdentifier, satisfies: requirement) else {
                         app.forceTerminate()
-                        self.didNotStart(run, "the copy that started isn’t the one Sill checked")
+                        self.didNotStart(run, "the copy that started isn’t the one Palmdesk checked")
                         return
                     }
-                    print("Update: Sill \(checked.version) started (pid \(app.processIdentifier)) and is waiting for this Sill to quit; quitting.")
+                    print("Update: Palmdesk \(checked.version) started (pid \(app.processIdentifier)) and is waiting for this Palmdesk to quit; quitting.")
                     self.newPID = app.processIdentifier
                     if run == self.attempt { self.send(.launched(nil)) }
                 } else if Date() >= deadline {
@@ -967,9 +967,9 @@ final class AppUpdater {
                                       newCDHash: newCDHash, requirement: installer.trust.signer, startedNote: Self.startedNote(token), token: token,
                                       restoredNote: Self.restoredNote, seconds: Int(Policy.watchWait))
         if UpdateInstaller.startWatcher(w) {
-            print("Update: if Sill \(checked.version) hasn’t run for \(Int(Policy.provedAfter)) s within \(Int(Policy.watchWait)) s, a watcher puts Sill \(running) back and starts it.")
+            print("Update: if Palmdesk \(checked.version) hasn’t run for \(Int(Policy.provedAfter)) s within \(Int(Policy.watchWait)) s, a watcher puts Palmdesk \(running) back and starts it.")
         } else {
-            print("Update: the watcher couldn’t start; Sill \(running) stays at \(unpacked.path) until \(checked.version) has started.")
+            print("Update: the watcher couldn’t start; Palmdesk \(running) stays at \(unpacked.path) until \(checked.version) has started.")
         }
     }
 
@@ -995,9 +995,9 @@ final class AppUpdater {
         if f == .cancelled { print("Update: cancelled."); return }
         print("Update failed: \(Policy.logText(f)).")
         if let keptAt {
-            print("Update: Sill’s previous copy is kept at \(keptAt), where macOS may empty the folder after a few days; to put it back, quit Sill and move it to \(bundle.deletingLastPathComponent().path).")
+            print("Update: Palmdesk’s previous copy is kept at \(keptAt), where macOS may empty the folder after a few days; to put it back, quit Palmdesk and move it to \(bundle.deletingLastPathComponent().path).")
         } else if !f.cleanUp {
-            print("Update: what waits in the temporary folder is no longer Sill’s previous copy whole, so it is not offered as the way back; download Sill again.")
+            print("Update: what waits in the temporary folder is no longer Palmdesk’s previous copy whole, so it is not offered as the way back; download Palmdesk again.")
         }
     }
 
@@ -1035,7 +1035,7 @@ final class AppUpdater {
             if restored.count > 2, restored[2] == "kept", let p = pending, p.count >= 3, restored.first == p[0],
                Policy.noteNames(p, key: runningKey, nightly: runningIsNightly) {
                 let why = restored[1]
-                print("Update: Sill \(runningKey ?? "") didn’t start the first time (\(why)), and the copy it replaced failed the watcher’s last check, so the watcher left this one in place, not started.")
+                print("Update: Palmdesk \(runningKey ?? "") didn’t start the first time (\(why)), and the copy it replaced failed the watcher’s last check, so the watcher left this one in place, not started.")
                 state = Policy.State(phase: .failed(.keptUnstarted(why)), mode: p[2] == "automatic" ? .automatic : .manual)
                 if Policy.reopensSettings(automatic: p[2] == "automatic") { showUpdated?() }
                 cleanUpAfterStart()
@@ -1047,11 +1047,11 @@ final class AppUpdater {
             if restored.count > 2, restored[2] == "lost", let p = pending, p.count >= 3, restored.first == p[0] {
                 let why = restored[1]
                 let automatic = p[2] == "automatic"
-                print("Update: \(p[1]) didn’t start the first time (\(why)), and the watcher couldn’t leave a whole Sill at its path; this copy, \(runningKey ?? "unknown"), was opened since.")
+                print("Update: \(p[1]) didn’t start the first time (\(why)), and the watcher couldn’t leave a whole Palmdesk at its path; this copy, \(runningKey ?? "unknown"), was opened since.")
                 let nightly = p.count > 3 && p[3] == UpdateManifest.nightlyTag
                 if automatic, let (failed, failedBuild) = Auto.parseKey(p[1]), let running = runningVersion,
                    Policy.isNewer(failed, build: failedBuild, than: running, runningBuild: runningBuild, byBuild: nightly, overNightly: runningIsNightly) {
-                    remember { Auto.failed($0, failed, why: "it didn’t run: \(why); no whole Sill was left at its path", build: nightly ? failedBuild : nil) }
+                    remember { Auto.failed($0, failed, why: "it didn’t run: \(why); no whole Palmdesk was left at its path", build: nightly ? failedBuild : nil) }
                 }
                 state = Policy.State(phase: .failed(.noWholeSillLeft(why)), mode: automatic ? .automatic : .manual)
                 if Policy.reopensSettings(automatic: automatic) { showUpdated?() }
@@ -1064,10 +1064,10 @@ final class AppUpdater {
                 let why = restored.count > 1 ? restored[1] : "it didn’t run"
                 let automatic = p[2] == "automatic"
                 let nightly = p.count > 3 && p[3] == UpdateManifest.nightlyTag
-                print("Update: \(Policy.name(version: failed, build: nightly ? failedBuild : nil)) didn’t run properly (\(why)), so Sill’s watcher put \(running) back and started it.")
+                print("Update: \(Policy.name(version: failed, build: nightly ? failedBuild : nil)) didn’t run properly (\(why)), so Palmdesk’s watcher put \(running) back and started it.")
                 if automatic { remember { Auto.failed($0, failed, why: "it didn’t run: \(why)", build: nightly ? failedBuild : nil) } }
                 let tag = nightly ? UpdateManifest.nightlyTag : "v\(failed)"
-                target = UpdatePolicy.Offer(version: failed, tag: tag, url: URL(string: "https://github.com/Saffsanity/sill/releases/tag/\(tag)")!,
+                target = UpdatePolicy.Offer(version: failed, tag: tag, url: URL(string: "https://github.com/jeremiahAI/palmdesk/releases/tag/\(tag)")!,
                                             signed: true, build: nightly ? failedBuild : nil)
                 state = Policy.State(phase: .failed(.didNotStart(why, putBack: true)), mode: automatic ? .automatic : .manual)
                 if Policy.reopensSettings(automatic: automatic) { showUpdated?() }
@@ -1117,7 +1117,7 @@ final class AppUpdater {
         refresh()
         try? FileManager.default.removeItem(at: Self.pendingNote)
         if automatic, available, let v = runningVersion { remember { Auto.updated($0, to: v, at: Date(), build: runningIsNightly ? runningBuild : nil) } }
-        print("Update: Sill \(runningVersion.map { "\($0)" } ?? "") has run for \(Int(Policy.provedAfter)) s; the copy it replaced goes.")
+        print("Update: Palmdesk \(runningVersion.map { "\($0)" } ?? "") has run for \(Int(Policy.provedAfter)) s; the copy it replaced goes.")
         let later = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 try? FileManager.default.removeItem(at: Self.startedNote(token))
@@ -1171,7 +1171,7 @@ final class AppUpdater {
     nonisolated private static var notes: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Caches")
-        return caches.appendingPathComponent("me.saffer.sill.mac", isDirectory: true)
+        return caches.appendingPathComponent("dev.palmdesk.mac", isDirectory: true)
     }
 
     /// The folder that holds the copy an update replaced, for the next Sill (it can't find it by listing).
@@ -1202,17 +1202,17 @@ final class AppUpdater {
         let pids = others.map { String($0.processIdentifier) }.joined(separator: ", ")
         // Each as the kernel knows it now, its pid and when it started; none with that pid any more is gone already.
         let lives = others.map { (app: $0, life: ProcessLife.of($0.processIdentifier)) }
-        print("Another Sill is running (pid \(pids)); waiting for it to quit before starting.")
+        print("Another Palmdesk is running (pid \(pids)); waiting for it to quit before starting.")
         let deadline = Date().addingTimeInterval(Policy.launchWait)
         let timer = Timer(timeInterval: 0.2, repeats: true) { timer in
             MainActor.assumeIsolated {
                 if lives.allSatisfy({ $0.app.isTerminated || ($0.life?.gone ?? true) }) {
                     timer.invalidate()
-                    print("The other Sill quit; starting.")
+                    print("The other Palmdesk quit; starting.")
                     start()
                 } else if Date() >= deadline {
                     timer.invalidate()
-                    print("Another Sill is still running after \(Int(Policy.launchWait)) s (pid \(pids)); this one quits.")
+                    print("Another Palmdesk is still running after \(Int(Policy.launchWait)) s (pid \(pids)); this one quits.")
                     NSApp.terminate(nil)
                 }
             }

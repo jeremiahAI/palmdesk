@@ -170,7 +170,7 @@ pub fn show(pages: Vec<Page>, start: usize) -> Result<()> {
 /// a device connecting or leaving shows at once.
 pub fn show_live(pages: Vec<Page>, start: usize, refresh: Option<Refresh>) -> Result<()> {
     unsafe {
-        if let Ok(existing) = FindWindowW(w!("SillSettings"), PCWSTR::null())
+        if let Ok(existing) = FindWindowW(w!("PalmdeskSettings"), PCWSTR::null())
             && !existing.is_invalid()
         {
             let _ = ShowWindow(existing, SW_RESTORE);
@@ -181,7 +181,7 @@ pub fn show_live(pages: Vec<Page>, start: usize, refresh: Option<Refresh>) -> Re
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
-            lpszClassName: w!("SillSettings"),
+            lpszClassName: w!("PalmdeskSettings"),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             hIcon: LoadIconW(Some(instance.into()), PCWSTR(1 as *const u16))
                 .or_else(|_| LoadIconW(None, IDI_APPLICATION))?,
@@ -202,8 +202,8 @@ pub fn show_live(pages: Vec<Page>, start: usize, refresh: Option<Refresh>) -> Re
         );
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
-            w!("SillSettings"),
-            w!("Sill Settings"),
+            w!("PalmdeskSettings"),
+            w!("Palmdesk Settings"),
             style,
             work.left + (work.right - work.left - w) / 2,
             work.top + (work.bottom - work.top - h) / 2,
@@ -479,7 +479,7 @@ impl Window {
                     MessageBoxW(
                         Some(hwnd),
                         PCWSTR(text.as_ptr()),
-                        w!("Sill Settings"),
+                        w!("Palmdesk Settings"),
                         MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
                     ) == IDOK
                 });
@@ -504,7 +504,7 @@ impl Window {
                     MessageBoxW(
                         Some(hwnd),
                         PCWSTR(text.as_ptr()),
-                        w!("Sill Settings"),
+                        w!("Palmdesk Settings"),
                         MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
                     ) == IDOK
                 });
@@ -533,7 +533,7 @@ impl Window {
                         MessageBoxW(
                             Some(hwnd),
                             PCWSTR(text.as_ptr()),
-                            w!("Sill Settings"),
+                            w!("Palmdesk Settings"),
                             MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
                         ) == IDOK
                     };
@@ -1105,7 +1105,7 @@ fn pick_folder(owner: HWND, start: &std::path::Path) -> Option<std::path::PathBu
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let options = dialog.GetOptions().ok()?;
         dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST).ok()?;
-        let _ = dialog.SetTitle(&HSTRING::from("Choose where Sill saves files from devices"));
+        let _ = dialog.SetTitle(&HSTRING::from("Choose where Palmdesk saves files from devices"));
         let _ = dialog.SetOkButtonLabel(&HSTRING::from("Use this folder"));
         let existing = start.ancestors().find(|p| p.is_dir())?;
         if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(existing), None) {

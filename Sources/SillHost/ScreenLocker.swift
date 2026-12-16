@@ -12,20 +12,20 @@ import Darwin
 ///   log at each attempt and in Settings › Devices.
 /// - The display sleep: `/usr/bin/pmset displaysleepnow`, which needs no privilege (#275).
 ///
-/// Anything but Sill.app itself (PrivacyPolicy.locksForReal: the CLI, the bare SillMenuBar binary, a test host,
+/// Anything but Palmdesk.app itself (PrivacyPolicy.locksForReal: the CLI, the bare SillMenuBar binary, a test host,
 /// `--synthetic` anywhere) gets the dry run (`dry`): it never loads login.framework, never calls it and never runs
 /// pmset; it prints what it would do (`PrivacyPolicy.Words.dryLock`, `.drySleep`), counts `priv.lockDry` and
 /// `priv.sleepDry`, and answers `.made`, or `.unavailable` under the TEST ONLY SILL_TEST_PRIVACY_NO_SYMBOL (a test
-/// host's alone). Nothing but Sill.app itself can lock this Mac or put its display to sleep.
+/// host's alone). Nothing but Palmdesk.app itself can lock this Mac or put its display to sleep.
 final class ScreenLocker: @unchecked Sendable {
-    /// Whether this locker acts (Sill.app itself) or only says what it would do (everything else).
+    /// Whether this locker acts (Palmdesk.app itself) or only says what it would do (everything else).
     enum Mode: Equatable, Sendable {
         case real
         case dry(noSymbol: Bool)
     }
 
     let mode: Mode
-    private let queue = DispatchQueue(label: "sill.privacy.lock", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "dev.palmdesk.privacy.lock", qos: .userInitiated)
 
     init(mode: Mode) { self.mode = mode }
 
@@ -73,7 +73,7 @@ final class ScreenLocker: @unchecked Sendable {
         }
     }
 
-    // MARK: The private call (Sill.app only)
+    // MARK: The private call (Palmdesk.app only)
 
     /// `void SACLockScreenImmediate(void)`.
     private typealias LockScreenImmediate = @convention(c) () -> Void

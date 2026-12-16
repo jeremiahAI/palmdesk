@@ -3,11 +3,11 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Darwin
 
-// Privacy mode, part 2 (docs/privacy-mode-plan.md; DarkenPolicy, PrivacyScreen): what Sill.app itself does to this Mac
+// Privacy mode, part 2 (docs/privacy-mode-plan.md; DarkenPolicy, PrivacyScreen): what Palmdesk.app itself does to this Mac
 // while its screen is dark. Its black windows (WindowCurtain), the pointer hidden over them (PointerHider, through
 // PointerCalls' two private calls), its watch on this Mac's own keys, clicks and pointer (MonitorInput) and its watch on
 // the displays (DisplayChanges, fed by SillDisplays' one reconfiguration callback). Only PrivacyScreen makes them, and
-// only with `real` (DarkenPolicy.darkensForReal: Sill.app's own executable, never with --synthetic): the CLI, the bare
+// only with `real` (DarkenPolicy.darkensForReal: Palmdesk.app's own executable, never with --synthetic): the CLI, the bare
 // SillMenuBar binary and every test host never make one, and their dry run says what it would do. Made as the probe G0
 // measured on Noah's Mac on 2026-11-23 (docs/steps/2026-11-18-privacy-darken.md): #184's recipe at
 // DarkenPolicy.windowLevel, opaque.
@@ -159,7 +159,7 @@ final class BlackPanel: NSPanel {
 }
 
 /// What each black window shows: black, and while the hint shows its two lines in the middle (15 pt, 35 % white,
-/// DarkenPolicy.Words.hintFirst and `hintSecond`), faded out after DarkenPolicy.hintFor. `package`: Sill.app's previews
+/// DarkenPolicy.Words.hintFirst and `hintSecond`), faded out after DarkenPolicy.hintFor. `package`: Palmdesk.app's previews
 /// draw it offscreen (`privacy-hint-lock.png`, `privacy-hint-pass.png`, `privacy-hint-left.png`), never in a window.
 @MainActor
 package final class CurtainView: NSView {
@@ -224,13 +224,13 @@ package final class CurtainView: NSView {
 /// and count the hides, but act only for the app in front unless the app's own connection to the window server says it
 /// may set the pointer from the background: the connection property "SetsCursorInBackground", set with the private
 /// CGSSetConnectionProperty on Sill's own connection (PointerCalls). macOS 27.2's own ViewBridge sets it the same way.
-/// Sill.app is in the background while a device uses the Mac, and must stay there (activating it would take the keys from
+/// Palmdesk.app is in the background while a device uses the Mac, and must stay there (activating it would take the keys from
 /// the app the device uses), and its black windows ignore the mouse, so no cursor of theirs could do it: nothing public
 /// hides the pointer of an app in the background. One hide at most is outstanding (`hidden`); the property is set just
 /// before it and taken back just after its show. Shown again at the rule's `.pointer(hidden: false)` (before every lift,
 /// at the lock screen, at another user's session, at a quit), at every lift whatever the rule said (WindowCurtain), and
 /// by the window server when Sill's process ends (a crash, a kill, the watchdog's end): the hide is its connection's.
-/// Missing calls or a refusal: the pointer stays visible, darkening goes on, and the log says so once. Sill.app's alone
+/// Missing calls or a refusal: the pointer stays visible, darkening goes on, and the log says so once. Palmdesk.app's alone
 /// (WindowCurtain): a test host or the bare binary never makes one, and their dry run (DryCurtain) only says what it would
 /// do. Never tried on an agent's Mac: Noah's trial is the first.
 ///
@@ -383,7 +383,7 @@ enum PointerCalls {
     }()
 }
 
-/// Sill.app's QuietSigns (run 9 of PR #400): what Sill learns of input it cannot observe, read only. Secure input
+/// Palmdesk.app's QuietSigns (run 9 of PR #400): what Palmdesk learns of input it cannot observe, read only. Secure input
 /// (Carbon's IsSecureEventInputEnabled: any process's), the window server's count of key downs in the HID system's state
 /// (CGEventSourceCounterForEventType: a count, never which key; readable with no permission), and VoiceOver
 /// (NSWorkspace.isVoiceOverEnabled, observed by key-value observing while the black is up). Nothing here touches
@@ -408,7 +408,7 @@ final class SystemSigns: QuietSigns {
 }
 
 /// This Mac's own keys, clicks and pointer while it is dark (DarkenPolicy rule 7): NSEvent's global monitor (events on
-/// their way to other apps; keys need Accessibility, AXIsProcessTrusted, which Sill.app has to post a device's input)
+/// their way to other apps; keys need Accessibility, AXIsProcessTrusted, which Palmdesk.app has to post a device's input)
 /// and its local one (events on their way to Sill itself, returned unchanged). An event tells the rule only its kind
 /// (`localKind`) and whether Sill posted it (`ownEvent`: InputInjector's tag, or this process as its source); never a
 /// key code or a character, and nothing is kept, logged or sent. A monitor only observes: the key or click still
@@ -444,7 +444,7 @@ final class MonitorInput: LocalInput {
     }
 }
 
-/// Sill.app's watch on this Mac's displays while darkening is on (rule 13): macOS's display changes as early as macOS
+/// Palmdesk.app's watch on this Mac's displays while darkening is on (rule 13): macOS's display changes as early as macOS
 /// tells (a display plugged in, removed, re-numbered at a wake or resized), from SillDisplays' one reconfiguration
 /// callback (`watchReconfiguration`, a change's beginning left out there; the coordinator's handler hands each change
 /// to PrivacyScreen.displaysReconfigured first, which hands it here: `reconfigured`), and AppKit's screen parameters

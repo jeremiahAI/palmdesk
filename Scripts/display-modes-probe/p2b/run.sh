@@ -18,7 +18,7 @@
 #   run.sh --build                    builds the probe (an agent: through the heavy lock), then stops
 # Built into .build/display-modes-probe/p2b/probe2 (swiftc -Onone, as Noah's: the probe's timings are macOS's, not its
 # own), and built again only when that file is missing: by Noah's first real run if no agent has built it, never by
-# --dry-run. Refused without a terminal (an agent's shell), and while Sill.app, the bare SillMenuBar or a SillHost runs
+# --dry-run. Refused without a terminal (an agent's shell), and while Palmdesk.app, the bare SillMenuBar or a SillHost runs
 # (one could be streaming, and Sill would take the probe's display for its own Desktop display). Each case is stopped at
 # 26 s (its display goes with its process); Ctrl-C stops it, and the probe removes its display first. It links no
 # VideoToolbox or ScreenCaptureKit (checked).

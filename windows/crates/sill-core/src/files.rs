@@ -191,7 +191,7 @@ impl Reason {
             Some(Self::CantSave) => "couldn't save",
             Some(Self::CantRead) => "couldn't read a file",
             Some(Self::NothingChosen) => "nothing chosen",
-            Some(Self::Background) => "Sill left the screen on the device",
+            Some(Self::Background) => "Palmdesk left the screen on the device",
             Some(Self::Cancelled) => "stopped",
             None => "a reason this build doesn't know",
         }
@@ -1053,7 +1053,7 @@ mod tests {
             v,
             serde_json::json!({"op":"offer","transfer":9,"asked":true,"files":[{"id":1,"name":"a.png","size":3,"type":"public.png"}]})
         );
-        let parsed = Transfer::parse(br#"{"op":"done","transfer":9,"kept":["a.png"],"place":"Downloads \u203a Sill","droppedInto":"x","future":1}"#).unwrap();
+        let parsed = Transfer::parse(br#"{"op":"done","transfer":9,"kept":["a.png"],"place":"Downloads \u203a Palmdesk","droppedInto":"x","future":1}"#).unwrap();
         assert_eq!(parsed.known_op(), Some(Op::Done));
         assert_eq!(parsed.dropped_into.as_deref(), Some("x"));
         assert_eq!(
@@ -1252,7 +1252,7 @@ mod tests {
             .map(|(i, s)| file(i as u32 + 1, "f.bin", *s))
             .collect();
         let o = offer(&Transfer::offer(5, files, false)).unwrap();
-        let mut r = Receiver::new(&o, "Downloads \u{203a} Sill".into(), 0.);
+        let mut r = Receiver::new(&o, "Downloads \u{203a} Palmdesk".into(), 0.);
         assert_eq!(
             r.accept(0.),
             vec![RecvAction::Send(Transfer::accepted(5)), RecvAction::Open(1)]
@@ -1297,7 +1297,7 @@ mod tests {
             RecvAction::Send(Transfer::done(
                 5,
                 vec!["f.bin".into(), "f 2.bin".into()],
-                "Downloads \u{203a} Sill".into()
+                "Downloads \u{203a} Palmdesk".into()
             ))
         );
         assert!(r.is_over());

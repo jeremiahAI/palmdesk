@@ -6,11 +6,11 @@ import StreamProtocol
 // decisions only a Mac viewer makes: a Mute for each host, the clipboard sent without a Paste control, the
 // host's copies written only while its window is in front, and an expiry NSPasteboard does not keep.
 
-/// Each host's Mute in the Mac viewer, kept across launches under `Sill.soundMuted.<host id>`. A host never
+/// Each host's Mute in the Mac viewer, kept across launches under `Palmdesk.soundMuted.<host id>`. A host never
 /// muted plays. The phones keep one Mute for the device (`StreamClient.soundMutedKey`); a Mac viewer has a
 /// window for each host, and each keeps its own.
 public struct SoundMuteStore {
-    public static let prefix = "Sill.soundMuted."
+    public static let prefix = "Palmdesk.soundMuted."
     private let defaults: UserDefaults
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
     public func muted(host: String) -> Bool { defaults.bool(forKey: Self.prefix + host) }
@@ -79,7 +79,7 @@ public enum ViewerClipboard {
 /// the phones, where UIPasteboard keeps the date itself). Kept in UserDefaults under `key` so the expiry
 /// survives a relaunch: the change count is the pasteboard server's, which outlives the app.
 public struct PasteboardExpiry: Codable, Equatable {
-    public static let key = "Sill.clipboardExpiry"
+    public static let key = "Palmdesk.clipboardExpiry"
     public let changeCount: Int
     public let expires: Date
     public init(changeCount: Int, expires: Date) { self.changeCount = changeCount; self.expires = expires }

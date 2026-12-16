@@ -65,7 +65,7 @@ extension StreamClient {
     /// This device's switch, Ask Before Receiving Files (the Settings panel's This iPad group, while the Mac gives
     /// files): on unless turned off. Files this device asked for (Get Files) come without asking either way. The
     /// device's own preference, never sent; read at each offer.
-    public static let askBeforeReceivingKey = "Sill.askBeforeReceiving"
+    public static let askBeforeReceivingKey = "Palmdesk.askBeforeReceiving"
     public static var askBeforeReceivingOn: Bool {
         let defaults = UserDefaults.standard
         return defaults.object(forKey: askBeforeReceivingKey) == nil || defaults.bool(forKey: askBeforeReceivingKey)
@@ -74,7 +74,7 @@ extension StreamClient {
     /// This device's switch, Save Photos and Videos to Photos: off unless turned on (Noah's rule for new
     /// behaviour); with it on, the photos and videos of a transfer from the Mac go to the Photos library (add-only
     /// access, asked as the switch goes on) and leave Files once Photos has them.
-    public static let photosAutoSaveKey = "Sill.photosAutoSave"
+    public static let photosAutoSaveKey = "Palmdesk.photosAutoSave"
     public static var photosAutoSaveOn: Bool { UserDefaults.standard.bool(forKey: photosAutoSaveKey) }
 
     /// What the Get Files row and the receiving switches say now (FilePolicy.deviceGets).
@@ -254,7 +254,7 @@ extension StreamClient {
     /// comes back. With Picture in Picture showing, Sill runs and the transfer goes on. Either direction's.
     private func beginFilesBackgroundTask() {
         guard filesBackgroundTask == .invalid else { return }
-        filesBackgroundTask = Platform.Application.shared.beginBackgroundTask(withName: "Sill files") { [weak self] in
+        filesBackgroundTask = Platform.Application.shared.beginBackgroundTask(withName: "Palmdesk files") { [weak self] in
             guard let self else { return }
             self.deviceFiles.stop(.background, tellPeer: true)
             self.endFilesBackgroundTask()
@@ -316,7 +316,7 @@ extension StreamClient {
         filesSharedExpiry = work
         DispatchQueue.main.asyncAfter(deadline: .now() + FilesShared.wait, execute: work)
         #if DEBUG
-        print("files: a file shared into Sill (\(source.ownCopy ? "Sill's own copy" : "in place")); the session offers \(filesOffering)")
+        print("files: a file shared into Palmdesk (\(source.ownCopy ? "Palmdesk's own copy" : "in place")); the session offers \(filesOffering)")
         #endif
     }
 

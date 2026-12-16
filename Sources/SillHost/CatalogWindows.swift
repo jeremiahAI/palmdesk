@@ -82,7 +82,7 @@ enum CatalogWindows {
 
     /// The lines the catalog prints for the windows one look left out that the filter before issue
     /// #114 would have listed: one per owner for as long as the host runs (`named` keeps which), so
-    /// Sill.log names what a device no longer sees. LayerProbeParent's windows were left out before
+    /// Palmdesk.log names what a device no longer sees. LayerProbeParent's windows were left out before
     /// and print nothing.
     static func leftOutLines(_ windows: [Window], ownPID: Int32, named: inout Set<String>) -> [String] {
         var lines: [String] = []

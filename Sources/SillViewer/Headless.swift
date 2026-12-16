@@ -61,7 +61,7 @@ enum Headless {
         // --copy TEXT put on this viewer's pasteboard and sent as its window would, --stay for all of --seconds.
         let muteAt = value("--mute-at").flatMap(Double.init), unmuteAt = value("--unmute-at").flatMap(Double.init)
         let copy = value("--copy"), stay = args.contains("--stay")
-        let muteStore = SoundMuteStore(defaults: UserDefaults(suiteName: "SillViewer.headless")!)
+        let muteStore = SoundMuteStore(defaults: UserDefaults(suiteName: "dev.palmdesk.viewer.headless")!)
         var muted = false, unmuted = false, copied = false, lastNote: String?, lastLink: String?, lastStatus: String?, nextLook = 0.0
         // The Stream Settings popover's picks (StreamSettingsPanel): --set-at SECONDS fps=120,scale=1,bitrate=N,speed=1,vd=0
         // sends one change that many seconds after connecting, as the popover's controls do, and every change of the

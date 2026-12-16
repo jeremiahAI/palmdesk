@@ -7,11 +7,11 @@ import StreamProtocol
 
 /// Update Now's mechanism (docs/one-click-update-plan.md §5): the release and its signed manifest from
 /// GitHub, the download, the unpacking, the checks of the bundle, and the swap into place, each a step
-/// that returns a `Result` and changes nothing at Sill.app's path until the swap. UpdateInstallPolicy
+/// that returns a `Result` and changes nothing at Palmdesk.app's path until the swap. UpdateInstallPolicy
 /// decides; this file does. AppUpdater (the app's main actor) runs the steps, the relaunch and the quit.
 ///
 /// It takes its Trust and Endpoints as parameters, so Tests/update-harness can drive it against
-/// scratch bundles and a server on 127.0.0.1 with test values; Sill.app passes only
+/// scratch bundles and a server on 127.0.0.1 with test values; Palmdesk.app passes only
 /// `UpdateInstallPolicy.Trust.release` and `.Endpoints.github` (AppUpdater), and nothing here reads a
 /// default, the environment or the arguments.
 ///
@@ -506,14 +506,14 @@ final class UpdateInstaller: @unchecked Sendable {
     ///
     /// The checked copy is checked once more right before the swap (review 3, F5): anything of this user
     /// that changed it in the staging folder since the check is caught there, before Sill's right to change
-    /// Sill.app moves it; the check after the swap covers the moment between. `leftoverNote`: where the
+    /// Palmdesk.app moves it; the check after the swap covers the moment between. `leftoverNote`: where the
     /// staging folder is noted for the next Sill, before that check and the swap, so a crash after the swap
     /// still leaves the note (N5) and the note's appearance tells nobody when the last check is over (the
     /// second security pass's R3: written between that check and the swap, it was a precise moment for a
     /// process of this user to change the staged copy, then stop Sill before the check after the swap; a stop
     /// with SIGKILL in the moment between the last check and the end of the check after the swap still leaves
     /// a changed copy in place: T12). `afterNote` and `beforeSwap` are the harness's (what it stages at the
-    /// note and between the last check and the swap); Sill.app never passes either.
+    /// note and between the last check and the swap); Palmdesk.app never passes either.
     func install(staged: URL, installed: URL, runningCDHash: String, expected: Policy.Checked, manifest: UpdateManifest,
                  running: SillVersion, runningRequirement: SecRequirement?, leftoverNote: URL? = nil,
                  afterNote: (() -> Void)? = nil, beforeSwap: (() -> Void)? = nil, runningBuild: Int? = nil,
@@ -545,7 +545,7 @@ final class UpdateInstaller: @unchecked Sendable {
 
     /// What became of the old copy when an update was to be undone.
     enum PutBack: Equatable, Sendable {
-        /// It is at Sill.app's path again.
+        /// It is at Palmdesk.app's path again.
         case done
         /// What waits in the staging folder is not the old copy whole: never carried into place, and
         /// never offered to the person as the way back.
@@ -558,7 +558,7 @@ final class UpdateInstaller: @unchecked Sendable {
     /// The exchange again: the old copy back at `installed`, the new one in `staged`, but only when what
     /// waits in `staged` is still the old copy, whole (`isTheOldCopy`): the staging folder is this
     /// user's, and anything of this user could have changed what is there meanwhile, which Sill's right to
-    /// change Sill.app must never carry into place.
+    /// change Palmdesk.app must never carry into place.
     func putBack(staged: URL, installed: URL, old: String) -> PutBack {
         guard isTheOldCopy(staged, old: old) else { return .notTheOldCopy }
         return renamex_np(staged.path, installed.path, UInt32(RENAME_SWAP)) == 0 ? .done : .failed
@@ -594,14 +594,14 @@ final class UpdateInstaller: @unchecked Sendable {
     static func makeStaging(for installed: URL) -> Result<URL, Failure> {
         let fm = FileManager.default
         guard let dir = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: installed, create: true) else {
-            return .failure(.disk("no temporary folder on Sill’s volume"))
+            return .failure(.disk("no temporary folder on Palmdesk’s volume"))
         }
         var s = stat()
         guard lstat(dir.path, &s) == 0, s.st_mode & S_IFMT == S_IFDIR, s.st_uid == getuid(), chmod(dir.path, 0o700) == 0,
               (try? fm.contentsOfDirectory(atPath: dir.path))?.isEmpty == true,
               let a = device(of: dir), let b = device(of: installed.deletingLastPathComponent()), a == b else {
             try? fm.removeItem(at: dir)
-            return .failure(.disk("no usable temporary folder on Sill’s volume"))
+            return .failure(.disk("no usable temporary folder on Palmdesk’s volume"))
         }
         return .success(dir)
     }
@@ -613,10 +613,10 @@ final class UpdateInstaller: @unchecked Sendable {
 
     /// The file that marks a staging folder holding the old copy that could not be put back: the
     /// person's way back, which no clean-up deletes.
-    static let keptMarker = "Sill’s previous copy is here.txt"
+    static let keptMarker = "Palmdesk’s previous copy is here.txt"
 
     /// The name a set-aside staging folder takes (and its random part after it).
-    static let setAsidePrefix = "Sill previous copy "
+    static let setAsidePrefix = "Palmdesk previous copy "
 
     /// Keeps a staging folder that holds the old copy an update could not put back (the person's way
     /// back) out of every clean-up: renamed "Sill previous copy ‹its random part›" beside it, so its name
@@ -627,7 +627,7 @@ final class UpdateInstaller: @unchecked Sendable {
         let random = staging.lastPathComponent.split(separator: "_").last.map(String.init) ?? "kept"
         let named = staging.deletingLastPathComponent().appendingPathComponent(setAsidePrefix + random)
         let folder = renamex_np(staging.path, named.path, UInt32(RENAME_EXCL)) == 0 ? named : staging
-        let text = "This folder holds the copy of Sill that an update replaced and could not put back.\nTo go back to it, quit Sill and move the app in this folder to your Applications folder.\n"
+        let text = "This folder holds the copy of Palmdesk that an update replaced and could not put back.\nTo go back to it, quit Palmdesk and move the app in this folder to your Applications folder.\n"
         FileManager.default.createFile(atPath: folder.appendingPathComponent(keptMarker).path, contents: Data(text.utf8),
                                        attributes: [.posixPermissions: 0o600])
         return folder
@@ -637,7 +637,7 @@ final class UpdateInstaller: @unchecked Sendable {
     /// temporary-items folder of `installed`'s volume), but `keep` and any marked as holding a copy that
     /// could not be put back; what it removed.
     /// Best effort: macOS's System Policy denies reading the temporary-items folder to most processes,
-    /// Sill.app among them (measured: an app started by Launch Services gets EPERM listing it), so this
+    /// Palmdesk.app among them (measured: an app started by Launch Services gets EPERM listing it), so this
     /// finds nothing there; the leftover an update noted is removed by `removeLeftover` instead.
     static func cleanUpStaging(for installed: URL, keep: URL? = nil) -> [String] {
         let fm = FileManager.default
@@ -751,7 +751,7 @@ final class UpdateInstaller: @unchecked Sendable {
         let restoredNote: URL
         /// How long it waits for the started note before it gives up on the new Sill.
         let seconds: Int
-        /// How it starts the copy it put back (Sill.app: macOS's `open`, through Launch Services).
+        /// How it starts the copy it put back (Palmdesk.app: macOS's `open`, through Launch Services).
         var launcher = "/usr/bin/open"
         /// The slice whose cdhashes `oldCDHash` and `newCDHash` are (this Mac's).
         var arch = Policy.Architecture.current.rawValue
@@ -1192,7 +1192,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         redirects += 1
         guard let url = request.url, redirects <= maxRedirects, allowed(url) else {
-            failure = .redirectRefused(request.url.flatMap(UpdateInstallPolicy.origin) ?? "an address Sill doesn’t download from")
+            failure = .redirectRefused(request.url.flatMap(UpdateInstallPolicy.origin) ?? "an address Palmdesk doesn’t download from")
             completionHandler(nil)
             task.cancel()
             return
@@ -1217,7 +1217,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
         if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
             completionHandler(.performDefaultHandling, nil)
         } else {
-            if failure == nil { failure = .download("the server asked for a credential, which Sill never sends") }
+            if failure == nil { failure = .download("the server asked for a credential, which Palmdesk never sends") }
             completionHandler(.cancelAuthenticationChallenge, nil)
         }
     }

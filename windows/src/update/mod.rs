@@ -98,9 +98,9 @@ impl State {
                 };
                 (format!("Downloading, {pct}%"), true)
             }
-            Self::Verifying(o) => (format!("Checking Sill {}\u{2026}", o.label()), true),
-            Self::Installing(o) => (format!("Installing Sill {}\u{2026}", o.label()), true),
-            Self::Restarting(_) => ("Restarting Sill\u{2026}".to_owned(), true),
+            Self::Verifying(o) => (format!("Checking Palmdesk {}\u{2026}", o.label()), true),
+            Self::Installing(o) => (format!("Installing Palmdesk {}\u{2026}", o.label()), true),
+            Self::Restarting(_) => ("Restarting Palmdesk\u{2026}".to_owned(), true),
             Self::Failed { line, .. } => (line.clone(), false),
             Self::Installed(line) => (line.clone(), true),
         }
@@ -110,7 +110,7 @@ impl State {
 /// `running` is named the way the offer was: with its build when the versions match.
 pub fn update_failed_line(why: &str, running: ReleaseVersion, offer: SemVer) -> String {
     let running = feed::release_label(running.version, running.build, offer);
-    format!("Couldn\u{2019}t update: {why}. Sill {running} is unchanged.")
+    format!("Couldn\u{2019}t update: {why}. Palmdesk {running} is unchanged.")
 }
 
 #[cfg(windows)]
@@ -359,7 +359,7 @@ mod host_worker {
         };
 
         if trusted_keys().is_empty() {
-            fail("this Sill has no key to check it with");
+            fail("this Palmdesk has no key to check it with");
             return;
         }
 
@@ -394,11 +394,11 @@ mod host_worker {
             return;
         }
         if !manifest.release_version().is_newer_than(running) {
-            fail("it is not newer than this Sill");
+            fail("it is not newer than this Palmdesk");
             return;
         }
 
-        // 2. Prepare %LOCALAPPDATA%\SillWindows\update\<build>\
+        // 2. Prepare %LOCALAPPDATA%\PalmdeskWindows\update\<build>\
         let download_dir: PathBuf = data_dir.join("update").join(manifest.build.to_string());
         if download_dir.exists() {
             let _ = fs::remove_dir_all(&download_dir);
@@ -598,22 +598,22 @@ mod tests {
             tag: "v0.2.0".into(),
             version: SemVer { major: 0, minor: 2, patch: 0 },
             build: 12,
-            html_url: "https://github.com/jeremiahAI/sill-windows/releases/tag/v0.2.0".into(),
-            zip_url: "https://github.com/jeremiahAI/sill-windows/releases/download/v0.2.0/Sill-Windows.zip".into(),
-            manifest_url: "https://github.com/jeremiahAI/sill-windows/releases/download/v0.2.0/Sill-Windows.zip.manifest".into(),
+            html_url: "https://github.com/jeremiahAI/palmdesk/releases/tag/v0.2.0".into(),
+            zip_url: "https://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip".into(),
+            manifest_url: "https://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip.manifest".into(),
             zip_size: 1000,
         };
         assert_eq!(
             State::Idle.status_display(true),
-            ("This build of Sill doesn't check for updates.".into(), true)
+            ("This build of Palmdesk doesn't check for updates.".into(), true)
         );
         assert_eq!(
             State::UpToDate.status_display(false),
-            ("Sill is up to date.".into(), true)
+            ("Palmdesk is up to date.".into(), true)
         );
         assert_eq!(
             State::Available(offer.clone()).status_display(false),
-            ("Sill 0.2.0 is available.".into(), true)
+            ("Palmdesk 0.2.0 is available.".into(), true)
         );
         assert_eq!(
             State::Downloading { offer: offer.clone(), received: 420, total: 1000 }.status_display(false),
@@ -621,15 +621,15 @@ mod tests {
         );
         assert_eq!(
             State::Verifying(offer.clone()).status_display(false),
-            ("Checking Sill 0.2.0\u{2026}".into(), true)
+            ("Checking Palmdesk 0.2.0\u{2026}".into(), true)
         );
         assert_eq!(
             State::Installing(offer.clone()).status_display(false),
-            ("Installing Sill 0.2.0\u{2026}".into(), true)
+            ("Installing Palmdesk 0.2.0\u{2026}".into(), true)
         );
         assert_eq!(
             State::Restarting(offer.clone()).status_display(false),
-            ("Restarting Sill\u{2026}".into(), true)
+            ("Restarting Palmdesk\u{2026}".into(), true)
         );
         assert_eq!(
             update_failed_line(
@@ -637,7 +637,7 @@ mod tests {
                 ReleaseVersion { version: SemVer { major: 0, minor: 1, patch: 0 }, build: 1 },
                 SemVer { major: 0, minor: 2, patch: 0 },
             ),
-            "Couldn\u{2019}t update: its signature is not valid. Sill 0.1.0 is unchanged."
+            "Couldn\u{2019}t update: its signature is not valid. Palmdesk 0.1.0 is unchanged."
         );
         assert_eq!(
             update_failed_line(
@@ -645,7 +645,7 @@ mod tests {
                 ReleaseVersion { version: SemVer { major: 0, minor: 1, patch: 0 }, build: 1 },
                 SemVer { major: 0, minor: 1, patch: 0 },
             ),
-            "Couldn\u{2019}t update: its signature is not valid. Sill 0.1.0 (1) is unchanged."
+            "Couldn\u{2019}t update: its signature is not valid. Palmdesk 0.1.0 (1) is unchanged."
         );
     }
 }

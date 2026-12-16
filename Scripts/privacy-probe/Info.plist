@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>me.saffer.sill.privacyprobe</string>
+	<string>dev.palmdesk.privacyprobe</string>
 	<key>CFBundleName</key>
 	<string>Sill Privacy Probe Window</string>
 	<key>CFBundleExecutable</key>

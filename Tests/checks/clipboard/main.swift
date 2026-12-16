@@ -393,12 +393,12 @@ check(P.accessLine(was: .notAsked, now: .asks) == nil && P.accessLine(was: .asks
       "none for a change that keeps the words (asked and not yet asked read the same)")
 check(P.accessLine(was: .asks, now: .denied) == C.macAccessLine(.denied), "a line from asking to denied")
 check(C.macAccessWarning(.allowed) == nil && C.macAccessHint(.allowed) == nil, "Settings says nothing while every read is allowed")
-check(C.macAccessWarning(.notAsked) == "macOS asks before Sill reads the clipboard, so what you copy here stays on this Mac."
+check(C.macAccessWarning(.notAsked) == "macOS asks before Palmdesk reads the clipboard, so what you copy here stays on this Mac."
       && C.macAccessWarning(.asks) == C.macAccessWarning(.notAsked), "asked: the warning")
-check(C.macAccessWarning(.denied) == "macOS doesn’t let Sill read the clipboard, so what you copy here stays on this Mac.", "denied: the warning")
-check(C.macAccessHint(.notAsked)!.hasPrefix("Click Allow in System Settings: macOS asks about Sill once")
+check(C.macAccessWarning(.denied) == "macOS doesn’t let Palmdesk read the clipboard, so what you copy here stays on this Mac.", "denied: the warning")
+check(C.macAccessHint(.notAsked)!.hasPrefix("Click Allow in System Settings: macOS asks about Palmdesk once")
       && C.macAccessHint(.asks) == C.macAccessHint(.denied) && C.macAccessHint(.asks)!.contains("Paste from Other Apps"),
-      "the way to allow it: asked once first while macOS has not asked about Sill (it is not listed until then)")
+      "the way to allow it: asked once first while macOS has not asked about Palmdesk (it is not listed until then)")
 check(C.macAccessButton == "Allow in System Settings…", "the button")
 check(C.macFootnote == "Text you copy here can be pasted on a connected iPhone or iPad, and text sent from one with Paste becomes this Mac’s.",
       "Settings › General's footnote: the Mac's copies go, a device's text comes with Paste, nothing excepted (images have their own words)")
@@ -407,10 +407,10 @@ check(C.macImagesFootnote == "Images copied here go to iPhones and iPads that ta
       "its words")
 check(C.macAccessHint(.notAsked)!.hasSuffix(" What a device sends with Paste still arrives.") && C.macAccessHint(.asks)!.hasSuffix(" What a device sends with Paste still arrives."),
       "what still arrives: a device's text or image (#300's D11: it said text)")
-check(C.macAccessLine(.allowed).hasPrefix("Clipboard: macOS lets Sill read the clipboard again")
-      && C.macAccessLine(.asks).hasPrefix("Clipboard: macOS asks before Sill reads the clipboard")
+check(C.macAccessLine(.allowed).hasPrefix("Clipboard: macOS lets Palmdesk read the clipboard again")
+      && C.macAccessLine(.asks).hasPrefix("Clipboard: macOS asks before Palmdesk reads the clipboard")
       && C.macAccessLine(.notAsked) == C.macAccessLine(.asks)
-      && C.macAccessLine(.denied).hasPrefix("Clipboard: macOS does not let Sill read the clipboard"), "the host's lines")
+      && C.macAccessLine(.denied).hasPrefix("Clipboard: macOS does not let Palmdesk read the clipboard"), "the host's lines")
 
 // MARK: - The host: a device's message
 

@@ -42,7 +42,7 @@ final class SyntheticCapture: @unchecked Sendable {   // state is confined to `q
     /// What the next `start` draws on its frames (TEST ONLY, SILL_TEST_DISPLAYS); nil for nothing. Set by
     /// the main actor while stopped.
     var label: String?
-    private let queue = DispatchQueue(label: "sill.synthetic", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "dev.palmdesk.synthetic", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
     private var pool: CVPixelBufferPool?
     private var frameIndex = 0
@@ -181,7 +181,7 @@ private struct SyntheticLabel {
 /// the last frame again. `onFrame` is set by the main actor while stopped; the rest lives on `queue`.
 final class StillCapture: @unchecked Sendable {
     var onFrame: ((CVPixelBuffer, CMTime) -> Void)?
-    private let queue = DispatchQueue(label: "sill.still", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "dev.palmdesk.still", qos: .userInitiated)
     /// Bumped by each start and stop, so a late second delivery of an older one does nothing.
     private var generation = 0
 

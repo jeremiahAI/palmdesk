@@ -185,8 +185,8 @@ extension StreamZoom {
     /// (`TouchMode.directTouchRowsAct`): no pinch reaches the picture there, so none is zoomed. It keeps
     /// its value and acts again in Direct Touch.
     enum FollowPointer {
-        /// UserDefaults' key (`-Sill.followPointer 1` turns it on for one run).
-        static let key = "Sill.followPointer"
+        /// UserDefaults' key (`-Palmdesk.followPointer 1` turns it on for one run).
+        static let key = "Palmdesk.followPointer"
         static let defaultOn = false
 
         /// The switch as UserDefaults holds it (`object(forKey: key)`): the panel's Bool, or a launch

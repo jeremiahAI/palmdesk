@@ -8,7 +8,7 @@
 //
 // What it checks: the constants (the lock's wait and confirmation shared, the windows under the lock screen); the probe
 // G0's measurements (the black windows' level and opacity); rule 7's events (which count, which are Sill's own); the
-// Settings switches as the scope; rule 14, who darkens (Sill.app itself alone, the lock's rule
+// Settings switches as the scope; rule 14, who darkens (Palmdesk.app itself alone, the lock's rule
 // PrivacyPolicy.locksForReal; the dry run's words for everything else); rule 13's screens (through
 // DesktopDisplays.role's real identities); rule 2's sessions that darken; rule 1, off
 // (nothing ever); rules 3 and 5, the dark and its raise at a connect (its line, the hint, the order); rule 6, the wait
@@ -110,7 +110,7 @@ same(D.lockGrace, 30, "the lock's wait is 30 s")
 same(HostConfig.DarkenWait.allCases.map(\.rawValue), [5, 30], "Settings' two waits: 5 and 30 seconds")
 same(HostConfig.DarkenWait.long.seconds, D.lockGrace, "the long one is the lock's own wait")
 same(HostConfig.standard.darkenWait, .short, "5 s by default (Noah, 2026-11-24: 30 s was too long)")
-same(HostConfig.app.darkenWait, .short, "in Sill.app too")
+same(HostConfig.app.darkenWait, .short, "in Palmdesk.app too")
 check(HostConfig.standard.darkenHidesPointer && HostConfig.app.darkenHidesPointer, "the pointer hidden by default (Noah, 2026-11-24)")
 do {
     let d = D.State(scope: .away, keysLock: true, lockAfterSession: false)
@@ -122,7 +122,7 @@ same(D.remoteUnlockWindow, 10, "an unlock is the device's if it typed at the loc
 check(D.remoteUnlockWindow > 2 + 2, "the window covers the gate's 2 s settle and the typing")
 same(D.hintFor, 10, "the hint shows for 10 s")
 same(D.hangLimit, 10, "the watchdog waits 10 s")
-same(D.relaunchSpacing, 600, "Sill reopens at most once in 10 minutes")
+same(D.relaunchSpacing, 600, "Palmdesk reopens at most once in 10 minutes")
 check(D.eventTag != 0 && D.eventTag != 1 && D.eventTag != -1, "the tag is no value a person's hardware or a default sets")
 check(D.tick > 0 && D.tick * 2 <= D.lockConfirm, "the tick looks at least twice within a confirmation")
 check(D.holdSlack >= 2 * D.tick, "the hold's slack covers the two rules' ticks")
@@ -161,12 +161,12 @@ for t in [2, 4, 26, 11, 12, 0, 9, 14, 18, 29, 30, 31, 32] { same(D.localKind(eve
 same(Set(D.watchedEventTypes), Set((0..<64).filter { D.localKind(eventType: $0) != nil }), "the observer asks for exactly the events that count")
 same(D.watchedEventTypes.count, Set(D.watchedEventTypes).count, "each once")
 same(D.eventTag, 0x5349_4C4C_5052_5631, "the tag G0 saw kept in the global monitor (0x53494C4C50525631)")
-check(D.ownEvent(userData: D.eventTag, sourcePID: 0, ownPID: 500), "the tag alone: Sill's own (an event a helper of Sill's might post)")
-check(D.ownEvent(userData: 0, sourcePID: 500, ownPID: 500), "this process as the source alone: Sill's own (G0: a posted event names its poster)")
+check(D.ownEvent(userData: D.eventTag, sourcePID: 0, ownPID: 500), "the tag alone: Palmdesk's own (an event a helper of Palmdesk's might post)")
+check(D.ownEvent(userData: 0, sourcePID: 500, ownPID: 500), "this process as the source alone: Palmdesk's own (G0: a posted event names its poster)")
 check(!D.ownEvent(userData: 0, sourcePID: 0, ownPID: 500), "a person's hardware (G0: process 0, no tag) is a person's")
 check(!D.ownEvent(userData: 0, sourcePID: 777, ownPID: 500), "another app's posted event is a person's (someone at the Mac runs it)")
 check(!D.ownEvent(userData: 0x1234, sourcePID: 0, ownPID: 500) && !D.ownEvent(userData: D.eventTag &+ 1, sourcePID: 0, ownPID: 500),
-      "another tag is not Sill's")
+      "another tag is not Palmdesk's")
 
 // MARK: - Settings › Privacy & Security: the two switches as the scope
 
@@ -175,12 +175,12 @@ same(D.scope(on: false, onlyAway: false), .off, "off, whenever remembered: off")
 same(D.scope(on: true, onlyAway: true), .away, "on, only while a device is away from home")
 same(D.scope(on: true, onlyAway: false), .any, "on, whenever a device is connected")
 
-// MARK: - Rule 14: only Sill.app itself darkens (the review of PR #400, follow-up 1)
+// MARK: - Rule 14: only Palmdesk.app itself darkens (the review of PR #400, follow-up 1)
 
-check(D.darkensForReal(synthetic: false, bundled: true), "Sill.app itself: its own black windows, watch and lock")
+check(D.darkensForReal(synthetic: false, bundled: true), "Palmdesk.app itself: its own black windows, watch and lock")
 check(!D.darkensForReal(synthetic: false, bundled: false),
       "the bare SillMenuBar binary and the CLI (not bundled), even without --synthetic: the dry run")
-check(!D.darkensForReal(synthetic: true, bundled: true), "Sill.app with --synthetic: the dry run")
+check(!D.darkensForReal(synthetic: true, bundled: true), "Palmdesk.app with --synthetic: the dry run")
 check(!D.darkensForReal(synthetic: true, bundled: false), "a test host: the dry run")
 for synthetic in [false, true] {
     for bundled in [false, true] {
@@ -200,13 +200,13 @@ let standIn = D.Display(id: 5, vendor: 0x756e6b6e, product: 0x76697274, width: 1
 let gone = D.Display(id: 6, vendor: DD.noMonitor, product: DD.noMonitor, madeByStage: true, width: 1920, height: 1080)
 same(D.screens([builtIn, dell]), [1, 2], "the Mac's own panel and a monitor are covered, in the order given")
 same(D.screens([dell, builtIn]), [2, 1], "the order is the caller's")
-same(D.screens([stage, sillDesktop, standIn, gone]), [], "never Sill's stage or Desktop display, macOS's stand-in, or a display the stage made that has gone")
-same(D.screens([stage, dell, sillDesktop]), [2], "a monitor beside Sill's displays")
+same(D.screens([stage, sillDesktop, standIn, gone]), [], "never Palmdesk's stage or Desktop display, macOS's stand-in, or a display the stage made that has gone")
+same(D.screens([stage, dell, sillDesktop]), [2], "a monitor beside Palmdesk's displays")
 same(D.screens([D.Display(id: 7, vendor: 0x10AC, product: 1, width: 0, height: 900), D.Display(id: 8, vendor: 0x10AC, product: 1, width: 900, height: 0)]),
      [], "a zero-size display is not covered")
 same(D.screens([]), [], "no display, nothing to cover")
 same(D.screens([D.Display(id: 9, vendor: DD.sillVendor, product: 9, width: 100, height: 100)]), [9],
-     "another display with Sill's vendor number but neither of its products is a screen (DesktopDisplays.role's rule)")
+     "another display with Palmdesk's vendor number but neither of its products is a screen (DesktopDisplays.role's rule)")
 
 // MARK: - Rule 2: which sessions darken
 
@@ -256,7 +256,7 @@ do {
 }
 do {
     var s = make(.any, screens: 0)
-    same(s.sessions(away: 1, home: 0, at: 1), [], "no screen to cover (#200's Mac with Sill's display only): nothing goes up")
+    same(s.sessions(away: 1, home: 0, at: 1), [], "no screen to cover (#200's Mac with Palmdesk's display only): nothing goes up")
     let a = s.screens(1, at: 2)
     same(a.first, .raise, "a screen appears while a device is connected: up")
     same(lines(a), [W.dark(.any, screens: 1)], "with the dark's line")
@@ -463,9 +463,9 @@ do {
     _ = s.sessions(away: 1, home: 0, at: 1)
     same(s.local(.move, tagged: false, at: 12), [.hint(.lock, until: 22)], "the pointer moved: only the hint, never a lock")
     same(s.local(.move, tagged: false, at: 12.5), [], "half a second later: nothing")
-    same(s.local(.key, tagged: true, at: 14), [], "a key Sill posted (tagged): nothing")
-    same(s.local(.click, tagged: true, at: 14), [], "a click Sill posted: nothing")
-    same(s.local(.move, tagged: true, at: 30), [], "a move Sill posted: nothing")
+    same(s.local(.key, tagged: true, at: 14), [], "a key Palmdesk posted (tagged): nothing")
+    same(s.local(.click, tagged: true, at: 14), [], "a click Palmdesk posted: nothing")
+    same(s.local(.move, tagged: true, at: 30), [], "a move Palmdesk posted: nothing")
 }
 do {
     var s = make(.away)
@@ -668,7 +668,7 @@ do {
     check(s.lightsAtKey, "the wait with no lock to follow")
     same(s.local(.move, tagged: false, at: 10.5), [], "a move half a second after the departure's hint: nothing new")
     same(s.local(.move, tagged: false, at: 11.5), [.hint(.left(5), until: 21.5)], "a move a second later: the wait's hint again, never a light")
-    same(s.local(.key, tagged: true, at: 12), [], "a key Sill posted: nothing")
+    same(s.local(.key, tagged: true, at: 12), [], "a key Palmdesk posted: nothing")
     same(old(s.local(.key, tagged: false, at: 12.5)), [.line(W.litByKey), .lift], "a person's key: lit at once, nothing locks")
     check(!s.up && !s.pending && s.lastAsk == nil && !s.takenBack, "no wait, no lock asked, not taken back")
     same(s.tick(at: 15, lockHolds: false), [], "the wait's old end does nothing")
@@ -765,8 +765,8 @@ do {
 // displays have been still (`displaysSettling`), at most `displaysHold`: never for a display change alone. Run 9's actions
 // (the clicks, the unlock told to the lock) are left out here (`old`): its own cases beside the drop's read them.
 
-same(D.displaysHold, 5, "the dark holds at most 5 s past its wait for Sill's own display to go")
-same(D.displaysReport, 1, "macOS's changes of a display Sill made or removed are waited for a second")
+same(D.displaysHold, 5, "the dark holds at most 5 s past its wait for Palmdesk's own display to go")
+same(D.displaysReport, 1, "macOS's changes of a display Palmdesk made or removed are waited for a second")
 check(D.displaysHold >= 3 + D.displaysReport + D.displaysSettle, "the hold covers the Virtual Desktop's spacing (3 s), macOS's changes and the settle")
 same(W.holdingForDisplays, "Privacy: this Mac’s screen stays dark while the Virtual Desktop goes, until its displays settle.", "the hold's line")
 do {
@@ -774,9 +774,9 @@ do {
     var s = make(.any, wait: S)
     _ = s.sessions(away: 0, home: 1, at: 1)
     _ = s.sessions(away: 0, home: 0, at: 10)
-    same(old(s.tick(at: 14.5, lockHolds: false, sillDisplayGoes: true)), [], "before the wait's end: dark, whatever Sill's display does")
+    same(old(s.tick(at: 14.5, lockHolds: false, sillDisplayGoes: true)), [], "before the wait's end: dark, whatever Palmdesk's display does")
     same(old(s.tick(at: 15, lockHolds: false, sillDisplayGoes: true)), [.line(W.holdingForDisplays)],
-         "the wait's end while Sill's display goes: still dark, and the line says why")
+         "the wait's end while Palmdesk's display goes: still dark, and the line says why")
     check(s.up && s.pending && s.displaysHoldSince == 15 && s.waitingSince == nil, "held since the wait's end, the tick still running")
     same(old(s.tick(at: 15.5, lockHolds: false, sillDisplayGoes: true)), [], "its removal under way: dark")
     same(old(s.tick(at: 16, lockHolds: false, sillDisplayGoes: false, displaysSettling: true)), [], "gone, macOS's changes still coming: dark")
@@ -852,7 +852,7 @@ do {
          "a device away connects: up first, its line and the hint, then the pointer hidden (never over the desktop)")
     check(s.pointerHidden && s.shouldHidePointer, "hidden")
     same(s.sessions(away: 2, home: 0, at: 2), [], "a second device: nothing new")
-    same(s.local(.move, tagged: true, at: 3), [], "Sill's own move: nothing")
+    same(s.local(.move, tagged: true, at: 3), [], "Palmdesk's own move: nothing")
     same(pointers(s.local(.move, tagged: false, at: 4)), [], "a person's move only shows the hint: the pointer stays hidden")
     same(s.reading(.screenLocked, at: 5), [.pointer(hidden: false)], "the lock screen over the black: the pointer shown for it")
     s.deviceInputAtLockedScreen("iPad", at: 6)
@@ -925,7 +925,7 @@ do {
 // on iPhone", after it stepped to a Virtual Desktop Sill made and back)
 
 typealias PC = DarkenPolicy.PointerCause
-same(PC.allCases, [.displays, .step, .warp, .look], "four causes: the displays changed, a step, Sill's warp, the look")
+same(PC.allCases, [.displays, .step, .warp, .look], "four causes: the displays changed, a step, Palmdesk's warp, the look")
 same(PC.allCases.map(\.statsKey), ["priv.renewDisplays", "priv.renewStep", "priv.renewWarp", "priv.renewLook"],
      "each renewal counted by its cause's own key")
 same(Set(PC.allCases.map(\.when)).count, 4, "and said in words of its own")
@@ -942,7 +942,7 @@ do {
          "it reads showing: made again, and the line says it was showing")
     same(s.pointerCheck(.step, showing: false), [.renewPointer(.step), .line(W.pointerRenewed(.step, showing: false))], "a step: made again")
     same(s.pointerCheck(.step, showing: true), [.renewPointer(.step), .line(W.pointerRenewed(.step, showing: true))], "a step that left it showing")
-    same(s.pointerCheck(.warp, showing: nil), [.renewPointer(.warp), .line(W.pointerRenewed(.warp, showing: false))], "Sill's warp: made again")
+    same(s.pointerCheck(.warp, showing: nil), [.renewPointer(.warp), .line(W.pointerRenewed(.warp, showing: false))], "Palmdesk's warp: made again")
     check(s.pointerHidden && s.up, "still hidden, still dark")
     same(s.pointerCheck(.look, showing: false), [], "a look that reads hidden: nothing (no show that could make it flash)")
     same(s.pointerCheck(.look, showing: nil), [], "a look with nothing to read: nothing")
@@ -1026,12 +1026,12 @@ func clickActions(_ a: [A]) -> [Bool] { a.compactMap { if case .clicks(let t) = 
 func toldHere(_ a: [A]) -> [Bool] { a.compactMap { if case .unlockedHere(let h) = $0 { return h } else { return nil } } }
 
 // The constants.
-same(D.lookEvery, 0.1, "the look reads the pointer ten times a second while Sill has it hidden (known defect 13)")
+same(D.lookEvery, 0.1, "the look reads the pointer ten times a second while Palmdesk has it hidden (known defect 13)")
 check(D.lookEvery * 5 <= D.beat, "at least five looks a beat (it was one)")
 same(D.leftWithin, 2, "a departure is a leave only if the device was heard within 2 s and its link drained (known defect 1)")
 check(D.leftWithin >= 4 * 0.25, "more than four of a device's pings (it pings every 0.25 s)")
 check(D.leftWithin < 4 && D.leftWithin < 8, "and less than the Mac's own drops (4 s at home, 8 s away)")
-same(D.ownKeyQuiet, 2, "no key of Sill's own for 2 s before a key count's rise, or before VoiceOver starts, and it was a person's")
+same(D.ownKeyQuiet, 2, "no key of Palmdesk's own for 2 s before a key count's rise, or before VoiceOver starts, and it was a person's")
 same(D.keyCountEvery, 0.25, "the key count read four times a second while dark")
 
 // Rule 6, a dropped connection (known defect 1): StreamServer's Departure.
@@ -1119,10 +1119,10 @@ do {
     var s = make(.any, wait: S)
     _ = s.sessions(away: 0, home: 1, at: 1)
     same(clickActions(s.sessions(away: 0, home: 0, dropped: true, at: 10)), [true], "a drop: the black takes the Mac's clicks")
-    same(s.tick(at: 15, lockHolds: false, sillDisplayGoes: true), [], "Settings' 5 s is not a drop's end, whatever Sill's display does")
+    same(s.tick(at: 15, lockHolds: false, sillDisplayGoes: true), [], "Settings' 5 s is not a drop's end, whatever Palmdesk's display does")
     same(s.tick(at: 39.9, lockHolds: false, sillDisplayGoes: true), [], "29.9 s: still the drop's wait")
     same(s.tick(at: 40, lockHolds: false, sillDisplayGoes: true), [.line(W.holdingForDisplays)],
-         "the drop's 30 s end while Sill's display goes: the same hold, its line, the clicks still taken")
+         "the drop's 30 s end while Palmdesk's display goes: the same hold, its line, the clicks still taken")
     check(s.up && s.displaysHoldSince == 40 && s.waitingSince == nil && !s.waitDropped && s.takesClicks && s.lightsAtKey,
           "held since the drop's end, its wait over, a key or click still lighting it")
     same(s.tick(at: 41, lockHolds: false), [.line(W.lit), .clicks(taken: false), .lift], "gone and still: the clicks let through, then lit")
@@ -1389,9 +1389,9 @@ do {
 
 // Rule 7, a key the observer could not see (known defect 5).
 check(!D.hiddenKey(secure: false, countRose: true, sinceOwnKey: nil), "no secure input: the observer saw the key; the count judges nothing")
-check(D.hiddenKey(secure: true, countRose: true, sinceOwnKey: nil), "secure input, the count rose, no key of Sill's ever: a person's")
+check(D.hiddenKey(secure: true, countRose: true, sinceOwnKey: nil), "secure input, the count rose, no key of Palmdesk's ever: a person's")
 check(!D.hiddenKey(secure: true, countRose: false, sinceOwnKey: nil), "no rise: nothing")
-check(!D.hiddenKey(secure: true, countRose: true, sinceOwnKey: 0.1), "a key of Sill's own 0.1 s before: nothing judged (a device's key is never a person's)")
+check(!D.hiddenKey(secure: true, countRose: true, sinceOwnKey: 0.1), "a key of Palmdesk's own 0.1 s before: nothing judged (a device's key is never a person's)")
 check(!D.hiddenKey(secure: true, countRose: true, sinceOwnKey: 2), "2 s exactly: still nothing")
 check(D.hiddenKey(secure: true, countRose: true, sinceOwnKey: 2.01), "2.01 s: a person's")
 
@@ -1452,10 +1452,10 @@ do {
     same(all.map(SP.rowAllowed), [true, false, false, false, false], "the row says Allowed only when allowed")
     same(all.map(SP.rowButton), ["Open System Settings…", "Open System Settings…", "Allow…", "Open System Settings…", "Open System Settings…"],
          "its button: Allow… while macOS has not asked, else System Settings")
-    same(all.map { SP.warning($0) != nil }, [false, true, true, false, false], "the switch's warning while Sill may not silence them")
+    same(all.map { SP.warning($0) != nil }, [false, true, true, false, false], "the switch's warning while Palmdesk may not silence them")
     same(SP.toggle, "Silence this Mac’s speakers too", "the switch's words")
     same(SP.rowTitle, "System Audio Recording", "the row's name, macOS's own")
-    check(SP.warning(.denied)?.contains("Sill › This Mac") == true, "the warning points to its row")
+    check(SP.warning(.denied)?.contains("Palmdesk › This Mac") == true, "the warning points to its row")
     check(SP.rowExplanation.contains("Nothing is recorded or saved."), "the row says nothing is kept")
     same(SP.silencing, "Privacy: this Mac’s speakers are silent while its screen is dark.", "the silence's line")
     same(SP.playing, "Privacy: this Mac’s speakers play again.", "and its end")
@@ -1571,7 +1571,7 @@ check(D.testWord("secure maybe") == nil && D.testWord("hidden") == nil && D.test
 do {
     var s = make(.away, lock: true)
     _ = s.sessions(away: 1, home: 0, at: 1)
-    same(s.quit(at: 2), [.lift, .line("Privacy: Sill is quitting; this Mac’s screen is lit again.")], "a quit: lit at once, then its line")
+    same(s.quit(at: 2), [.lift, .line("Privacy: Palmdesk is quitting; this Mac’s screen is lit again.")], "a quit: lit at once, then its line")
     same(s.quit(at: 2.1), [], "once")
     var all: [A] = []
     all += s.sessions(away: 0, home: 0, at: 3)
@@ -1593,9 +1593,9 @@ do {
 // MARK: - Rule 12: a hung Sill
 
 check(!D.watchdogFires(lastBeat: 0, now: 9.99, dark: true), "9.99 s without a beat: not yet")
-check(D.watchdogFires(lastBeat: 0, now: 10, dark: true), "10 s: the watchdog ends Sill")
+check(D.watchdogFires(lastBeat: 0, now: 10, dark: true), "10 s: the watchdog ends Palmdesk")
 check(!D.watchdogFires(lastBeat: 0, now: 100, dark: false), "never while not dark")
-check(D.reopens(lastReopen: nil, now: 5), "the first such end reopens Sill")
+check(D.reopens(lastReopen: nil, now: 5), "the first such end reopens Palmdesk")
 check(!D.reopens(lastReopen: 100, now: 699), "not again within 10 minutes")
 check(D.reopens(lastReopen: 100, now: 700), "again after them")
 check(D.reopens(lastReopen: 100, now: 50), "a clock that went back (a restart) never stops it")
@@ -1604,8 +1604,8 @@ check(D.followsWatchdog(record: 100, now: 100) && D.followsWatchdog(record: 100,
 check(!D.followsWatchdog(record: 100, now: 160.01), "a launch later is an ordinary one")
 check(!D.followsWatchdog(record: 100, now: 99), "a record from the future (the clock went back) is no reopening")
 check(!D.followsWatchdog(record: nil, now: 5), "no record, no reopening")
-same(D.reopenCommand(bundlePath: "/Applications/Sill.app"), ["/usr/bin/open", "-n", "-g", "/Applications/Sill.app"],
-     "a new instance of Sill.app's own bundle, in the background")
+same(D.reopenCommand(bundlePath: "/Applications/Palmdesk.app"), ["/usr/bin/open", "-n", "-g", "/Applications/Palmdesk.app"],
+     "a new instance of Palmdesk.app's own bundle, in the background")
 same(D.reopenCommand(bundlePath: "/Users/x/sill/.build/release"), nil, "never the bare binary's folder")
 
 // MARK: - The TEST ONLY hooks
@@ -1634,7 +1634,7 @@ do {
           && D.testHooks(testHost: true, environment: ["SILL_TEST_PRIVACY_STALL": "30"]).stall == 30, "1 and 30 s are taken")
     check(D.testInput("key")! == (.key, false) && D.testInput("click")! == (.click, false) && D.testInput("move")! == (.move, false),
           "the file's words: key, click, move")
-    check(D.testInput("key tagged")! == (.key, true) && D.testInput(" move  tagged ")! == (.move, true), "with tagged: one Sill posted")
+    check(D.testInput("key tagged")! == (.key, true) && D.testInput(" move  tagged ")! == (.move, true), "with tagged: one Palmdesk posted")
     check(D.testInput("") == nil && D.testInput("type") == nil && D.testInput("key now") == nil && D.testInput("key tagged twice") == nil,
           "anything else is nothing")
     // Rule 15, renewed (run 7): the file's other words.
@@ -1665,8 +1665,8 @@ do {
     check(all.allSatisfy { $0.hasPrefix("Privacy: ") && $0.hasSuffix(".") && !$0.contains("\n") }, "every log line begins with Privacy: and is one sentence")
     check(Set(all).count == all.count, "no two lines alike")
     check(all.allSatisfy { !$0.contains("'") }, "typographic apostrophes only")
-    same(W.watchdog, "Privacy: Sill’s main thread hasn’t answered for 10 s while this Mac’s screen was dark; Sill quits so the screen isn’t left black, and opens again.", "the watchdog's line")
-    same(W.reopened, "Privacy: Sill opened again after it quit with this Mac’s screen dark (its main thread had stopped answering).", "the line at the next launch")
+    same(W.watchdog, "Privacy: Palmdesk’s main thread hasn’t answered for 10 s while this Mac’s screen was dark; Palmdesk quits so the screen isn’t left black, and opens again.", "the watchdog's line")
+    same(W.reopened, "Privacy: Palmdesk opened again after it quit with this Mac’s screen dark (its main thread had stopped answering).", "the line at the next launch")
     same(W.hintFirst(.lock), "This Mac is in use from another device.", "the hint's first line")
     same(W.hintFirst(.pass), W.hintFirst(.lock), "the same with keys passing")
     same(W.hintSecond(.lock), "Press any key or click to lock it.", "its second, keys locking: a click too (a secure field withholds keys from an observer, never a click)")
@@ -1674,7 +1674,7 @@ do {
     same(W.hintFirst(.left(5)), "This Mac’s screen comes back within 5 seconds.", "in the wait with no lock to follow: when it comes back")
     same(W.hintFirst(.left(30)), "This Mac’s screen comes back within 30 seconds.", "the long wait's")
     same(W.hintSecond(.left(5)), "Press any key or click to bring it back now.", "and that a key or click brings it back now")
-    same(W.dryRaise(1), "Privacy (dry run): would darken 1 display; nothing is drawn.", "the dry run's raise (anything but Sill.app itself)")
+    same(W.dryRaise(1), "Privacy (dry run): would darken 1 display; nothing is drawn.", "the dry run's raise (anything but Palmdesk.app itself)")
     same(W.dryRaise(3), "Privacy (dry run): would darken 3 displays; nothing is drawn.", "plural")
     same(W.dryLift, "Privacy (dry run): would light this Mac’s screen again; nothing was drawn.", "the dry run's lift")
     same(W.dryHint(.pass), "Privacy (dry run): would show “This Mac is in use from another device. To use it here, press Control-Command-Q, then unlock it.”; nothing is drawn.", "the dry run's hint")
@@ -1700,12 +1700,12 @@ do {
            W.dryPointerHide(found: false, reads: true), W.dryPointerShow, PW.dryLock].allSatisfy { $0.hasPrefix("Privacy (dry run): would ") && $0.hasSuffix(".") }
           && dryRenewals.allSatisfy { $0.hasPrefix("Privacy (dry run): would ") && $0.hasSuffix(".") && !$0.contains("'") },
           "the dry curtain's lines begin as the lock's dry run's")
-    same(W.pointerHidden, "Privacy: this Mac’s pointer is hidden while its screen is dark.", "Sill.app's line as it hides the pointer")
+    same(W.pointerHidden, "Privacy: this Mac’s pointer is hidden while its screen is dark.", "Palmdesk.app's line as it hides the pointer")
     same(W.pointerShown, "Privacy: this Mac’s pointer shows again.", "and as it shows it")
-    same(W.pointerUnavailable, "Privacy: this Mac’s pointer stays visible on the black: this macOS has no CGSSetConnectionProperty for Sill to hide it with.",
+    same(W.pointerUnavailable, "Privacy: this Mac’s pointer stays visible on the black: this macOS has no CGSSetConnectionProperty for Palmdesk to hide it with.",
          "once, on a macOS without the private calls")
-    same(W.pointerRefused(1001), "Privacy: this Mac’s pointer stays visible on the black: macOS didn’t let Sill hide it (error 1001).", "once, when macOS refuses")
-    same(W.pointerShowFailed(1001), "Privacy: couldn’t show this Mac’s pointer again (error 1001); it comes back when Sill quits.", "a show that failed")
+    same(W.pointerRefused(1001), "Privacy: this Mac’s pointer stays visible on the black: macOS didn’t let Palmdesk hide it (error 1001).", "once, when macOS refuses")
+    same(W.pointerShowFailed(1001), "Privacy: couldn’t show this Mac’s pointer again (error 1001); it comes back when Palmdesk quits.", "a show that failed")
     // Rule 15, renewed (run 7): what Noah's next trial greps for, one line per cause and read in a raise.
     same(W.pointerRenewed(.displays, showing: true), "Privacy: this Mac’s pointer was showing again after the displays changed; hidden again.",
          "the displays changed and it was showing: cause (1) of run 7")
@@ -1714,13 +1714,13 @@ do {
     same(W.pointerRenewed(.step, showing: true), "Privacy: this Mac’s pointer was showing again after a device stepped to another display; hidden again.",
          "a step that left it showing: cause (2)")
     same(W.pointerRenewed(.step, showing: false), "Privacy: this Mac’s pointer hidden again after a device stepped to another display, to be sure.", "a step")
-    same(W.pointerRenewed(.warp, showing: true), "Privacy: this Mac’s pointer was showing again after Sill moved it to another display; hidden again.",
-         "Sill's warp home that left it showing")
+    same(W.pointerRenewed(.warp, showing: true), "Privacy: this Mac’s pointer was showing again after Palmdesk moved it to another display; hidden again.",
+         "Palmdesk's warp home that left it showing")
     same(W.pointerRenewed(.look, showing: true), "Privacy: this Mac’s pointer was showing again on the black; hidden again.",
          "the look found it showing, with no change before")
-    same(W.pointerStillShows, "Privacy: this Mac’s pointer still showed after Sill hid it again twice; it may stay visible on the black.",
+    same(W.pointerStillShows, "Privacy: this Mac’s pointer still showed after Palmdesk hid it again twice; it may stay visible on the black.",
          "the look's last word in a raise (macOS not hiding it)")
-    same(W.pointerNoLook, "Privacy: this macOS has no CGCursorIsVisible; Sill hides the pointer again only after a display change or a step.",
+    same(W.pointerNoLook, "Privacy: this macOS has no CGCursorIsVisible; Palmdesk hides the pointer again only after a display change or a step.",
          "once a run, without the read")
     check(DarkenPolicy.PointerCause.allCases.allSatisfy { W.pointerRenewed($0, showing: true).hasPrefix("Privacy: this Mac’s pointer was showing again ")
                                                           && W.pointerRenewed($0, showing: false).hasPrefix("Privacy: this Mac’s pointer hidden again ") },
@@ -1735,17 +1735,17 @@ do {
          "a key or click after the last device left")
     same(W.startLine(.away, keysLock: true, dry: false),
          "Privacy: Darken this Mac’s screen is on: while a device away from home is connected and for 5 s after the last one leaves; a key or click on this Mac locks it; the pointer is hidden on the black.",
-         "the start line, as it comes: only away, 5 s, keys locking, the pointer hidden (Sill.app itself)")
+         "the start line, as it comes: only away, 5 s, keys locking, the pointer hidden (Palmdesk.app itself)")
     same(W.startLine(.any, keysLock: false, wait: 30, hidesPointer: false, dry: true),
-         "Privacy: Darken this Mac’s screen is on: while a device is connected and for 30 s after the last one leaves; keys and clicks on this Mac reach its apps; the pointer stays visible on the black. A dry run here (only Sill.app itself darkens a Mac’s screen): it says what it would do.",
+         "Privacy: Darken this Mac’s screen is on: while a device is connected and for 30 s after the last one leaves; keys and clicks on this Mac reach its apps; the pointer stays visible on the black. A dry run here (only Palmdesk.app itself darkens a Mac’s screen): it says what it would do.",
          "whenever, 30 s, keys passing, the pointer shown, a dry run: it says so")
     check(W.startLine(.away, keysLock: true, dry: true).hasPrefix(W.startLine(.away, keysLock: true, dry: false)),
           "the dry run's sentence comes after the switch's words")
-    same(W.watchdogNoReopen, "Privacy: Sill’s main thread hasn’t answered for 10 s while this Mac’s screen was dark; Sill quits so the screen isn’t left black, and doesn’t open again (it did less than 10 minutes ago).",
+    same(W.watchdogNoReopen, "Privacy: Palmdesk’s main thread hasn’t answered for 10 s while this Mac’s screen was dark; Palmdesk quits so the screen isn’t left black, and doesn’t open again (it did less than 10 minutes ago).",
          "the watchdog's line within 10 minutes of the last reopening")
-    same(W.noAccessibility, "Privacy: Sill can’t notice a key pressed on this Mac without Accessibility; a click still locks it.", "no Accessibility as the screen darkens")
-    same(W.dryWatchdog, "Privacy (dry run): Sill’s main thread hasn’t answered for 10 s while this Mac’s screen was dark; would quit Sill and open it again; nothing quits.",
-         "the watchdog's dry run (anything but Sill.app itself)")
+    same(W.noAccessibility, "Privacy: Palmdesk can’t notice a key pressed on this Mac without Accessibility; a click still locks it.", "no Accessibility as the screen darkens")
+    same(W.dryWatchdog, "Privacy (dry run): Palmdesk’s main thread hasn’t answered for 10 s while this Mac’s screen was dark; would quit Palmdesk and open it again; nothing quits.",
+         "the watchdog's dry run (anything but Palmdesk.app itself)")
     check(W.dryWatchdog.hasPrefix("Privacy (dry run): "), "it begins as every dry run's line")
     // Settings › Privacy & Security
     same(W.toggle, "Darken this Mac’s screen", "the switch")
@@ -1765,7 +1765,7 @@ do {
          "This Mac’s displays turn black while an iPhone or iPad uses it from away from home (through a VPN or over the internet), so people near it see nothing. They come back 5 seconds after the last one leaves, or, when this Mac locks then, once its lock screen shows. While a device is connected, a key or click on this Mac locks it; unlock it here with your password or Touch ID and its displays stay lit until every device has left.",
          "the footnote with Lock this Mac when the last device leaves on: the black holds for its lock")
     check(W.footnoteOn(onlyAway: true, keysLock: false, wait: 1).contains("They come back 1 second after"), "the footnote says the wait it has")
-    same(W.accessibilityWarning, "Sill needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Sill › This Mac.",
+    same(W.accessibilityWarning, "Palmdesk needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Palmdesk › This Mac.",
          "the warning without Accessibility")
     let settings = [W.toggle, W.awayToggle, W.keysToggle, W.pointerToggle, W.waitPicker, W.footnoteOff, W.footnoteOn(onlyAway: true, keysLock: true),
                     W.footnoteOn(onlyAway: false, keysLock: false), W.footnoteOn(onlyAway: true, keysLock: true, lock: true), W.accessibilityWarning]
@@ -2447,7 +2447,7 @@ for run in 0..<runs {
             // never while the lock its departure started is under way.
             let lights = !tagged && k != .move && d.lightsAtKey && windows && mac == .unlocked && !quit
             let a = d.local(k, tagged: tagged, at: t)
-            if tagged, !a.isEmpty { violated("I7", "run \(run): Sill's own \(k) did \(a)") }
+            if tagged, !a.isEmpty { violated("I7", "run \(run): Palmdesk's own \(k) did \(a)") }
             apply(a, from: k == .key ? "key" : k == .click ? "click" : "move")
             if lights {
                 keyLights += 1
@@ -2534,7 +2534,7 @@ for run in 0..<runs {
             let ago: Double? = [nil, 0.5, 5.0][rng.below(3)]
             let a = d.voiceOver(on: rng.below(4) != 0, ownInputAgo: ago, at: t)
             apply(a, from: "voiceover")
-            if a.contains(.lock), let ago, ago <= D.ownKeyQuiet { violated("I7", "run \(run): VoiceOver Sill's own input started locked at \(t)") }
+            if a.contains(.lock), let ago, ago <= D.ownKeyQuiet { violated("I7", "run \(run): VoiceOver Palmdesk's own input started locked at \(t)") }
             invariants("voiceover")
         case 18:
             // Run 9: the three new switches, as setTarget gives them (the lock's only while darkening is on).

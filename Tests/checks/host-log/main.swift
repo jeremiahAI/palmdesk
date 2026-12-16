@@ -113,13 +113,13 @@ defer { try? FileManager.default.removeItem(at: work) }
 func folder(_ name: String, filler count: Int) -> (log: URL, aside: URL) {
     let dir = work.appendingPathComponent(name, isDirectory: true)
     try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let log = dir.appendingPathComponent("Sill.log")
+    let log = dir.appendingPathComponent("Palmdesk.log")
     if count > 0 {
         var data = Data(capacity: count * 100)
         for n in 1...count { data.append(contentsOf: Array((filler(n) + "\n").utf8)) }
         try! data.write(to: log)
     }
-    return (log, dir.appendingPathComponent("Sill.1.log"))
+    return (log, dir.appendingPathComponent("Palmdesk.1.log"))
 }
 
 // 1. Two Sills, one file: each line whole, at the end, in the order written.
@@ -146,19 +146,19 @@ do {
     let a = Writer(log, "A"), b = Writer(log, "B")
     a.write(5); b.write(5)                                       // 9,999,900
     a.write(20)                                                  // A6 fits (9,999,990); A7 would pass 10,000,000
-    b.write(5)                                                   // B's open file is Sill.1.log now
+    b.write(5)                                                   // B's open file is Palmdesk.1.log now
     a.write(3)
     a.quit(); b.quit()
     let old = read(aside), new = read(log)
-    check(old != nil, "moved aside: no Sill.1.log")
-    check(old?.bytes == 9_999_990, "moved aside: Sill.1.log is \(old?.bytes ?? -1) bytes, not 9,999,990 (moved at the first line that would pass 10 MB, by the file's real length)")
-    check(old?.lines.first == filler(1) && old?.lines.count == 99_990 + 11, "moved aside: Sill.1.log is not the file from before, whole")
+    check(old != nil, "moved aside: no Palmdesk.1.log")
+    check(old?.bytes == 9_999_990, "moved aside: Palmdesk.1.log is \(old?.bytes ?? -1) bytes, not 9,999,990 (moved at the first line that would pass 10 MB, by the file's real length)")
+    check(old?.lines.first == filler(1) && old?.lines.count == 99_990 + 11, "moved aside: Palmdesk.1.log is not the file from before, whole")
     let oldTail = (old?.lines.suffix(11) ?? []).map { writerLine($0) ?? "torn: \($0.prefix(60))" }
-    check(oldTail == expected("A", 1...5) + expected("B", 1...5) + expected("A", 6...6), "moved aside: Sill.1.log ends \(oldTail)")
+    check(oldTail == expected("A", 1...5) + expected("B", 1...5) + expected("A", 6...6), "moved aside: Palmdesk.1.log ends \(oldTail)")
     let got = (new?.lines ?? []).map { writerLine($0) ?? "torn: \($0.prefix(60))" }
     let want = expected("A", 7...25) + expected("B", 6...10) + expected("A", 26...28)
-    check(got == want, "moved aside: Sill.log holds \(got.count) lines, not the \(want.count) written since, in order; the first that differs: \(zip(got, want).first { $0 != $1 }.map { "\($0.0), not \($0.1)" } ?? "-")")
-    check(new?.bytes == 27 * 90, "moved aside: Sill.log is \(new?.bytes ?? -1) bytes, not \(27 * 90)")
+    check(got == want, "moved aside: Palmdesk.log holds \(got.count) lines, not the \(want.count) written since, in order; the first that differs: \(zip(got, want).first { $0 != $1 }.map { "\($0.0), not \($0.1)" } ?? "-")")
+    check(new?.bytes == 27 * 90, "moved aside: Palmdesk.log is \(new?.bytes ?? -1) bytes, not \(27 * 90)")
 }
 
 // 3. The file deleted under a running Sill: its next line makes the file at the path again.
@@ -178,11 +178,11 @@ do {
 do {
     let (log, aside) = folder("launch", filler: 100_000)        // 10,000,000 bytes
     let a = Writer(log, "A")
-    check(read(aside)?.bytes == 10_000_000 && read(log)?.bytes == 0, "launch: a 10 MB file was not moved aside as Sill started")
+    check(read(aside)?.bytes == 10_000_000 && read(log)?.bytes == 0, "launch: a 10 MB file was not moved aside as Palmdesk started")
     a.write(2)
     a.quit()
-    check(read(aside)?.bytes == 10_000_000, "launch: Sill.1.log changed after the start")
-    check((read(log)?.lines ?? []).map { writerLine($0) ?? "torn" } == expected("A", 1...2), "launch: the new Sill.log does not hold the two lines written")
+    check(read(aside)?.bytes == 10_000_000, "launch: Palmdesk.1.log changed after the start")
+    check((read(log)?.lines ?? []).map { writerLine($0) ?? "torn" } == expected("A", 1...2), "launch: the new Palmdesk.log does not hold the two lines written")
 }
 
 say(failures == 0 ? "host-log: \(checks) checks passed" : "host-log: \(failures) of \(checks) checks FAILED")

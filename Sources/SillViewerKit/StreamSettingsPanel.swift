@@ -141,7 +141,7 @@ struct ViewerSettings: Equatable {
                 if let audio = host.audioNote { note = audio; warning = true }
                 else { note = "Every connected device hears what streams, and \(hostName) keeps playing it too." }
             case false?: note = "Turn this on to hear what streams on every connected device; \(hostName) keeps playing it too."
-            case nil: note = "Update Sill on \(hostName) to hear its sound here."
+            case nil: note = "Update Palmdesk on \(hostName) to hear its sound here."
             }
             sendAudio = Toggle(on: send ?? false, enabled: send != nil, pending: pending.contains(.sendAudio),
                                note: note, warning: warning)
@@ -209,7 +209,7 @@ struct StreamSettingsPanel: View {
                     Text("Loading settings…").foregroundStyle(ViewerStyle.muted)
                 }.frame(maxWidth: .infinity, minHeight: 60)
             case .older:
-                Label("Update Sill on \(model.hostName) to change these from here.", systemImage: "arrow.down.circle")
+                Label("Update Palmdesk on \(model.hostName) to change these from here.", systemImage: "arrow.down.circle")
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             case .ready:

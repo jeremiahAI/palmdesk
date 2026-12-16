@@ -280,7 +280,7 @@ impl App {
         if !rail {
             t.text(
                 dc,
-                "Sill",
+                "Palmdesk",
                 ui::rect(x + size + d(10.), d(22.), pane - d(70.), d(28.)),
                 16.,
                 700,
@@ -488,8 +488,8 @@ impl App {
 /// Settings live in the host, which owns every value; ask its tray to open them.
 pub(super) fn open_settings() -> Result<()> {
     unsafe {
-        let tray = super::this_pc::tray().context("Sill isn't hosting on this PC, so there are no settings to change")?;
-        let message = RegisterWindowMessageW(w!("SillOpenSettings"));
+        let tray = super::this_pc::tray().context("Palmdesk isn't hosting on this PC, so there are no settings to change")?;
+        let message = RegisterWindowMessageW(w!("PalmdeskOpenSettings"));
         // Its foreground right passes to the host, so Settings comes to the front.
         let _ = AllowSetForegroundWindow(ASFW_ANY);
         PostMessageW(Some(tray), message, WPARAM(0), LPARAM(0))?;

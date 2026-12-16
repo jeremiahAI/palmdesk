@@ -10,7 +10,7 @@
 // connection controls, and a change from away lands on the away pair and never on the home one, the
 // rest as at home; the whitelist is the same from both routes; who counts as away; when the away
 // quality is the target (and that the flag stays with nobody connected); and the two lines. Also
-// HostConfig's other defaults: Share clipboard, Send Audio, and Sill.app's `app` (the CLI's
+// HostConfig's other defaults: Share clipboard, Send Audio, and Palmdesk.app's `app` (the CLI's
 // `standard` with the virtual display on); and Direct Wireless, a paired device's alone at home
 // (`accepted`'s `paired`, and `DeviceSettings.paired`: the security scan's finding 8, 2026-10-29).
 import CoreGraphics
@@ -100,7 +100,7 @@ do {
                           virtualDesktop: false, virtualDesktopSize: "device", virtualDesktopHz: 0,
                           darkenWait: .short, darkenHidesPointer: true, virtualDesktopApps: true, shareFiles: true, filesFolder: nil,
                           darkenCoversDrops: true, darkenVoiceOverLocks: true, lockNotAfterUnlockHere: true, virtualDesktopWait: .short)
-    check(!made.shareClipboard, "a HostConfig made with it off has it off (as Sill.app's settings make one)")
+    check(!made.shareClipboard, "a HostConfig made with it off has it off (as Palmdesk.app's settings make one)")
     let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
                                  directWireless: true)
     check(!off.applying(all).shareClipboard && !off.applyingAway(all).shareClipboard
@@ -131,7 +131,7 @@ do {
                           virtualDesktop: false, virtualDesktopSize: "device", virtualDesktopHz: 0,
                           darkenWait: .short, darkenHidesPointer: true, virtualDesktopApps: true, shareFiles: true, filesFolder: nil,
                           darkenCoversDrops: true, darkenVoiceOverLocks: true, lockNotAfterUnlockHere: true, virtualDesktopWait: .short)
-    check(!made.shareClipboardImages && made.shareClipboard, "a HostConfig made with it off has it off, Share clipboard on (as Sill.app's settings make one)")
+    check(!made.shareClipboardImages && made.shareClipboard, "a HostConfig made with it off has it off, Share clipboard on (as Palmdesk.app's settings make one)")
     let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
                                  directWireless: true)
     check(!off.applying(all).shareClipboardImages && !off.applyingAway(all).shareClipboardImages
@@ -156,7 +156,7 @@ do {
                           virtualDesktop: false, virtualDesktopSize: "device", virtualDesktopHz: 0,
                           darkenWait: .short, darkenHidesPointer: true, virtualDesktopApps: true, shareFiles: false, filesFolder: "/tmp/x",
                           darkenCoversDrops: true, darkenVoiceOverLocks: true, lockNotAfterUnlockHere: true, virtualDesktopWait: .short)
-    check(made.offConsoleView, "a HostConfig made with it on has it on (as Sill.app's settings make one)")
+    check(made.offConsoleView, "a HostConfig made with it on has it on (as Palmdesk.app's settings make one)")
     let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
                                  directWireless: true)
     check(on.applying(all).offConsoleView && on.applyingAway(all).offConsoleView
@@ -468,7 +468,7 @@ do {
 // Settings › Virtual Display and the CLI's --no-headless-display (Noah, 2026-11-18: a toggle wherever it makes sense), named
 // in the log's line, kept by `validated`, and never moved by a device's change.
 do {
-    check(standard.headlessDisplay && HostConfig.app.headlessDisplay, "standard and app: Sill's display for a Mac with no screen on")
+    check(standard.headlessDisplay && HostConfig.app.headlessDisplay, "standard and app: Palmdesk's display for a Mac with no screen on")
     var off = standard
     off.headlessDisplay = false
     eq(standard.changes(to: off), "headless display on → off", "changes: the switch")
@@ -482,7 +482,7 @@ do {
                           virtualDesktop: false, virtualDesktopSize: "device", virtualDesktopHz: 0,
                           darkenWait: .short, darkenHidesPointer: true, virtualDesktopApps: true, shareFiles: true, filesFolder: nil,
                           darkenCoversDrops: true, darkenVoiceOverLocks: true, lockNotAfterUnlockHere: true, virtualDesktopWait: .short)
-    check(!made.headlessDisplay, "a HostConfig made with it off has it off (as Sill.app's settings make one)")
+    check(!made.headlessDisplay, "a HostConfig made with it off has it off (as Palmdesk.app's settings make one)")
     let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
                                  directWireless: true, sendAudio: true)
     check(!off.applying(all).headlessDisplay && !off.applyingAway(all).headlessDisplay
@@ -509,7 +509,7 @@ do {
                           virtualDesktop: true, virtualDesktopSize: "1920x1080@2", virtualDesktopHz: 60,
                           darkenWait: .short, darkenHidesPointer: true, virtualDesktopApps: false, shareFiles: true, filesFolder: nil,
                           darkenCoversDrops: true, darkenVoiceOverLocks: true, lockNotAfterUnlockHere: true, virtualDesktopWait: .short)
-    check(made.virtualDesktop, "a HostConfig made with it on has it on (as Sill.app's settings make one)")
+    check(made.virtualDesktop, "a HostConfig made with it on has it on (as Palmdesk.app's settings make one)")
     // Its size and rate, the person's choice on the Mac (Noah, 2026-11-18: "allow the user to select resolution"): the
     // device's by default in both, kept by validated when offered, anything else the device's; named in the log's line.
     check(standard.virtualDesktopSize == "device" && HostConfig.app.virtualDesktopSize == "device" && standard.virtualDesktopHz == 0
@@ -652,13 +652,13 @@ do {
 // `app` (Downloads › Sill), named in the log's line, kept by `validated`, and never moved by a device's change.
 do {
     check(standard.shareFiles && HostConfig.app.shareFiles && standard.filesFolder == nil && HostConfig.app.filesFolder == nil,
-          "standard and app: files shared, into Downloads › Sill")
+          "standard and app: files shared, into Downloads › Palmdesk")
     var off = standard
     off.shareFiles = false
     eq(standard.changes(to: off), "share files on → off", "changes: the files' switch")
     var moved = standard
     moved.filesFolder = "/Volumes/Stick/In"
-    eq(standard.changes(to: moved), "files folder Downloads/Sill → another", "changes: the folder, never its path in the log")
+    eq(standard.changes(to: moved), "files folder Downloads/Palmdesk → another", "changes: the folder, never its path in the log")
     check(!off.validated().shareFiles && moved.validated().filesFolder == "/Volumes/Stick/In", "validated keeps both")
     let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
                                  directWireless: true)
@@ -666,15 +666,15 @@ do {
           "a device's change never moves them, at home or away")
 }
 
-// Sill.app's defaults (HostConfig.app, which its HostSettings registers): the CLI's with the virtual
+// Palmdesk.app's defaults (HostConfig.app, which its HostSettings registers): the CLI's with the virtual
 // display and Send Audio on (Noah, 2026-10-27); the CLI keeps both off unless --virtual-display and
 // --audio.
 do {
     let app = HostConfig.app
     check(!standard.virtualDisplay, "standard (the CLI): the virtual display off")
     check(!standard.sendAudio, "standard (the CLI): Send Audio off")
-    check(app.virtualDisplay, "app (Sill.app): the virtual display on")
-    check(app.sendAudio, "app (Sill.app): Send Audio on")
+    check(app.virtualDisplay, "app (Palmdesk.app): the virtual display on")
+    check(app.sendAudio, "app (Palmdesk.app): Send Audio on")
     var sameButTheTwo = app
     sameButTheTwo.virtualDisplay = standard.virtualDisplay
     sameButTheTwo.sendAudio = standard.sendAudio

@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: build.sh WT OUT [AppIdentity.swift override]
-# Compiles which launches are Sill.app itself (Sources/SillMenuBar/AppIdentity.swift: Foundation and
+# Compiles which launches are Palmdesk.app itself (Sources/SillMenuBar/AppIdentity.swift: Foundation and
 # Security) with the identity store's rule (IdentityStorePlan.swift, Foundation) and this check's
 # main.swift. No bundle, no keychain, no network.
 WT=$1; OUT=$2; T=$(mktemp -d)

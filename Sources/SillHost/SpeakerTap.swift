@@ -2,19 +2,19 @@ import CoreAudio
 import Foundation
 
 /// Run 9 of PR #400 (known defect 2): this Mac's speakers, silenced while dark with Silence this Mac's speakers too on
-/// (DarkenPolicy.Speakers decides; PrivacyScreen follows it). Sill.app's seam is SpeakerTap; every other host's is
+/// (DarkenPolicy.Speakers decides; PrivacyScreen follows it). Palmdesk.app's seam is SpeakerTap; every other host's is
 /// DrySpeakers, which says what it would do. On the main actor, as PrivacyScreen calls it.
 protocol SpeakerSeam: AnyObject {
-    /// Silence the speakers (true) or let them play again (false); each said once in Sill.log.
+    /// Silence the speakers (true) or let them play again (false); each said once in Palmdesk.log.
     func silence(_ on: Bool)
 }
 
-/// Every host but Sill.app itself: the lines alone.
+/// Every host but Palmdesk.app itself: the lines alone.
 final class DrySpeakers: SpeakerSeam {
     func silence(_ on: Bool) { print(on ? DarkenPolicy.Speakers.drySilence : DarkenPolicy.Speakers.dryPlay) }
 }
 
-/// Sill.app's: a process tap of every app's sound, private and muted while it is read (`mutedWhenTapped`), in a private
+/// Palmdesk.app's: a process tap of every app's sound, private and muted while it is read (`mutedWhenTapped`), in a private
 /// aggregate device clocked by the default output device, whose IOProc reads each buffer and drops it. Nothing is kept,
 /// recorded or sent: the device's sound is still ScreenCaptureKit's, as before. The output device's own volume and mute
 /// are never touched: when the IOProc stops, Sill quits or crashes, the tap goes with it and the speakers play again.
@@ -25,7 +25,7 @@ final class SpeakerTap: SpeakerSeam {
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var proc: AudioDeviceIOProcID?
-    private let queue = DispatchQueue(label: "me.saffer.sill.speakers", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "dev.palmdesk.speakers", qos: .userInitiated)
 
     func silence(_ on: Bool) {
         if on { start() } else { stop(say: true) }
@@ -34,14 +34,14 @@ final class SpeakerTap: SpeakerSeam {
     private func start() {
         guard tap == kAudioObjectUnknown else { return }
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
-        description.name = "Sill: this Mac’s speakers while its screen is dark"
+        description.name = "Palmdesk: this Mac’s speakers while its screen is dark"
         description.isPrivate = true
         description.muteBehavior = .mutedWhenTapped
         var status = AudioHardwareCreateProcessTap(description, &tap)
         guard status == noErr else { return fail("the tap", status) }
         var aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Sill speakers",
-            kAudioAggregateDeviceUIDKey: "me.saffer.sill.speakers.\(UUID().uuidString)",
+            kAudioAggregateDeviceNameKey: "Palmdesk speakers",
+            kAudioAggregateDeviceUIDKey: "dev.palmdesk.speakers.\(UUID().uuidString)",
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: true,

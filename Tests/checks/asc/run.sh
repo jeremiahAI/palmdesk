@@ -119,7 +119,7 @@ check "groups: every token verified" log "len(E) >= 2 and all(e['jwt_ok'] for e 
 check "groups: ES256 header with the kid" log "all(e['jwt_header'] == {'alg': 'ES256', 'kid': 'TESTKEY123', 'typ': 'JWT'} for e in E)"
 check "groups: claims iss, aud, a 15-minute exp" log "all(e['jwt_claims']['iss'] == '$ISS' and e['jwt_claims']['aud'] == 'appstoreconnect-v1' and e['jwt_claims']['exp'] - e['jwt_claims']['iat'] == 900 for e in E)"
 check "groups: only GETs" log "all(e['method'] == 'GET' for e in E)"
-check "groups: the bundle ID filter, and the other app ignored" log "E[0]['path'] == '/v1/apps' and E[0]['query']['filter[bundleId]'] == 'me.saffer.sill' and any(e['path'] == '/v1/betaGroups' and e['query']['filter[app]'] == '6816359860' for e in E)"
+check "groups: the bundle ID filter, and the other app ignored" log "E[0]['path'] == '/v1/apps' and E[0]['query']['filter[bundleId]'] == 'dev.palmdesk' and any(e['path'] == '/v1/betaGroups' and e['query']['filter[app]'] == '6816359860' for e in E)"
 check "groups: no token printed" no_token_printed groups
 stop
 
@@ -352,7 +352,7 @@ stop
 start --scenario no-app
 run noapp groups "${common[@]}" --api-base "$base"
 check "no app exit 1" status_is noapp 1
-check "no app says so" has noapp "App Store Connect lists no app with the bundle ID me.saffer.sill"
+check "no app says so" has noapp "App Store Connect lists no app with the bundle ID dev.palmdesk"
 stop
 
 # 21. A redirect: not followed (the token would go with it), exit 1.

@@ -583,7 +583,7 @@ do {
     check(!clients[0].needs && !clients[1].needs, "both home clients converge on the still window's picture")
 }
 
-// MARK: Personal Hotspot livelock reproduction (Sill.log 2026-11-25 17:48 and 17:49)
+// MARK: Personal Hotspot livelock reproduction (Palmdesk.log 2026-11-25 17:48 and 17:49)
 
 struct LinkSim {
     struct Item {
@@ -1176,7 +1176,7 @@ do {
     check(o.pending > 50_000_000 && o.worstAge(30, 40) > 10 && old.keyframesPerSecond(10, 40) > 20,
           "model, main's home rule on 6 Mbit/s: the backlog grows without bound, keyframes every other frame (issue #359)")
     check(n.maxPending < 1_000_000 && n.worstAge(10, 60) < 2.5 && abs(n.medianAge(40, 60) - n.medianAge(10, 30)) < 0.5,
-          "model, this rule on 6 Mbit/s: Sill's queue under 1 MB, the frame age bounded and settled")
+          "model, this rule on 6 Mbit/s: Palmdesk's queue under 1 MB, the frame age bounded and settled")
     check(new.keyframesPerSecond(10, 60) <= 0.6 && n.fps(10, 60) > 15 && n.evicted == nil,
           "model, this rule on 6 Mbit/s: a keyframe every 2 s or so, over 15 frames a second, nobody dropped")
 }

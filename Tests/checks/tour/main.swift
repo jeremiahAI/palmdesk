@@ -1070,8 +1070,8 @@ let B3steps = "Desktop shows Mac mini’s screens: tap it again for the next one
 let B3virtual = "Desktop shows Mac mini’s screens, the Virtual Desktop last: tap it again for the next."
 let B3stepsVO = "Desktop shows Mac mini’s screens: choose it again for the next one."
 let B3virtualVO = "Desktop shows Mac mini’s screens, the Virtual Desktop last: choose it again for the next."
-let G1 = "Full Screen hides Sill’s controls. Swipe in from the left edge to bring them back."
-let G1VO = "Full Screen hides Sill’s controls. The Show Controls action, or the escape gesture, brings them back."
+let G1 = "Full Screen hides Palmdesk’s controls. Swipe in from the left edge to bring them back."
+let G1VO = "Full Screen hides Palmdesk’s controls. The Show Controls action, or the escape gesture, brings them back."
 let G2 = "Disconnect is at the bottom of Settings.", G3 = "Take the Tour and What’s New are there too."
 let G4 = "Hold your iPad upright for a trackpad and keys."
 let K1 = "cmd, opt, ctrl and shift stay on for the next key or click: tap cmd, then C, to copy."
@@ -1084,17 +1084,17 @@ let W1onVO = "Virtual Desktop makes this iPad another screen for Mac mini: Deskt
 let W1apps = "Virtual Desktop makes this iPad another screen for Mac mini. Tap Desktop to reach it; apps open there."
 let W1appsVO = "Virtual Desktop makes this iPad another screen for Mac mini: Desktop reaches it, and apps open there."
 let W1off = "Virtual Desktop, in Settings, makes this iPad another screen for Mac mini."
-let W1none = "Virtual Desktop: update Sill on Mac mini to make this iPad another screen for it."
+let W1none = "Virtual Desktop: update Palmdesk on Mac mini to make this iPad another screen for it."
 let W3pad = "Touch Mode is Trackpad: the picture works as Mac mini’s trackpad."
 let W3direct = "Touch Mode, in Settings: choose Trackpad to use the picture as Mac mini’s trackpad."
 let W4on = "Hold to Lock Modifiers is on: hold cmd, opt, ctrl or shift a second to keep it on."
 let W4off = "Hold to Lock Modifiers, in Settings: hold cmd, opt, ctrl or shift a second to keep it on."
 let W4onVO = "Hold to Lock Modifiers is on: Command, Option, Control or Shift can lock with their Lock until released action."
 let W4offVO = "Hold to Lock Modifiers, in Settings, lets Command, Option, Control or Shift lock until released."
-let W5icon = "App Icon, in Settings, changes Sill’s icon on this iPad."
-let W6rec = "Start Recording, in Settings, records the picture to Files › Sill Recordings."
+let W5icon = "App Icon, in Settings, changes Palmdesk’s icon on this iPad."
+let W6rec = "Start Recording, in Settings, records the picture to Files › Palmdesk Recordings."
 let W7files = "Send Files and Send Photos, in Settings, send them to Mac mini."
-let W8dark = "Darken Mac mini’s screen while you use it: Sill on Mac mini, Settings › Privacy & Security."
+let W8dark = "Darken Mac mini’s screen while you use it: Palmdesk on Mac mini, Settings › Privacy & Security."
 func onIPhone(_ s: String) -> String { s.replacingOccurrences(of: "this iPad", with: "this iPhone").replacingOccurrences(of: "your iPad", with: "your iPhone") }
 
 // The names are the screens' own: each switch's title as Settings writes it, Full Screen's words as its row and
@@ -1243,7 +1243,7 @@ for f in everyFeatures {
 
 // The laptop half's card.
 let laptopFirst = words(.laptop, P, first: true)
-check(laptopFirst.title == "Keys and Trackpad" && laptopFirst.subtitle == "Upright, Sill adds keys and a trackpad.", "laptop as a run's first card")
+check(laptopFirst.title == "Keys and Trackpad" && laptopFirst.subtitle == "Upright, Palmdesk adds keys and a trackpad.", "laptop as a run's first card")
 check(words(.laptop, P, first: false).subtitle == nil, "laptop's subtitle only as a run's first")
 check(texts(laptopFirst) == [K1, K2, K3], "laptop: \(texts(laptopFirst))")
 check(laptopFirst.rows[0].spoken == "Command, Option, Control and Shift stay on for the next key or click: tap Command, then C, to copy.", "the caps spoken by name")
@@ -1275,7 +1275,7 @@ let duoSettings = words(.settings, L, device: "iPhone", onItsSide: true)
 check(texts(duoSettings).last == "Turn your iPhone on its side for a trackpad and keys." && duoSettings.rows.last?.symbol == "iphone"
       && duoSettings.rows.last?.spans.first == TourSpan(text: "Turn your iPhone on its side", strong: true), "the Duo's inner display sideways")
 check(texts(duoSettings).dropLast() == texts(words(.settings, L, device: "iPhone")).dropLast(), "the Duo: the other rows as before")
-check(words(.laptop, P, device: "iPhone", first: true, onItsSide: true).subtitle == "On its side, Sill adds keys and a trackpad.", "the Duo's laptop card")
+check(words(.laptop, P, device: "iPhone", first: true, onItsSide: true).subtitle == "On its side, Palmdesk adds keys and a trackpad.", "the Duo's laptop card")
 check(words(.laptop, P, device: "iPhone", first: false, onItsSide: true).subtitle == nil, "…only as a run's first")
 for t in [TourTopic.touch, .bar, .whatsNew] {
     for layout in [L, P] { check(words(t, layout, onItsSide: true) == words(t, layout), "\(t) \(layout): the same words on the Duo") }
@@ -1285,7 +1285,7 @@ for t in [TourTopic.touch, .bar, .whatsNew] {
 // apps, Touch Mode (sighted), Hold to Lock Modifiers, App Icon, then set B's Start Recording and Send
 // Files where those leave room, and darkening the Mac's screen last; the Settings button lit.
 let newPad = words(.whatsNew, L, features: newPadOn)
-check(newPad.title == "What’s New in Sill 0.7" && newPad.subtitle == nil && newPad.hint == "The last button in the bar." && TourPolicy.whatsNewRelease == "0.7",
+check(newPad.title == "What’s New in Palmdesk 0.7" && newPad.subtitle == nil && newPad.hint == "The last button in the bar." && TourPolicy.whatsNewRelease == "0.7",
       "What's New: title, no subtitle, the Settings button's hint")
 check(texts(newPad) == [W1apps, W3direct, W4off, W5icon, W8dark], "What's New on an iPad: \(texts(newPad))")
 check(newPad.rows.map(\.symbol) == ["rectangle.dashed", "hand.point.up.left", "lock.fill", "app.badge", "eye.slash"], "What's New's symbols")
@@ -1323,7 +1323,7 @@ check(texts(words(.whatsNew, L, features: with(newPadOn) { $0.trackpadMode = nil
       "no Touch Mode and no App Icon: Start Recording and Send Files")
 check(texts(words(.whatsNew, P, mac: "Studio", features: with(newPadOn) { $0.virtualDesktop = false })).first == "Virtual Desktop, in Settings, makes this iPad another screen for Studio.",
       "the Mac's name in What's New")
-check(texts(words(.whatsNew, L, mac: "", features: newPadOn)).last == "Darken your Mac’s screen while you use it: Sill on your Mac, Settings › Privacy & Security.", "…and its fallback")
+check(texts(words(.whatsNew, L, mac: "", features: newPadOn)).last == "Darken your Mac’s screen while you use it: Palmdesk on your Mac, Settings › Privacy & Security.", "…and its fallback")
 // Every combination of what What's New follows, in every layout, on both devices, with and without VoiceOver.
 func expectedNew(_ f: TourFeatures, voiceOver: Bool) -> [String] {
     var rows: [String]
@@ -1351,7 +1351,7 @@ for vd in [nil, false, true] as [Bool?] { for apps in [nil, false, true] as [Boo
                 let label = "\(device) vo \(voiceOver) \(f)"
                 let expected = expectedNew(f, voiceOver: voiceOver).map { device == "iPhone" ? onIPhone($0) : $0 }
                 check(c.rows.map(\.text) == expected, "What's New follows the Mac and this device, in its order: \(label): \(c.rows.map(\.text))")
-                check(c.title == "What’s New in Sill 0.7" && c.rows.count <= 5 && c.rows.count >= 3, "What's New's title, three to five rows: \(label)")
+                check(c.title == "What’s New in Palmdesk 0.7" && c.rows.count <= 5 && c.rows.count >= 3, "What's New's title, three to five rows: \(label)")
                 check([L, P].allSatisfy { words(.whatsNew, $0, device: device, voiceOver: voiceOver, features: f).rows == c.rows }, "What's New's rows in every layout: \(label)")
                 // Nothing of the basics' switches moves it: Hold, Then Drag, the Arrow Keys, the pinch, the Desktop's stops.
                 let basicsMoved = with(f) { $0.holdThenDrag.toggle(); $0.arrowKeys = true; $0.hideThumbnails = true; $0.pinchOnMac = true; $0.desktopStops = 3; $0.menus = true }
@@ -1376,7 +1376,7 @@ check(source("iOSClient/RecordingPolicy.swift").contains("static let start = \"\
       && source("iOSClient/RecordingPolicy.swift").contains("static let folder = \"\(TourPolicy.recordingsFolder)\""), "Start Recording and its folder as RecordingPolicy words them")
 check(source("iOSClient/FilesCopy+Device.swift").contains("\"Send Files to \\(mac)…\"") && source("iOSClient/FilesCopy+Device.swift").contains("\"Send Photos to \\(mac)…\""),
       "Send Files and Send Photos as their buttons begin")
-check(source("Sources/SillMenuBar/SettingsWindow.swift").contains("case .privacy: \"\(TourPolicy.macDevicesTab)\""), "Sill for Mac's Privacy & Security tab as its window names it")
+check(source("Sources/SillMenuBar/SettingsWindow.swift").contains("case .privacy: \"\(TourPolicy.macDevicesTab)\""), "Palmdesk for Mac's Privacy & Security tab as its window names it")
 check(source("Sources/SillHost/DarkenPolicy.swift").contains("static let toggle = \"Darken this Mac’s screen\""), "darkening's switch begins with Darken")
 
 // The budget: one idea a card, at most four rows a basic and five on What's New, no row over 20 words, and these
@@ -1508,15 +1508,15 @@ do {
 }
 
 check(TourPolicy.spokenTitle(barL, index: 1, count: 3) == "Windows and Desktop, step 2 of 3", "VoiceOver hears the count")
-check(TourPolicy.spokenTitle(newPad, index: 4, count: 5) == "What’s New in Sill 0.7, step 5 of 5", "…on What's New after the basics")
-check(TourPolicy.spokenTitle(newPad, index: 0, count: 1) == "What’s New in Sill 0.7" && TourPolicy.spokenTitle(laptopFirst, index: 0, count: 1) == "Keys and Trackpad",
+check(TourPolicy.spokenTitle(newPad, index: 4, count: 5) == "What’s New in Palmdesk 0.7, step 5 of 5", "…on What's New after the basics")
+check(TourPolicy.spokenTitle(newPad, index: 0, count: 1) == "What’s New in Palmdesk 0.7" && TourPolicy.spokenTitle(laptopFirst, index: 0, count: 1) == "Keys and Trackpad",
       "a one-card run has no count")
 check(TourPolicy.skipTitle == "Skip" && TourPolicy.nextTitle == "Next" && TourPolicy.doneTitle == "Done", "the buttons")
 check(TourPolicy.skipHint == "Ends the tour. Take the Tour in Settings shows it again.", "Skip's hint")
 check(TourPolicy.openSettingsTitle == "Open Settings" && TourPolicy.openSettingsHint == "Closes this and opens Settings.", "What's New's Open Settings")
 check(TourPolicy.takeTourTitle == "Take the Tour" && TourPolicy.whatsNewTitle == "What’s New", "the Settings rows")
-check(TourPolicy.takeTourFootnote(device: "iPad") == "A short tour of Sill’s controls on this iPad, and what’s new in Sill 0.7.", "their footnote")
-check(TourPolicy.takeTourHint(device: "iPhone") == "Shows how to use Sill on this iPhone." && TourPolicy.whatsNewHint == "Shows what Sill 0.7 adds.", "their hints")
+check(TourPolicy.takeTourFootnote(device: "iPad") == "A short tour of Palmdesk’s controls on this iPad, and what’s new in Palmdesk 0.7.", "their footnote")
+check(TourPolicy.takeTourHint(device: "iPhone") == "Shows how to use Palmdesk on this iPhone." && TourPolicy.whatsNewHint == "Shows what Palmdesk 0.7 adds.", "their hints")
 
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

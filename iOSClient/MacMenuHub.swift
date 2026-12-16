@@ -126,7 +126,7 @@ final class WindowSessionObserverView: UIView {
 }
 
 #if DEBUG
-/// `-SillSecondWindow 1`: a second Sill window (scene) opens 2 s after launch, as the system's New
+/// `-SillSecondWindow 1`: a second Palmdesk window (scene) opens 2 s after launch, as the system's New
 /// Window does, so a run can show what the iPad's bar does with two (ContentView's contract). Once
 /// per process.
 enum SecondWindow {

@@ -135,7 +135,7 @@ fn read_open(images: bool) -> Result<Copied> {
         image: None,
     };
     unsafe {
-        let own = RegisterClipboardFormatW(w!("SillClipboardOrigin"));
+        let own = RegisterClipboardFormatW(w!("PalmdeskClipboardOrigin"));
         if IsClipboardFormatAvailable(own).is_ok()
             && get_bytes(own).is_ok_and(|b| b.get(..16) == Some(marker().as_slice()))
         {
@@ -261,7 +261,7 @@ fn write(
             put_bytes(8, &bytes)?;
         }
         put_bytes(
-            RegisterClipboardFormatW(w!("SillClipboardOrigin")),
+            RegisterClipboardFormatW(w!("PalmdeskClipboardOrigin")),
             marker(),
         )?;
         drop(_board);
@@ -275,7 +275,7 @@ pub fn start(host: Arc<Host>) -> (SyncSender<Request>, std::thread::JoinHandle<(
     let (tx, rx) = mpsc::sync_channel::<Request>(16);
     let worker = std::thread::spawn(move || {
         let result = (|| -> Result<()> {
-            let hwnd = crate::platform_window::message_window("SillClipboard", Some(wndproc))?;
+            let hwnd = crate::platform_window::message_window("PalmdeskClipboard", Some(wndproc))?;
             unsafe {
                 AddClipboardFormatListener(hwnd)?;
             }

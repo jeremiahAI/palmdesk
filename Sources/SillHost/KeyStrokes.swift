@@ -25,7 +25,7 @@ import StreamProtocol
 //   - a device's key or text saying it no longer holds a modifier lets go of that modifier's key
 //     first (a device from before this fix never sent a hardware ⌘'s release);
 //   - a device that leaves has every key it still holds down let go, and so does the host at its end
-//     (Sill.app's Quit, and a signal: the CLI's default path lets go of them and then dies of it);
+//     (Palmdesk.app's Quit, and a signal: the CLI's default path lets go of them and then dies of it);
 //   - a trackpad gesture's shortcut (`chord`) goes down with its own flags and up with those the table
 //     held before it.
 // Pointer and scroll events are made from the source as before, so they start from what is held.

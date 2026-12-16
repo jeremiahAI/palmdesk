@@ -112,7 +112,7 @@ public enum ClipboardPolicy {
     public static let remoteClipboardType = "com.apple.is-remote-clipboard"
     /// On every item the host writes from a device's text, its value the host's launch ID
     /// (`WindowList.launchID`): this launch's own write is never sent back out.
-    public static let ownType = "me.saffer.sill.clipboard"
+    public static let ownType = "dev.palmdesk.clipboard"
     /// A copy of files in the Finder: never sent as an image (its items carry the files' icons).
     public static let fileURLType = "public.file-url"
 
@@ -669,16 +669,16 @@ public enum ClipboardPolicy {
         public static func macAccessWarning(_ access: MacAccess) -> String? {
             switch access {
             case .allowed: return nil
-            case .notAsked, .asks: return "macOS asks before Sill reads the clipboard, so what you copy here stays on this Mac."
-            case .denied: return "macOS doesn’t let Sill read the clipboard, so what you copy here stays on this Mac."
+            case .notAsked, .asks: return "macOS asks before Palmdesk reads the clipboard, so what you copy here stays on this Mac."
+            case .denied: return "macOS doesn’t let Palmdesk read the clipboard, so what you copy here stays on this Mac."
             }
         }
         /// …what to do about it, beside `macAccessButton`.
         public static func macAccessHint(_ access: MacAccess) -> String? {
             switch access {
             case .allowed: return nil
-            case .notAsked: return "Click Allow in System Settings: macOS asks about Sill once, then Privacy & Security opens, where you set Sill to Allow under Paste from Other Apps. What a device sends with Paste still arrives."
-            case .asks, .denied: return "Set Sill to Allow under Paste from Other Apps in Privacy & Security. What a device sends with Paste still arrives."
+            case .notAsked: return "Click Allow in System Settings: macOS asks about Palmdesk once, then Privacy & Security opens, where you set Palmdesk to Allow under Paste from Other Apps. What a device sends with Paste still arrives."
+            case .asks, .denied: return "Set Palmdesk to Allow under Paste from Other Apps in Privacy & Security. What a device sends with Paste still arrives."
             }
         }
         public static let macAccessButton = "Allow in System Settings…"
@@ -686,11 +686,11 @@ public enum ClipboardPolicy {
         public static func macAccessLine(_ access: MacAccess) -> String {
             switch access {
             case .allowed:
-                return "Clipboard: macOS lets Sill read the clipboard again; what is copied on this Mac from now on goes to devices."
+                return "Clipboard: macOS lets Palmdesk read the clipboard again; what is copied on this Mac from now on goes to devices."
             case .notAsked, .asks:
-                return "Clipboard: macOS asks before Sill reads the clipboard, so what is copied on this Mac stays here. To send it, allow Sill under Paste from Other Apps in System Settings › Privacy & Security (Sill’s Settings › General has the way there)."
+                return "Clipboard: macOS asks before Palmdesk reads the clipboard, so what is copied on this Mac stays here. To send it, allow Palmdesk under Paste from Other Apps in System Settings › Privacy & Security (Palmdesk’s Settings › General has the way there)."
             case .denied:
-                return "Clipboard: macOS does not let Sill read the clipboard, so what is copied on this Mac stays here. To send it, allow Sill under Paste from Other Apps in System Settings › Privacy & Security."
+                return "Clipboard: macOS does not let Palmdesk read the clipboard, so what is copied on this Mac stays here. To send it, allow Palmdesk under Paste from Other Apps in System Settings › Privacy & Security."
             }
         }
 

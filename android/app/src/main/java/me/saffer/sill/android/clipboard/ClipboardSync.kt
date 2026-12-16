@@ -228,7 +228,7 @@ class ClipboardSync(context: Context) : ClipboardBridge {
         // A dialog closing and the window's focus coming back in a moment: one look.
         activatedAt?.let { if (now - it < 0.5) return }
         activatedAt = now
-        look("Sill became active")
+        look("Palmdesk became active")
     }
 
     // MARK: The subscription
@@ -443,12 +443,12 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     private fun log(line: String) { if (BuildConfig.DEBUG) Log.i(TAG, line) }
 
     companion object {
-        private const val TAG = "Sill"
+        private const val TAG = "Palmdesk"
         private const val RIGHT_AWAY_KEY = "pasteRightAway"
         private const val HANDLED_KEY = "clipboardHandled"
         /** On every clip Sill writes from the Mac's text, its value when it was written (wall clock, ms). */
-        const val MARKER = "me.saffer.sill.clipboard"
-        private const val LABEL = "Sill"
+        const val MARKER = "dev.palmdesk.clipboard"
+        private const val LABEL = "Palmdesk"
         /** A clip's time while Sill may not read the clipboard: never one Sill sent. */
         private const val UNKNOWN = -1L
     }

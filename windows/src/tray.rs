@@ -132,8 +132,8 @@ fn refresh(context: &mut TrayContext) {
     );
     // A device recording the stream goes first, as in the Mac host's menu.
     let tip = match host.recording_notice() {
-        Some(notice) => format!("Sill — {notice} {}", status(host)),
-        None => format!("Sill — {}", status(host)),
+        Some(notice) => format!("Palmdesk — {notice} {}", status(host)),
+        None => format!("Palmdesk — {}", status(host)),
     };
     if context.state == Some(state) && context.tip == tip {
         return;
@@ -247,7 +247,7 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
             }
             append(menu, MF_STRING | MF_DISABLED, 0, &status(host))?;
             append(menu, MF_SEPARATOR, 0, "")?;
-            append(menu, MF_STRING, 4, "Open Sill")?;
+            append(menu, MF_STRING, 4, "Open Palmdesk")?;
             SetMenuDefaultItem(menu, 4, 0)?;
             append(menu, MF_STRING, 1, "Pair a Device…")?;
             if host.virtual_display_missing() {
@@ -264,13 +264,13 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
                     menu,
                     MF_STRING,
                     6,
-                    &format!("Sill {} Is Available\u{2026}", offer.label()),
+                    &format!("Palmdesk {} Is Available\u{2026}", offer.label()),
                 )?;
             }
             append(menu, MF_STRING, 5, "Settings…")?;
             append(menu, MF_STRING, 2, "Open log folder")?;
             append(menu, MF_SEPARATOR, 0, "")?;
-            append(menu, MF_STRING, 3, "Quit Sill")?;
+            append(menu, MF_STRING, 3, "Quit Palmdesk")?;
             let mut point = POINT::default();
             GetCursorPos(&mut point)?;
             let _ = SetForegroundWindow(hwnd);
@@ -342,7 +342,7 @@ fn open_flyout(host: Arc<Host>, anchor: Option<RECT>) {
             pair: Box::new(move || open_pairing(pair.clone())),
             open: Box::new(|| {
                 if let Err(e) = open_connect() {
-                    tracing::warn!("open Sill: {e:#}");
+                    tracing::warn!("open Palmdesk: {e:#}");
                 }
             }),
             settings: Box::new(move || {
@@ -400,7 +400,7 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
             }
         }
         let result = (|| -> Result<()> {
-            let hwnd = crate::platform_window::hidden_window("SillTray", Some(wndproc))?;
+            let hwnd = crate::platform_window::hidden_window("PalmdeskTray", Some(wndproc))?;
             let mut icon = NOTIFYICONDATAW {
                 cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
                 hWnd: hwnd,
@@ -410,7 +410,7 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
                 ..Default::default()
             };
             icon.hIcon = load_icon(TrayState::Idle);
-            let tip = "Sill — Waiting for a device".to_string();
+            let tip = "Palmdesk — Waiting for a device".to_string();
             set_tip(&mut icon, &tip);
             if show_icon {
                 unsafe {
@@ -421,7 +421,7 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
                 }
             }
             let restart = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
-            let open_settings = unsafe { RegisterWindowMessageW(w!("SillOpenSettings")) };
+            let open_settings = unsafe { RegisterWindowMessageW(w!("PalmdeskOpenSettings")) };
             unsafe {
                 ChangeWindowMessageFilterEx(hwnd, restart, MSGFLT_ALLOW, None)?;
                 ChangeWindowMessageFilterEx(hwnd, open_settings, MSGFLT_ALLOW, None)?;

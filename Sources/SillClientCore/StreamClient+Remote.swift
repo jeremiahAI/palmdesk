@@ -85,10 +85,10 @@ import StreamProtocol
         case .expired: return "This code expired. Choose Pair iPhone or iPad… on your Mac for a new one."
         case .proofFailed(let host):
             return "Pairing didn’t finish: the Mac at \(host) couldn’t show it knows the code. Pair from the same network as your Mac, or scan the code instead."
-        case .nothingAnswered(let host): return "Nothing answered at \(host). Check the address, and that Sill is open on your Mac."
-        case .notSill(let host): return "Something answered at \(host), but it isn’t Sill, or its Sill is too old to pair."
-        case .localNetwork(let host): return "To reach \(host), allow Local Network for Sill in Settings."
-        case .notALink: return "That’s not a Sill code."
+        case .nothingAnswered(let host): return "Nothing answered at \(host). Check the address, and that Palmdesk or Sill is open on your Mac."
+        case .notSill(let host): return "Something answered at \(host), but it isn’t running a compatible version of Palmdesk or Sill."
+        case .localNetwork(let host): return "To reach \(host), allow Local Network for Palmdesk in Settings."
+        case .notALink: return "That’s not a pairing code from Palmdesk or Sill."
         case .noKey(let reason): return "This \(StreamClient.deviceWord) couldn’t make its key (\(reason))."
         case .homeStopped(let mac): return DiscoveryPolicy.HomeCopy.stopped(mac: mac)
         case .homeExpired(let mac): return DiscoveryPolicy.HomeCopy.expired(mac: mac)
@@ -129,7 +129,7 @@ extension StreamClient {
         SavedMacs.displayNames(savedMacs)[macID] ?? savedMac(macID)?.name ?? "Mac"
     }
 
-    /// Writes the list, except in a DEBUG run seeded with `-Sill.savedMacs` (for that run alone), and
+    /// Writes the list, except in a DEBUG run seeded with `-Palmdesk.savedMacs` (for that run alone), and
     /// shows it.
     public func persistSavedMacs() {
         storeSavedMacs()
@@ -157,7 +157,7 @@ extension StreamClient {
         setGroup(nil, for: macID)
         removePreview(for: macID)
         persistSavedMacs()
-        status = "Forgot \(name). It still lists this \(Self.deviceWord) until you remove it in Sill’s Settings on the Mac."
+        status = "Forgot \(name). It still lists this \(Self.deviceWord) until you remove it in the host app’s settings on your Mac."
     }
 
     // MARK: Connection groups and preview pictures (ConnectionList)
@@ -202,7 +202,7 @@ extension StreamClient {
         }
     }
 
-    /// The connect screen's arrangement (`Sill.connectionStyle`, which ConnectScreen's switch and a saved
+    /// The connect screen's arrangement (`Palmdesk.connectionStyle`, which ConnectScreen's switch and a saved
     /// Mac's menu set; tiles while nothing is stored, ConnectionList.defaultStyle): pictures are taken
     /// only with tiles (ConnectionList.takesPreview), and shown only with tiles (`syncPreviews`).
     public var connectionStyle: ConnectionList.Style {
@@ -213,7 +213,7 @@ extension StreamClient {
     /// session ends.
     private static var previewsDirectory: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("SillPreviews", isDirectory: true)
+            .appendingPathComponent("PalmdeskPreviews", isDirectory: true)
     }
 
     /// At launch, and whenever the connect screen's style may have changed (its switch, a saved Mac's
@@ -299,7 +299,7 @@ extension StreamClient {
     /// ThisDeviceOnly) are useless, and cleared, but only when the Keychain says the key is not
     /// there (DeviceIdentity.knownMissing). DEBUG: `-SillForgetMacs 1` clears them and the key;
     /// `-SillForgetHomeTLS 1` clears what this device learned of their home doors (`homeTLS`), so it
-    /// dials an older Sill.app plainly again (docs/home-pairing-plan.md §3.4); `-SillPairURL`,
+    /// dials an older Palmdesk.app plainly again (docs/home-pairing-plan.md §3.4); `-SillPairURL`,
     /// `-SillPairCode` with `-SillPairAddress`, and `-SillDialSaved 1` start a pairing or a remote
     /// dial as Add a Mac… and a Remote row would, without the link's confirmation: `-SillPairURL`
     /// pairs at the link's own addresses only, where a confirmed link tries the home rows first
@@ -644,7 +644,7 @@ extension StreamClient {
         let name = saved.map { displayName($0.macID) } ?? hostName
         let outcome = GoodbyePolicy.outcome(nil, mac: name, device: Self.deviceWord, saved: saved != nil)
         #if DEBUG
-        print("pip: Picture in Picture ended with Sill in the background: the session ends; its reconnect waits for Sill's return")
+        print("pip: Picture in Picture ended with Palmdesk in the background: the session ends; its reconnect waits for Palmdesk's return")
         #endif
         connection = nil        // its close, which its state handler reports, is a stale callback from here
         c.cancel()

@@ -12,7 +12,7 @@ import Security
 // program asks). It reads no network and runs no other program.
 //
 //   update-manifest new-key [--key-file PATH]     make the update key: in the login keychain (service
-//                                                 me.saffer.sill.update-signing, account ed25519, never
+//                                                 dev.palmdesk.update-signing, account ed25519, never
 //                                                 synced), or a new file of mode 0600; prints the public key
 //   update-manifest new-key --nightly --key-file PATH
 //                                                 make the nightly key (plan §16.8): only ever in a new file,
@@ -39,7 +39,7 @@ import Security
 // program running as him could have it sign; with it, nothing is signed unseen. A key in a file (tests, the
 // rehearsal) has no such prompt.
 
-let service = "me.saffer.sill.update-signing", account = "ed25519"
+let service = "dev.palmdesk.update-signing", account = "ed25519"
 var args = Array(CommandLine.arguments.dropFirst())
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("update-manifest: \(message)\n".utf8))
@@ -119,7 +119,7 @@ case "new-key":
         close(fd)
     } else {
         let add: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                  kSecAttrAccount as String: account, kSecAttrLabel as String: "Sill update signing key",
+                                  kSecAttrAccount as String: account, kSecAttrLabel as String: "Palmdesk update signing key",
                                   kSecAttrSynchronizable as String: false, kSecValueData as String: secret]
         let status = SecItemAdd(add as CFDictionary, nil)
         guard status == errSecSuccess else {

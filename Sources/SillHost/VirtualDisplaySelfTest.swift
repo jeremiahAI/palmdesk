@@ -59,7 +59,7 @@ package enum VirtualDisplaySelfTest {
             let after = args.firstIndex(of: "--virtual-display-selftest").map { Array(args[($0 + 1)...]) } ?? []
             let hz = after.lazy.compactMap { Double($0) }.first ?? 60
             let size = after.lazy.compactMap(points).first ?? (width: 1000, height: 700)
-            d = try VirtualDisplay(name: "Sill", widthPt: size.width, heightPt: size.height, scale: 2, refreshHz: hz,
+            d = try VirtualDisplay(name: "Palmdesk", widthPt: size.width, heightPt: size.height, scale: 2, refreshHz: hz,
                                    vendorID: VirtualStage.vendorID, productID: VirtualStage.productID, serialNum: VirtualStage.serialNum)
             print("  requested: \(size.width)×\(size.height) pt @2×, \(Int(hz)) Hz")
         } catch {

@@ -114,20 +114,20 @@ package final class StreamCoordinator {
     /// --virtual-display), so `NSWorkspace.frontmostApplication` is current (see `activePID`).
     /// The virtual display needs that loop too: without it the setting is forced off.
     private let appKitLoop: Bool
-    /// Every display Sill makes (SillDisplays, docs/virtual-desktop-plan.md §9): the stage's and the Desktop's.
+    /// Every display Palmdesk makes (SillDisplays, docs/virtual-desktop-plan.md §9): the stage's and the Desktop's.
     let displays: SillDisplays
     let stage: VirtualStage
     /// What the menu bar app shows. Written here, at the moment things happen; never read back.
     package let status: HostStatus
     /// Lock this Mac when the last device leaves (PrivacyLock, PrivacyPolicy; docs/privacy-mode-plan.md, part 1): the
     /// server's count of registered sessions, each session's route as it registers, the switches (at once, from
-    /// `setTarget`), the lock's reading and a quit go to it. Only Sill.app's own (`testHooks` false, not `synthetic`:
+    /// `setTarget`), the lock's reading and a quit go to it. Only Palmdesk.app's own (`testHooks` false, not `synthetic`:
     /// PrivacyPolicy.locksForReal) locks; the CLI's, the bare SillMenuBar binary's and a test host's lock nothing and
     /// put no display to sleep: they say what they would do.
     private let privacy: PrivacyLock
     /// Darken this Mac's screen while a device uses it (PrivacyScreen, DarkenPolicy; docs/privacy-mode-plan.md, part 2):
     /// the registered sessions away and at home (at a connect before the wake, rule 5), the switches (at once, from
-    /// `setTarget`), the lock's reading, a paired device's input at the locked screen and a quit go to it. Only Sill.app's
+    /// `setTarget`), the lock's reading, a paired device's input at the locked screen and a quit go to it. Only Palmdesk.app's
     /// own darkens (DarkenPolicy.darkensForReal, the lock's rule: its black windows, its watch on this Mac's own input,
     /// its watchdog); the CLI's, the bare SillMenuBar binary's and a test host's draw nothing, watch nothing, lock
     /// nothing and never quit for the watchdog: they say what they would.
@@ -226,7 +226,7 @@ package final class StreamCoordinator {
     private var pendingLaunch: String?
     private var switching = false
     /// Fallback virtual display created for Desktop mode on a headless Mac or closed-lid MacBook (#61): the Desktop
-    /// role's display, made and removed by SillDisplays, as every display of Sill's.
+    /// role's display, made and removed by SillDisplays, as every display of Palmdesk's.
     private var headlessDisplay: VirtualDisplay? { displays.display(.desktop) }
     private var releasingHeadless = false
     /// The displays as this session has looked at them, and the rules for making Sill's display and for its going
@@ -251,7 +251,7 @@ package final class StreamCoordinator {
     /// (HeadlessDesktopPolicy.testHeadlessList), so the rules and their looks run for real against a scripted list, and
     /// Sill's display is only said to be made (`testHeadlessMade`) and removed, never made. Nil otherwise.
     private let testHeadlessFile: String?
-    /// TEST ONLY: the display a test host with SILL_TEST_HEADLESS said it made (listed as Sill's, active): SillDisplays'
+    /// TEST ONLY: the display a test host with SILL_TEST_HEADLESS said it made (listed as Palmdesk's, active): SillDisplays'
     /// said Desktop display (`say`), never made.
     private var testHeadlessMade: Bool { displays.isSaid(.desktop) }
     /// Sill's display exists (or, on a test host, was said to be made).
@@ -265,7 +265,7 @@ package final class StreamCoordinator {
     /// Sill's display's refresh rate as it came up (its mode's; a test host's said one): the Desktop's rate is held to it
     /// while the Desktop shows it (`streamRate`, VirtualDesktopSize.refreshHeld).
     private var headlessHz: Double?
-    /// The guard for #380 (DisplayMakeGuard): Sill.app's marker in Application Support and its count, or a test host's
+    /// The guard for #380 (DisplayMakeGuard): Palmdesk.app's marker in Application Support and its count, or a test host's
     /// under SILL_TEST_MAKE_GUARD; nil in the CLI, which keeps none.
     private let displayGuard: DisplayMakeGuard.Store?
     /// Its line for a Desktop with no real screen, once a run.
@@ -274,7 +274,7 @@ package final class StreamCoordinator {
     /// until it is turned on again.
     private var saidSwitchedOff = false
     // The Virtual Desktop (phase 2b of docs/virtual-desktop-plan.md as revised 2026-11-18; HostConfig.virtualDesktop, off by
-    // default): the last of the Desktop's stops, Sill's Desktop display (SillDisplays' `.desktop`, the same identity as a
+    // default): the last of the Desktop's stops, Palmdesk's Desktop display (SillDisplays' `.desktop`, the same identity as a
     // Mac with no screen's: one display in two roles), made when a device shows its stop, kept while shown and its grace
     // after (HostConfig.virtualDesktopWait: 5 s, or 30), its windows moved to the main display as it goes and back as it
     // returns. `lookAtVirtualDesktop` asks its rule.
@@ -452,10 +452,10 @@ package final class StreamCoordinator {
     /// network checks that the new connection reaches this same running host, since the Bonjour
     /// name it found it by can belong to another Mac too. Per launch, so nothing is stored.
     private let launchID: String
-    /// In every window list (`WindowList.hostVersion`, with `protocol`): Sill.app's version; nil
+    /// In every window list (`WindowList.hostVersion`, with `protocol`): Palmdesk.app's version; nil
     /// from the CLI, which has no bundle. For later devices, which can then say which Mac to update.
     private let hostVersion: String?
-    /// Remote access (RemoteAccess): Sill.app always, SillHost only with --remote or --pairing
+    /// Remote access (RemoteAccess): Palmdesk.app always, SillHost only with --remote or --pairing
     /// (with --pairing alone, an identity for the TLS home door and no remote door). Nil: no
     /// identity, no TXT tag, no kind 18, no remote door, no `away` in kind 16: exactly the host
     /// as before.
@@ -530,7 +530,7 @@ package final class StreamCoordinator {
     /// `sill.files`. The main actor pushes what it knows (`pushFilesContext`) and stops a device's transfer
     /// when it leaves or is cut off, and every transfer when the Mac locks.
     let files: FileHub
-    /// This host has an identity (Sill.app, SillHost --pairing or --remote): only then does it take files,
+    /// This host has an identity (Palmdesk.app, SillHost --pairing or --remote): only then does it take files,
     /// which come only from a paired device; the CLI's plain door says nothing of files.
     private let filesIdentity: Bool
     /// A synthetic host's own folder for files (never ~/Downloads), or SILL_TEST_FILES_DIR's on a test host.
@@ -544,7 +544,7 @@ package final class StreamCoordinator {
     private let filesTestPick: [URL]?
     private let filesTestOffer: (seconds: Double, urls: [URL])?
     /// This host gives files to a device that asks (`WindowList.files` 2). Only a test host's TEST ONLY choice so far:
-    /// Sill.app's Open panel, shown in the stream, comes with the catalog's exception for it (docs/files-plan.md §7.5).
+    /// Palmdesk.app's Open panel, shown in the stream, comes with the catalog's exception for it (docs/files-plan.md §7.5).
     private var filesGives: Bool { filesTestPick != nil }
     /// The Mac's sound (kind 43, AudioPipeline): the sound of what streams, to the devices that play
     /// it, while Send Audio is on. It follows the source from `active`'s didSet, as the pointer and
@@ -569,13 +569,13 @@ package final class StreamCoordinator {
     /// `config` is validated, and its virtual display forced off without the AppKit loop, which
     /// the display needs (VirtualDisplay.swift, "Event loop"). `appKitLoop`: see the property.
     /// `homePairing`: the home door speaks TLS with `remote`'s identity and trust list
-    /// (docs/home-pairing-plan.md §4.9; Sill.app, SillHost --pairing), or has no listener at all
+    /// (docs/home-pairing-plan.md §4.9; Palmdesk.app, SillHost --pairing), or has no listener at all
     /// when that identity could not be loaded; without it the home door is plain, as before (the
-    /// CLI's default). `testHooks`: false for Sill.app's own executable, which honours no TEST ONLY
+    /// CLI's default). `testHooks`: false for Palmdesk.app's own executable, which honours no TEST ONLY
     /// hook that bears on who gets in or what pairing needs (§4.3): with it false, or on a host
-    /// that advertises, those hooks are ignored with one line each. `hostVersion`: Sill.app's
+    /// that advertises, those hooks are ignored with one line each. `hostVersion`: Palmdesk.app's
     /// version for the window lists, when it has one that parses. `displayGuard`: keep the guard for #380 in
-    /// Application Support (DisplayMakeGuard: Sill.app's; the CLI keeps none).
+    /// Application Support (DisplayMakeGuard: Palmdesk.app's; the CLI keeps none).
     package init(config: HostConfig, synthetic: Bool = false, appKitLoop: Bool, remote: RemoteAccess? = nil,
                  homePairing: Bool = false, testHooks: Bool = true, hostVersion: String? = nil, displayGuard: Bool = false) throws {
         var config = config.validated()
@@ -605,7 +605,7 @@ package final class StreamCoordinator {
         let testHeadless = HeadlessDesktopPolicy.testHeadless(environment: env,
                                                               testHost: DoorPolicy.isTestHost(advertises: !synthetic, bundled: !testHooks))
         testHeadlessFile = testHeadless.path
-        // The guard for #380: Sill.app's, else a test host's own folder (TEST ONLY, never Sill.app's).
+        // The guard for #380: Palmdesk.app's, else a test host's own folder (TEST ONLY, never Palmdesk.app's).
         let guardHook = Self.makeGuardHook(environment: env, testHost: DoorPolicy.isTestHost(advertises: !synthetic, bundled: !testHooks))
         self.displayGuard = displayGuard ? DisplayMakeGuard.Store.app() : guardHook.store
         // TEST ONLY: the Virtual Desktop said, never made, on a test host with SILL_TEST_DISPLAYS' stops, and its grace.
@@ -652,7 +652,7 @@ package final class StreamCoordinator {
             if let identity = remote.identity {
                 home = .tls(StreamServer.HomeTLS(identity: identity, trust: remote.trust))
             } else {
-                home = .closed("Sill couldn’t use its key \(remote.keyPlace) (\(remote.identityProblem ?? "no identity"))")
+                home = .closed("Palmdesk couldn’t use its key \(remote.keyPlace) (\(remote.identityProblem ?? "no identity"))")
             }
         }
         // The test pattern is for test clients, not devices.
@@ -660,7 +660,7 @@ package final class StreamCoordinator {
         server.macName = macName                           // the update goodbye names this Mac (DeviceGate)
         TestHooks.reportIgnored(testHost: server.isTestHost)
         // A host that does not advertise, `--synthetic` in the CLI and in the app alike (as
-        // `injector.dryRun` below), not `server.isTestHost`, which also leaves out Sill.app's own
+        // `injector.dryRun` below), not `server.isTestHost`, which also leaves out Palmdesk.app's own
         // executable: that narrowing is for the door and pairing hooks (TestHooks), and a gesture's
         // chord must never be posted from the test pattern.
         gesturesDry = synthetic                            // a test host never posts a gesture (§7.4)
@@ -733,7 +733,7 @@ package final class StreamCoordinator {
         stage.mayWarp = { gate.reading != .offConsole }       // the cursor is the console's then, never moved from here
         stage.mayMakeDisplay = { !gate.locked }
         displays.makeGuard = self.displayGuard
-        catalog.remembersBuiltIn = displayGuard        // Sill.app's preference alone (#200's defect 10)
+        catalog.remembersBuiltIn = displayGuard        // Palmdesk.app's preference alone (#200's defect 10)
         SessionLock.shared.onChange = { [weak self] in Task { @MainActor in await self?.lockChanged() } }
         // Darken this Mac's screen (rule 8 at the raw unlock, run 9 of PR #400): the witnesses saying unlocked before the
         // gate's settle, for the darkening alone (the devices' view keeps the settle).
@@ -984,7 +984,7 @@ package final class StreamCoordinator {
                 self.filesPicked(connection, transfer: transfer)
             }
         }
-        // Transfers running: the snapshot says how many, so Sill.app keeps the Mac awake meanwhile.
+        // Transfers running: the snapshot says how many, so Palmdesk.app keeps the Mac awake meanwhile.
         files.onRunning = { [weak self] count in
             Task { @MainActor in self?.status.update { $0.fileTransfers = count } }
         }
@@ -1158,9 +1158,9 @@ package final class StreamCoordinator {
     // MARK: The macOS firewall
 
     /// Asks the macOS firewall, read-only, whether it blocks this process (FirewallCheck, then
-    /// FirewallRule's verdict into the status: Sill.app's Settings › General and its menu say so), and
+    /// FirewallRule's verdict into the status: Palmdesk.app's Settings › General and its menu say so), and
     /// prints one line when the verdict changes (none for a first one that blocks nothing). At launch,
-    /// whenever the listener comes up, when Sill.app's status menu opens (a block that came after
+    /// whenever the listener comes up, when Palmdesk.app's status menu opens (a block that came after
     /// launch; the menu is built before the answer, so its item shows from the next opening), when
     /// its Settings › General opens or Sill becomes active over it, and when a device gets in from
     /// the network while the verdict says none can; never on a timer. One check at a time: one asked
@@ -1276,7 +1276,7 @@ package final class StreamCoordinator {
     /// settings, never over this.)
     private var target: HostConfig { pendingConfig ?? config }
 
-    /// Who keeps the settings when a device changes one. Sill.app lays the change over its
+    /// Who keeps the settings when a device changes one. Palmdesk.app lays the change over its
     /// HostSettings (saved, shown in its menu and Settings) and returns the result: over the away
     /// quality (`applyingAway`) for a device away from home (`away`), else over the home one
     /// (`applying`). Unset (the CLI): the change lands on `target` the same way and lasts until the
@@ -1464,7 +1464,7 @@ package final class StreamCoordinator {
         }
     }
 
-    /// The person turned "Make a display when this Mac has no screen" off or on (HostConfig.headlessDisplay; Sill.app's
+    /// The person turned "Make a display when this Mac has no screen" off or on (HostConfig.headlessDisplay; Palmdesk.app's
     /// alone at run time). Off: Sill's display goes at once, and a Desktop on it starts again on what macOS shows
     /// (`removeHeadlessAtOnce`). On: a Desktop streaming with no real screen and no Sill's display asks again, so it is
     /// made as `Watch` says, as after Try Again. A switch under way first, at most 5 s.
@@ -1583,7 +1583,7 @@ package final class StreamCoordinator {
             // `make`'s throw, `waitUntilOnline`, a test host's `say`).
             displays.willMake(.desktop)
             if testHeadlessFile != nil {
-                // TEST ONLY: said, never made (SillDisplays.say); listed as Sill's from now on (`displaysNow`), at the size and
+                // TEST ONLY: said, never made (SillDisplays.say); listed as Palmdesk's from now on (`displaysNow`), at the size and
                 // rate a Mac's would be asked for.
                 displays.say(.desktop)
                 desktopLife.made(.headless, at: CFAbsoluteTimeGetCurrent())   // a change of the Desktop's display, for the spacing
@@ -1596,7 +1596,7 @@ package final class StreamCoordinator {
             }
             let d: VirtualDisplay
             do {
-                // Made where every display of Sill's is (SillDisplays): the Desktop's identity ("Sill Desktop", 0x5111,
+                // Made where every display of Palmdesk's is (SillDisplays): the Desktop's identity ("Palmdesk Desktop", 0x5111,
                 // 0x0002, serial 2: DesktopDisplays.role's `.sillDesktop`).
                 d = try displays.make(.desktop, widthPt: asked.widthPt, heightPt: asked.heightPt, scale: asked.scale,
                                       refreshHz: Double(hz))
@@ -2063,7 +2063,7 @@ package final class StreamCoordinator {
             }
             viewport = v
             let before = viewports[id]
-            viewports[id] = v; newestViewport = id      // Sill's own display is sized to a device's (VirtualDesktopSize)
+            viewports[id] = v; newestViewport = id      // Palmdesk's own display is sized to a device's (VirtualDesktopSize)
             virtualDesktopViewport(v, before: before, from: id)   // the Virtual Desktop follows its matched device's space (rule A)
             clientFPS[id] = v.fps ?? 60
             // The flip its connection made waited for this, its rate (`flipAwaits`): the restart the
@@ -2295,7 +2295,7 @@ package final class StreamCoordinator {
         // Off console (another user, or the login window, on the screen): Sill's own Desktop display goes at once
         // (LockPolicy.makesDesktopDisplay: never off console).
         if now == .offConsole, hasHeadlessDisplay {
-            await removeHeadlessAtOnce(line: "Headless display: this session is off the console; removed Sill's display (it would be the displays of the user on the screen).") {
+            await removeHeadlessAtOnce(line: "Headless display: this session is off the console; removed Palmdesk's display (it would be the displays of the user on the screen).") {
                 self.lockReading == .offConsole
             }
         }
@@ -3807,7 +3807,7 @@ package final class StreamCoordinator {
         await select(source)
         if active == source { await outcome(.started); return }
         let failure = (synthetic ? testStartFailure : capture.lastStartFailure).map { $0 as NSError }
-        await outcome(.failed(failure.map { CaptureRestart.cause(domain: $0.domain, code: $0.code) } ?? .other("Sill", 0),
+        await outcome(.failed(failure.map { CaptureRestart.cause(domain: $0.domain, code: $0.code) } ?? .other("Palmdesk", 0),
                               code: failure.flatMap { CaptureRestart.codeWords(domain: $0.domain, code: $0.code) }))
     }
 
@@ -4110,7 +4110,7 @@ package final class StreamCoordinator {
     }
 
     /// macOS's display changes (the lid opened, a monitor plugged in, back from a user switch), for the darkening first
-    /// (rule 13: the black follows the screens before anything here looks; Sill.app's DisplayChanges, PrivacyScreen's
+    /// (rule 13: the black follows the screens before anything here looks; Palmdesk.app's DisplayChanges, PrivacyScreen's
     /// `displaysReconfigured`, nothing on any other host), then for the watch, for `releaseHeadlessDisplayIfDone` and for
     /// the Desktop's display (`followDesktopDisplay`): SillDisplays' one reconfiguration callback, never removed, its
     /// context unretained: safe only while one coordinator (and its SillDisplays) lives as long as the process, which
@@ -4218,7 +4218,7 @@ package final class StreamCoordinator {
         }
     }
 
-    /// Under the AppKit loop (Sill.app, the CLI's --virtual-display), while a device subscribes:
+    /// Under the AppKit loop (Palmdesk.app, the CLI's --virtual-display), while a device subscribes:
     /// the Desktop's menus follow an app activated on the Mac at once, not at the next poll.
     private func watchFrontmostApp(_ on: Bool) {
         guard appKitLoop else { return }
@@ -4297,11 +4297,11 @@ package final class StreamCoordinator {
 
     /// TEST ONLY: `SILL_TEST_MAKE_GUARD=<folder>` gives a test host the guard for #380 (DisplayMakeGuard) in a folder of
     /// its own, the count in a file beside the marker, so a gate trips it with a marker it writes there and never
-    /// touches Sill.app's; with SILL_TEST_HEADLESS its said display is made inside the marker as Sill.app's would be.
+    /// touches Palmdesk.app's; with SILL_TEST_HEADLESS its said display is made inside the marker as Palmdesk.app's would be.
     /// Honoured only by a test host (DoorPolicy.isTestHost); anywhere else one line says it is ignored.
     static func makeGuardHook(environment env: [String: String], testHost: Bool) -> (store: DisplayMakeGuard.Store?, line: String?) {
         guard let raw = env["SILL_TEST_MAKE_GUARD"], !raw.isEmpty else { return (nil, nil) }
-        guard testHost else { return (nil, "SILL_TEST_MAKE_GUARD ignored: only a --synthetic test host takes it, never Sill.app.") }
+        guard testHost else { return (nil, "SILL_TEST_MAKE_GUARD ignored: only a --synthetic test host takes it, never Palmdesk.app.") }
         let store = DisplayMakeGuard.Store.test(folder: URL(fileURLWithPath: raw, isDirectory: true))
         return (store, "Test guard: the guard for #380 keeps its marker and count in \(raw) (SILL_TEST_MAKE_GUARD); "
                     + "\(store.stops) stop\(store.stops == 1 ? "" : "s") in a row\(store.holds ? ": it holds" : "").")
@@ -4333,7 +4333,7 @@ package final class StreamCoordinator {
 
     /// What the sound should be of now, and why none when none: the log's reason.
     private func audioKey() -> (AudioKey, String) {
-        if shuttingDown { return (.none, "Sill is quitting") }
+        if shuttingDown { return (.none, "Palmdesk is quitting") }
         guard config.sendAudio else { return (.none, "Send Audio is off") }
         guard audioListeners > 0 else { return (.none, "no connected device plays sound") }
         guard lockAllowed.sound else { return (.none, "this Mac is locked") }
@@ -4358,7 +4358,7 @@ package final class StreamCoordinator {
                 return (.none, "the streamed window's app is not known")
             }
             // Sill's own sound never goes out (and the capture leaves this process out anyway).
-            guard pid != WindowCatalog.ownPID else { return (.none, "Sill's own window streams") }
+            guard pid != WindowCatalog.ownPID else { return (.none, "Palmdesk's own window streams") }
             let name = NSRunningApplication(processIdentifier: pid)?.localizedName
                 ?? catalog.window(id: id)?.owningApplication?.applicationName ?? "pid \(pid)"
             return (.app(pid: pid, display: appAudioDisplay?.displayID ?? 0, name: SafeText.label(name)), "")
@@ -4401,9 +4401,9 @@ package final class StreamCoordinator {
             if let own = catalog.ownApplication {
                 filter = SCContentFilter(display: display, excludingApplications: [own], exceptingWindows: [])
             } else {
-                filter = SCContentFilter(display: display, excludingWindows: [])   // the CLI: no Sill app to leave out
+                filter = SCContentFilter(display: display, excludingWindows: [])   // the CLI: no Palmdesk app to leave out
             }
-            return .source(AudioCapture(filter: filter, queue: audio.queue), line: "Audio: capturing the whole Mac's sound (every app but Sill).")
+            return .source(AudioCapture(filter: filter, queue: audio.queue), line: "Audio: capturing the whole Mac's sound (every app but Palmdesk).")
         case .app(let pid, let displayID, let name):
             // The display the key names while it is still Sill's, else the one `appAudioDisplay` gives now.
             guard let display = (stage.scDisplay.flatMap { $0.displayID == displayID ? $0 : nil }) ?? appAudioDisplay else { return .failed("no display to capture from") }
@@ -4462,7 +4462,7 @@ package final class StreamCoordinator {
         injector.releaseAll()
         server.goodbyeAll(Goodbye(reason: Goodbye.quit), within: 0.1)
         shuttingDown = true
-        audio.shutdown()   // "Audio stopped: Sill is quitting."
+        audio.shutdown()   // "Audio stopped: Palmdesk is quitting."
         restoreFits(keeping: nil)
         stage.release()
         releaseCheck?.cancel()
@@ -4481,7 +4481,7 @@ package final class StreamCoordinator {
     // kept while locked until the unlock, removed at once off console, switched off or at the grace's end, at most one change
     // of the Desktop's display every 3 s and ten a minute, never the main display beside a real screen); its size and rate
     // VirtualDesktopSize's (the matched device's room at Retina, followed after a turn the way probe P2 allows: `followWay`);
-    // its windows DesktopWindowLedger's. It is Sill's Desktop display (SillDisplays' `.desktop`), the one a Mac with no
+    // its windows DesktopWindowLedger's. It is Palmdesk's Desktop display (SillDisplays' `.desktop`), the one a Mac with no
     // screen gets: with no real screen it is that display (HeadlessDesktopPolicy.Watch's), and back to the Virtual Desktop
     // when one works while a device shows it. A test host under SILL_TEST_VIRTUAL_DESKTOP only says it makes it, as one more
     // of SILL_TEST_DISPLAYS' stops. Main actor, as every display of Sill's.
@@ -4505,7 +4505,7 @@ package final class StreamCoordinator {
     }()
 
     /// The Virtual Desktop's stop and its status, from the switch and whether it can be made now: the catalog lists the stop
-    /// (and the window list `desktopVirtual`) while both hold, and Sill.app and kind 16 say why not. Cheap; called at every
+    /// (and the window list `desktopVirtual`) while both hold, and Palmdesk.app and kind 16 say why not. Cheap; called at every
     /// change that bears on it (start, a setting, the lock, Try Again, each look and switch).
     private func refreshVirtualDesktop() {
         let note = virtualDesktopNote()
@@ -4864,7 +4864,7 @@ package final class StreamCoordinator {
             status.update { $0.virtualDesktop.encoder = e; $0.virtualDesktop.encoderFor = key }
             let note = VirtualDesktopBudget.encoderNote(width: px.width, height: px.height, hz: hz, encoder: e)
             let line = "Virtual Desktop: \(VirtualDesktopSize.words(config.virtualDesktopSize)) at \(VirtualDesktopSize.rateWords(hz)): "
-                + (note ?? "this Mac's encoder carries it" + (e.fps == nil && e.widest == nil ? " as far as Sill knows (not measured yet)." : "."))
+                + (note ?? "this Mac's encoder carries it" + (e.fps == nil && e.widest == nil ? " as far as Palmdesk knows (not measured yet)." : "."))
             if line != encoderCarriedLine { print(line) }
             encoderCarriedLine = line
         }
@@ -4922,7 +4922,7 @@ package final class StreamCoordinator {
     }
 
     /// The size and rate the Virtual Desktop has when it is made now, by the person's choice (`t`'s virtualDesktopSize and
-    /// virtualDesktopHz; Sill.app's Settings › Displays, the CLI's --virtual-desktop=…): This device's (the space its picture
+    /// virtualDesktopHz; Palmdesk.app's Settings › Displays, the CLI's --virtual-desktop=…): This device's (the space its picture
     /// has, at Retina, VirtualDesktopSize.device, for viewport `vp`; #200's 1920×1080 with none), the main display's mode
     /// (VirtualDesktopSize.main), or a fixed size; the rate the chosen one, else the device's, held to the Frame Rate limit.
     private func virtualDesktopWanted(target t: HostConfig, viewport vp: Viewport?) -> (size: VirtualDesktopSize.Size, hz: Int) {
@@ -4949,7 +4949,7 @@ package final class StreamCoordinator {
         return (CGSize(width: mode.width, height: mode.height), max(1, Int((Double(mode.pixelWidth) / Double(mode.width)).rounded())))
     }
 
-    /// What the Virtual Desktop now is, for following its device, kind 16, Sill.app's card and the Desktop's rate.
+    /// What the Virtual Desktop now is, for following its device, kind 16, Palmdesk.app's card and the Desktop's rate.
     private func virtualDesktopMade(_ size: VirtualDesktopSize.Size, hz: Int, backing: VirtualDesktopSize.Backing, device: ObjectIdentifier?,
                                     name: String?, at now: Double) {
         virtualDesktopNow = VirtualDesktopNow(size: size, hz: hz, backing: backing, device: device, deviceName: name)
@@ -5053,7 +5053,7 @@ package final class StreamCoordinator {
                 desktopFollow = VirtualDesktopSize.Follow(made: size, at: CFAbsoluteTimeGetCurrent())
             }
             status.update { $0.sillDisplay?.virtualDesktop = true }
-            print("Virtual Desktop: a real screen works again; Sill's display stays as the Virtual Desktop, which a device shows.")
+            print("Virtual Desktop: a real screen works again; Palmdesk's display stays as the Virtual Desktop, which a device shows.")
         }
     }
 
@@ -5091,7 +5091,7 @@ package final class StreamCoordinator {
                   DesktopWindowLedger.isOn(rect, bounds, among: screens),
                   let ax = WindowSizer.axWindow(pid: pid, frame: rect) else { continue }
             AXUIElementSetMessagingTimeout(ax, 1.0)
-            // No title: Sill.log names no window (the plan's privacy rule); the app's name alone.
+            // No title: Palmdesk.log names no window (the plan's privacy rule); the app's name alone.
             windows.append((id, WindowSizer.Placement(windowID: id, pid: pid, element: ax, originalFrame: rect,
                                                       appName: (info[kCGWindowOwnerName as String] as? String) ?? "?", title: "")))
         }
@@ -5565,7 +5565,7 @@ package final class StreamCoordinator {
         catalog.testDisplays = stops.filter { $0.id != Self.testVirtualDesktopID }
     }
 
-    /// macOS removed Sill's Desktop display on its own (its termination handler; SillDisplays forgot it), in either role:
+    /// macOS removed Palmdesk's Desktop display on its own (its termination handler; SillDisplays forgot it), in either role:
     /// one line, counted gone, and a Desktop that showed it starts again on what is left (a Mac with no screen gets its
     /// display again as HeadlessDesktopPolicy.Watch says). Its windows are where macOS put them.
     private func desktopDisplayLost() {
@@ -5574,7 +5574,7 @@ package final class StreamCoordinator {
         if wasVirtual { virtualDesktopGone() } else { headlessHz = nil; status.update { $0.sillDisplay = nil } }
         catalog.keepsSills = false
         print(wasVirtual ? "Virtual Desktop: macOS removed it; its windows are where macOS put them."
-                         : "Headless display: macOS removed Sill's display; the Desktop starts again on what is left.")
+                         : "Headless display: macOS removed Palmdesk's display; the Desktop starts again on what is left.")
         lookAtDisplays(changed: true)
         refreshVirtualDesktop()
         Task { @MainActor in
@@ -5601,7 +5601,7 @@ package final class StreamCoordinator {
         restoreFits(keeping: nil)
     }
 
-    /// Sill.app's Quit began (applicationShouldTerminate, before an update's install step or a full-screen window
+    /// Palmdesk.app's Quit began (applicationShouldTerminate, before an update's install step or a full-screen window
     /// makes it wait): Lock this Mac when the last device leaves locks nothing from here on, as at a signal.
     package func quitBegins() {
         privacy.quit()

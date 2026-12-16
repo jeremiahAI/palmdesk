@@ -76,7 +76,7 @@ DUO_SIZES = {"951x669", "669x951", "466x678", "678x466"}
 DUO_POSES = {"closed-upright": "primary", "closed-side": "primary", "flat-portrait": "primary-1",
              "flat-landscape": "primary-1", "laptop": "primary-1", "book": "primary-1"}
 DUO_DEFAULT_POSE = "flat-portrait"
-BUNDLE = "me.saffer.sill"
+BUNDLE = "dev.palmdesk"
 # The disk floor: 25 GB unless SILL_DISK_FLOOR_GB says the day's (the orchestrator's DISK-FLOOR.txt, which Noah sets).
 FLOOR_GB = int(os.environ.get("SILL_DISK_FLOOR_GB", "25"))
 FIRST_BOOT_GB = 3          # a simulator's first boot writes about 2.4 GB of its own

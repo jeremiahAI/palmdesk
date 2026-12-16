@@ -4,7 +4,7 @@ import StreamProtocol
 
 /// Admission at a TLS door (docs/home-pairing-plan.md §4.4), one class behind both listeners: the
 /// remote door (RemoteServer's listener, port 7455) and the home door once it speaks TLS
-/// (StreamServer's Bonjour listener in Sill.app and SillHost --pairing). Who gets in is
+/// (StreamServer's Bonjour listener in Palmdesk.app and SillHost --pairing). Who gets in is
 /// DoorPolicy's, so a rule changes in one place; this runs it. RemoteServer's admission, moved.
 ///
 /// Before admission a connection is cheap to refuse, and waiting costs (DoorPolicy.Places, finding
@@ -117,7 +117,7 @@ final class Door {
                 let n = c.values.reduce(0, +)
                 return "Home door refused \(n) connection\(n == 1 ? "" : "s") in the last minute: \(c["unpaired", default: 0]) unpaired, "
                     + "\(c["vpn", default: 0]) through a VPN, \(c["internet", default: 0]) from the internet, "
-                    + "\(c["older", default: 0]) from an older Sill (not TLS), \(c["limit", default: 0]) over the limit."
+                    + "\(c["older", default: 0]) from an older Palmdesk (not TLS), \(c["limit", default: 0]) over the limit."
             }
         }
     }()

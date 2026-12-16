@@ -19,7 +19,7 @@ import CoreGraphics
 /// One card of the tour: what it teaches. `allCases` is the tour's order, where things are: the
 /// picture first, then the bar from left to right, then Settings at its end, then down the laptop
 /// half; What's New, which is no part of the screen, last. The basics are `TourPolicy.steps`; What's
-/// New is owed apart from them (`TourPolicy.owed`), saved as "whatsNew" in `Sill.tourSeen` once
+/// New is owed apart from them (`TourPolicy.owed`), saved as "whatsNew" in `Palmdesk.tourSeen` once
 /// passed, and cleared from it when a release brings a new one (`TourPolicy.upgraded`). Tour version
 /// 2's "sharing" (the clipboard's and the sound's card, 0.6) is gone: a saved name this build does not
 /// know is ignored.
@@ -56,8 +56,8 @@ import CoreGraphics
     case stream, apps, strip, menus, desktop, settings, keys, trackpad
 }
 
-/// What this device remembers (UserDefaults `Sill.tourSeen`, `Sill.tourSkipped`): the steps passed
-/// with Next or Done, and whether Skip was ever tapped. Beside them `Sill.tourVersion`, the tour's
+/// What this device remembers (UserDefaults `Palmdesk.tourSeen`, `Palmdesk.tourSkipped`): the steps passed
+/// with Next or Done, and whether Skip was ever tapped. Beside them `Palmdesk.tourVersion`, the tour's
 /// version they are of: a memory of an older one is cleared once (`TourPolicy.upgraded`).
 @_spi(iOSApp) public struct TourMemory: Equatable {
     public var seen: Set<TourTopic> = []
@@ -473,7 +473,7 @@ import CoreGraphics
     // MARK: Sessions
 
     /// A new session's start. The automatic reconnect's session (a Wi-Fi drop, the Mac waking, an
-    /// eviction after a trip to another app, Sill.app relaunched) goes on with the last session's
+    /// eviction after a trip to another app, Palmdesk.app relaunched) goes on with the last session's
     /// decisions, so someone who started at once is not walked through the tour when the picture
     /// comes back; unless the last one ended before its picture's decision, or in the middle of a
     /// run, which then comes back with a beat of its own. A session the person starts (a row's
@@ -712,12 +712,12 @@ import CoreGraphics
     public static let openSettingsHint = "Closes this and opens Settings."
     /// Settings' tour group, this device's part, before the version: Take the Tour, then What's New.
     public static let takeTourTitle = "Take the Tour"
-    public static func takeTourHint(device: String) -> String { "Shows how to use Sill on this \(device)." }
+    public static func takeTourHint(device: String) -> String { "Shows how to use Palmdesk on this \(device)." }
     public static let whatsNewTitle = "What’s New"
-    public static let whatsNewHint = "Shows what Sill \(whatsNewRelease) adds."
+    public static let whatsNewHint = "Shows what Palmdesk \(whatsNewRelease) adds."
     /// Under the group, for both rows.
     public static func takeTourFootnote(device: String) -> String {
-        "A short tour of Sill’s controls on this \(device), and what’s new in Sill \(whatsNewRelease)."
+        "A short tour of Palmdesk’s controls on this \(device), and what’s new in Palmdesk \(whatsNewRelease)."
     }
 
     /// The release What's New is about: its card's title and the Settings row's words. A release that
@@ -837,7 +837,7 @@ import CoreGraphics
             // Its row's and its hint's own words (FullScreenPolicy.Copy), VoiceOver's way back for VoiceOver.
             if features.fullScreen {
                 let back = voiceOver ? "The \(FullScreenPolicy.Copy.action) action, or the escape gesture, brings them back." : FullScreenPolicy.Copy.hintLine
-                rows.append(row("arrow.up.left.and.arrow.down.right", [strong(FullScreenPolicy.Copy.rowTitle), plain(" hides Sill’s controls. " + back)]))
+                rows.append(row("arrow.up.left.and.arrow.down.right", [strong(FullScreenPolicy.Copy.rowTitle), plain(" hides Palmdesk’s controls. " + back)]))
             }
             rows.append(row("xmark.circle", [strong("Disconnect"), plain(" is at the bottom of Settings.")]))
             rows.append(row("questionmark.circle", [strong(takeTourTitle), plain(" and "), strong(whatsNewTitle), plain(" are there too.")]))
@@ -861,7 +861,7 @@ import CoreGraphics
             if layout == .phone, let on = features.arrowKeys {
                 rows.append(arrowKeysRow(on: on, voiceOver: voiceOver, in: "this row"))
             }
-            let subtitle = keysOnItsSide ? "On its side, Sill adds keys and a trackpad." : "Upright, Sill adds keys and a trackpad."
+            let subtitle = keysOnItsSide ? "On its side, Palmdesk adds keys and a trackpad." : "Upright, Palmdesk adds keys and a trackpad."
             let hint: String
             switch layout {
             case .landscape, .portrait: hint = "Below the bar: the row of keys, then the trackpad."
@@ -869,7 +869,7 @@ import CoreGraphics
             }
             return TourCopy(title: "Keys and Trackpad", subtitle: firstOfRun ? subtitle : nil, rows: rows, hint: hint)
         case .whatsNew:
-            return TourCopy(title: "What’s New in Sill \(whatsNewRelease)", subtitle: nil,
+            return TourCopy(title: "What’s New in Palmdesk \(whatsNewRelease)", subtitle: nil,
                             rows: whatsNewRows(mac: mac, device: device, voiceOver: voiceOver, features: features), hint: settingsHint)
         }
     }
@@ -905,7 +905,7 @@ import CoreGraphics
         case false?:
             rows.append(row("rectangle.dashed", [strong(vd), plain(", in Settings, makes this \(device) another screen for \(mac).")]))
         case nil:
-            rows.append(row("rectangle.dashed", [strong(vd), plain(": update Sill on \(mac) to make this \(device) another screen for it.")]))
+            rows.append(row("rectangle.dashed", [strong(vd), plain(": update Palmdesk on \(mac) to make this \(device) another screen for it.")]))
         }
         let newMac = f.virtualDesktop != nil
         // Touch Mode (#178): a touch on the picture, which VoiceOver has no way to make.
@@ -930,11 +930,11 @@ import CoreGraphics
         }
         // App Icon (#390): where iOS can change it.
         if f.appIcon {
-            rows.append(row("app.badge", [strong("App Icon"), plain(", in Settings, changes Sill’s icon on this \(device).")]))
+            rows.append(row("app.badge", [strong("App Icon"), plain(", in Settings, changes Palmdesk’s icon on this \(device).")]))
         }
         // Darkening the Mac's screen (#400): Sill for Mac's Settings › Devices. Last; set B's rows go before it.
         let darken = newMac
-            ? row("eye.slash", [strong("Darken"), plain(" \(mac)’s screen while you use it: Sill on \(mac), Settings › \(macDevicesTab).")])
+            ? row("eye.slash", [strong("Darken"), plain(" \(mac)’s screen while you use it: Palmdesk on \(mac), Settings › \(macDevicesTab).")])
             : nil
         // Set B, where the five leave room: Start Recording (#284, every Mac), then Send Files and Send Photos (#391,
         // where this session may send).
@@ -958,7 +958,7 @@ import CoreGraphics
     /// ModifierLock.Copy.lockAction: a cap's accessibility action with the switch on.
     public static let holdToLockAction = "Lock until released"
     public static let startRecordingTitle = "Start Recording"
-    public static let recordingsFolder = "Files › Sill Recordings"
+    public static let recordingsFolder = "Files › Palmdesk Recordings"
     public static let macDevicesTab = "Privacy & Security"
 
     /// Arrow Keys (PhoneKeyRow, #410), on the laptop card (`this row`, the one it lights) and What's New (`the

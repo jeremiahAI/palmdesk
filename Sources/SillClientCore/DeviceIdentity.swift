@@ -3,7 +3,7 @@ import Security
 import StreamProtocol
 
 /// This device's remote identity (docs/remote-access-plan.md §7.2): a P-256 key in the Keychain,
-/// tag `me.saffer.sill.device-key`, readable only while the device is unlocked, never synced and
+/// tag `dev.palmdesk.device-key`, readable only while the device is unlocked, never synced and
 /// never in a backup (`WhenUnlockedThisDeviceOnly`), so a lost or restored device cannot use it.
 /// Made at the first pairing; its certificate is rebuilt at each launch (the pin is the key).
 /// The Keychain's answers mean what DeviceKeyPolicy says (SavedMacs.swift, pure, #140): a key is
@@ -16,9 +16,9 @@ import StreamProtocol
 ///
 /// Main thread, or the network queue once made: the identity is immutable and cached.
 @_spi(iOSApp) public enum DeviceIdentity {
-    public static let tag = Data("me.saffer.sill.device-key".utf8)
+    public static let tag = Data("dev.palmdesk.device-key".utf8)
     #if DEBUG
-    public static let secureEnclaveTag = Data("me.saffer.sill.device-key.se".utf8)
+    public static let secureEnclaveTag = Data("dev.palmdesk.device-key.se".utf8)
     public static var usesSecureEnclave: Bool { UserDefaults.standard.bool(forKey: "SillDeviceKeySE") }
     #endif
 

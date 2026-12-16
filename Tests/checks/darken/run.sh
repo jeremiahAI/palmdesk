@@ -2,7 +2,7 @@
 # DarkenPolicy (Sources/SillHost/DarkenPolicy.swift; docs/privacy-mode-plan.md, part 2): this Mac's screens dark while a
 # device uses it (#133, #323). Which sessions darken, the dark and its raise before the wake, the wait and the hold for
 # the lock, under the lock screen and its fallback, a key or a click on the dark Mac, taken back, the switches, a quit,
-# the watchdog's decisions, the screens, who darkens (only Sill.app itself, the lock's rule), the TEST ONLY hooks, every
+# the watchdog's decisions, the screens, who darkens (only Palmdesk.app itself, the lock's rule), the TEST ONLY hooks, every
 # word, both rules together with part 1's switches and each session's route, and a model of the glue running it beside
 # the lock's rule (PrivacyPolicy) through 20,000 random sessions against its invariants. Compiled with StreamProtocol's
 # sources, HostConfig.swift, VirtualDesktopSize.swift, PrivacyPolicy.swift and LockPolicy.swift as one module

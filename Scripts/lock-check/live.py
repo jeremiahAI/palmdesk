@@ -144,7 +144,7 @@ def run_poll(out):
     path = os.path.join(out, "poll.pointer")
     write(path, "".join(f"{i * 0.1:.1f} {200 + (i * 7) % 900} {150 + (i * 5) % 600}\n" for i in range(600)))
     env = {"SILL_TEST_LOCKED_FILE": lock, "SILL_TEST_LOCK_LOG": "1", "SILL_TEST_PATTERN": "noise", "SILL_TEST_INPUT_LOG": "1",
-           "SILL_TEST_POINTER_PATH": path, "SILL_TEST_PASTEBOARD": f"me.saffer.sill.test.lockcheck.{os.getpid()}", "SILL_TEST_CLIPBOARD_LOG": "1"}
+           "SILL_TEST_POINTER_PATH": path, "SILL_TEST_PASTEBOARD": f"dev.palmdesk.test.lockcheck.{os.getpid()}", "SILL_TEST_CLIPBOARD_LOG": "1"}
     h = Host(out, "poll", env, args=["--audio"])
     # Times are the client's, which starts 1 s after the host. The test pattern at Standard (1512×948), whose
     # noise square makes every frame of it large; the placeholder's are tiny.
@@ -294,7 +294,7 @@ def run_notify(out):
     """The immediate paths: the screen's notify state (a name of the test's own) and a delivered notification."""
     print("== notify: SILL_TEST_LOCK_NOTIFY and SILL_TEST_LOCK_NOTE", flush=True)
     lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-    name = f"me.saffer.sill.test.lockcheck.{os.getpid()}".encode()
+    name = f"dev.palmdesk.test.lockcheck.{os.getpid()}".encode()
     token = ctypes.c_int(0)
     assert lib.notify_register_check(name, ctypes.byref(token)) == 0
     lib.notify_set_state(token, ctypes.c_uint64(0))
@@ -384,7 +384,7 @@ def run_view(out):
     for case in ("on", "off", "note"):
         print(f"== view: {case}", flush=True)
         lock = os.path.join(out, f"view-{case}.lock"); write(lock, "0")
-        env = {"SILL_TEST_PATTERN": "noise", "SILL_TEST_PASTEBOARD": f"me.saffer.sill.test.viewcheck.{os.getpid()}"}
+        env = {"SILL_TEST_PATTERN": "noise", "SILL_TEST_PASTEBOARD": f"dev.palmdesk.test.viewcheck.{os.getpid()}"}
         if case == "note": env["SILL_TEST_LOCK_NOTE"] = "6 sessionDidResignActive; 18 sessionDidBecomeActive"
         else: env["SILL_TEST_LOCKED_FILE"] = lock
         h = Host(out, f"view-{case}", env, args=["--audio"] + ([] if case == "off" else ["--off-console-view"]))

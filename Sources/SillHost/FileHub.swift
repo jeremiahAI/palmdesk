@@ -97,7 +97,7 @@ final class FileHub: @unchecked Sendable {
         let at: Double
     }
 
-    let queue = DispatchQueue(label: "sill.files", qos: .utility)
+    let queue = DispatchQueue(label: "dev.palmdesk.files", qos: .utility)
     private let gate: LockGate
     private let sendMessage: (FileTransfer, NWConnection) -> Void
     private let sendPart: (Data, NWConnection) -> Void
@@ -412,7 +412,7 @@ final class FileHub: @unchecked Sendable {
 
     /// The destination as the log names it: "Downloads/Sill" for the default, else the folder's own name.
     private func logFolder(_ s: FileStore) -> String {
-        s.destination == FileStore.defaultDestination.standardizedFileURL ? "Downloads/Sill" : s.destination.lastPathComponent
+        s.destination == FileStore.defaultDestination.standardizedFileURL ? "Downloads/Palmdesk" : s.destination.lastPathComponent
     }
 
     private func fail(_ i: Incoming, id: ObjectIdentifier, _ error: Error, now: Double) {

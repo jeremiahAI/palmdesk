@@ -34,7 +34,7 @@ internal class EldDecoder private constructor(
     private val maker: ExecutorService,
 ) {
     companion object {
-        private const val TAG = "Sill"
+        private const val TAG = "Palmdesk"
         const val MIME = MediaFormat.MIMETYPE_AUDIO_AAC   // audio/mp4a-latm
         private const val INPUT_WAIT_US = 5_000L
         private const val OUTPUT_WAIT_NS = 20_000_000L

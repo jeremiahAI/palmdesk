@@ -551,7 +551,7 @@ class MacSound(context: Context) : SoundPlayer {
     private fun ms(s: Double) = "${AudioPlayout.rounded(s * 1000).toInt()} ms"
 
     private companion object {
-        const val TAG = "Sill"
+        const val TAG = "Palmdesk"
         /** About half a second of frames at 60 fps: the median the guard starts from. */
         const val FRAMES_KEPT_BEFORE_FORMAT = 32
         /** Idle: no packet for this long stops the engine (rule 14). */

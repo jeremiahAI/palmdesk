@@ -109,7 +109,7 @@ struct DisplayWake {
 
     /// The name `pmset -g assertions` shows beside the UserIsActive assertion (IOPMLib.h: at most 128
     /// characters).
-    static let assertionName = "Sill: a device is using this Mac"
+    static let assertionName = "Palmdesk: a device is using this Mac"
 
     /// The stats line's keys, each only in a second it happened: a declaration made, a test host's
     /// that was not, and a press held back on a display that read asleep (`pass`, on any host).
@@ -407,7 +407,7 @@ struct DisplayWake {
     /// TEST ONLY: `remote` declares the user as connected over the network (kIOPMUserActiveRemote)
     /// instead of in front of the Mac (kIOPMUserActiveLocal), for Noah to see on a real Mac whether
     /// that also wakes the panel (IOPMLib.h: "various components of the system are maintained at
-    /// different power levels depending on user location"). Read by every real host, Sill.app
+    /// different power levels depending on user location"). Read by every real host, Palmdesk.app
     /// included (it lets nobody in, as the encoder's variables); a test host declares nothing.
     static let userActiveVariable = "SILL_TEST_USER_ACTIVE"
 

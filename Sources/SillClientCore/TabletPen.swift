@@ -138,7 +138,7 @@ import StreamProtocol
     public static let switchTitle = "Pen Pressure and Tilt"
     public static func footnote(on: Bool, hostPencil: Int?, host: String) -> String {
         guard on else { return "A drawing tablet’s pen works as a mouse while this is off." }
-        guard PencilSettings.macTakes(hostPencil) else { return "Update Sill on \(host) to use this." }
+        guard PencilSettings.macTakes(hostPencil) else { return "Update Palmdesk or Sill on \(host) to use this." }
         return "A drawing tablet’s pen draws with pressure and tilt in apps that support it."
     }
 }

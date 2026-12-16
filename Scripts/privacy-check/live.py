@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """TEST ONLY (docs/privacy-mode-plan.md, part 1): Lock this Mac when the last device leaves, on test hosts. Each case
 starts synthetic CLI hosts on loopback (the software encoder, no router, no screen: never this Mac's screen or encoder)
-with --lock-after-session, which locks nothing and puts no display to sleep: only Sill.app itself ever does
+with --lock-after-session, which locks nothing and puts no display to sleep: only Palmdesk.app itself ever does
 (PrivacyPolicy.locksForReal), and ScreenLocker's dry run says what it would do ("Privacy (dry run): would lock this Mac
 now; nothing is locked."). The wait is shortened with the
 TEST ONLY SILL_TEST_PRIVACY_GRACE, this Mac's lock is SILL_TEST_LOCKED_FILE's (its own witnesses ignored:
@@ -342,7 +342,7 @@ def run_nosleep(out):
     e, lock = env(out, "nosleep")
     h = Host(out, "nosleep", e, args=("--lock-after-session=nosleep",))
     start = h.first(r"^Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves, Sill locks this Mac\. "
-                    r"A dry run here \(only Sill\.app itself locks a Mac\): it says what it would do\.$")
+                    r"A dry run here \(only Palmdesk\.app itself locks a Mac\): it says what it would do\.$")
     verdict(start is not None, f"the start line: the lock without the display sleep, and the dry run said ({start} s)")
     c = client(h, out, "nosleep-c", 1.0, 3); c.join()
     L = h.wait_for(LEFT, timeout=5)

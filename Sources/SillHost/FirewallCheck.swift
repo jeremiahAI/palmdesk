@@ -10,7 +10,7 @@ import Foundation
 /// never sudo.
 ///
 /// Measured on macOS 27.0.1 (2026-10-29), as an ordinary user with no privileges and no Full Disk
-/// Access (Sill.app has none): each question answers in 4–8 ms, exit status 0, no prompt. Asked in
+/// Access (Palmdesk.app has none): each question answers in 4–8 ms, exit status 0, no prompt. Asked in
 /// one run, the tool was killed (status 137, nothing printed) when some options followed
 /// `--getappblocked`: `--getstealthmode` or `--getallowsigned` after either path, `--listapps` after
 /// an app bundle's path (3 runs of 3 each; all five questions in one run, 133). `--getglobalstate`,
@@ -19,7 +19,7 @@ import Foundation
 /// kept, /Library/Preferences/com.apple.alf.plist, does not exist there (only the tool's own
 /// defaults in /usr/libexec/ApplicationFirewall), so nothing is read from a file.
 ///
-/// The coordinator asks at launch, whenever the listener comes up, when Sill.app's status menu or
+/// The coordinator asks at launch, whenever the listener comes up, when Palmdesk.app's status menu or
 /// Settings › General opens, and when a device gets in from the network while the verdict says none
 /// can (FirewallRule.asksAgain); nothing asks on a timer.
 package enum FirewallCheck {
@@ -131,7 +131,7 @@ package enum FirewallCheck {
     /// a file whose first word is one of them, read again at every check so a test can change the
     /// answer while the host runs (FirewallRule.testSource and .canned): the firewall is never asked,
     /// and the answers are what macOS 27 would print in that case. Honoured only by a test host
-    /// (DoorPolicy.isTestHost: one that does not advertise and is not Sill.app itself); anywhere else
+    /// (DoorPolicy.isTestHost: one that does not advertise and is not Palmdesk.app itself); anywhere else
     /// ignored with one line.
     package struct TestHook: Sendable {
         let source: FirewallRule.TestSource

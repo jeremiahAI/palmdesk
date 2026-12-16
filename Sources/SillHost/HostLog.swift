@@ -2,7 +2,7 @@ import Foundation
 
 /// Every line the host logs, for the menu bar app, whose stdout goes nowhere when Finder, `open`
 /// or a login item launches it: the last lines in a ring for its Log window, and a timestamped
-/// file (~/Library/Logs/Sill/Sill.log) to `tail -F`.
+/// file (~/Library/Logs/Palmdesk/Palmdesk.log) to `tail -F`.
 ///
 /// How lines get here: this module's `print` (below) shadows `Swift.print` and hands each line
 /// to `append` after printing it exactly as before. The CLI never calls `configure`, so it keeps
@@ -118,7 +118,7 @@ package final class HostLog: @unchecked Sendable {
 /// The log file. Appends across launches, and moves it aside to Sill.1.log (replacing the
 /// previous one) when it is already past 10 MB at launch or passes 10 MB while running: the
 /// per-second stats line alone adds about 360 KB per streaming hour. Follow it with `tail -F`,
-/// which reopens Sill.log after the move; `tail -f` stays on the moved file and goes quiet.
+/// which reopens Palmdesk.log after the move; `tail -f` stays on the moved file and goes quiet.
 ///
 /// Two Sills write it at once whenever one starts while another runs: Update Now's hand-over (the new copy
 /// starts, then the old one quits; docs/one-click-update-plan.md), a second launch that waits and leaves.
@@ -134,7 +134,7 @@ package final class HostLog: @unchecked Sendable {
 private final class FileSink: @unchecked Sendable {
     private static let rotateAt: UInt64 = 10_000_000
     private let url: URL
-    private let queue = DispatchQueue(label: "sill.log.file", qos: .utility)
+    private let queue = DispatchQueue(label: "dev.palmdesk.log.file", qos: .utility)
     private let stamp: DateFormatter
     private var handle: FileHandle?
     private var size: UInt64 = 0
@@ -152,7 +152,7 @@ private final class FileSink: @unchecked Sendable {
         queue.async { [self] in
             let data = Data((stamp.string(from: line.date) + line.text + "\n").utf8)
             if let handle, !Self.same(handle.fileDescriptor, url.path) {
-                reopen()        // another Sill moved the file aside, or it is gone: the path's file from here on
+                reopen()        // another Palmdesk moved the file aside, or it is gone: the path's file from here on
             } else if size + UInt64(data.count) > Self.rotateAt {
                 rotate()
             }
@@ -204,7 +204,7 @@ private final class FileSink: @unchecked Sendable {
         reopen()
     }
 
-    /// Sill.log → Sill.1.log, replacing the previous one. Queue only.
+    /// Palmdesk.log → Palmdesk.1.log, replacing the previous one. Queue only.
     private func moveAside() {
         let ext = url.pathExtension
         let base = url.deletingPathExtension().lastPathComponent

@@ -12,7 +12,7 @@ import StreamProtocol
 enum ViewerGestures {
     /// This Mac's switch for its trackpad's strokes (Stream › Gestures › Send Trackpad Gestures): on unless turned off.
     /// The menu and the keys don't follow it. Never sent to the host.
-    static let trackpadKey = "Sill.viewerTrackpadGestures"
+    static let trackpadKey = "Palmdesk.viewerTrackpadGestures"
     static var trackpadOn: Bool {
         get { UserDefaults.standard.object(forKey: trackpadKey) == nil || UserDefaults.standard.bool(forKey: trackpadKey) }
         set { UserDefaults.standard.set(newValue, forKey: trackpadKey) }

@@ -4,7 +4,7 @@ import StreamProtocol
 
 /// Lock this Mac when the last device leaves (PrivacyPolicy; docs/privacy-mode-plan.md, part 1): the main actor's
 /// side. It owns the rule's state and carries out what it says: the lock and the display sleep through ScreenLocker
-/// (a dry run anywhere but in Sill.app itself: PrivacyPolicy.locksForReal), SessionLock's looks while a lock is
+/// (a dry run anywhere but in Palmdesk.app itself: PrivacyPolicy.locksForReal), SessionLock's looks while a lock is
 /// confirmed, the log's lines, and the status Settings › Devices and the App Nap hold read.
 ///
 /// Its inputs, all on the main actor: the server's count of registered sessions (`sessions`, from the coordinator's
@@ -35,7 +35,7 @@ final class PrivacyLock {
     /// The three switches (HostConfig.lockAfterSession, lockSleepsDisplay, lockOnlyAfterAway), and since run 9 of PR #400
     /// Not if you unlocked it here meanwhile (`spares`: HostConfig.lockNotAfterUnlockHere while darkening is on, the
     /// coordinator's `sparesUnlockHere`). `wait`: Wait before locking (HostConfig.lockWait's seconds, 2026-12-08). `real`:
-    /// Sill.app itself (PrivacyPolicy.locksForReal), whose locker locks; anything else gets the dry run. `testHost`:
+    /// Palmdesk.app itself (PrivacyPolicy.locksForReal), whose locker locks; anything else gets the dry run. `testHost`:
     /// whether the TEST ONLY hooks count.
     init(on: Bool, sleeps: Bool, onlyAway: Bool, spares: Bool = false, wait: Double = PrivacyPolicy.grace, real: Bool, testHost: Bool,
          status: HostStatus, gate: LockGate, environment: [String: String] = ProcessInfo.processInfo.environment) {
@@ -120,7 +120,7 @@ final class PrivacyLock {
             case .line(let line):
                 print(line)
             case .look:
-                SessionLock.shared.lookNow(cause: "Sill asked macOS to lock this Mac")
+                SessionLock.shared.lookNow(cause: "Palmdesk asked macOS to lock this Mac")
             case .sleepDisplays:
                 locker.sleepDisplays()
             case .lock:
@@ -132,7 +132,7 @@ final class PrivacyLock {
                     }
                 }
                 // SessionLock reads afresh, so a lock that shows at once is confirmed at the next tick.
-                SessionLock.shared.lookNow(cause: "Sill asked macOS to lock this Mac")
+                SessionLock.shared.lookNow(cause: "Palmdesk asked macOS to lock this Mac")
             }
         }
         publish(display: nil)
@@ -182,7 +182,7 @@ final class PrivacyLock {
         return PrivacyPolicy.typesAt(roles)
     }
 
-    /// The status Settings › Devices and Sill.app's App Nap hold read. `display`: a fresh look at the displays,
+    /// The status Settings › Devices and Palmdesk.app's App Nap hold read. `display`: a fresh look at the displays,
     /// nil to keep the last one.
     private func publish(display: Bool?) {
         let s = state

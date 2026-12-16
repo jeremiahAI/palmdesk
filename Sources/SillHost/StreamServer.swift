@@ -28,7 +28,7 @@ import StreamProtocol
 /// no connection from another machine (the Application Firewall never asks) and `lsof` shows it as
 /// `127.0.0.1:PORT`: devices and test clients on this Mac, the simulator included, reach it by
 /// 127.0.0.1. All are honoured only on a test host (DoorPolicy.isTestHost: one that does not
-/// advertise and is not Sill.app's own executable), so a stray variable can never touch a real host.
+/// advertise and is not Palmdesk.app's own executable), so a stray variable can never touch a real host.
 ///
 /// The home door (this listener) admits only loopback, link-local (AWDL included) and this Mac's
 /// own networks (OriginPolicy): a refused connection is cancelled with zero bytes from Sill and
@@ -36,13 +36,13 @@ import StreamProtocol
 /// `StreamMessage.maxClientPayload`. It speaks one of three ways (`HomeDoorMode`,
 /// docs/home-pairing-plan.md §4.5): plain TCP as it always has (the CLI without --pairing), its
 /// origin checked at `.ready`; TLS 1.3 with both keys pinned, admitted by `Door(.home)` exactly as
-/// the remote door admits (Sill.app, SillHost --pairing), with `p` in its TXT record; or not at all
+/// the remote door admits (Palmdesk.app, SillHost --pairing), with `p` in its TXT record; or not at all
 /// (the identity could not be loaded: fail closed).
 ///
 /// The device gate (DeviceGate, `gate`): with the floor above "0", a ready session on any door is
 /// held unregistered until its first message, which must be a hello the floor admits; any other
 /// device gets kind 22 "update" and is closed, never registered. At a TLS door (the remote door,
-/// and the home door in Sill.app and SillHost --pairing) the hello is the first message inside TLS
+/// and the home door in Palmdesk.app and SillHost --pairing) the hello is the first message inside TLS
 /// and the gate runs in its Door once the key is admitted, one place for both doors; the Door then
 /// judges again what changed while it was held (DoorPolicy.afterGate: the key removed, Require
 /// pairing turned on, Remote Access or internet access off, the session limit; and at home Direct
@@ -451,7 +451,7 @@ final class StreamServer {
     enum HomeDoorMode {
         /// Plain TCP, byte for byte as before: the CLI without --pairing.
         case plain
-        /// TLS 1.3, both keys pinned, admission by `Door(.home)`: Sill.app, SillHost --pairing.
+        /// TLS 1.3, both keys pinned, admission by `Door(.home)`: Palmdesk.app, SillHost --pairing.
         case tls(HomeTLS)
         /// No listener at all (the identity could not be loaded: fail closed); why, for the log.
         case closed(String)
@@ -486,7 +486,7 @@ final class StreamServer {
     }
     /// A test registration is announced once in the log and never reaches `onServiceRegistered`.
     private let serviceIsTest: Bool
-    /// A test host (DoorPolicy.isTestHost: it does not advertise and is not Sill.app's own
+    /// A test host (DoorPolicy.isTestHost: it does not advertise and is not Palmdesk.app's own
     /// executable): the only kind the TEST ONLY hooks touch.
     private let testHost: Bool
     private var peerToPeer = false                   // what `listener` was built with
@@ -507,10 +507,10 @@ final class StreamServer {
 
     /// `advertise: false` keeps the host off Bonjour (the synthetic test mode), unless a test asks
     /// for its test registration (SILL_TEST_SERVICE_TYPE, above). `home`: how the home door speaks.
-    /// `testHooks`: false for Sill.app's own executable, which honours no TEST ONLY hook that bears
+    /// `testHooks`: false for Palmdesk.app's own executable, which honours no TEST ONLY hook that bears
     /// on who gets in (docs/home-pairing-plan.md §4.3).
     init(serviceType: String = "_sill._tcp", advertise: Bool = true, home: HomeDoorMode = .plain, testHooks: Bool = true) throws {
-        let queue = DispatchQueue(label: "sill.net", qos: .userInteractive)
+        let queue = DispatchQueue(label: "dev.palmdesk.net", qos: .userInteractive)
         self.queue = queue
         let test = DoorPolicy.isTestHost(advertises: advertise, bundled: !testHooks)
         // The synthetic test host does not advertise: a device would otherwise find it, connect,
@@ -520,7 +520,7 @@ final class StreamServer {
             serviceNameAndType = (Host.current().localizedName ?? "Mac", serviceType)
             serviceIsTest = false
         } else if test, let type = Self.testServiceType {
-            serviceNameAndType = ("Sill test \(getpid())", type)
+            serviceNameAndType = ("Palmdesk test \(getpid())", type)
             serviceIsTest = true
         } else {
             serviceNameAndType = nil
@@ -555,7 +555,7 @@ final class StreamServer {
     /// The device floor, and a test goodbye: DeviceGate's constant, except on a test host where
     /// SILL_TEST_MIN_DEVICE_VERSION replaces it and SILL_TEST_GOODBYE (a JSON Goodbye, sent as
     /// written) replaces the refusal's payload. A value that does not parse is ignored with one line.
-    /// Neither is read on any other host (one that advertises, or Sill.app's own executable), which
+    /// Neither is read on any other host (one that advertises, or Palmdesk.app's own executable), which
     /// says so once (TestHooks).
     private static func gateSettings(testHost: Bool) -> (SillVersion, Data?) {
         guard testHost else { return (DeviceGate.floor, nil) }
@@ -1079,7 +1079,7 @@ final class StreamServer {
     }
 
     /// While set (`holdNewSessions`): a session that would be registered gets this goodbye instead and is
-    /// closed. The automatic update's install (Sill.app's AppUpdater), which must never disconnect anyone:
+    /// closed. The automatic update's install (Palmdesk.app's AppUpdater), which must never disconnect anyone:
     /// it holds new sessions, then looks at how many are connected, in one step on `queue`, so no device
     /// can connect between its look and its quit. On `queue`.
     private var heldGoodbye: Goodbye?
@@ -1091,7 +1091,7 @@ final class StreamServer {
     func holdNewSessions(_ hold: Bool) -> Int {
         dispatchPrecondition(condition: .notOnQueue(queue))
         let goodbye = hold ? Goodbye(reason: Goodbye.restarting,
-                                     message: "\(macName) is restarting Sill to install an update. It reconnects in a moment.",
+                                     message: "\(macName) is restarting Palmdesk to install an update. It reconnects in a moment.",
                                      reconnect: true) : nil
         return queue.sync {
             heldGoodbye = goodbye
@@ -1104,7 +1104,7 @@ final class StreamServer {
     @discardableResult
     private func register(_ client: Client) -> Bool {
         if let goodbye = heldGoodbye {
-            print("Held \(client.connection.endpoint): Sill is restarting to install an update.")
+            print("Held \(client.connection.endpoint): Palmdesk is restarting to install an update.")
             Self.closeWithGoodbye(goodbye, on: client.connection, queue: queue)
             return false
         }

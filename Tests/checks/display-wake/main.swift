@@ -90,7 +90,7 @@ eq(W.interval, 5, "the interval: 5 s")
 eq(W.recentre, 2, "a bare move is the device's own for 2 s after a stream change")
 eq(W.secondLook, 0.5, "the second look at the display: 0.5 s after the declaration")
 eq(W.declaredLineInterval, 60, "a declaration's line at most once a minute")
-eq(W.assertionName, "Sill: a device is using this Mac", "the assertion's name in pmset -g assertions")
+eq(W.assertionName, "Palmdesk: a device is using this Mac", "the assertion's name in pmset -g assertions")
 check(W.assertionName.utf8.count <= 128, "the assertion's name within IOPMLib.h's 128 characters (\(W.assertionName.utf8.count))")
 eq(W.declaredKey, "disp.wake", "the stats key for a declaration")
 eq(W.dryKey, "disp.wakeDry", "the stats key for a test host's count")
@@ -405,7 +405,7 @@ func userActive(_ value: String?, testHost: Bool = false) -> (remote: Bool, line
 check(userActive(nil) == (false, nil), "unset: local, no line")
 check(userActive("") == (false, nil), "empty: as unset")
 check(userActive("remote") == (true, "TEST: user activity is declared as remote (kIOPMUserActiveRemote), not local (SILL_TEST_USER_ACTIVE=remote)."),
-      "remote on a real host (Sill.app too): remote, and a TEST line")
+      "remote on a real host (Palmdesk.app too): remote, and a TEST line")
 check(userActive("local") == (false, "TEST: user activity is declared as local (kIOPMUserActiveLocal), as without SILL_TEST_USER_ACTIVE."),
       "local: local, and a TEST line")
 do {
@@ -638,7 +638,7 @@ do {
           "Test display: the test pattern's display reads asleep while the file SILL_TEST_DISPLAY_ASLEEP names exists."),
           "a test host: the file, and a line that does not echo it")
     check(asleepHook("/tmp/asleep", testHost: false) == (nil, "SILL_TEST_DISPLAY_ASLEEP ignored: only a --synthetic host takes it."),
-          "a real host (Sill.app too): ignored, with one line; it reads its displays")
+          "a real host (Palmdesk.app too): ignored, with one line; it reads its displays")
 }
 
 // MARK: - 20,000 random sessions: the rule

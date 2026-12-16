@@ -126,7 +126,7 @@ pub fn default_directory() -> Result<PathBuf> {
     {
         Ok(
             PathBuf::from(std::env::var("LOCALAPPDATA").context("LOCALAPPDATA missing")?)
-                .join("SillWindows"),
+                .join("PalmdeskWindows"),
         )
     }
     #[cfg(not(windows))]

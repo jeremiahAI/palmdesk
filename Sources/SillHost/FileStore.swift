@@ -8,7 +8,7 @@ import StreamProtocol
 /// `.Sill Incoming`, on the same volume so the last move is atomic. A file is written there under a name of
 /// Sill's own (`<transfer>-<file>.part`, created new and never through a link, mode 0600), hashed as it is
 /// written, and only once it is whole and its size and SHA-256 are the sender's is it marked as downloaded
-/// (`com.apple.quarantine` with Sill as the agent, so Gatekeeper checks an app, a package or a script in it
+/// (`com.apple.quarantine` with Palmdesk as the agent, so Gatekeeper checks an app, a package or a script in it
 /// before it opens) and where from (`kMDItemWhereFroms`), made 0644, and moved into the destination under a free
 /// name (FileNames.unique) with `renamex_np(RENAME_EXCL)`, which never replaces anything. What was partial is
 /// deleted at a cancel, a quit and the next launch. Every write goes through `write(2)`, whose failure is an
@@ -18,7 +18,7 @@ import StreamProtocol
 /// (the quarantine's keys); checked on its own on a scratch folder (`Tests/checks/file-store`).
 package final class FileStore {
     /// The hidden staging folder inside the destination.
-    package static let stagingName = ".Sill Incoming"
+    package static let stagingName = ".Palmdesk Incoming"
 
     package enum Failure: Error, Equatable {
         /// The volume is full (ENOSPC, EDQUOT).
@@ -54,7 +54,7 @@ package final class FileStore {
     /// What a kept file is marked as coming from: "‹device›, through Sill" in Get Info's Where from.
     private let agentBundleID: String
 
-    package init(destination: URL, agentBundleID: String = Bundle.main.bundleIdentifier ?? "me.saffer.sill.mac") {
+    package init(destination: URL, agentBundleID: String = Bundle.main.bundleIdentifier ?? "dev.palmdesk.mac") {
         self.destination = destination.standardizedFileURL
         self.agentBundleID = agentBundleID
     }
@@ -63,7 +63,7 @@ package final class FileStore {
     package static var defaultDestination: URL {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
-        return downloads.appendingPathComponent("Sill", isDirectory: true)
+        return downloads.appendingPathComponent("Palmdesk", isDirectory: true)
     }
 
     /// The destination and its staging folder, made if they are missing (0755 and 0700). Neither may be a
@@ -168,12 +168,12 @@ package final class FileStore {
         var u = url
         var values = URLResourceValues()
         values.quarantineProperties = [
-            kLSQuarantineAgentNameKey as String: "Sill",
+            kLSQuarantineAgentNameKey as String: "Palmdesk",
             kLSQuarantineAgentBundleIdentifierKey as String: agentBundleID,
             kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String,
         ]
         do { try u.setResourceValues(values) } catch { throw Failure.cantSave("quarantine: \(error.localizedDescription)") }
-        let from = "\(SafeText.label(device)), through Sill"
+        let from = "\(SafeText.label(device)), through Palmdesk"
         if let plist = try? PropertyListSerialization.data(fromPropertyList: [from], format: .binary, options: 0) {
             _ = plist.withUnsafeBytes { setxattr(url.path, "com.apple.metadata:kMDItemWhereFroms", $0.baseAddress, plist.count, 0, XATTR_NOFOLLOW) }
         }
@@ -204,7 +204,7 @@ package final class FileStore {
         guard lstat(url.path, &st) == 0 else { return "That folder can’t be found." }
         if (st.st_mode & S_IFMT) == S_IFLNK { return "Choose the folder itself, not an alias or a link to it." }
         guard (st.st_mode & S_IFMT) == S_IFDIR else { return "Choose a folder." }
-        guard access(url.path, W_OK) == 0 else { return "Sill can’t save files in that folder." }
+        guard access(url.path, W_OK) == 0 else { return "Palmdesk can’t save files in that folder." }
         return nil
     }
 

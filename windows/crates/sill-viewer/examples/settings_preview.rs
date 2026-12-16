@@ -46,7 +46,7 @@ fn main() -> anyhow::Result<()> {
             caption: if internet { format!("Anyone online can reach port {port}; unpaired devices are turned away.") } else { "Only needed for a port forward on your router. A VPN is simpler.".into() },
             value: internet,
             enabled: true,
-            confirm: Some(format!("Allow connections from the internet?\n\nAnyone on the internet will be able to reach port {port} on this PC and try to connect. Sill turns away every device you haven\u{2019}t paired.")),
+            confirm: Some(format!("Allow connections from the internet?\n\nAnyone on the internet will be able to reach port {port} on this PC and try to connect. Palmdesk turns away every device you haven\u{2019}t paired.")),
             change: Box::new(move |on| { c.borrow_mut().2 = on; Ok(()) }),
         });
         if internet {
@@ -113,9 +113,9 @@ fn main() -> anyhow::Result<()> {
     }
     let pages = vec![
         Page { title: "General", glyph: "\u{e713}", rows: vec![
-            Row::Toggle { title: "Open the Sill window when you sign in", caption: "Off: Sill starts in the tray".into(), value: true, enabled: true, confirm: None, change: Box::new(ok::<_>) },
+            Row::Toggle { title: "Open the Palmdesk window when you sign in", caption: "Off: Palmdesk starts in the tray".into(), value: true, enabled: true, confirm: None, change: Box::new(ok::<_>) },
             Row::Toggle { title: "Share files with devices", caption: "Send Files and Get Files on your iPhone and iPad".into(), value: share, enabled: true, confirm: None, change: Box::new(ok::<_>) },
-            Row::Folder { title: "Save files in", caption: "Get Files on a device opens here too".into(), path: r"C:\Users\Public\Downloads".into(), label: "Downloads \u{203a} Sill".into(), needs: Some(1), choose: Box::new(|p| Ok(p.display().to_string())) },
+            Row::Folder { title: "Save files in", caption: "Get Files on a device opens here too".into(), path: r"C:\Users\Public\Downloads".into(), label: "Downloads \u{203a} Palmdesk".into(), needs: Some(1), choose: Box::new(|p| Ok(p.display().to_string())) },
         ]},
         Page { title: "Streaming", glyph: "\u{e714}", rows: vec![
             Row::Choice { title: "Frame rate", caption: "Frames per second".into(), options: vec!["30", "60", "120"], selected: 1, change: Box::new(ok::<_>) },

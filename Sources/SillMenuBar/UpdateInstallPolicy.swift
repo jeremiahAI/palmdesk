@@ -11,7 +11,7 @@ import StreamProtocol
 /// facts, the relaunch); this file decides. Foundation and StreamProtocol's SillVersion only, so it is
 /// checked on its own with swiftc (Tests/checks/update-install, with mutants).
 ///
-/// Sill.app passes exactly two values into the mechanism: `Trust.release` and `Endpoints.github`.
+/// Palmdesk.app passes exactly two values into the mechanism: `Trust.release` and `Endpoints.github`.
 /// Nothing in the app makes another one, and no updater file reads a default, the environment or the
 /// arguments (the check reads the app's sources to make sure). Only Tests/update-harness, which is no
 /// part of any product, builds test values.
@@ -25,7 +25,7 @@ enum UpdateInstallPolicy {
         let signer: String
         /// `notarized` must hold as well.
         let notarized: Bool
-        /// The top folder of the archive and the bundle's name ("Sill.app"), and its executable.
+        /// The top folder of the archive and the bundle's name ("Palmdesk.app"), and its executable.
         let bundleName: String
         let executable: String
         /// CFBundleIdentifier, and the signing identifier.
@@ -309,7 +309,7 @@ enum UpdateInstallPolicy {
 
     /// How an offer is named: "Sill 0.6.2", or "Sill nightly 0.6.2 (1471)".
     static func name(version: SillVersion, build: Int?) -> String {
-        build.map { "Sill nightly \(version) (\($0))" } ?? "Sill \(version)"
+        build.map { "Palmdesk nightly \(version) (\($0))" } ?? "Palmdesk \(version)"
     }
 
     static func strictTag(_ tag: String) -> SillVersion? { UpdateManifest.strictTag(tag) }
@@ -361,7 +361,7 @@ enum UpdateInstallPolicy {
         case networkVolume(String)
         case link(String)
         case notWritable(String)
-        /// Sill.app belongs to another account (its name): the swap would hand that account's copy to
+        /// Palmdesk.app belongs to another account (its name): the swap would hand that account's copy to
         /// this one.
         case otherOwner(String)
         case changedSinceStart(String)
@@ -406,22 +406,22 @@ enum UpdateInstallPolicy {
     /// The refusal's words, under the offer in Settings › General.
     static func words(_ r: Refusal) -> String {
         switch r {
-        case .notRelease: return "This copy of Sill isn’t a notarized release, so it can’t update itself."
+        case .notRelease: return "This copy of Palmdesk isn’t a notarized release, so it can’t update itself."
         case .testFeed: return "This run checks a test feed, so it doesn’t update itself."
         case .translocated:
-            return "macOS is running Sill from a temporary copy. Move Sill to your Applications folder, open it from there, then update."
+            return "macOS is running Palmdesk from a temporary copy. Move Palmdesk to your Applications folder, open it from there, then update."
         case .diskImage:
-            return "Sill is running from a disk image. Copy it to your Applications folder, open it from there, then update."
-        case .readOnlyVolume(let v): return "Sill is on a disk this Mac can’t change (\(v))."
-        case .networkVolume(let v): return "Sill is on a network disk (\(v)), so it doesn’t update itself there."
-        case .link(let path): return "Sill runs through a link (\(path)), so it can’t replace itself there."
-        case .notWritable(let folder): return "Sill is in a folder this account can’t change (\(folder))."
-        case .otherOwner(let name): return "Sill belongs to another account on this Mac (\(name)). Update it from that account."
-        case .changedSinceStart(let path): return "Sill at \(path) changed since it started. Quit Sill and open it again."
+            return "Palmdesk is running from a disk image. Copy it to your Applications folder, open it from there, then update."
+        case .readOnlyVolume(let v): return "Palmdesk is on a disk this Mac can’t change (\(v))."
+        case .networkVolume(let v): return "Palmdesk is on a network disk (\(v)), so it doesn’t update itself there."
+        case .link(let path): return "Palmdesk runs through a link (\(path)), so it can’t replace itself there."
+        case .notWritable(let folder): return "Palmdesk is in a folder this account can’t change (\(folder))."
+        case .otherOwner(let name): return "Palmdesk belongs to another account on this Mac (\(name)). Update it from that account."
+        case .changedSinceStart(let path): return "Palmdesk at \(path) changed since it started. Quit Palmdesk and open it again."
         case .otherAccount(let name):
-            return "Sill is open in another account on this Mac (\(name)). Quit it there first, then update."
-        case .otherInstance: return "Another copy of Sill is running. Quit it first, then update."
-        case .finishingUpdate: return "Sill was just updated. Update Now is ready again in half a minute."
+            return "Palmdesk is open in another account on this Mac (\(name)). Quit it there first, then update."
+        case .otherInstance: return "Another copy of Palmdesk is running. Quit it first, then update."
+        case .finishingUpdate: return "Palmdesk was just updated. Update Now is ready again in half a minute."
         case .lowSpace(let v, let mb): return "Not enough free space on \(v): about \(mb) MB are needed."
         }
     }
@@ -653,20 +653,20 @@ enum UpdateInstallPolicy {
     /// The bundle's words: what Settings says after "Couldn’t update: ".
     static func words(_ p: BundleProblem) -> String {
         switch p {
-        case .notABundle: return "the download isn’t a Sill app"
+        case .notABundle: return "the download isn’t a Palmdesk app"
         case .invalidSignature: return "the downloaded app’s code signature isn’t valid"
-        case .wrongSigner: return "the downloaded app isn’t signed with the Developer ID of Sill’s developer"
+        case .wrongSigner: return "the downloaded app isn’t signed with the Developer ID of Palmdesk’s developer"
         case .notNotarized, .noStapledTicket: return "Apple hasn’t notarized the downloaded app"
-        case .wouldLosePermissions: return "the downloaded app wouldn’t keep Sill’s permissions"
-        case .wrongIdentity: return "the downloaded app isn’t Sill"
-        case .noHardenedRuntime, .debuggable: return "the downloaded app isn’t built as Sill’s releases are"
-        case .entitlement: return "the downloaded app wouldn’t keep Sill’s paired devices"
-        case .info: return "the downloaded app’s information isn’t Sill’s"
+        case .wouldLosePermissions: return "the downloaded app wouldn’t keep Palmdesk’s permissions"
+        case .wrongIdentity: return "the downloaded app isn’t Palmdesk"
+        case .noHardenedRuntime, .debuggable: return "the downloaded app isn’t built as Palmdesk’s releases are"
+        case .entitlement: return "the downloaded app wouldn’t keep Palmdesk’s paired devices"
+        case .info: return "the downloaded app’s information isn’t Palmdesk’s"
         case .notNewer(let v): return "the downloaded app is version \(v), not newer than this one"
-        case .notManifest: return "the downloaded app isn’t the one signed with Sill’s update key"
+        case .notManifest: return "the downloaded app isn’t the one signed with Palmdesk’s update key"
         case .needsNewerMacOS(let v): return "the new version needs macOS \(v) or later"
         case .noSliceForThisMac: return "the new version doesn’t run on this Mac"
-        case .codeChanged: return "the app changed while Sill was installing it"
+        case .codeChanged: return "the app changed while Palmdesk was installing it"
         }
     }
 
@@ -751,46 +751,46 @@ enum UpdateInstallPolicy {
             let nightly = name(version: offered, build: build)
             switch f {
             case .releaseChanged: return "GitHub’s newest nightly is no longer \(nightly). Check again."
-            case .releaseNotNewer: return couldNot("the nightly isn’t newer than this Sill")
-            case .releaseUnreadable: return couldNot("GitHub’s answer wasn’t a nightly Sill can install")
-            case .notSigned: return "\(nightly) isn’t signed with Sill’s nightly key yet, so it can’t be installed from here. Try again later."
+            case .releaseNotNewer: return couldNot("the nightly isn’t newer than this Palmdesk")
+            case .releaseUnreadable: return couldNot("GitHub’s answer wasn’t a nightly Palmdesk can install")
+            case .notSigned: return "\(nightly) isn’t signed with Palmdesk’s nightly key yet, so it can’t be installed from here. Try again later."
             case .manifest(let p): return couldNot(updateKeyWords(p, nightly: true))
-            case .manifestMismatch: return couldNot("the nightly on GitHub isn’t the one signed with Sill’s nightly key")
-            case .bundle(.notManifest): return couldNot("the downloaded app isn’t the one signed with Sill’s nightly key")
+            case .manifestMismatch: return couldNot("the nightly on GitHub isn’t the one signed with Palmdesk’s nightly key")
+            case .bundle(.notManifest): return couldNot("the downloaded app isn’t the one signed with Palmdesk’s nightly key")
             case .didNotStart(_, true): return "\(nightly) didn’t start, so \(have) is back."
             default: break
             }
         }
         switch f {
         case .unavailable(let r): return words(r)
-        case .releaseChanged: return "GitHub’s latest release is no longer Sill \(offered). Check again."
-        case .releaseNotNewer: return couldNot("the release isn’t newer than this Sill")
-        case .releaseUnreadable: return couldNot("GitHub’s answer wasn’t a release Sill can install")
-        case .notSigned: return "Sill \(offered) isn’t signed with Sill’s update key yet, so it can’t be installed from here. Try again later, or open its release page."
+        case .releaseChanged: return "GitHub’s latest release is no longer Palmdesk \(offered). Check again."
+        case .releaseNotNewer: return couldNot("the release isn’t newer than this Palmdesk")
+        case .releaseUnreadable: return couldNot("GitHub’s answer wasn’t a release Palmdesk can install")
+        case .notSigned: return "Palmdesk \(offered) isn’t signed with Palmdesk’s update key yet, so it can’t be installed from here. Try again later, or open its release page."
         case .noConnection: return couldNot("this Mac couldn’t reach GitHub")
         case .github(let status): return couldNot("GitHub answered with an error (HTTP \(status))")
         case .manifest(let p): return couldNot(updateKeyWords(p))
-        case .manifestMismatch: return couldNot("the release on GitHub isn’t the one signed with Sill’s update key")
-        case .redirectRefused: return couldNot("GitHub sent the download somewhere Sill doesn’t download from")
+        case .manifestMismatch: return couldNot("the release on GitHub isn’t the one signed with Palmdesk’s update key")
+        case .redirectRefused: return couldNot("GitHub sent the download somewhere Palmdesk doesn’t download from")
         case .download: return couldNot("the download stopped")
         case .sizeMismatch, .tooLarge, .hashMismatch: return couldNot("the download didn’t match the release")
         case .lowSpace(let mb): return couldNot("there isn’t enough free space (about \(mb) MB are needed)")
-        case .disk: return couldNot("Sill couldn’t write the update")
-        case .archive: return couldNot("the download isn’t an archive Sill can install")
+        case .disk: return couldNot("Palmdesk couldn’t write the update")
+        case .archive: return couldNot("the download isn’t an archive Palmdesk can install")
         case .bundle(let p): return couldNot(words(p))
-        case .changedSinceStart: return "Sill changed on disk since it started. Quit Sill and open it again, then update."
-        case .swapFailed: return couldNot("macOS didn’t let Sill replace itself")
+        case .changedSinceStart: return "Palmdesk changed on disk since it started. Quit Palmdesk and open it again, then update."
+        case .swapFailed: return couldNot("macOS didn’t let Palmdesk replace itself")
         case .checkAfterSwap(let p, let putBack):
             return putBack ? couldNot(words(p)) : lost(running: running, keptAt: keptAt)
         case .didNotStart(_, let putBack):
-            return putBack ? "Sill \(offered) didn’t start, so \(have) is back." : lost(running: running, keptAt: keptAt)
+            return putBack ? "Palmdesk \(offered) didn’t start, so \(have) is back." : lost(running: running, keptAt: keptAt)
         case .noWholeSillLeft:
-            return "An update of Sill didn’t finish: the new version didn’t start the first time, and Sill’s watcher couldn’t leave a whole copy of Sill in its place. If this copy misbehaves, download Sill again from getsill.app."
+            return "An update of Palmdesk didn’t finish: the new version didn’t start the first time, and Palmdesk’s watcher couldn’t leave a whole copy of Palmdesk in its place. If this copy misbehaves, download Palmdesk again from https://github.com/jeremiahAI/palmdesk/releases."
         case .keptUnstarted:
-            return "Sill \(running) didn’t start the first time, and the copy it replaced failed its last check, so Sill \(running) stayed. If it misbehaves, download Sill again from getsill.app."
-        case .stopped: return "Sill’s developer stopped Sill \(offered) with a stop signed with Sill’s update key, so it isn’t installed. \(unchanged)"
-        case .stopUnreadable: return couldNot("the release carries a stop that isn’t signed with Sill’s update key")
-        case .notAutomatic(let why): return "Sill didn’t install \(offered) by itself: \(why). Update Now still can."
+            return "Palmdesk \(running) didn’t start the first time, and the copy it replaced failed its last check, so Palmdesk \(running) stayed. If it misbehaves, download Palmdesk again from https://github.com/jeremiahAI/palmdesk/releases."
+        case .stopped: return "Palmdesk’s developer stopped Palmdesk \(offered) with a stop signed with Palmdesk’s update key, so it isn’t installed. \(unchanged)"
+        case .stopUnreadable: return couldNot("the release carries a stop that isn’t signed with Palmdesk’s update key")
+        case .notAutomatic(let why): return "Palmdesk didn’t install \(offered) by itself: \(why). Update Now still can."
         case .cancelled: return "Update cancelled. \(unchanged)"
         }
     }
@@ -800,10 +800,10 @@ enum UpdateInstallPolicy {
     static func updateKeyWords(_ p: UpdateManifest.Problem, nightly: Bool = false) -> String {
         let (what, key) = nightly ? ("nightly", "nightly key") : ("release", "update key")
         switch p {
-        case .noKey, .badKey: return "this Sill has no usable \(key)"
-        case .unknownKey: return "the \(what) is signed with \(key == "update key" ? "an update key" : "a nightly key") this Sill doesn’t know"
-        case .badSignature: return "the \(what)’s signature with Sill’s \(key) isn’t valid"
-        default: return "the \(what)’s signature with Sill’s \(key) can’t be read"
+        case .noKey, .badKey: return "this Palmdesk has no usable \(key)"
+        case .unknownKey: return "the \(what) is signed with \(key == "update key" ? "an update key" : "a nightly key") this Palmdesk doesn’t know"
+        case .badSignature: return "the \(what)’s signature with Palmdesk’s \(key) isn’t valid"
+        default: return "the \(what)’s signature with Palmdesk’s \(key) can’t be read"
         }
     }
 
@@ -811,9 +811,9 @@ enum UpdateInstallPolicy {
     /// whole, any more) the download.
     private static func lost(running: SillVersion, keptAt: String?) -> String {
         guard let keptAt else {
-            return "Sill couldn’t put \(running) back in place. Download Sill again from getsill.app and put it in your Applications folder."
+            return "Palmdesk couldn’t put \(running) back in place. Download Palmdesk again from https://github.com/jeremiahAI/palmdesk/releases and put it in your Applications folder."
         }
-        return "Sill couldn’t put \(running) back in place. It is at \(keptAt): quit Sill and move it to your Applications folder soon, as macOS empties that folder after a few days."
+        return "Palmdesk couldn’t put \(running) back in place. It is at \(keptAt): quit Palmdesk and move it to your Applications folder soon, as macOS empties that folder after a few days."
     }
 
     /// The log's words for a failure, with what Settings leaves out.
@@ -841,8 +841,8 @@ enum UpdateInstallPolicy {
         case .swapFailed(let why): return "the swap failed (\(why)); nothing changed"
         case .checkAfterSwap(let p, let putBack): return "the check at the final path failed (\(p)); \(putBack ? "put back" : "NOT put back")"
         case .didNotStart(let why, let putBack): return "the new copy didn’t start (\(why)); \(putBack ? "put back" : "NOT put back")"
-        case .keptUnstarted(let why): return "the new copy didn’t start (\(why)) and the old one failed the watcher's last check: the new copy left at Sill's path, not started"
-        case .noWholeSillLeft(let why): return "the new copy didn’t start (\(why)) and the watcher couldn't leave a whole Sill at Sill's path (the copy put back failed its last check, and the new one couldn't go back whole)"
+        case .keptUnstarted(let why): return "the new copy didn’t start (\(why)) and the old one failed the watcher's last check: the new copy left at Palmdesk's path, not started"
+        case .noWholeSillLeft(let why): return "the new copy didn’t start (\(why)) and the watcher couldn't leave a whole Palmdesk at Palmdesk's path (the copy put back failed its last check, and the new one couldn't go back whole)"
         case .stopped(let tag): return "a stop signed with an update key names \(tag)"
         case .stopUnreadable(let p): return "the release’s stop: \(p.text)"
         case .notAutomatic(let why): return "not installed by itself: \(why)"
@@ -1070,7 +1070,7 @@ enum UpdateInstallPolicy {
         var offerNote: String?
         /// After an automatic attempt failed: what happens next.
         var afterFailure: String?
-        /// After Sill updated itself (this launch runs that version), for a few days.
+        /// After Palmdesk updated itself (this launch runs that version), for a few days.
         var updated: String?
         /// How long the install waits with no device connected (UpdateAutoPolicy's, in minutes).
         var quietMinutes = UpdateAutoPolicy.quietMinutes
@@ -1100,7 +1100,7 @@ enum UpdateInstallPolicy {
             p.note = refusal.map(words) ?? (automatic.on ? automatic.offerNote : nil)
         case .confirming(let devices):
             p.updateNow = false
-            p.question = "Updating restarts Sill and disconnects \(names(devices.map(\.name)))."
+            p.question = "Updating restarts Palmdesk and disconnects \(names(devices.map(\.name)))."
             p.confirmTitle = "Update and Disconnect"
             p.cancel = true
         case .fetching:
@@ -1123,13 +1123,13 @@ enum UpdateInstallPolicy {
             p.cancel = true
         case .ready(let devices):
             p.line = "\(target) is ready."
-            p.question = "Installing it restarts Sill and disconnects \(names(devices.map(\.name)))."
+            p.question = "Installing it restarts Palmdesk and disconnects \(names(devices.map(\.name)))."
             p.confirmTitle = "Install and Disconnect"
             p.cancel = true
         case .waiting:
             p.line = "\(target) is ready."
             p.note = refusal.map(words)
-                ?? "Sill installs it by itself once no device has been connected for \(automatic.quietMinutes) minutes, then restarts."
+                ?? "Palmdesk installs it by itself once no device has been connected for \(automatic.quietMinutes) minutes, then restarts."
             p.updateNow = true
             p.updateNowEnabled = refusal == nil
             p.updateNowTitle = "Install Now"
@@ -1138,7 +1138,7 @@ enum UpdateInstallPolicy {
             p.line = "Installing \(target)…"
             p.spinning = true
         case .restarting:
-            p.line = "Restarting Sill…"
+            p.line = "Restarting Palmdesk…"
             p.spinning = true
         case .failed(let f):
             p.line = line(f, running: running, offered: offered ?? running, keptAt: keptAt, offeredBuild: offeredBuild,
@@ -1200,12 +1200,12 @@ enum UpdateInstallPolicy {
     /// pass's NB1: GitHub builds it and signs it, so its two signatures are one job's, with nobody in between), and
     /// that Update Now alone installs one (Noah's decision of 2026-11-12, option 4: "Automatic for releases only.
     /// Nightlies take one click on Update Now each.").
-    static let nightlyNote = "Nightly builds are built and signed by GitHub from Sill’s newest code; nobody looks at them first. They are less tested than releases and may break. Sill tells you when one is out, and Update Now installs it; a nightly never installs by itself, even with Automatically update Sill on. Turning this off doesn’t go back to the last release: Sill keeps the nightly you have until a release that is at least as new."
+    static let nightlyNote = "Nightly builds are built and signed by GitHub from Palmdesk’s newest code; nobody looks at them first. They are less tested than releases and may break. Palmdesk tells you when one is out, and Update Now installs it; a nightly never installs by itself, even with Automatically update Palmdesk on. Turning this off doesn’t go back to the last release: Palmdesk keeps the nightly you have until a release that is at least as new."
 
     /// Under the switch while it is off and this Sill is a nightly: no downgrade. The next release it gets is one
     /// built from its commit or a later one, its own version's included (`isNewer`, `chooseOffer`).
     static func nightlyOffNote(version: SillVersion, build: Int) -> String {
-        "You have a nightly build, \(version) (\(build)). Sill updates to the next release that is at least as new."
+        "You have a nightly build, \(version) (\(build)). Palmdesk updates to the next release that is at least as new."
     }
 
     /// Settings › General's footnote in a build with an update key (UpdatePolicy.footnote otherwise, which
@@ -1215,24 +1215,24 @@ enum UpdateInstallPolicy {
     /// also asks for one each time it opens (N10 n), and Update Now alone installs it (option 4).
     static func footnote(automatic: Bool, nightly: Bool = false) -> String {
         let checks = nightly
-            ? "Before it installs a new version, Sill checks it two ways: it must carry Apple’s signature and notarization for Sill’s developer, and a release must be signed with Sill’s own update key; a nightly build is signed by GitHub, which builds it."
-            : "Before it installs a new version, Sill checks it two ways: it must carry Apple’s signature and notarization for Sill’s developer, and the release must be signed with Sill’s own update key."
-        let ask = (nightly ? "Once a day, and with nightly builds on each time Sill opens, Sill asks GitHub whether a newer version is out."
-                           : "Once a day, Sill asks GitHub whether a newer version is out.")
-            + " GitHub sees this Mac’s IP address and which version of Sill it has; nothing else is sent."
+            ? "Before it installs a new version, Palmdesk checks it two ways: it must carry Apple’s signature and notarization for Palmdesk’s developer, and a release must be signed with Palmdesk’s own update key; a nightly build is signed by GitHub, which builds it."
+            : "Before it installs a new version, Palmdesk checks it two ways: it must carry Apple’s signature and notarization for Palmdesk’s developer, and the release must be signed with Palmdesk’s own update key."
+        let ask = (nightly ? "Once a day, and with nightly builds on each time Palmdesk opens, Palmdesk asks GitHub whether a newer version is out."
+                           : "Once a day, Palmdesk asks GitHub whether a newer version is out.")
+            + " GitHub sees this Mac’s IP address and which version of Palmdesk it has; nothing else is sent."
         if automatic {
-            let what = nightly ? "Sill downloads a new release" : "Sill downloads a new version"
+            let what = nightly ? "Palmdesk downloads a new release" : "Palmdesk downloads a new version"
             let nightlies = nightly ? " A nightly build installs only when you click Update Now." : ""
-            return "\(ask) Automatically update Sill is on: \(what) \(UpdateAutoPolicy.coolingOffWords), then installs it and restarts once no device has been connected for \(UpdateAutoPolicy.quietMinutes) minutes; it never disconnects anyone.\(nightlies) \(checks) Update Now checks it the same way, at once."
+            return "\(ask) Automatically update Palmdesk is on: \(what) \(UpdateAutoPolicy.coolingOffWords), then installs it and restarts once no device has been connected for \(UpdateAutoPolicy.quietMinutes) minutes; it never disconnects anyone.\(nightlies) \(checks) Update Now checks it the same way, at once."
         }
-        return "\(ask) Sill downloads and installs nothing by itself. Update Now downloads the new version from GitHub, puts it in place of this copy and restarts Sill; Open Release Page… shows it on GitHub instead. \(checks)"
+        return "\(ask) Palmdesk downloads and installs nothing by itself. Update Now downloads the new version from GitHub, puts it in place of this copy and restarts Palmdesk; Open Release Page… shows it on GitHub instead. \(checks)"
     }
 }
 
 extension UpdateInstallPolicy.Trust {
-    /// The only Trust Sill.app uses.
+    /// The only Trust Palmdesk.app uses.
     static let release = UpdateInstallPolicy.Trust(
-        signer: UpdateInstallPolicy.pinnedRequirement, notarized: true, bundleName: "Sill.app", executable: "Sill",
+        signer: UpdateInstallPolicy.pinnedRequirement, notarized: true, bundleName: "Palmdesk.app", executable: "Palmdesk",
         identifier: "me.saffer.sill.mac", teamID: "9B2KKVM937", stapledTicket: true, hardenedRuntime: true,
         runningRequirement: true,
         entitlements: [.string(key: "com.apple.application-identifier", value: "9B2KKVM937.me.saffer.sill.mac"),
@@ -1247,22 +1247,22 @@ extension UpdateInstallPolicy.Trust {
 
 extension UpdateInstallPolicy.Endpoints {
     /// The nightly channel's (plan §16): the pre-release `nightly`, its newest build under fixed names beside the
-    /// dated files (`Sill-nightly.zip` and its manifest, signed with the nightly key, Scripts/sign-nightly.sh).
+    /// dated files (`Palmdesk-nightly.zip` and its manifest, signed with the nightly key, Scripts/sign-nightly.sh).
     static let nightly = UpdateInstallPolicy.Endpoints(
-        latestRelease: URL(string: "https://api.github.com/repos/Saffsanity/sill/releases/tags/nightly")!,
+        latestRelease: URL(string: "https://api.github.com/repos/jeremiahAI/palmdesk/releases/tags/nightly")!,
         apiOrigins: github.apiOrigins, downloadPrefix: github.downloadPrefix,
-        assetName: "Sill-nightly.zip", manifestName: "Sill-nightly.zip.manifest", stopName: nil, channelTag: "nightly",
+        assetName: "Palmdesk-nightly.zip", manifestName: "Palmdesk-nightly.zip.manifest", stopName: nil, channelTag: "nightly",
         redirectOrigins: github.redirectOrigins, redirectPathPrefix: github.redirectPathPrefix,
         maxRedirects: github.maxRedirects, minAssetBytes: github.minAssetBytes, maxAssetBytes: github.maxAssetBytes)
 
-    /// The only Endpoints Sill.app uses for releases: GitHub, over https, Saffsanity/sill's releases. GitHub sends a
+    /// The only Endpoints Palmdesk.app uses for releases: GitHub, over https, jeremiahAI/palmdesk's releases. GitHub sends a
     /// release download to release-assets.githubusercontent.com (measured 2026-11-11, path
     /// /github-production-release-asset/1381093165/…); objects.githubusercontent.com is its older host.
     static let github = UpdateInstallPolicy.Endpoints(
-        latestRelease: URL(string: "https://api.github.com/repos/Saffsanity/sill/releases/latest")!,
+        latestRelease: URL(string: "https://api.github.com/repos/jeremiahAI/palmdesk/releases/latest")!,
         apiOrigins: ["https://api.github.com"],
-        downloadPrefix: "https://github.com/Saffsanity/sill/releases/download/",
-        assetName: "Sill.zip", manifestName: "Sill.zip.manifest", stopName: "Sill.zip.stop",
+        downloadPrefix: "https://github.com/jeremiahAI/palmdesk/releases/download/",
+        assetName: "Palmdesk.zip", manifestName: "Palmdesk.zip.manifest", stopName: "Palmdesk.zip.stop",
         redirectOrigins: ["https://release-assets.githubusercontent.com", "https://objects.githubusercontent.com"],
         redirectPathPrefix: "/github-production-release-asset",
         maxRedirects: 3, minAssetBytes: 1 << 10, maxAssetBytes: 64 << 20)

@@ -313,7 +313,7 @@ import Foundation
         calendar.timeZone = timeZone
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: start)
         func two(_ n: Int?) -> String { let v = n ?? 0; return v < 10 ? "0\(v)" : "\(v)" }
-        let stem = "Sill \(c.year ?? 0)-\(two(c.month))-\(two(c.day)) at \(two(c.hour)).\(two(c.minute)).\(two(c.second))"
+        let stem = "Palmdesk \(c.year ?? 0)-\(two(c.month))-\(two(c.day)) at \(two(c.hour)).\(two(c.minute)).\(two(c.second))"
         var n = max(part, 1)
         while true {
             let name = n == 1 ? "\(stem).mov" : "\(stem) (\(n)).mov"
@@ -462,7 +462,7 @@ import Foundation
         public static let starting = "Starting…"
         public static let startingSpoken = "Starting the recording"
         public static let startSpoken = "Recording"
-        public static let folder = "Files › Sill Recordings"
+        public static let folder = "Files › Palmdesk Recordings"
 
         /// "Noah’s MacBook Pro", or "the Mac".
         public static func mac(_ name: String?) -> String {
@@ -486,11 +486,11 @@ import Foundation
         /// Settings' footnote under the rows: what is recorded, where it goes and for how long, what the Mac
         /// says (`recordings` from its window list), and what turns the sound on.
         public static func footnote(mac: String?, device: String, macShowsIt: Bool, soundRow: SoundRow) -> String {
-            var s = "Saves what \(Copy.mac(mac)) shows as a movie in Files › On My \(device) › Sill › Sill Recordings, "
-                + "without Sill’s controls or \(macs(mac)) pointer, until you delete it or Sill. Everything on the screen is "
+            var s = "Saves what \(Copy.mac(mac)) shows as a movie in Files › On My \(device) › Palmdesk › Palmdesk Recordings, "
+                + "without Palmdesk’s controls or \(macs(mac)) pointer, until you delete it or Palmdesk. Everything on the screen is "
                 + "recorded, its lock screen and what you type included."
-            s += macShowsIt ? " While it records, Sill’s menu on \(Copy.mac(mac)) says so."
-                            : " \(macFirst(mac)) runs an older Sill, so its menu won’t say that this \(device) is recording."
+            s += macShowsIt ? " While it records, Palmdesk’s menu on \(Copy.mac(mac)) says so."
+                            : " \(macFirst(mac)) runs an older version of Palmdesk or Sill, so its menu won’t say that this \(device) is recording."
             if soundRow == .dimmed { s += " Turn on Send Audio above to record \(macs(mac)) sound." }
             return s
         }
@@ -572,14 +572,14 @@ import Foundation
         /// `place` and `leftWhy` are the folder's words and why a recording ended without Stop; the Mac viewer
         /// passes its own (ViewerRecordings).
         public static func note(_ ending: Ending, movies: Int, failure: String?, device: String, mac: String?,
-                         macTakesAsks: Bool, place: String = folder, leftWhy: String = "when Sill left the screen") -> String? {
+                         macTakesAsks: Bool, place: String = folder, leftWhy: String = "when Palmdesk left the screen") -> String? {
             let folder = place
             switch ending {
             case .cancel:
                 return nil
             case .gaveUp:
                 var s = "Couldn’t start recording: \(Copy.mac(mac)) didn’t send a full picture."
-                if !macTakesAsks { s += " Update Sill on \(Copy.mac(mac)), then try again." }
+                if !macTakesAsks { s += " Update Palmdesk or Sill on \(Copy.mac(mac)), then try again." }
                 return s
             case .writerFailed(let why):
                 return movies > 0 ? "Recording stopped: \(why). What was recorded is in \(folder)."

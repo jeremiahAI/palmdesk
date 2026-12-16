@@ -26,9 +26,9 @@ import Foundation
     /// How far the held finger moves, in points, before it drags rather than right-clicks.
     public static let slop: CGFloat = 8
 
-    /// The UserDefaults key of Hold, Then Drag (`@AppStorage` in the Settings panel). `-Sill.holdThenDrag 0`
+    /// The UserDefaults key of Hold, Then Drag (`@AppStorage` in the Settings panel). `-Palmdesk.holdThenDrag 0`
     /// turns it off for one run, `1` on, in the normal app too. Never sent to the Mac.
-    public static let key = "Sill.holdThenDrag"
+    public static let key = "Palmdesk.holdThenDrag"
     /// The switch's default: on (Noah, 2026-11-20), so a hold that moves drags and one lifted in place
     /// right-clicks at the lift, until this device's owner turns it off; one who turned it off keeps it off.
     /// What the Settings panel and `StreamClient.holdThenDragOn` take while the switch was never set

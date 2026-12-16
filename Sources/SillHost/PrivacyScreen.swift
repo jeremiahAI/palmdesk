@@ -4,13 +4,13 @@ import Foundation
 import StreamProtocol
 
 // Privacy mode, part 2 (docs/privacy-mode-plan.md; DarkenPolicy): this Mac's screens dark while a device uses it, the
-// main actor's side. The two places where the Mac itself is touched are seams: in Sill.app itself (DarkenPolicy
+// main actor's side. The two places where the Mac itself is touched are seams: in Palmdesk.app itself (DarkenPolicy
 // .darkensForReal, the lock's rule) its black windows with the pointer hidden over them (WindowCurtain, PointerHider) and
 // its watch on this Mac's own keys, clicks and pointer (MonitorInput), all in PrivacyCurtain.swift, made as the probe G0
 // of 2026-11-23 measured; on every other host (the CLI, the bare SillMenuBar binary, a test host) a dry run that only
 // says what it would do.
 
-/// The seam where this Mac's screens are actually darkened: DarkenPolicy's `raise`, `lift` and `hint`. Sill.app's is
+/// The seam where this Mac's screens are actually darkened: DarkenPolicy's `raise`, `lift` and `hint`. Palmdesk.app's is
 /// WindowCurtain: one black window per screen at DarkenPolicy.windowLevel, ordered in by `raise` synchronously, before
 /// the coordinator declares the connect's user activity (rule 5), and re-synced at every display change (`resync`: a new
 /// screen's window in before an old one goes, rule 13).
@@ -26,26 +26,26 @@ protocol Curtain: AnyObject {
     /// The displays changed while up: these are the screens to cover now.
     func resync(_ screens: [UInt32])
     /// Rule 15: this Mac's pointer hidden (only once the black is up) or shown again (before it comes down, and for the
-    /// lock screen or another user's session). Sill.app's is PointerHider's, through WindowCurtain.
+    /// lock screen or another user's session). Palmdesk.app's is PointerHider's, through WindowCurtain.
     func pointer(hidden: Bool)
     /// Rule 15, renewed (run 7): the pointer Sill has hidden, hidden again now (a show and a hide in one turn), for
-    /// `cause` (DarkenPolicy.pointerCheck decides when). Sill.app's is PointerHider.renew.
+    /// `cause` (DarkenPolicy.pointerCheck decides when). Palmdesk.app's is PointerHider.renew.
     func renewPointer(_ cause: DarkenPolicy.PointerCause)
     /// Whether this Mac's pointer reads as showing now (CGCursorIsVisible, the window server's shared state); nil with
     /// nothing to read it. Read only.
     func pointerShowing() -> Bool?
-    /// Sill's own hide is outstanding: PointerHider's in Sill.app; in the dry run, it would be (the calls found). A hide
+    /// Palmdesk's own hide is outstanding: PointerHider's in Palmdesk.app; in the dry run, it would be (the calls found). A hide
     /// macOS never made (the calls missing or refused, said once) is never made again (rule 15, renewed).
     var pointerHeld: Bool { get }
     /// Rule 7 (run 9): the black takes this Mac's own clicks (no device is connected, so none of a device's can land on
-    /// it) or lets every click through again. Sill.app's black windows are non-activating panels, so a click on one
+    /// it) or lets every click through again. Palmdesk.app's black windows are non-activating panels, so a click on one
     /// never brings Sill to the front.
     func clicks(taken: Bool)
 }
 
 /// The seam where Sill learns of input it cannot observe (run 9 of PR #400): secure input (a password field or Secure
 /// Keyboard Entry keeps keys from every observer), the window server's count of key downs, which still counts them
-/// (DarkenPolicy.hiddenKey), and VoiceOver turning on (DarkenPolicy's `voiceOver`). Sill.app's is SystemSigns
+/// (DarkenPolicy.hiddenKey), and VoiceOver turning on (DarkenPolicy's `voiceOver`). Palmdesk.app's is SystemSigns
 /// (PrivacyCurtain.swift: IsSecureEventInputEnabled, CGEventSourceCounterForEventType, NSWorkspace.isVoiceOverEnabled), a
 /// test host's FileSigns (its input file's `secure on|off`, `hidden key [tagged]`, `voiceover on|off`). Read only: it
 /// never sees which key, and never touches VoiceOver.
@@ -58,7 +58,7 @@ protocol QuietSigns: AnyObject {
 }
 
 /// The seam where this Mac's own keys, clicks and pointer are observed, only while it is dark (DarkenPolicy rule 7):
-/// each event's kind and whether Sill posted it (DarkenPolicy.ownEvent), never a key code or a character. Sill.app's is
+/// each event's kind and whether Palmdesk posted it (DarkenPolicy.ownEvent), never a key code or a character. Palmdesk.app's is
 /// MonitorInput (NSEvent's global monitor, with a local one for events sent to Sill itself).
 @MainActor
 protocol LocalInput: AnyObject {
@@ -70,13 +70,13 @@ protocol LocalInput: AnyObject {
 /// and what carries it out. Its inputs, all on the main actor: the registered sessions, away and at home, at every
 /// connect (before the coordinator's `deviceActive(.connect)`: rule 5) and departure (`sessions`); the switches at once
 /// (`switched`, from `setTarget`); a change of SessionLock's reading (`readingChanged`); a paired device's input taken
-/// at the locked screen (`deviceInputAtLockedScreen`); the displays (`displaysChanged`, Sill.app's DisplayChanges while
+/// at the locked screen (`deviceInputAtLockedScreen`); the displays (`displaysChanged`, Palmdesk.app's DisplayChanges while
 /// darkening is on, which hears macOS's changes from SillDisplays' one reconfiguration callback through the coordinator:
 /// `displaysReconfigured`); a quit (`quit`). While the rule waits on the clock it ticks every `DarkenPolicy.tick` on a
 /// main-actor Task (the CLI's dispatchMain drains the main queue on a worker thread, so nothing here assumes isolation),
 /// reading the lock's `pending` (HostStatus.privacyLock) for rule 6's hold. Its lock (rule 7) is ScreenLocker's (a dry
-/// run anywhere but in Sill.app itself), confirmed by SessionLock's reading like the lock's own. While the black is up
-/// the main actor beats once a second for PrivacyWatchdog (rule 12), which ends Sill.app if the beats stop for
+/// run anywhere but in Palmdesk.app itself), confirmed by SessionLock's reading like the lock's own. While the black is up
+/// the main actor beats once a second for PrivacyWatchdog (rule 12), which ends Palmdesk.app if the beats stop for
 /// `DarkenPolicy.hangLimit` (its dry run elsewhere only says so), and at each beat looks at the pointer while Sill has it
 /// hidden (rule 15, renewed: `look`). Rule 15's renewal also hears the displays settle (`displaysChanged`), a device's
 /// step to another Desktop stop (`stepped`, from the coordinator) and Sill's warp of the pointer home (`warped`). Rule 6's
@@ -85,24 +85,24 @@ protocol LocalInput: AnyObject {
 @MainActor
 final class PrivacyScreen {
     private var state: DarkenPolicy.State
-    /// Sill.app itself (DarkenPolicy.darkensForReal): its seams are its own, its locker locks, its watchdog quits.
+    /// Palmdesk.app itself (DarkenPolicy.darkensForReal): its seams are its own, its locker locks, its watchdog quits.
     private let real: Bool
     /// The two seams. The dry run has no input watch unless a test host reads one from a file.
     private let curtain: Curtain
     private let input: LocalInput?
-    /// Run 9: secure input, the key count and VoiceOver (SystemSigns in Sill.app; a test host's FileSigns with an input
+    /// Run 9: secure input, the key count and VoiceOver (SystemSigns in Palmdesk.app; a test host's FileSigns with an input
     /// file; nil otherwise: the CLI and the bare binary read none of them).
     private let signs: QuietSigns?
     private let locker: ScreenLocker
     private let watchdog: PrivacyWatchdog
-    /// Run 9 (known defect 2): Silence this Mac's speakers too, its seam (SpeakerTap in Sill.app on macOS 14.2 and later,
+    /// Run 9 (known defect 2): Silence this Mac's speakers too, its seam (SpeakerTap in Palmdesk.app on macOS 14.2 and later,
     /// else the dry run's lines), whether they are silenced now, and whether the line that Sill may not was said in this
     /// spell of dark.
     private var silencesSpeakers: Bool
     private let speakers: SpeakerSeam?
     private var speakersSilent = false
     private var noAudioAccessSaid = false
-    /// Sill.app's watch on display changes while darkening is on (nil on every other host, whose displays a test host
+    /// Palmdesk.app's watch on display changes while darkening is on (nil on every other host, whose displays a test host
     /// fixes with SILL_TEST_PRIVACY_DISPLAYS, so macOS's own changes reach no test host's rule).
     private let displays: DisplayChanges?
     private let status: HostStatus
@@ -117,7 +117,7 @@ final class PrivacyScreen {
     /// than `DarkenPolicy.displaysReport` ago (the coordinator's: VirtualDesktopLife's rule, read, never acted on); nil
     /// answers no.
     var sillDisplayGoes: (@MainActor (Double) -> Bool)?
-    /// When macOS last reported a display change while darkening is on (Sill.app's DisplayChanges; a test host's
+    /// When macOS last reported a display change while darkening is on (Palmdesk.app's DisplayChanges; a test host's
     /// `displays N`): the hold for Sill's own display lasts until the displays have been still `DarkenPolicy.displaysSettle`.
     private var lastDisplayChange: Double?
     /// TEST ONLY: a test host's wait (SILL_TEST_PRIVACY_GRACE), which replaces Settings' Stay dark after the last device
@@ -140,7 +140,7 @@ final class PrivacyScreen {
     private var stalled = false
     private let origin = ContinuousClock.now
 
-    /// `real`: Sill.app itself (DarkenPolicy.darkensForReal, the lock's rule): its black windows, its watch on this Mac's
+    /// `real`: Palmdesk.app itself (DarkenPolicy.darkensForReal, the lock's rule): its black windows, its watch on this Mac's
     /// own input, its locker and its watchdog act. Anything else gets the dry run: DryCurtain, a test host's FileInput,
     /// ScreenLocker's and PrivacyWatchdog's dry runs. `testHost`: whether the TEST ONLY hooks count.
     init(config: HostConfig, real: Bool, testHost: Bool, status: HostStatus, gate: LockGate,
@@ -239,14 +239,14 @@ final class PrivacyScreen {
     }
 
     /// macOS reported a display change: SillDisplays' one reconfiguration callback (its `watchReconfiguration`, the
-    /// change's beginning left out there), handed here by the coordinator's handler before its own look. Sill.app's
+    /// change's beginning left out there), handed here by the coordinator's handler before its own look. Palmdesk.app's
     /// DisplayChanges passes it on to `displaysChanged` while darkening is on; every other host has no watch and hears
     /// nothing, as before.
     func displaysReconfigured() {
         displays?.reconfigured()
     }
 
-    /// The displays changed (rule 13; Sill.app's DisplayChanges, from SillDisplays' reconfiguration callback and
+    /// The displays changed (rule 13; Palmdesk.app's DisplayChanges, from SillDisplays' reconfiguration callback and
     /// AppKit's screen parameters notification): the black windows follow the screens now, a new one's in before an old
     /// one's out, and the rule its count. With darkening off nothing is read. While Sill has the pointer hidden, its hide
     /// is made again once the displays have been still `DarkenPolicy.displaysSettle` (rule 15, renewed): one renewal
@@ -345,9 +345,9 @@ final class PrivacyScreen {
                         self.run(self.state.called(call, at: self.now()))
                     }
                 }
-                SessionLock.shared.lookNow(cause: "Sill asked macOS to lock this Mac")
+                SessionLock.shared.lookNow(cause: "Palmdesk asked macOS to lock this Mac")
             case .look:
-                SessionLock.shared.lookNow(cause: "Sill asked macOS to lock this Mac")
+                SessionLock.shared.lookNow(cause: "Palmdesk asked macOS to lock this Mac")
             case .line(let line):
                 print(line)
             }
@@ -510,7 +510,7 @@ final class PrivacyScreen {
         run(actions)
     }
 
-    /// Sill.app watches the displays while darkening is on, and only then.
+    /// Palmdesk.app watches the displays while darkening is on, and only then.
     private func followDisplays() {
         displays?.watch(state.scope != .off)
     }
@@ -551,7 +551,7 @@ final class PrivacyScreen {
     }
 }
 
-// MARK: The dry run's seams (everything but Sill.app itself)
+// MARK: The dry run's seams (everything but Palmdesk.app itself)
 
 /// The dry run's curtain (the CLI, the bare SillMenuBar binary, a test host): says what it would draw and counts it
 /// (`priv.raise`, `priv.lift`, `priv.hint`); never a window.
@@ -580,7 +580,7 @@ final class DryCurtain: Curtain {
     /// A test host's displays are made up (SILL_TEST_PRIVACY_DISPLAYS, its input file's `displays N`): nothing to lay.
     func resync(_ screens: [UInt32]) {}
 
-    /// Says what Sill.app would do with the pointer, and whether the private calls it would make and the read its look
+    /// Says what Palmdesk.app would do with the pointer, and whether the private calls it would make and the read its look
     /// makes are found by name here (looked up, never called: PointerCalls); counts `priv.pointer`. The pointer itself is
     /// never touched.
     func pointer(hidden: Bool) {
@@ -590,11 +590,11 @@ final class DryCurtain: Curtain {
                    : DarkenPolicy.Words.dryPointerShow)
     }
 
-    /// Sill.app would hold a hide now: the rule said hidden and the calls are found here.
+    /// Palmdesk.app would hold a hide now: the rule said hidden and the calls are found here.
     private var wouldHold = false
     var pointerHeld: Bool { wouldHold }
 
-    /// Rule 15, renewed: says what Sill.app would do, and counts it as Sill.app does (the cause's key).
+    /// Rule 15, renewed: says what Palmdesk.app would do, and counts it as Palmdesk.app does (the cause's key).
     func renewPointer(_ cause: DarkenPolicy.PointerCause) {
         Stats.shared.bump(cause.statsKey)
         say(DarkenPolicy.Words.dryPointerRenew(cause))
@@ -606,7 +606,7 @@ final class DryCurtain: Curtain {
 
     func pointerShowing() -> Bool? { testRead }
 
-    /// Rule 7 (run 9): says what Sill.app's black would do with this Mac's own clicks; counts `priv.clicks`.
+    /// Rule 7 (run 9): says what Palmdesk.app's black would do with this Mac's own clicks; counts `priv.clicks`.
     func clicks(taken: Bool) {
         Stats.shared.bump(taken ? "priv.clicksTaken" : "priv.clicksLet")
         say(DarkenPolicy.Words.dryClicks(taken: taken))
@@ -642,10 +642,10 @@ final class FileInput: LocalInput {
                     switch DarkenPolicy.testWord(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
                     case .input(let kind, let tagged):
                         Stats.shared.bump("priv.localDry")
-                        print("Test privacy: this Mac’s own \(kind)\(tagged ? " (tagged: Sill’s own)" : "") from \(path).")
+                        print("Test privacy: this Mac’s own \(kind)\(tagged ? " (tagged: Palmdesk’s own)" : "") from \(path).")
                         handler(kind, tagged)
                     case .displays(let count):
-                        print("Test privacy: this Mac’s screens to cover are now \(count), from \(path) (a display change, as Sill.app hears one).")
+                        print("Test privacy: this Mac’s screens to cover are now \(count), from \(path) (a display change, as Palmdesk.app hears one).")
                         self?.onWord?(.displays(count))
                     case .pointer(let showing):
                         print("Test privacy: this Mac’s pointer reads as \(showing ? "showing" : "hidden") from now on, from \(path).")
@@ -654,7 +654,7 @@ final class FileInput: LocalInput {
                         print("Test privacy: secure input is \(on ? "on" : "off") from now on (a password field \(on ? "has" : "lost") the keyboard), from \(path).")
                         self?.onWord?(.secure(on))
                     case .hiddenKey(let tagged):
-                        print("Test privacy: the count of keys pressed rose by one\(tagged ? " (a key Sill posted)" : " (a key no observer saw)"), from \(path).")
+                        print("Test privacy: the count of keys pressed rose by one\(tagged ? " (a key Palmdesk posted)" : " (a key no observer saw)"), from \(path).")
                         self?.onWord?(.hiddenKey(tagged: tagged))
                     case .voiceOver(let on):
                         print("Test privacy: VoiceOver turned \(on ? "on" : "off"), from \(path).")

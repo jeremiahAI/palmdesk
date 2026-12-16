@@ -176,7 +176,7 @@ fn run(host: Arc<Host>) {
                         tracing::info!(pid = c.pid(), "Privacy: this PC\u{2019}s screen is dark; devices still see its desktop.");
                     }
                     Event::Failed(why) => {
-                        tracing::warn!("Privacy: Sill couldn\u{2019}t darken this PC\u{2019}s screen: {why}");
+                        tracing::warn!("Privacy: Palmdesk couldn\u{2019}t darken this PC\u{2019}s screen: {why}");
                         host.set_curtain_note(Some(why));
                         gone = true;
                     }
@@ -231,7 +231,7 @@ fn run(host: Arc<Host>) {
 fn lock(sleep: bool) {
     std::thread::spawn(move || unsafe {
         if let Err(e) = windows::Win32::System::Shutdown::LockWorkStation() {
-            tracing::warn!("Privacy: Sill couldn\u{2019}t lock this PC: {e}");
+            tracing::warn!("Privacy: Palmdesk couldn\u{2019}t lock this PC: {e}");
             return;
         }
         if sleep {
@@ -315,7 +315,7 @@ pub fn helper(args: &[String]) -> Result<()> {
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
-            lpszClassName: w!("SillCurtain"),
+            lpszClassName: w!("PalmdeskCurtain"),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0),
             ..Default::default()
@@ -399,8 +399,8 @@ fn cover_displays() -> Result<Vec<HWND>> {
         for r in &rects {
             let hwnd = CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT,
-                w!("SillCurtain"),
-                w!("Sill"),
+                w!("PalmdeskCurtain"),
+                w!("Palmdesk"),
                 WS_POPUP,
                 r.left,
                 r.top,

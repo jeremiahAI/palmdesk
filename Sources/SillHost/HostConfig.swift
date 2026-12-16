@@ -23,7 +23,7 @@ package struct HostConfig: Equatable, Sendable {
     /// Apple: trades quality for encode speed; try after the baseline.
     package var prioritizeSpeed: Bool
     /// A picked window streams from its own HiDPI virtual display (see VirtualStage). Needs the
-    /// AppKit event loop, so the CLI turns it on only with --virtual-display. On in Sill.app (`app`).
+    /// AppKit event loop, so the CLI turns it on only with --virtual-display. On in Palmdesk.app (`app`).
     package var virtualDisplay: Bool
     /// Direct Wireless Connection: peer-to-peer Wi-Fi (AWDL) on the listener and its Bonjour
     /// registration, so a device with no network in common can find and reach the Mac. Off by
@@ -45,8 +45,8 @@ package struct HostConfig: Equatable, Sendable {
     /// Require pairing: the home door admits only paired keys (TLS either way;
     /// docs/home-pairing-plan.md §4.1). The Mac's alone, like Remote Access: absent from
     /// StreamSettings, HostSettingsChange, DeviceSettings.accepted, `applying` and `restartNeeded`.
-    /// Counts only on a host whose home door speaks TLS (Sill.app; SillHost --pairing); the CLI's
-    /// default plain door has no pairing at all. In Sill.app it is kept with the trust list (the
+    /// Counts only on a host whose home door speaks TLS (Palmdesk.app; SillHost --pairing); the CLI's
+    /// default plain door has no pairing at all. In Palmdesk.app it is kept with the trust list (the
     /// identity store), never in UserDefaults or a launch argument: any process of this user can
     /// write those, and this is the one switch that would let an unpaired key in.
     package var requirePairing: Bool
@@ -58,7 +58,7 @@ package struct HostConfig: Equatable, Sendable {
     package var shareClipboard: Bool
     /// Send Audio: every connected device that plays the Mac's sound (its hello lists a codec) gets the
     /// sound of what streams, the streamed window's app or every app for the Desktop (AudioPipeline,
-    /// kind 43). Off in `standard` (the CLI's `--audio` opts in), on in Sill.app since 2026-10-27 (`app`):
+    /// kind 43). Off in `standard` (the CLI's `--audio` opts in), on in Palmdesk.app since 2026-10-27 (`app`):
     /// the Mac keeps playing its own sound, so a device beside it doubles every sound a moment late
     /// until it mutes. The sound's own stream's, not the pipeline's: a change starts
     /// or stops that stream and never restarts the picture (absent from `restartNeeded`), whoever makes
@@ -87,7 +87,7 @@ package struct HostConfig: Equatable, Sendable {
     /// Lock this Mac when the last device leaves (docs/privacy-mode-plan.md, part 1; issues #283 and #275): 30 s after
     /// the last session ends, unless one comes back, the Mac locks and (`lockSleepsDisplay`) its display sleeps
     /// (PrivacyPolicy, PrivacyLock). Off in both `standard` and `app`; the CLI takes it only with --synthetic, and only
-    /// Sill.app itself ever locks (PrivacyPolicy.locksForReal: everything else is a dry run). The Mac's alone,
+    /// Palmdesk.app itself ever locks (PrivacyPolicy.locksForReal: everything else is a dry run). The Mac's alone,
     /// like Share clipboard: absent from StreamSettings, HostSettingsChange, DeviceSettings.accepted, `applying` and
     /// `restartNeeded`, so no device turns it on or off. Applied at once (`StreamCoordinator.setTarget`), never by a
     /// restart. Its two switches below are shown under it, and kept, whatever it says.
@@ -106,7 +106,7 @@ package struct HostConfig: Equatable, Sendable {
     /// Darken this Mac's screen while a device uses it (docs/privacy-mode-plan.md, part 2; issues #133 and #323;
     /// DarkenPolicy, PrivacyScreen): off, only while a device away from home is connected, or whenever one is. Off in
     /// both `standard` and `app`; the CLI takes it only with --synthetic (`--darken=away|any`), where it darkens nothing
-    /// and says what it would do; Sill.app's switches are in Settings › Devices (Darken this Mac's screen, and Only while
+    /// and says what it would do; Palmdesk.app's switches are in Settings › Devices (Darken this Mac's screen, and Only while
     /// a device is away from home under it: DarkenPolicy.scope). The Mac's alone, like Share clipboard: absent from
     /// StreamSettings, HostSettingsChange, DeviceSettings.accepted, `applying` and `restartNeeded`, so no device turns it
     /// on or off. Applied at once (`StreamCoordinator.setTarget`), never by a restart.
@@ -152,7 +152,7 @@ package struct HostConfig: Equatable, Sendable {
     /// that device, so its login screen streams and takes the password (HeadlessDesktopPolicy, the coordinator's
     /// `ensureHeadlessDisplayIfNeeded`). On in both `standard` and `app` (Noah on #61: "a Mac with its lid closed or no
     /// monitor gets a display of its own"); the gate also needs the AppKit loop, so the CLI makes one only with
-    /// --virtual-display, as #200 did, and `--no-headless-display` turns it off there. Sill.app's switch is in Settings ›
+    /// --virtual-display, as #200 did, and `--no-headless-display` turns it off there. Palmdesk.app's switch is in Settings ›
     /// Virtual Display (Noah, 2026-11-18: "Anything that it would make sense to add a toggle to you should add a
     /// toggle"): the display changes the Mac's screens through a private interface, and #380's stops, #333's monitors and
     /// #357 are its known risks. The Mac's alone, like Share clipboard: absent from StreamSettings, HostSettingsChange,
@@ -164,7 +164,7 @@ package struct HostConfig: Equatable, Sendable {
     /// own after the Mac's screens, the Desktop's last stop, by default the size and refresh rate of the device that shows
     /// it (Noah, 2026-11-18: "should default to resolution and refresh of client device"), there only while a device shows
     /// it and `virtualDesktopWait` after (VirtualDesktopLife). Off in both `standard` and `app` (Noah, 2026-11-11: off by default; the
-    /// overview of 2026-11-18: a switch that changes the Mac's screens starts off). Set from the Mac (Sill.app's key
+    /// overview of 2026-11-18: a switch that changes the Mac's screens starts off). Set from the Mac (Palmdesk.app's key
     /// `virtualDesktop`) and from a paired device's Settings panel, home or away (`DeviceSettings.accepted`, then `applying`
     /// or `applyingAway`: open decision 11); never from an unpaired session. Applied at once, never by a restart of the
     /// pipeline (absent from `restartNeeded`).
@@ -174,7 +174,7 @@ package struct HostConfig: Equatable, Sendable {
     /// as main display), one of VirtualDesktopSize.offered as "WxH@S", or since 2026-11-25 a size the person typed in the
     /// same form (VirtualDesktopSize.custom: Noah, 2026-11-24, custom sizes up to a device's budget, VirtualDesktopBudget);
     /// anything else is This device (`validated`), and a Sill for Mac before custom sizes reads a typed one so too. Set on
-    /// the Mac (Sill.app's Settings › Displays, its key `virtualDesktopSize`; the CLI's --virtual-desktop=…); a device's
+    /// the Mac (Palmdesk.app's Settings › Displays, its key `virtualDesktopSize`; the CLI's --virtual-desktop=…); a device's
     /// pickers and their wire fields are phase 3's. Taken the next time the Virtual Desktop is made.
     package var virtualDesktopSize: String
     /// Its refresh rate: 0 (the device's, the default), or 24 to 120 Hz (VirtualDesktopSize.rateAllowed: the picker's
@@ -186,7 +186,7 @@ package struct HostConfig: Equatable, Sendable {
     /// opens there and nothing is picked, the devices staying on it; an app open already moves its window over, and back
     /// where it was when the Virtual Desktop goes. A tapped thumbnail picks as before, and so does the Apps list anywhere
     /// else. On in both `standard` and `app` (his "on by default"); the CLI's `--no-virtual-desktop-apps` turns it off.
-    /// Set from the Mac (Sill.app's key `virtualDesktopApps`, under the Virtual Desktop's switch in Settings › Displays) and
+    /// Set from the Mac (Palmdesk.app's key `virtualDesktopApps`, under the Virtual Desktop's switch in Settings › Displays) and
     /// from a paired device's Settings panel, home or away, as the Virtual Desktop's own switch (`DeviceSettings.accepted`).
     /// Read at each launch, never by a restart of the pipeline (absent from `restartNeeded`).
     package var virtualDesktopApps: Bool
@@ -307,7 +307,7 @@ package struct HostConfig: Equatable, Sendable {
     /// pairing on: a home door that speaks TLS admits only paired devices until the Mac's user says
     /// otherwise. Share clipboard with devices on (2026-10-14): each device has its own switch too; and
     /// its Include images on, the Mac owner's veto (each device's Include Images is off until turned on).
-    /// Send Audio off here; Sill.app's is on since 2026-10-27
+    /// Send Audio off here; Palmdesk.app's is on since 2026-10-27
     /// (`app`). Lock this Mac when the last device leaves off in both: a Mac locks by itself only once its user says so;
     /// under it, Turn off its display too on and Only after a device away from home off (the plan's recommendations).
     /// Darken this Mac's screen off in both, its keys locking once it is on: a screen goes dark only by its user's choice;
@@ -334,23 +334,23 @@ package struct HostConfig: Equatable, Sendable {
                                              virtualDesktopWait: .short,
                                              lockWait: .long)
 
-    /// Sill.app's defaults: `standard` with the virtual display on (Noah, 2026-10-27: "have Virtual
+    /// Palmdesk.app's defaults: `standard` with the virtual display on (Noah, 2026-10-27: "have Virtual
     /// Desktop on by default. Of course, if a user changes a setting remember their choice for future
     /// sessions as you do now"). HostSettings registers these, so a key the Mac's user or a device ever
-    /// set (`virtualDisplay` in me.saffer.sill.mac) always wins, and only an install that never set it
+    /// set (`virtualDisplay` in dev.palmdesk.mac) always wins, and only an install that never set it
     /// streams a picked window from the virtual display by default. The CLI keeps `standard`.
     package static let app: HostConfig = {
         var c = standard
         c.virtualDisplay = true
-        // Send Audio on too (Noah, 2026-10-27: "Send Audio should be on by default"): a fresh Sill.app
+        // Send Audio on too (Noah, 2026-10-27: "Send Audio should be on by default"): a fresh Palmdesk.app
         // sends the Mac's sound to its devices; the CLI's `--audio` still opts in. A saved key wins.
         c.sendAudio = true
         return c
     }()
 
-    /// What Sill.app saves for Send Audio at launch, before it registers its defaults (issue #419),
+    /// What Palmdesk.app saves for Send Audio at launch, before it registers its defaults (issue #419),
     /// or nil to save nothing. An update keeps what its user had, and a fresh install starts with
-    /// Send Audio on, as since 2026-10-27 (#236). Sill.app before 0.6.0 had no Send Audio, so a Mac
+    /// Send Audio on, as since 2026-10-27 (#236). Palmdesk.app before 0.6.0 had no Send Audio, so a Mac
     /// coming from 0.5.x heard nothing on its devices; registering the default on would start sending
     /// its sound with no one choosing it, so that Mac gets it saved off. One on 0.6.x keeps the
     /// default it had (on), and a fresh install too.
@@ -363,7 +363,7 @@ package struct HostConfig: Equatable, Sendable {
         return false
     }
 
-    /// Whether a release tag ("v0.5.1", "0.4.0") names a Sill.app from before Send Audio (0.6.0).
+    /// Whether a release tag ("v0.5.1", "0.4.0") names a Palmdesk.app from before Send Audio (0.6.0).
     /// Anything else, "nightly" included, is not.
     package static func releaseBeforeSendAudio(_ tag: String) -> Bool {
         let parts = (tag.hasPrefix("v") ? String(tag.dropFirst()) : tag).split(separator: ".")
@@ -469,7 +469,7 @@ package struct HostConfig: Equatable, Sendable {
             parts.append("apps on the virtual desktop \(onOff(virtualDesktopApps)) → \(onOff(new.virtualDesktopApps))")
         }
         if shareFiles != new.shareFiles { parts.append("share files \(onOff(shareFiles)) → \(onOff(new.shareFiles))") }
-        if filesFolder != new.filesFolder { parts.append("files folder \(filesFolder == nil ? "Downloads/Sill" : "another") → \(new.filesFolder == nil ? "Downloads/Sill" : "another")") }
+        if filesFolder != new.filesFolder { parts.append("files folder \(filesFolder == nil ? "Downloads/Palmdesk" : "another") → \(new.filesFolder == nil ? "Downloads/Palmdesk" : "another")") }
         if virtualDesktopWait != new.virtualDesktopWait {
             parts.append("virtual desktop kept after no device shows it \(virtualDesktopWait.rawValue) → \(new.virtualDesktopWait.rawValue) s")
         }

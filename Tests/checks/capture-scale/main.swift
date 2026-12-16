@@ -6,10 +6,10 @@
 // restart rule that compares the same size (no restart at every poll); and where a device's position
 // lands on the Mac: at most on the source's last pixel row and column (the picture's bottom edge was
 // posted at the row past the display's last); and the size of Sill's virtual display, no side under 800
-// points (an iPhone's 754×784 display came up at 1x, five times in Sill.log).
+// points (an iPhone's 754×784 display came up at 1x, five times in Palmdesk.log).
 // Compiled with Sources/SillHost/CaptureScale.swift alone (run.sh):
 //   swiftc -O Sources/SillHost/CaptureScale.swift Tests/checks/capture-scale/main.swift
-// The rule case by case (Sill.log's own sizes among them), then random knobs, displays, windows,
+// The rule case by case (Palmdesk.log's own sizes among them), then random knobs, displays, windows,
 // rectangles and fractions against its properties.
 import CoreGraphics
 import Foundation
@@ -59,7 +59,7 @@ for bad: CGFloat in [0, -1, -2, .nan, .infinity, -.infinity] {
           "a display scale of \(bad) is none: the knob")
 }
 // Sill's own virtual display, made at 2x: a staged window captures at the knob, as before.
-check(C.virtualDisplay == 2, "Sill's virtual display is 2x")
+check(C.virtualDisplay == 2, "Palmdesk's virtual display is 2x")
 check(C.effective(knob: 2, displayScale: C.virtualDisplay) == 2 && C.effective(knob: 1, displayScale: C.virtualDisplay) == 1,
       "a staged window captures at the knob")
 
@@ -69,17 +69,17 @@ for bad: Float in [0, -2, .nan, .infinity, -.infinity] {
     check(C.displayScale(pointPixelScale: bad) == nil, "pointPixelScale \(bad) is no scale")
 }
 
-// Sill.log's own captures, 2026-10-27 and before: what was asked, and what is asked now.
+// Palmdesk.log's own captures, 2026-10-27 and before: what was asked, and what is asked now.
 check(size(2560, 1440, knob: 2, display: 1) == "2560×1440",
-      "the 1x Desktop: 2560×1440 (Sill.log: 5120×2880, four times the pixels, upscaled)")
+      "the 1x Desktop: 2560×1440 (Palmdesk.log: 5120×2880, four times the pixels, upscaled)")
 check(window(1117, 610, knob: 2, display: 1) == "1118×610",
-      "the window on the 1x display: 1118×610, drawn whole (Sill.log: 2234×1220, the window in its top-left quarter; #233: 1116×610, shrunk)")
-check(window(2234, 1220, knob: 2, display: 1) == "2234×1220", "a 2234×1220-point window on the 1x display (Sill.log: 4468×2440)")
+      "the window on the 1x display: 1118×610, drawn whole (Palmdesk.log: 2234×1220, the window in its top-left quarter; #233: 1116×610, shrunk)")
+check(window(2234, 1220, knob: 2, display: 1) == "2234×1220", "a 2234×1220-point window on the 1x display (Palmdesk.log: 4468×2440)")
 check(size(1512, 982, knob: 2, display: 2) == "3024×1964" && size(1512, 982, knob: 1, display: 2) == "1512×982",
       "the Retina Desktop as before: 3024×1964 at Retina, 1512×982 at Standard")
-check(window(1091, 753, knob: 2, display: 2) == "2182×1506", "a window on the Retina display as before (Sill.log: 2182×1506)")
+check(window(1091, 753, knob: 2, display: 2) == "2182×1506", "a window on the Retina display as before (Palmdesk.log: 2182×1506)")
 check(size(2234, 1220, knob: 2, display: C.virtualDisplay) == "4468×2440" && size(1117, 610, knob: 2, display: C.virtualDisplay) == "2234×1220",
-      "staged windows as before (Sill.log: 4468×2440 and 2234×1220 of the virtual display)")
+      "staged windows as before (Palmdesk.log: 4468×2440 and 2234×1220 of the virtual display)")
 
 // MARK: - A window's capture size: an odd side rounds up where the window is drawn 1:1
 
@@ -97,7 +97,7 @@ func before(_ points: CGFloat, knob: CGFloat, display: CGFloat?) -> Int {
     evenPixels(points * C.effective(knob: knob, displayScale: display))
 }
 
-// Sill.log's odd windows at Aa 1x on the 1x display (2026-10-27), each now drawn whole.
+// Palmdesk.log's odd windows at Aa 1x on the 1x display (2026-10-27), each now drawn whole.
 for (w, h, now, then) in [(CGFloat(1117), CGFloat(610), "1118×610", "1116×610"), (818, 565, "818×566", "818×564"),
                           (728, 535, "728×536", "728×534"), (377, 235, "378×236", "376×234")] {
     check(window(w, h, knob: 2, display: 1) == now && "\(before(w, knob: 2, display: 1))×\(before(h, knob: 2, display: 1))" == then,
@@ -357,7 +357,7 @@ check(pollLoops == 0 && restartsMissed == 0, "2,000 windows resized and polled 2
 typealias V = VirtualDisplaySize
 /// The display VirtualStage.ensureDisplay makes for an envelope (a copy of its arithmetic): the
 /// envelope held, its height capped so the menu bar still fits under the ceiling, then the menu bar on
-/// top (30 points on this Mac: Sill.log's "menu bar 30 pt").
+/// top (30 points on this Mac: Palmdesk.log's "menu bar 30 pt").
 func display(_ env: CGSize, menuBar: CGFloat = 30) -> CGSize {
     var e = V.clamp(env)
     e.height = min(e.height, V.maxSide - menuBar)
@@ -372,7 +372,7 @@ func envelope(_ w: CGFloat, _ h: CGFloat) -> CGSize { V.envelope(panel: CGSize(w
 func text(_ s: CGSize) -> String { "\(Int(s.width))×\(Int(s.height))" }
 
 check(V.minSide == 800 && V.maxSide == 4096, "every side 800 to 4096 points")
-// Sill.log's five displays at 1x: an iPhone held upright, its picture 377 (or 381) points wide.
+// Palmdesk.log's five displays at 1x: an iPhone held upright, its picture 377 (or 381) points wide.
 check(text(oldDisplay(CGSize(width: 754, height: 754))) == "754×784" && text(oldDisplay(CGSize(width: 762, height: 762))) == "762×792",
       "before: an iPhone upright's envelope made a 754×784 (or 762×792) display, which macOS ran at 800×832 at 1x")
 check(text(envelope(377, 235)) == "800×800" && text(display(envelope(377, 235))) == "800×830",
@@ -382,9 +382,9 @@ check(text(display(envelope(386, 241))) == "800×830" && text(display(envelope(3
       "the 18 Pro's 386 and the 17e's 374 points upright: 800×830")
 // Large enough already: the same display as before.
 check(text(envelope(424, 265)) == "848×848" && text(display(envelope(424, 265))) == "848×878",
-      "the Pro Max upright (424×265): 848×878, as before (Sill.log: up at 2x in 379 ms)")
+      "the Pro Max upright (424×265): 848×878, as before (Palmdesk.log: up at 2x in 379 ms)")
 check(text(envelope(1117, 610)) == "2234×2234" && text(display(envelope(1117, 610))) == "2234×2264",
-      "the iPad's 1117×610 panel: 2234×2264, as before (Sill.log's most common, 2x)")
+      "the iPad's 1117×610 panel: 2234×2264, as before (Palmdesk.log's most common, 2x)")
 check(text(envelope(728, 535)) == "1456×1456" && text(display(envelope(728, 535))) == "1456×1486",
       "a 728×535 panel: 1456×1486, as before (2026-10-27, 2x beside a 1x main display)")
 check(text(envelope(535, 728)) == text(envelope(728, 535)), "either orientation: the same envelope")
@@ -399,7 +399,7 @@ check(text(V.envelope(panel: CGSize(width: 0, height: 0), windowSize: CGSize(wid
 check(text(V.envelope(panel: CGSize(width: -5, height: 300), windowSize: CGSize(width: 900, height: 900))) == "900×900",
       "a negative panel counts as none")
 // The grow path's envelope (an app's minimum) and the ceiling.
-check(text(V.clamp(CGSize(width: 754, height: 979))) == "800×979", "Sill.log's 754×979 display (2x then) is 800 wide now")
+check(text(V.clamp(CGSize(width: 754, height: 979))) == "800×979", "Palmdesk.log's 754×979 display (2x then) is 800 wide now")
 check(text(V.clamp(CGSize(width: 9000, height: 5000))) == "4096×4096", "the ceiling: 4096 points a side")
 check(text(display(CGSize(width: 9000, height: 9000))) == "4096×4096", "at the ceiling the menu bar still fits under 4096")
 check(text(envelope(3000, 2000)) == "4096×4096", "a panel too big for the ceiling: 4096")

@@ -49,11 +49,11 @@ import StreamProtocol
 /// - **Quitting** (`quit`): nothing locks from then on (a quit is this Mac's own user, a logout or an update's
 ///   restart); a wait under way says so. A crash or a force quit leaves no wait behind: a new launch starts with none,
 ///   and locks only after a departure it saw itself (the person who opens Sill again is usually at the Mac).
-/// - **Only Sill.app itself acts** (`locksForReal`). The CLI, the bare SillMenuBar binary and every test host decide
+/// - **Only Palmdesk.app itself acts** (`locksForReal`). The CLI, the bare SillMenuBar binary and every test host decide
 ///   the same and act on nothing: ScreenLocker's dry run says what it would do.
 ///
 /// Pure (Foundation, and StreamProtocol's DesktopDisplays and LockPolicy's Reading), checked with StreamProtocol's
-/// sources and LockPolicy.swift as one module (Tests/checks/privacy). `package` where Sill.app's Settings › Devices
+/// sources and LockPolicy.swift as one module (Tests/checks/privacy). `package` where Palmdesk.app's Settings › Devices
 /// reads it (its words, the status).
 package enum PrivacyPolicy {
     // MARK: The constants
@@ -70,7 +70,7 @@ package enum PrivacyPolicy {
 
     // MARK: Who acts
 
-    /// Whether this host's lock and display sleep are real (ScreenLocker's `.real`): Sill.app itself alone (`bundled`:
+    /// Whether this host's lock and display sleep are real (ScreenLocker's `.real`): Palmdesk.app itself alone (`bundled`:
     /// AppModel.bundled, the coordinator's `testHooks` false), and never with `--synthetic`. The CLI, the bare
     /// SillMenuBar binary (whose previews and `-SillSetAfter` any agent runs, and which saves the switch in its own
     /// defaults like any change) and every test host make ScreenLocker's dry run whatever the switch says: each says
@@ -114,9 +114,9 @@ package enum PrivacyPolicy {
 
     enum Action: Equatable, Sendable {
         /// Lock this Mac now (ScreenLocker: login.framework's SACLockScreenImmediate on its own queue; anything but
-        /// Sill.app itself only says it would, `locksForReal`).
+        /// Palmdesk.app itself only says it would, `locksForReal`).
         case lock
-        /// Put the displays to sleep (`pmset displaysleepnow`; anything but Sill.app itself only says it would).
+        /// Put the displays to sleep (`pmset displaysleepnow`; anything but Palmdesk.app itself only says it would).
         case sleepDisplays
         /// SessionLock looks again now: a lock's confirmation needs a fresh reading (its witnesses that are not
         /// watched, a test host's file among them, are read only at a look).
@@ -198,7 +198,7 @@ package enum PrivacyPolicy {
             self.sparesUnlockHere = sparesUnlockHere
         }
 
-        /// A wait or a lock's confirmation runs: the glue ticks (`PrivacyPolicy.tick`), and Sill.app holds App Nap
+        /// A wait or a lock's confirmation runs: the glue ticks (`PrivacyPolicy.tick`), and Palmdesk.app holds App Nap
         /// off so the ticks keep their time.
         var pending: Bool { waitingSince != nil || confirmingSince != nil }
 
@@ -449,21 +449,21 @@ package enum PrivacyPolicy {
                 + (unlockHere ? " Not when you unlocked it here at the Mac while one was connected: you’re at it." : "")
                 + " A paired device can unlock it again with your password."
         }
-        package static let noDisplayWarning = "This Mac has no display to show its lock screen on, so Sill won’t lock it: you couldn’t type its password from a device."
-        package static func failedWarning(_ why: String) -> String { "Sill couldn’t lock this Mac the last time: \(why)." }
-        package static let unavailableReason = "this version of macOS doesn’t let Sill lock it"
-        package static let stillUnlockedReason = "it was still unlocked \(seconds(PrivacyPolicy.lockConfirm)) after Sill asked"
+        package static let noDisplayWarning = "This Mac has no display to show its lock screen on, so Palmdesk won’t lock it: you couldn’t type its password from a device."
+        package static func failedWarning(_ why: String) -> String { "Palmdesk couldn’t lock this Mac the last time: \(why)." }
+        package static let unavailableReason = "this version of macOS doesn’t let Palmdesk lock it"
+        package static let stillUnlockedReason = "it was still unlocked \(seconds(PrivacyPolicy.lockConfirm)) after Palmdesk asked"
 
-        // Sill.log
-        /// `dry`: not Sill.app itself (`locksForReal`), which only says what it would do. `drop`: a dropped connection's
+        // Palmdesk.log
+        /// `dry`: not Palmdesk.app itself (`locksForReal`), which only says what it would do. `drop`: a dropped connection's
         /// wait, said when it is longer than `wait`.
         package static func startLine(_ wait: Double, drop: Double? = nil, sleeps: Bool = true, onlyAway: Bool = false,
                                       dry: Bool = false) -> String {
             "Privacy: Lock this Mac when the last device leaves is on: \(number(wait)) s after the last device leaves"
                 + (longer(drop, than: wait).map { " (\(number($0)) s after a dropped connection)" } ?? "")
                 + (onlyAway ? ", when one connected from away from home," : ",")
-                + " Sill locks this Mac" + (sleeps ? " and puts its display to sleep." : ".")
-                + (dry ? " A dry run here (only Sill.app itself locks a Mac): it says what it would do." : "")
+                + " Palmdesk locks this Mac" + (sleeps ? " and puts its display to sleep." : ".")
+                + (dry ? " A dry run here (only Palmdesk.app itself locks a Mac): it says what it would do." : "")
         }
         package static func lastLeft(_ grace: Double) -> String {
             "Privacy: the last device left; this Mac locks in \(number(grace)) s unless one connects again."
@@ -483,7 +483,7 @@ package enum PrivacyPolicy {
         package static let switchedOff = "Privacy: Lock this Mac when the last device leaves is off; this Mac won’t be locked."
         package static func locking(_ grace: Double) -> String { "Privacy: locking this Mac: the last device left \(number(grace)) s ago." }
         package static func lockUnderWay(_ grace: Double) -> String {
-            "Privacy: the last device left \(number(grace)) s ago; the lock Sill asked for before is still being confirmed."
+            "Privacy: the last device left \(number(grace)) s ago; the lock Palmdesk asked for before is still being confirmed."
         }
         package static let lockedAndSleeps = "Privacy: this Mac is locked; its display sleeps."
         /// Turn off its display too off.
@@ -491,16 +491,16 @@ package enum PrivacyPolicy {
         package static let lockedDeviceBack = "Privacy: this Mac is locked; its display stays on for the device that connected meanwhile."
         package static let alreadyLocked = "Privacy: not locking this Mac: it is locked already."
         package static let notOnConsole = "Privacy: not locking this Mac: another user, or the login window, is on its screen."
-        package static let unknownReading = "Privacy: not locking this Mac: Sill can’t tell yet whether it is locked."
+        package static let unknownReading = "Privacy: not locking this Mac: Palmdesk can’t tell yet whether it is locked."
         package static let noDisplay = "Privacy: not locking this Mac: it has no display to type its password at (issue #298)."
         package static func couldNotLock(_ why: String, sleeps: Bool) -> String {
             "Privacy: couldn’t lock this Mac (\(why))" + (sleeps ? "; its display sleeps instead." : ".")
         }
         package static let unavailableLog = "macOS has no SACLockScreenImmediate"
         package static let stillUnlockedLog = "it still read unlocked \(number(PrivacyPolicy.lockConfirm)) s later"
-        package static let quitting = "Privacy: Sill is quitting; this Mac won’t be locked."
+        package static let quitting = "Privacy: Palmdesk is quitting; this Mac won’t be locked."
 
-        // The dry run (ScreenLocker) of everything but Sill.app itself: the CLI, the bare binary, a test host
+        // The dry run (ScreenLocker) of everything but Palmdesk.app itself: the CLI, the bare binary, a test host
         package static let dryLock = "Privacy (dry run): would lock this Mac now; nothing is locked."
         package static let drySleep = "Privacy (dry run): would put this Mac’s display to sleep; nothing sleeps."
 

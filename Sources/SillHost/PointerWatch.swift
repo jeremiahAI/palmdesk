@@ -74,7 +74,7 @@ final class PointerWatch: @unchecked Sendable {   // every stored var is under `
     private let readLocation: () -> CGPoint?
     private let readWindow: (CGWindowID) -> WindowState?
     private let clock: () -> Double
-    private let rereadQueue = DispatchQueue(label: "sill.pointer", qos: .utility)
+    private let rereadQueue = DispatchQueue(label: "dev.palmdesk.pointer", qos: .utility)
 
     private let lock = NSLock()
     // Under `lock`:

@@ -238,7 +238,7 @@ MUTANTS = [
     ("W4: no new cdhash given to the watcher", APP, "newCDHash: newCDHash, requirement: installer.trust.signer,", "newCDHash: \"\", requirement: installer.trust.signer,"),
     ("W4: a check without a cdhash holds", INS, "[ -n \"$have\" ] && [ -n \"$2\" ] && [ \"$have\" = \"$2\" ]", "[ -n \"$have\" ] && [ \"$have\" = \"$2\" ]"),
     ("W3: a new copy the watcher kept unsaid", APP, '            if restored.count > 2, restored[2] == "kept", let p = pending,', '            if false, restored.count > 2, restored[2] == "kept", let p = pending,'),
-    # Sill.app's sources (T21): read by the check, not compiled by it.
+    # Palmdesk.app's sources (T21): read by the check, not compiled by it.
     ("a default read by the installer", INS, "    let userAgent: String\n", "    let userAgent: String\n    let host = UserDefaults.standard.string(forKey: \"SillUpdateHost\")\n"),
     ("the environment read by the updater", APP, "    let available: Bool\n", "    let available: Bool\n    let override = ProcessInfo.processInfo.environment[\"SILL_UPDATE\"]\n"),
     ("endpoints of the app's own", APP, "installer = UpdateInstaller(trust: trust, endpoints: .github,", "installer = UpdateInstaller(trust: trust, endpoints: Policy.Endpoints(local),"),

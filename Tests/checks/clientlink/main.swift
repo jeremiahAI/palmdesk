@@ -7,7 +7,7 @@ typealias I = ClientLink.Interface
 var fails = 0, passes = 0
 func check(_ name: String, _ ok: Bool) { if ok { passes += 1; print("ok  ", name) } else { fails += 1; print("FAIL", name) } }
 
-// The endpoints Sill.log printed on 2026-09-24, verbatim, and the local probe's.
+// The endpoints Palmdesk.log printed on 2026-09-24, verbatim, and the local probe's.
 let awdl = "fe80::8425:bdff:fe62:8930%awdl0.63101"      // 15:37:25, the iPad over AWDL
 let wifi = "fe80::47b:5945:e0aa:d0ac%en0.55690"         // 15:34:05, the iPad over Wi-Fi
 let usb  = "fe80::18fe:abff:febb:459f%anri0.61390"      // 15:33:01, the iPad over the USB cable

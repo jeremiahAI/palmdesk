@@ -144,7 +144,7 @@ public final class SillClient: ObservableObject {
         context.interactionNotAllowed = true
         var key: CFTypeRef?
         let query: [String: Any] = [kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: Data("me.saffer.sill.remote.host-key".utf8),
+            kSecAttrApplicationTag as String: Data("dev.palmdesk.remote.host-key".utf8),
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
             kSecReturnRef as String: true, kSecUseAuthenticationContext as String: context]
@@ -155,7 +155,7 @@ public final class SillClient: ObservableObject {
         }
         var recognition: CFTypeRef?
         let password: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "me.saffer.sill.remote", kSecAttrAccount as String: "recognition-key",
+            kSecAttrService as String: "dev.palmdesk.remote", kSecAttrAccount as String: "recognition-key",
             kSecReturnData as String: true, kSecUseAuthenticationContext as String: context]
         _ = SecItemCopyMatching(password as CFDictionary, &recognition)
         return (id, recognition as? Data)

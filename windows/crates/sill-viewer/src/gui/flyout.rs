@@ -76,7 +76,7 @@ pub fn show(content: Content) -> Result<()> {
         return Ok(());
     }
     unsafe {
-        if let Ok(existing) = FindWindowW(w!("SillFlyout"), PCWSTR::null())
+        if let Ok(existing) = FindWindowW(w!("PalmdeskFlyout"), PCWSTR::null())
             && !existing.is_invalid()
         {
             let _ = SetForegroundWindow(existing);
@@ -86,7 +86,7 @@ pub fn show(content: Content) -> Result<()> {
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
-            lpszClassName: w!("SillFlyout"),
+            lpszClassName: w!("PalmdeskFlyout"),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             ..Default::default()
         });
@@ -109,8 +109,8 @@ pub fn show(content: Content) -> Result<()> {
         let animate = ui::animations();
         let hwnd = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED,
-            w!("SillFlyout"),
-            w!("Sill"),
+            w!("PalmdeskFlyout"),
+            w!("Palmdesk"),
             WS_POPUP,
             x,
             if animate { top + theme.d(12.) } else { top },
@@ -282,7 +282,7 @@ impl Flyout {
             ui::rounded(dc, r, d(6.), d(1.), fill, stroke);
             let (glyph, label) = match target {
                 Target::Pair => ("\u{e71b}", "Pair a device…"),
-                Target::Open => ("\u{e8a7}", "Open Sill"),
+                Target::Open => ("\u{e8a7}", "Open Palmdesk"),
                 Target::Settings => ("\u{e713}", ""),
             };
             if label.is_empty() {

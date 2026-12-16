@@ -56,7 +56,7 @@ fn marker() -> &'static [u8; 16] {
     })
 }
 fn origin() -> u32 {
-    unsafe { RegisterClipboardFormatW(w!("SillClipboardOrigin")) }
+    unsafe { RegisterClipboardFormatW(w!("PalmdeskClipboardOrigin")) }
 }
 unsafe fn get_bytes(format: u32, cap: usize) -> Result<Vec<u8>> {
     unsafe {

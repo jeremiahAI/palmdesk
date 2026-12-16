@@ -126,7 +126,7 @@ struct ContentView: View {
 ///   accessory view, labelled a stand-in), so UIKit's keyboard is N pt taller and says so, as a third-party
 ///   keyboard with a bar of its own would be: a simulator installs none. With `-SillKeyboardToggle` on the
 ///   iPhone Duo's cover (`-SillLayout 466x678 -SillHinge closed`, the cover's own size) or a phone, the rows
-///   stay above it (PhoneKeyboardLift; the console's `keys: …` lines). `-Sill.hideThumbnailsWhileTyping 1`
+///   stay above it (PhoneKeyboardLift; the console's `keys: …` lines). `-Palmdesk.hideThumbnailsWhileTyping 1`
 ///   turns Hide Thumbnails While Typing on for one run, in the normal app too.
 /// * `-SillKeyboardProbe 1` — every software keyboard notification on the console ("keyboard probe
 ///   12.345: UIKeyboardWillChangeFrameNotification: begin 0,555 669×396, end 0,455.5 669×495.5; a reading"),
@@ -157,7 +157,7 @@ struct ContentView: View {
 ///   the keyboard), a trackpad's two-finger scroll of 40 pt down with its coast (5 s) and a wheel's
 ///   30 pt up (7.2 s). Each event goes out as the
 ///   controls send it, and the console says what ran ("input test: …"). A synthetic host counts
-///   what it gets as `in.dry` and posts nothing; a real host (Sill.app, SillHost without
+///   what it gets as `in.dry` and posts nothing; a real host (Palmdesk.app, SillHost without
 ///   `--synthetic`) posts it on this Mac, and the test does not check which it reached: point it
 ///   only at a synthetic host, or put a relay that drops kind 8 (input) in front of the host.
 /// * `-SillActive none` — start with nothing streaming (also `desktop`, or a window ID like `104`).
@@ -237,7 +237,7 @@ struct ContentView: View {
 ///   `-SillSettingsScroll pip` at the This iPad group's title over its first row, the Picture in Picture
 ///   switch and its footnote (#291).
 ///   `-SillSettingsScroll pencil` at an iPad's Pencil Pressure and Tilt row and the rows under it
-///   (`-Sill.pencilPressure 1` turns it on for the run; the `legacy` case, a Mac that takes no pen).
+///   (`-Palmdesk.pencilPressure 1` turns it on for the run; the `legacy` case, a Mac that takes no pen).
 ///   `-SillSettingsScroll appicon` at the App Icon group's title, its categories, its footnote and the version
 ///   under it (docs/app-icons-plan.md).
 /// * `-SillAppIcon <choice>|<name>` — the App Icon group's stand-in for iOS's alternate icon name: a choice's raw
@@ -253,7 +253,7 @@ struct ContentView: View {
 ///   edge effect (iOS 26 and later), which the pane otherwise turns off on every edge
 ///   (`SettingsPane.Layout.systemEdgeEffectHidden`), so a photo shows what it does: on the 13-inch iPad's
 ///   sideways screen, drawn a quarter turn round (below), a blur over all but the last rows.
-/// * `-SillSettingsCase <case>` — what the mock Mac's settings look like: `default` (Sill.app),
+/// * `-SillSettingsCase <case>` — what the mock Mac's settings look like: `default` (Palmdesk.app),
 ///   `cli`, `software`, `custom`, `vdproblem`, `vdstream`, `legacy`, `pending`, `timeout`,
 ///   `direct`, `directlink` (connected over it), `nodirect` (a host without it), `wired` or
 ///   `noroute`; and for the Away from home group, away from home: `remote` (through Tailscale,
@@ -273,29 +273,29 @@ struct ContentView: View {
 ///   under it says how instead).
 /// * `-SillLinkLine behind` — the mock Mac reports this connection's link behind, whatever the
 ///   settings case: the stream screen's line shows (the panel closed; with it open, the callout).
-/// * `-Sill.trackpadGestures 0` — not a harness argument either: this device's switch for
+/// * `-Palmdesk.trackpadGestures 0` — not a harness argument either: this device's switch for
 ///   three-finger gestures (the Settings panel's last group, This iPad) off for one run, in the
 ///   normal app too. The mock Mac takes gestures (`WindowList.gestures` 1) in every settings case
 ///   but `legacy`, whose group then says to update Sill on the Mac.
-/// * `-Sill.touchMode trackpad` — not a harness argument either: this device's Touch Mode (the Settings
+/// * `-Palmdesk.touchMode trackpad` — not a harness argument either: this device's Touch Mode (the Settings
 ///   panel's This iPad group, issue #178, TouchMode) at Trackpad for one run, in the normal app too: the
 ///   whole picture is the Mac's trackpad in every layout (the on-screen trackpad's surface laid over it,
 ///   which hands the Pencil and iPadOS's pointer on to the picture), this device's own arrow shows, and
 ///   the tour's picture card is "The Picture Is a Trackpad". Anything else is Direct Touch, as before.
-/// * `-Sill.thumbnailHold 0.3` — not a harness argument either: how long a window's thumbnail is held
+/// * `-Palmdesk.thumbnailHold 0.3` — not a harness argument either: how long a window's thumbnail is held
 ///   before its lights show and it can be dragged (ThumbnailHold, issue #113; the Settings panel's This
 ///   iPad group, 0.2 to 3 s, 0.5 s unless changed) held at 0.3 s for one run, in the normal app too (the
 ///   stepper's changes are saved for the next run; this one keeps 0.3). The console says
 ///   "thumbnails: hold 0.3 s" when a bar's thumbnails first read it and at each change.
-/// * `-Sill.holdThenDrag 0` — not a harness argument either: this device's Hold, Then Drag (the Settings
+/// * `-Palmdesk.holdThenDrag 0` — not a harness argument either: this device's Hold, Then Drag (the Settings
 ///   panel's This iPad group, TouchHold, PR #292) off for one run, in the normal app too: the hold on the
 ///   picture right-clicks at once, as before, and the tour's picture card says only the right click.
 ///   On unless turned off (Noah, 2026-11-20): a finger held on the picture and then moved drags with the
 ///   left button, one lifted where it was pressed right-clicks at the lift, and the tour's picture card
-///   says so; `-Sill.holdThenDrag 1` turns it on for one run where it was turned off.
+///   says so; `-Palmdesk.holdThenDrag 1` turns it on for one run where it was turned off.
 ///   `-SillSettingsScroll holddrag` starts the panel at its switch and footnote.
-/// * `-Sill.shareClipboard 0` — not a harness argument either: this device's Share Clipboard (the
-///   Settings panel's This iPad group) off for one run, in the normal app too; `-Sill.clipboardImages 1`
+/// * `-Palmdesk.shareClipboard 0` — not a harness argument either: this device's Share Clipboard (the
+///   Settings panel's This iPad group) off for one run, in the normal app too; `-Palmdesk.clipboardImages 1`
 ///   its Include Images on for one run (off unless turned on), in the normal app too. The mock Mac shares
 ///   its clipboard (`WindowList.clipboard` 2, text and images) in every settings case but `legacy`, whose
 ///   group then has no clipboard rows; `-SillMockClipboard 1` makes it a Mac that shares text alone (one
@@ -335,14 +335,14 @@ struct ContentView: View {
 ///   cover, the line over the stream ("Your account’s own desktop, not this Mac’s screen. …"), the drawer's
 ///   and the Settings panel's line, Aa dimmed, no Menus button or Paste; a live session against a test host
 ///   with --off-console-view and SILL_TEST_LOCKED_FILE holding 2 shows the same.
-/// * `-Sill.pasteRightAway 0` — not a harness argument either: this device's Paste on ‹Mac› Right Away
+/// * `-Palmdesk.pasteRightAway 0` — not a harness argument either: this device's Paste on ‹Mac› Right Away
 ///   (the This iPad group, under Share Clipboard) off for one run, in the normal app too: a Paste's
 ///   receipt then presses no ⌘V on the Mac, and the chip, the note and the group's footnote say what
 ///   they said before paste right away ("Then press ⌘V there."). `-SillPasteDelay <s>` (DEBUG) sends
 ///   that ⌘V s seconds after the receipt instead of ClipboardPolicy.pasteDelay (0: right behind it),
 ///   for the race between it and the Mac's write of the text (docs/clipboard-plan.md, "Paste right
 ///   away").
-/// * `-Sill.largerPicture 1` — not a harness argument either: this device's Larger Picture switch
+/// * `-Palmdesk.largerPicture 1` — not a harness argument either: this device's Larger Picture switch
 ///   (the Settings panel's This iPhone group; docs/larger-picture-plan.md) on for one run, in the
 ///   normal app too. A phone held upright then has, while a window streams, no thumbnails, the
 ///   picture's room down to the keyboard's estimated top less the rows (PhonePortraitLayout), and the
@@ -352,9 +352,9 @@ struct ContentView: View {
 ///   `-SillVideoSize 848x844` gives the mock's frame another shape (2800x1800 otherwise), so the
 ///   pane at the top of that room can be drawn as a window the Mac fitted to it, or a taller one.
 ///   `-SillLargerPictureToggle <s>[,<s>…]` switches it at those seconds after the stream screen
-///   shows, as the Settings panel's switch does (saved; leave out `-Sill.largerPicture`, which would
+///   shows, as the Settings panel's switch does (saved; leave out `-Palmdesk.largerPicture`, which would
 ///   hold it), so a live run shows the one new viewport each switch sends.
-/// * `-Sill.pictureInPicture 1` — not a harness argument either: this device's Picture in Picture switch
+/// * `-Palmdesk.pictureInPicture 1` — not a harness argument either: this device's Picture in Picture switch
 ///   (the Settings panel's This iPad group; docs/picture-in-picture-plan.md, #291) on for one run, in the
 ///   normal app too. `-SillPiPSupported 1|0` says iOS has Picture in Picture here, or not, for one run: the
 ///   switch shows (or not) whatever the simulator says, for the harness's photos (`-SillSettings 1
@@ -362,7 +362,7 @@ struct ContentView: View {
 ///   session (the normal app with `-SillConnect`, or `-SillLive 1`), with the switch on:
 ///   `-SillPiPStartAt <s>` starts Picture in Picture s seconds after the picture is first offered, as iOS
 ///   starts it as Sill leaves (a stand-in for leaving, which a test cannot do: then `xcrun simctl launch
-///   UDID com.apple.Preferences` sends Sill to the background and `xcrun simctl launch UDID me.saffer.sill`
+///   UDID com.apple.Preferences` sends Palmdesk to the background and `xcrun simctl launch UDID dev.palmdesk`
 ///   brings it back); `-SillPiPPauseAt <s>[,<s>…]` presses the window's pause or play button at those
 ///   seconds after it started; `-SillPiPLockAt <s>` locks the device then, as iOS says it (protected data
 ///   going away); `-SillPiPSession active|inactive` holds the app's audio session active while the picture
@@ -443,7 +443,7 @@ struct ContentView: View {
 /// * `-SillMockHardware 1` — an iPhone 15 Pro's Dynamic Island (where the fake safe area puts the sensor
 ///   housing), rounded corners and home indicator drawn over the fake screen (MockHardware), for photos of
 ///   where full screen's hidden picture goes.
-/// * `-SillFullScreen 1` — full screen (docs/full-screen-plan.md): Sill's controls hidden from the start, the
+/// * `-SillFullScreen 1` — full screen (docs/full-screen-plan.md): Palmdesk's controls hidden from the start, the
 ///   picture in the screen's room, in the mock and live, and in the normal app. With it,
 ///   `-SillFullScreenReveal P` catches the swipe in from the left edge P of the way (0…1), so the preview of the
 ///   controls coming in can be photographed. `-SillFullScreenHint 1` shows the hint every time the controls
@@ -456,7 +456,7 @@ struct ContentView: View {
 ///   progress in steps, then its lift), `-SillFullScreenTakeBack <s>[,<s>…]` one taken back (in 60 % of the
 ///   width, then lifted moving back, so it springs back), and `-SillRevealSlow F` makes the swipe in's own
 ///   animations F times slower (1 to 50), for photos of them mid-way; `-SillShakeAt <s>[,<s>…]` a shake (the
-///   window's notification, which Shake to Show Controls, `-Sill.shakeToShowControls 0`, turns off). The
+///   window's notification, which Shake to Show Controls, `-Palmdesk.shakeToShowControls 0`, turns off). The
 ///   console says "full screen: hidden by …" and "full screen: shown by …", and in a Debug build every touch the
 ///   swipe in judged at the left edge, "reveal: …" with its numbers (RevealEdgePan), and each lift's travel,
 ///   speed and verdict.
@@ -471,7 +471,7 @@ struct ContentView: View {
 ///   "input script: …" at each.
 ///   It runs only when the session was dialled by `-SillConnect` to a loopback address and the
 ///   host's first window list has no version
-///   (Sill.app's always has, and would post the input to this Mac): else "input script: refused:
+///   (Palmdesk.app's always has, and would post the input to this Mac): else "input script: refused:
 ///   …" and nothing is sent. Point it only at `--synthetic` hosts.
 /// * `-SillSettingsScript '<t> <step>; …'` — the Settings panel's controls for the simulator gates,
 ///   in the normal app too: `set K=V[,K=V]` (a control's change), `suggestion` (the link
@@ -479,11 +479,11 @@ struct ContentView: View {
 ///   hands it over, and with Paste on ‹Mac› Right Away on the ⌘V after its receipt) or `disconnect`
 ///   (the panel's Disconnect: with tiles on, the fresh keyframe first), `t` seconds after the
 ///   session's first window list, under `-SillInputScript`'s guard (a session dialled to a loopback
-///   address whose host sends no version: never Sill.app).
+///   address whose host sends no version: never Palmdesk.app).
 ///   The console says "settings script: …" (`SettingsScript`).
 /// * `-SillMoveHomeTest to:HOST:PORT|refused|other:PORT` — with `-SillDialSaved 1`: a second after the
 ///   remote session's first window list, its saved Mac is listed as a network row with its Mac ID
-///   (named "‹Mac› (home test)", so Sill.app's own row on this Mac never hides it) at a home door that
+///   (named "‹Mac› (home test)", so Palmdesk.app's own row on this Mac never hides it) at a home door that
 ///   speaks TLS, so the move home runs for real against `SillHost --synthetic --remote --pairing`
 ///   with SILL_TEST_REMOTE_ORIGIN=vpn (one identity for both doors, SILL_TEST_REMOTE_DIR), dialed
 ///   pinned to the saved Mac's key, never plain: `to:` the host's home door, `refused` port 1 of the
@@ -513,7 +513,7 @@ struct ContentView: View {
 ///   tiles, six of them in Home, Work and Other: the Mac mini twice, its Wired row taken for it by its
 ///   name and its Remote row, showing its one picture (ConnectionList.tileMac), two more saved Macs with
 ///   a picture each, and two with the placeholder, the Office iMac (not saved) and the Mac mini (2) (no
-///   picture kept); the mock's groups unless `-Sill.macGroups` gives others, and its pictures 208×132
+///   picture kept); the mock's groups unless `-Palmdesk.macGroups` gives others, and its pictures 208×132
 ///   unless `-SillVideoSize WxH` gives them that shape, 320 pt wide as a session's end keeps them).
 ///   Ignored with `-SillLive 1`. The
 ///   mock never browses; Search Nearby and a row's tap only change what it shows (see
@@ -546,7 +546,7 @@ struct ContentView: View {
 ///   SILL_TEST_SERVICE_TYPE is a real row, and no real Mac is; the Debug build's Info.plist
 ///   declares it); `-SillHomeDoor paired|open|plain` (what a `-SillConnect` address counts as: an
 ///   address has no TXT record; `paired` is the one saved Mac when exactly one is saved, else an
-///   unsaved Mac whose door asks for pairing); `-SillForgetHomeTLS 1` (dial an older Sill.app
+///   unsaved Mac whose door asks for pairing); `-SillForgetHomeTLS 1` (dial an older Palmdesk.app
 ///   plainly again); `-SillCableTest 1` (this device's path counts as the USB cable for the ask);
 ///   and for the gates, which drive no UI: `-SillTapRow <name prefix>` (taps that row once, as soon
 ///   as it is listed), `-SillHomeCode <digits>` and `-SillHomeLink <sill://pair…>` (typed into, or
@@ -561,27 +561,27 @@ struct ContentView: View {
 ///   saved Mac as a tap on its Remote row would; `-SillForgetMacs 1` clears the saved Macs and
 ///   this device's key; `-SillDeviceKeySE 1` makes and uses a Secure Enclave device key under its
 ///   own tag (R0-a: a real device only, the simulator has no Secure Enclave);
-///   `-Sill.savedMacs '<JSON>'` seeds the saved Macs for one run (never written; `'[]'` empties);
+///   `-Palmdesk.savedMacs '<JSON>'` seeds the saved Macs for one run (never written; `'[]'` empties);
 ///   `-SillRemoteRoute vpn|internet` makes a remote session to a test host on loopback count as
 ///   one through Tailscale or over the internet (the 60 fps request, the slow-link callout), and
 ///   `-SillScreenFPS 120` makes the simulator's screen count as a 120 Hz one (also in the mock).
-/// * `-Sill.directWirelessMacs '("Mac mini")'` — not a harness argument either: the device's saved
+/// * `-Palmdesk.directWirelessMacs '("Mac mini")'` — not a harness argument either: the device's saved
 ///   memory of Macs seen with Direct Wireless on, which a launch argument sets for one run (`'()'`
-///   empties it), in the normal app and under `-SillLive 1`. Unlike `-Sill.savedMacs`, what the
+///   empties it), in the normal app and under `-SillLive 1`. Unlike `-Palmdesk.savedMacs`, what the
 ///   run learns is still saved.
-/// * `-Sill.connectionStyle tiles|list` and `-Sill.macGroups '{"HOMEPAIRING6":"Home"}'` — not harness
+/// * `-Palmdesk.connectionStyle tiles|list` and `-Palmdesk.macGroups '{"HOMEPAIRING6":"Home"}'` — not harness
 ///   arguments either: the connect screen's arrangement and the saved Macs' groups (ConnectionList),
 ///   by Mac ID, for one run, in the mock, under `-SillLive 1` and in the normal app. Without either, and
 ///   with nothing stored, the arrangement is tiles, the default since 2026-10-27
-///   (ConnectionList.defaultStyle); `-Sill.connectionStyle list` shows the list as main did by default.
-///   `-Sill.macGroups` writes nothing back (`'{}'` empties). A launch argument outranks what the app
-///   saves, so under `-Sill.connectionStyle` the switch beside the title changes nothing until the next
+///   (ConnectionList.defaultStyle); `-Palmdesk.connectionStyle list` shows the list as main did by default.
+///   `-Palmdesk.macGroups` writes nothing back (`'{}'` empties). A launch argument outranks what the app
+///   saves, so under `-Palmdesk.connectionStyle` the switch beside the title changes nothing until the next
 ///   run: to try the switch, write the default instead (with Sill not running, `plutil -replace
-///   Sill.connectionStyle -string list "$(xcrun simctl get_app_container <udid> me.saffer.sill
-///   data)/Library/Preferences/me.saffer.sill.plist"`; a `simctl spawn … defaults write` never reaches
+///   Palmdesk.connectionStyle -string list "$(xcrun simctl get_app_container <udid> dev.palmdesk
+///   data)/Library/Preferences/dev.palmdesk.plist"`; a `simctl spawn … defaults write` never reaches
 ///   the app), or let `-SillStyleToggleAt <s>[,<s>…]` toggle it at
 ///   those seconds after the connect screen shows, as the switch does (it stores the choice; the
-///   console says "connect: tiles → list at 4.0 s, …", and "connect: tiles (Sill.connectionStyle unset)"
+///   console says "connect: tiles → list at 4.0 s, …", and "connect: tiles (Palmdesk.connectionStyle unset)"
 ///   as each connect screen shows). With tiles, a saved Mac's session that ends keeps its picture in
 ///   Library/Caches/SillPreviews (none is taken while the list shows, which hides the kept ones and keeps
 ///   their files until tiles come back: ConnectionList.previewPlan, StreamClient.syncPreviews): the session's
@@ -598,10 +598,10 @@ struct ContentView: View {
 ///   a fresh install (the basics owed, What's New not), `landscape` the sideways basics seen (an upright
 ///   size shows the laptop card), `done` all of it, `skipped` Skip tapped, `upgrade` a device that saw
 ///   0.6's whole tour (What's New alone owed), each for this run only and never written; `saved`
-///   reads and writes `Sill.tourSeen`, `Sill.tourSkipped` and `Sill.tourVersion`, as a Release build
+///   reads and writes `Palmdesk.tourSeen`, `Palmdesk.tourSkipped` and `Palmdesk.tourVersion`, as a Release build
 ///   does: an older tour version's memory is read once as this one has it and stored with it
 ///   (TourPolicy.upgraded, the console's "tour: memory of … read as version 3's"). Without `saved` no
-///   Debug build writes `Sill.tourVersion`, so none uses up the What's New that a TestFlight or App
+///   Debug build writes `Palmdesk.tourVersion`, so none uses up the What's New that a TestFlight or App
 ///   Store build shows once. In the mock the picture counts from launch. Each card's rows, and what
 ///   they looked at (TourFeatures), are a "tour: card …" line. `-SillTour
 ///   touch|bar|settings|laptop` starts the tour
@@ -622,7 +622,7 @@ struct ContentView: View {
 ///   on|muted` makes the mock Mac send its sound and this device play it or have it muted (Mute off or
 ///   on; the mock plays nothing), and `-SillSettingsCase sound|soundoff|soundnote|nosound` the Send
 ///   Audio row on, off, on with the Mac's note (why no sound comes), or a Mac without sound (the row
-///   disabled, "Update Sill…", no Mute). In the normal app and under `-SillLive 1`: `-SillSoundSink
+///   disabled, "Update Palmdesk…", no Mute). In the normal app and under `-SillLive 1`: `-SillSoundSink
 ///   manual|device` (the engine renders offline and opens no output device, the simulator's default
 ///   in every build, or it plays to the output; `device` in the simulator plays through the Mac's
 ///   speakers: never in a gate), `-SillSoundVolume 0` (the player's volume, a second guard),
@@ -1009,10 +1009,10 @@ struct LayoutHarness: View {
 /// own methods, so the feed, the anchor and the sprite get what a finger would give them. The
 /// console prints "input script: t=… <step>" as each runs. Once per launch.
 ///
-/// Only against a test host on this Mac (`refusal`): the steps send real input, and Sill.app, whose
+/// Only against a test host on this Mac (`refusal`): the steps send real input, and Palmdesk.app, whose
 /// home door admits loopback, would post it, clicking, typing and moving the Mac's real pointer. So
 /// the session must have been dialled to a loopback address, and its first window list must carry
-/// no `hostVersion` (Sill.app always sends one; SillHost and the bare SillMenuBar never do). The
+/// no `hostVersion` (Palmdesk.app always sends one; SillHost and the bare SillMenuBar never do). The
 /// gates start only `--synthetic` hosts, which post nothing; SillHost or the bare SillMenuBar without
 /// `--synthetic` would post the input, so never point a script at one.
 enum InputScript {
@@ -1126,14 +1126,14 @@ enum InputScript {
     /// Why the script must not run against this session, or nil when it may: it runs only when the
     /// session was dialled to a loopback address (`-SillConnect 127.0.0.1:PORT`, `::1:PORT`,
     /// `[::1]:PORT` or `localhost:PORT`; a Bonjour row, a saved Mac or any other address never is)
-    /// and the host's first window list carries no `hostVersion`, which Sill.app always sends.
+    /// and the host's first window list carries no `hostVersion`, which Palmdesk.app always sends.
     /// (UserDefaults drops `[::1]:PORT`, a launch argument that starts like a property list but is
     /// not one; StreamClient.init puts it back from the command line.)
     static func refusal(endpoint: NWEndpoint?, hostVersion: String?) -> String? {
         guard let endpoint, isLoopback(endpoint) else {
             return "the session was not dialled to a loopback address (-SillConnect 127.0.0.1:PORT)"
         }
-        if let hostVersion { return "the host says it is Sill \(hostVersion), which posts input to this Mac" }
+        if let hostVersion { return "the host reports version \(hostVersion), which posts input to this Mac" }
         return nil
     }
 
@@ -1240,7 +1240,7 @@ enum InputScript {
 /// with tiles on, the tile's fresh keyframe first). The console says "settings script: …" at each.
 /// It runs in the normal app too, under InputScript's
 /// guard: only a session dialled to a loopback address (a remote dial's winner through a relay
-/// counts) whose host's first window list has no version, so never Sill.app's settings.
+/// counts) whose host's first window list has no version, so never Palmdesk.app's settings.
 enum SettingsScript {
     private static var started = false
 
@@ -1494,7 +1494,7 @@ struct ConnectScreen: View {
             // The style changed in another Sill window while this one streamed: its pictures follow it.
             client.syncPreviews(to: ConnectionList.storedStyle(styleRaw))
             #if DEBUG
-            print("connect: \(style.rawValue) (Sill.connectionStyle \(styleRaw ?? "unset"))")
+            print("connect: \(style.rawValue) (Palmdesk.connectionStyle \(styleRaw ?? "unset"))")
             scheduleStyleToggles()
             // `-SillAXDump <s>`: the connect screen's accessibility elements too, s seconds after it shows,
             // and `-SillAXAction '<label>|<action>'` half a second later.
@@ -1541,7 +1541,7 @@ struct ConnectScreen: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { [self] in
                 let from = style
                 toggleStyle()
-                print("connect: \(from.rawValue) → \(from.toggled.rawValue) at \(at) s, as the switch beside the title does (Sill.connectionStyle \(UserDefaults.standard.string(forKey: ConnectionList.styleKey) ?? "unset"))")
+                print("connect: \(from.rawValue) → \(from.toggled.rawValue) at \(at) s, as the switch beside the title does (Palmdesk.connectionStyle \(UserDefaults.standard.string(forKey: ConnectionList.styleKey) ?? "unset"))")
             }
         }
     }
@@ -1641,10 +1641,10 @@ struct ConnectScreen: View {
 
         // A Mac that no longer serves this version said so (GoodbyePolicy's "update", its words the
         // status line above): where to get the new one, while the status line still says why. Not
-        // before Sill's App Store address is known (SillLinks): the words say what to do anyway.
+        // before Palmdesk's App Store address is known (SillLinks): the words say what to do anyway.
         if let notice = client.notice, notice.storeLink, notice.text == client.status, let url = SillLinks.appStore {
             Link(destination: url) {
-                Text("Update Sill in the App Store")
+                Text("Get Palmdesk updates")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Palette.accent)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1689,7 +1689,7 @@ struct ConnectScreen: View {
         }
 
         if client.showsNearbyHint {
-            Text("Your Mac has to be on the same Wi\u{2011}Fi network as this \(device), or have Direct Wireless Connection turned on in Sill. Away from home, add it once with a code from your Mac.")
+            Text("Your Mac has to be on the same Wi\u{2011}Fi network as this \(device), or have Direct Wireless Connection turned on in Palmdesk or Sill. Away from home, add it once with a code from your Mac.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1946,14 +1946,14 @@ struct ConnectScreen: View {
                         needsMac
                         VStack(alignment: .leading, spacing: 2 * Self.linkReach) {
                             downloadLink
-                            atLineEnd(supportAndPrivacy, version)
+                            atLineEnd(supportLink, version)
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         needsMac
                         VStack(alignment: .leading, spacing: 2 * Self.linkReach) {
                             atLineEnd(downloadLink, version)
-                            supportAndPrivacy
+                            supportLink
                         }
                     }
                     // A line of its own under the two lines of links.
@@ -2011,7 +2011,7 @@ struct ConnectScreen: View {
     }
 
     private var needsMac: some View {
-        Text("Needs the free Sill app on your Mac.")
+        Text("Works with Palmdesk or Sill on your Mac.")
             .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -2030,28 +2030,23 @@ struct ConnectScreen: View {
         HStack(spacing: 0) {
             downloadLink
             linkSeparator
-            supportAndPrivacy
+            supportLink
         }
     }
 
     private var linksOnTwoLines: some View {
         VStack(alignment: .leading, spacing: 2 * Self.linkReach) {
             downloadLink
-            supportAndPrivacy
+            supportLink
         }
     }
 
     private var downloadLink: some View {
-        footerLink("Get it at \(SillLinks.siteName)", to: SillLinks.download)
+        footerLink("Download Palmdesk", to: SillLinks.download)
     }
 
-    /// Support, then the privacy policy, on one line.
-    private var supportAndPrivacy: some View {
-        HStack(spacing: 0) {
-            footerLink("Support", to: SillLinks.support)
-            linkSeparator
-            footerLink("Privacy Policy", to: SillLinks.privacy)
-        }
+    private var supportLink: some View {
+        footerLink("Support", to: SillLinks.support)
     }
 
     /// The dot between two links on a line. VoiceOver skips it.

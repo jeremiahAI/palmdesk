@@ -1,24 +1,24 @@
 import Foundation
 import Security
 
-/// Whether this process is Sill.app itself or the bare SillMenuBar binary that `swift build` makes,
+/// Whether this process is Palmdesk.app itself or the bare SillMenuBar binary that `swift build` makes,
 /// which alone honours the TEST ONLY hooks that bear on who gets in or on what pairing needs (the
 /// test directory's trust list, `-requirePairing`, the `-Sill…After` hooks, the doors' `SILL_TEST_*`
-/// variables: docs/home-pairing-plan.md §4.3). Sill.app runs with Sill's Screen Recording and
+/// variables: docs/home-pairing-plan.md §4.3). Palmdesk.app runs with Palmdesk's Screen Recording and
 /// Accessibility grants, and any process of this user can start it, or a copy of it, with an
 /// environment and arguments of its own.
 ///
-/// Until 2026-10-29 Sill.app was "a main bundle whose folder ends in .app" (the security scan of
-/// 2026-10-18, finding 1). A copy renamed Sill.bin read as the bare binary, and so did Sill.app's own
+/// Until 2026-10-29 Palmdesk.app was "a main bundle whose folder ends in .app" (the security scan of
+/// 2026-10-18, finding 1). A copy renamed Palmdesk.bin read as the bare binary, and so did Palmdesk.app's own
 /// executable started through a symlink or a hard link (Foundation then finds no bundle around it),
 /// while each would keep the grants (the scan's premise, not tried here): macOS keys them to the code's
 /// bundle ID and designated requirement, never to its path. So it is decided by what the code is. `AppModel.bundled` is `isSillApp` of
 /// the facts read at launch (`Facts.current`). Pure but for that reader, which
 /// Tests/checks/test-host runs on its own code, signed and copied in each way the rule names.
 enum AppIdentity {
-    /// Sill.app's bundle identifier (Packaging/Info.plist), which codesign also makes its signing
+    /// Palmdesk.app's bundle identifier (Packaging/Info.plist), which codesign also makes its signing
     /// identifier (Scripts/make-app.sh), and so the first clause of its designated requirement.
-    static let sill = "me.saffer.sill.mac"
+    static let sill = "dev.palmdesk.mac"
 
     /// How the running code is signed.
     enum Signature: Equatable, Sendable {
@@ -35,7 +35,7 @@ enum AppIdentity {
     /// What the process knows about itself at launch.
     struct Facts: Equatable, Sendable {
         /// The running code's signing identifier, as the kernel holds it (SecTaskCopySigningIdentifier;
-        /// the signature on disk only if that has none): `me.saffer.sill.mac` for Sill.app, the
+        /// the signature on disk only if that has none): `dev.palmdesk.mac` for Palmdesk.app, the
         /// linker's name for the file (`SillMenuBar`) for the bare binary, nil for unsigned code.
         var signingIdentifier: String?
         var signature: Signature
@@ -47,10 +47,10 @@ enum AppIdentity {
         var bundlePath: String
     }
 
-    /// Sill.app's own code, wherever and however it runs (true), or the bare binary as `swift build`
-    /// makes it (false). Any one of these makes it Sill.app:
-    /// - Signed as Sill (`me.saffer.sill.mac`, in any case). A TCC grant to Sill is kept with Sill's
-    ///   designated requirement, which begins `identifier "me.saffer.sill.mac"`, so every copy of the
+    /// Palmdesk.app's own code, wherever and however it runs (true), or the bare binary as `swift build`
+    /// makes it (false). Any one of these makes it Palmdesk.app:
+    /// - Signed as Palmdesk (`dev.palmdesk.mac`, in any case). A TCC grant to Palmdesk is kept with Palmdesk's
+    ///   designated requirement, which begins `identifier "dev.palmdesk.mac"`, so every copy of the
     ///   code that can hold Sill's grants carries it: renamed, moved, flat, linked. The kernel's copy
     ///   of it, which no folder, file name or later change on disk alters; signing the code again
     ///   under another identifier gives the grants up.
@@ -70,8 +70,8 @@ enum AppIdentity {
         return (f.bundlePath as NSString).pathExtension.lowercased() == "app"
     }
 
-    /// One line for the log when Sill.app's code runs from a folder that is not a `.app` (a renamed
-    /// copy, a link to its executable): what made it Sill.app. Nil otherwise: Sill.app where it
+    /// One line for the log when Palmdesk.app's code runs from a folder that is not a `.app` (a renamed
+    /// copy, a link to its executable): what made it Palmdesk.app. Nil otherwise: Palmdesk.app where it
     /// belongs, and the bare binary, print nothing new.
     static func note(_ f: Facts) -> String? {
         guard isSillApp(f), (f.bundlePath as NSString).pathExtension.lowercased() != "app" else { return nil }
@@ -85,7 +85,7 @@ enum AppIdentity {
         } else {
             why = "its bundle says \(f.bundleIdentifier ?? sill)"
         }
-        return "Running from \(f.bundlePath), which is not a .app, as Sill.app itself (\(why)): it takes no test hook."
+        return "Running from \(f.bundlePath), which is not a .app, as Palmdesk.app itself (\(why)): it takes no test hook."
     }
 }
 

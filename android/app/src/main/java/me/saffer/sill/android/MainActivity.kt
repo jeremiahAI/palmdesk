@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
         if (!BuildConfig.DEBUG) return
         // DEBUG only: drive pairing and connecting from adb (the iOS harness's -SillPairURL and -SillConnect).
         if (intent.getBooleanExtra("forget", false)) client.savedMacs.forEach { client.forget(it) }
-        intent.getStringExtra("pairUrl")?.let { Log.i("Sill", "debug: pairing by link"); client.pairWithLink(it, intent.getStringExtra("pairAddress")) }
+        intent.getStringExtra("pairUrl")?.let { Log.i("Palmdesk", "debug: pairing by link"); client.pairWithLink(it, intent.getStringExtra("pairAddress")) }
         val code = intent.getStringExtra("pairCode")
         val address = intent.getStringExtra("pairAddress")
         if (code != null && address != null && intent.getStringExtra("pairUrl") == null) client.pairWithCode(address, code)
@@ -144,7 +144,7 @@ fun SillApp(client: SillClient, pendingLink: String?, onLinkAnswered: () -> Unit
         val name = (PairLink.parse(pendingLink) as? PairLink.Companion.Result.Ok)?.link?.name
         AlertDialog(
             onDismissRequest = onLinkAnswered,
-            title = { Text(if (name != null) "Pair with $name?" else "Not a Sill pairing link") },
+            title = { Text(if (name != null) "Pair with $name?" else "Not a pairing link from Palmdesk or Sill") },
             text = { Text(if (name != null) "A link asks this device to pair with $name. Pair only if you opened it from your own Mac." else "The link couldn’t be read.") },
             confirmButton = {
                 if (name != null) TextButton(onClick = { onLinkAnswered(); client.pairWithLink(pendingLink) }) { Text("Pair") }

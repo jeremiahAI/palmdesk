@@ -990,7 +990,7 @@ typealias F = StreamZoom.FollowPointer
 
 do {
     check("Follow the Pointer: off unless turned on", F.defaultOn == false && F.on(stored: nil) == false)
-    check("Follow the Pointer: stored under Sill.followPointer (-Sill.followPointer 1)", F.key == "Sill.followPointer")
+    check("Follow the Pointer: stored under Palmdesk.followPointer (-Palmdesk.followPointer 1)", F.key == "Palmdesk.followPointer")
     check("the panel's switch: its Bool as it is", F.on(stored: true) && !F.on(stored: false))
     check("a number UserDefaults holds: 1 on, 0 off",
           F.on(stored: NSNumber(value: true)) && F.on(stored: NSNumber(value: 1)) && !F.on(stored: NSNumber(value: 0)))

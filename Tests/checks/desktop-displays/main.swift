@@ -53,10 +53,10 @@ let listed = [builtIn, right, sills, left]
 // MARK: The stops
 
 let c = D.candidates(listed, main: 1)
-eq(c.map(\.id), [1, 4, 2], "three displays: the main one first, then wrapping to the leftmost; never Sill's own")
+eq(c.map(\.id), [1, 4, 2], "three displays: the main one first, then wrapping to the leftmost; never Palmdesk's own")
 eq(D.candidates(listed, main: nil).map(\.id), [4, 2, 1], "the main display not known: the arrangement as it is, left to right")
 eq(D.candidates(listed, main: 99).map(\.id), [4, 2, 1], "the main display not listed: the arrangement as it is")
-eq(D.candidates([sills], main: 1).map(\.id), [], "Sill's own virtual display alone: no stop")
+eq(D.candidates([sills], main: 1).map(\.id), [], "Palmdesk's own virtual display alone: no stop")
 eq(D.candidates([], main: 1).map(\.id), [], "no display: no stop")
 eq(D.candidates([display(7, "A", x: 0, y: 0), display(8, "B", x: 0, y: -1080)], main: 7).map(\.id), [7, 8],
    "two displays stacked, the main one below: the main one, then the one above")
@@ -90,7 +90,7 @@ eq(D.candidates([display(1, "MBP", x: 0), display(9, "STANDIN", x: 1512, w: 1920
 eq(D.candidates([display(9, "STANDIN", x: 0, w: 1920, h: 1080, role: .standIn)], main: 9).map(\.id), [],
    "macOS's stand-in alone: no stop (the Desktop falls back to it, as before)")
 eq(D.candidates([display(1, "MBP", x: 0), display(54, "SILL-VD", x: -4000, role: .stage), display(55, "SILL-VD2", x: 5000, role: .stage)], main: 1).map(\.id), [1],
-   "Sill's own displays, left and right: never stops")
+   "Palmdesk's own displays, left and right: never stops")
 
 // Noah's test of PR #355 (2026-11-12, 04:30), lid closed: the Lenovo (main) at 0,0 and the Dell to its left. Sill's stage
 // display (81, to the right) was removed as the Desktop came back, and a step a second later, from the look before, said
@@ -118,20 +118,20 @@ eq(D.role(vendor: 0xFFFF_FFFF, product: 0xFFFF_FFFF, madeByStage: false), .scree
 eq(D.noMonitor, 0xFFFF_FFFF, "what CoreGraphics reads of a display that has gone")
 eq(D.role(vendor: 0x10AC, product: 0xA0C4, madeByStage: true), .screen, "a monitor given an ID the stage once had (IDs change across a sleep): a screen")
 eq(D.role(vendor: 0x5111, product: 0x0001, madeByStage: true), .stage, "the stage's display while it is up")
-eq(D.role(vendor: 0x5111, product: 0x0001, madeByStage: false), .stage, "the stage's identity, another Sill's stage on this Mac: the stage's")
-eq(D.role(vendor: 0x5111, product: 0x0002, madeByStage: false), .sillDesktop, "Sill's Desktop display (#200's, the Virtual Desktop's): its own role")
-eq(D.role(vendor: 0x5111, product: 0x0003, madeByStage: false), .screen, "another display with Sill's vendor is not the stage")
+eq(D.role(vendor: 0x5111, product: 0x0001, madeByStage: false), .stage, "the stage's identity, another Palmdesk's stage on this Mac: the stage's")
+eq(D.role(vendor: 0x5111, product: 0x0002, madeByStage: false), .sillDesktop, "Palmdesk's Desktop display (#200's, the Virtual Desktop's): its own role")
+eq(D.role(vendor: 0x5111, product: 0x0003, madeByStage: false), .screen, "another display with Palmdesk's vendor is not the stage")
 eq(D.role(vendor: 0x756e6b6e, product: 0x76697274, madeByStage: false), .standIn, "macOS's stand-in")
 eq(D.role(vendor: 0x756e6b6e, product: 0x0001, madeByStage: false), .screen, "'unkn' alone is no stand-in")
 eq(D.role(vendor: 0x10AC, product: 0xA0C4, madeByStage: false), .screen, "a Dell: a screen")
 eq(D.role(vendor: 0, product: 0, madeByStage: false), .screen, "a display that reads vendor 0 and the stage did not make: a screen (online decides)")
-eq(D.sillVendor, 0x5111, "Sill's vendor, the stage's since 2026-09-22 (VirtualStage.vendorID)")
+eq(D.sillVendor, 0x5111, "Palmdesk's vendor, the stage's since 2026-09-22 (VirtualStage.vendorID)")
 eq(D.stageProduct, 0x0001, "the stage's product (VirtualStage.productID)")
 eq(D.desktopProduct, 0x0002, "the Desktop's product (docs/virtual-desktop-plan.md §7)")
 // Phase 1: Sill's Desktop display is no stop. PHASE 2 makes it the Virtual Desktop's last stop (candidates' marked line),
 // and this case changes with it.
 eq(D.candidates([lenovo, dell, display(0x60, "SILL-DESKTOP", x: 2560, w: 1920, h: 1080, role: .sillDesktop)], main: 0x41).map(\.id),
-   [0x41, 0x40], "phase 1: Sill's Desktop display is no stop")
+   [0x41, 0x40], "phase 1: Palmdesk's Desktop display is no stop")
 // The same arrangement in any order macOS lists it, and ties by ID.
 eq(D.candidates([display(3, "C", x: 0, y: 0), display(2, "B", x: 0, y: 0)], main: nil).map(\.id), [2, 3],
    "two displays at one origin (a mirror macOS did not say): by ID, so the order never flips")
@@ -167,7 +167,7 @@ check(failures == 0, "every arrangement of one to six displays, in a row and a g
 eq(D.resolve(chosen: nil, among: c)?.id, 1, "nothing chosen: the main display (#345: never macOS's first, Virtual Display on or off)")
 eq(D.resolve(chosen: "BENQ-R", among: c)?.id, 2, "a stop chosen and connected: that one")
 eq(D.resolve(chosen: "GONE", among: c)?.id, 1, "a stop chosen and unplugged: the main display")
-eq(D.resolve(chosen: "SILL-VD", among: c)?.id, 1, "Sill's own display chosen somehow: never; the main display")
+eq(D.resolve(chosen: "SILL-VD", among: c)?.id, 1, "Palmdesk's own display chosen somehow: never; the main display")
 eq(D.resolve(chosen: "BENQ-R", among: c, mainOnly: true)?.id, 1, "locked, or another user on the screen: the main display, whatever was chosen")
 eq(D.resolve(chosen: nil, among: c, mainOnly: true)?.id, 1, "locked with nothing chosen: the main display")
 let afterSleep = D.candidates([display(53, "BUILTIN", x: 0), display(52, "BENQ-R", x: 0, y: -2160, w: 3840, h: 2160)], main: 53)
@@ -196,7 +196,7 @@ eq(D.next(after: 99, in: c)?.id, 1, "next after a display no longer listed: the 
 eq(D.next(after: nil, in: c)?.id, 1, "next after none: the main display")
 eq(D.next(after: 1, in: [builtIn])?.id, nil, "one stop: no next")
 eq(D.next(after: nil, in: [])?.id, nil, "no stop: no next")
-eq(D.next(after: 54, in: c)?.id, 1, "next after Sill's own display (no stop): the main display")
+eq(D.next(after: 54, in: c)?.id, 1, "next after Palmdesk's own display (no stop): the main display")
 let deskStops = D.candidates(desk, main: 1)
 eq([1, 6, 5].map { D.next(after: $0, in: deskStops)!.id }, [6, 5, 1], "Noah's desk: the MacBook, the right one, the left one, the MacBook")
 
@@ -212,7 +212,7 @@ eq(D.afterStep(stepped: "BENQ-R", previous: nil, streamed: false), nil, "it does
 eq(D.number(of: 1, in: c), 1, "the main display is Desktop 1")
 eq(D.number(of: 4, in: c), 2, "the left monitor is Desktop 2")
 eq(D.number(of: 2, in: c), 3, "the right monitor is Desktop 3")
-eq(D.number(of: 54, in: c), nil, "Sill's own display has no number")
+eq(D.number(of: 54, in: c), nil, "Palmdesk's own display has no number")
 eq(D.number(of: nil, in: c), nil, "none has no number")
 
 // MARK: Where input lands
@@ -225,7 +225,7 @@ eq(D.landing(streaming: 4, among: moved), CGRect(x: 3840, y: 0, width: 3840, hei
    "the same display moved in System Settings › Displays: where the newest look has it")
 eq(D.landing(streaming: 99, among: c), nil, "the streamed display gone: none (the catalog's display then)")
 eq(D.landing(streaming: nil, among: c), nil, "no Desktop capture yet: none (the catalog's display then)")
-eq(D.landing(streaming: 54, among: c), nil, "Sill's own display is no stop: none")
+eq(D.landing(streaming: 54, among: c), nil, "Palmdesk's own display is no stop: none")
 
 // MARK: The rate on a stop
 
@@ -288,8 +288,8 @@ check(!D.tapSendsNext(desktopStreams: true, displays: 0, current: nil), "no stop
 
 // MARK: The Virtual Desktop's stop (phase 2b of docs/virtual-desktop-plan.md as revised 2026-11-18, §3)
 
-let vd = display(66, "SILL-DESKTOP-UUID", x: 1512, y: 0, w: 1218, h: 800, role: .sillDesktop, hz: 60, name: "Sill Desktop")
-eq(D.candidates(listed + [vd], main: 1).map(\.id), [1, 4, 2], "its switch off: Sill's Desktop display no stop, as before")
+let vd = display(66, "SILL-DESKTOP-UUID", x: 1512, y: 0, w: 1218, h: 800, role: .sillDesktop, hz: 60, name: "Palmdesk Desktop")
+eq(D.candidates(listed + [vd], main: 1).map(\.id), [1, 4, 2], "its switch off: Palmdesk's Desktop display no stop, as before")
 let withVD = D.candidates(listed, main: 1, virtualDesktop: true)
 eq(withVD.map(\.id), [1, 4, 2, 0], "its switch on, none made yet: the last stop, with no display (ID 0)")
 check(withVD.last.map { $0.role == .sillDesktop && $0.uuid == D.virtualDesktopChoice && $0.name == "Virtual Desktop" && $0.frame == .zero } == true,
@@ -305,7 +305,7 @@ var stageToo = vd
 stageToo.role = .stage
 eq(D.candidates(listed + [stageToo], main: 1, virtualDesktop: true).map(\.id), [1, 4, 2, 0], "the stage's display is never taken for it")
 eq(D.candidates([sills], main: 1, virtualDesktop: true).map(\.id), [0], "no screen: the Virtual Desktop alone, one stop")
-eq(D.candidates([vd], main: 66, virtualDesktop: true).map(\.id), [66], "no screen and Sill's display made: it alone, one stop")
+eq(D.candidates([vd], main: 66, virtualDesktop: true).map(\.id), [66], "no screen and Palmdesk's display made: it alone, one stop")
 eq(D.resolve(chosen: D.virtualDesktopChoice, among: withVD)?.id, 0, "chosen: the Virtual Desktop's stop, before its display exists")
 eq(D.resolve(chosen: D.virtualDesktopChoice, among: madeVD)?.id, 66, "chosen: its display, once made")
 eq(D.resolve(chosen: D.virtualDesktopChoice, among: madeVD, mainOnly: true)?.id, 1, "locked or off console: the main display")

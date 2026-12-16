@@ -35,9 +35,10 @@ final class Rig {
     let input = InputBox()
     /// The device's picks the hub passed on (onPick).
     let picks = PickBox()
-    /// How many transfers run, at each change (onRunning: Sill.app's App Nap hold).
+    /// How many transfers run, at each change (onRunning: Palmdesk.app's App Nap hold).
     let running = PickBox()
-    init(_ name: String, free: UInt64? = nil) {
+    // FileStore checks volume capacity separately. Keep transfer cases independent of the host disk.
+    init(_ name: String, free: UInt64 = 1_000_000_000) {
         folder = scratch.appendingPathComponent(name, isDirectory: true)
         let box = SentBox(), parts = self.parts, input = self.input, picks = self.picks
         hub = FileHub(gate: gate, folder: folder, testFree: free, send: { t, c in box.add(t, c) },
@@ -63,7 +64,7 @@ final class Rig {
     func context(share: Bool = true, gives: Bool = false, takers: Set<NWConnection> = [], away: Bool = false,
                  peers: [NWConnection: (String, Bool)]) {
         var c = FileHub.Context()
-        c.share = share; c.gives = gives; c.folder = folder; c.place = "Downloads › Sill"
+        c.share = share; c.gives = gives; c.folder = folder; c.place = "Downloads › Palmdesk"
         for (conn, (name, paired)) in peers {
             c.peers[ObjectIdentifier(conn)] = FileHub.Peer(name: name, paired: paired, takesFiles: takers.contains(conn), away: away)
         }
@@ -135,13 +136,13 @@ do {
     check(rig.sent.first.map { $0.knownOp == .answer && $0.accept == true && $0.transfer == 7 } == true, "the offer accepted at once")
     let acks = rig.sent.filter { $0.knownOp == .ack }
     check(acks.count == 6 && acks.last.map { $0.file == 3 && $0.offset == 3 } == true, "an ack for each part, the last at the last byte: \(acks.count)")
-    check(last.map { $0.knownOp == .done && $0.kept == ["File..-report-final.pdf", "empty", "File.hidden"] && $0.place == "Downloads › Sill" } == true,
+    check(last.map { $0.knownOp == .done && $0.kept == ["File..-report-final.pdf", "empty", "File.hidden"] && $0.place == "Downloads › Palmdesk" } == true,
           "done, with the names as kept and the place: \(String(describing: last))")
     check(listing(rig.folder) == ["File..-report-final.pdf", "File.hidden", "empty"], "three files kept: \(listing(rig.folder))")
     check((try? Data(contentsOf: rig.folder.appendingPathComponent("File..-report-final.pdf"))) == big, "byte for byte")
     check(staged(rig.folder).isEmpty, "nothing left in the staging folder")
     let q = (try? rig.folder.appendingPathComponent("empty").resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties
-    check((q?["LSQuarantineAgentName"] as? String) == "Sill", "quarantined with Sill as the agent")
+    check((q?["LSQuarantineAgentName"] as? String) == "Palmdesk", "quarantined with Palmdesk as the agent")
     // The same names again: numbered.
     send(rig, [(1, "empty", Data())], transfer: 8, from: ipad)
     check(rig.last(.done)?.kept == ["empty 2"], "the same name again: empty 2")
@@ -299,7 +300,7 @@ do {
           "each file's end with its SHA-256, in order")
     // The device acknowledges what it wrote, then says done.
     for p in got { rig.offer(.ack(transfer: transfer, file: p.id, offset: p.offset + UInt64(p.bytes.count)), from: ipad) }
-    rig.offer(.done(transfer: transfer, kept: ["Report-final.pdf", "empty.txt", "five.txt"], place: "Files › Sill › From Mac"), from: ipad)
+    rig.offer(.done(transfer: transfer, kept: ["Report-final.pdf", "empty.txt", "five.txt"], place: "Files › Palmdesk › From Mac"), from: ipad)
     check(rig.last(.cancel) == nil, "no cancel")
     check(rig.running.all.last?.1 == 0, "and nothing runs once it is done")
     rig.hub.send([macFiles[2]], to: ipad); rig.flush()

@@ -2,7 +2,7 @@ import Foundation
 import StreamProtocol
 
 /// Who each door admits (docs/home-pairing-plan.md §4.2), in one place for both listeners: the
-/// home door (Bonjour, an ephemeral port; TLS in Sill.app and in SillHost --pairing) and the remote
+/// home door (Bonjour, an ephemeral port; TLS in Palmdesk.app and in SillHost --pairing) and the remote
 /// door (port 7455). The remote door's rules are RemoteServer's, moved here unchanged but one:
 /// pairing there needs a window the remote door takes proofs for, never one a device opened by
 /// asking. The home door's are new. The Door that runs both listeners' admission asks these.
@@ -643,7 +643,7 @@ enum DoorPolicy {
     // MARK: An older Sill, for the menu
 
     /// How many plain tries (a handshake that failed with -9836 at the home door) one source makes
-    /// within `olderSillSpan` before the menu says "An iPhone or iPad Needs Sill Updated". An older
+    /// within `olderSillSpan` before the menu says "An iPhone or iPad Needs Palmdesk Updated". An older
     /// Sill tries again and again (a tap, then its reconnect every 2 to 10 s), while a TLS 1.2 client
     /// (a scanner, an old TLS library), which fails the same way, usually tries once: the menu waits
     /// for the third (the security review, 2026-09-27). The minute's summary counts every one.
@@ -746,11 +746,11 @@ enum DoorPolicy {
     // MARK: Test hooks
 
     /// Which hosts honour the TEST ONLY hooks that bear on who gets in or on what pairing needs
-    /// (§4.3): one that does not advertise and is not Sill.app's own code (`bundled`: the app's
+    /// (§4.3): one that does not advertise and is not Palmdesk.app's own code (`bundled`: the app's
     /// AppIdentity, by the code's signature and bundle, wherever it runs from; the CLI is never
-    /// bundled). Any process of this user can start Sill.app's own executable, or a copy of it,
+    /// bundled). Any process of this user can start Palmdesk.app's own executable, or a copy of it,
     /// with an environment and arguments, and it then runs with Sill's Screen Recording and
-    /// Accessibility grants; Sill.app ignores them.
+    /// Accessibility grants; Palmdesk.app ignores them.
     static func isTestHost(advertises: Bool, bundled: Bool) -> Bool { !advertises && !bundled }
 
     /// TEST ONLY: SILL_TEST_ASK_FROM_THIS_MAC=1, on a test host only, judges an ask from this Mac

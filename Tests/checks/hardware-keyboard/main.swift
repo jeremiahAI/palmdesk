@@ -576,7 +576,7 @@ do {
 do {
     let K = MacKeyCommands.self
     check("MacKeyCommands: the key, and on unless turned off (#404's behaviour on every Mac)",
-          K.key == "Sill.macKeyCommands" && K.defaultOn == true)
+          K.key == "Palmdesk.macKeyCommands" && K.defaultOn == true)
     // What UserDefaults holds: never set, the pane's Bool, a launch argument's string, something else.
     let stored: [(Any?, Bool, String)] = [(nil, true, "never set"), (true, true, "true"), (false, false, "false"),
                                          ("1", true, "\"1\""), ("0", false, "\"0\""), ("YES", true, "\"YES\""),
@@ -609,9 +609,9 @@ do {
     // The words: the Mac's name in the title and the footnote, ⌘Q's exception, the layout it is made for.
     let title = K.Copy.title(mac: "Mac mini"), note = K.Copy.footnote(mac: "Mac mini")
     check("MacKeyCommands.Copy: \"\(title)\"", title == "Send ⌘ Shortcuts to Mac mini")
-    check("MacKeyCommands.Copy.footnote: where the shortcuts go, ⌘Q stays Sill's, the US layout and the way out",
+    check("MacKeyCommands.Copy.footnote: where the shortcuts go, ⌘Q stays Palmdesk's, the US layout and the way out",
           note.hasPrefix("⌘W, ⌘C, ⌘V and the other ⌘ shortcuts you type go to Mac mini")
-            && note.contains("⌘Q still quits Sill.") && note.contains("US keyboard layout") && note.hasSuffix("so turn this off."))
+            && note.contains("⌘Q still quits Palmdesk.") && note.contains("US keyboard layout") && note.hasSuffix("so turn this off."))
 }
 
 print(fails == 0 ? "ok: \(passes) checks" : "FAILED: \(fails) of \(passes + fails) checks")

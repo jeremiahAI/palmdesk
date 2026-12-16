@@ -125,10 +125,10 @@ pub fn default_directory() -> Result<PathBuf> {
     #[cfg(windows)]
     {
         let local = known_directory(false)?;
-        let directory = local.join("SillWindows/viewer");
+        let directory = local.join("PalmdeskWindows/viewer");
         let legacy = vec![
-            known_directory(true)?.join("SillViewer"),
-            local.join("SillViewer"),
+            known_directory(true)?.join("PalmdeskViewer"),
+            local.join("PalmdeskViewer"),
         ];
         migrate(&directory, &legacy)?;
         Ok(directory)
@@ -137,7 +137,7 @@ pub fn default_directory() -> Result<PathBuf> {
     {
         Ok(
             PathBuf::from(std::env::var_os("HOME").ok_or_else(|| anyhow::anyhow!("HOME missing"))?)
-                .join("Library/Application Support/SillViewer"),
+                .join("Library/Application Support/PalmdeskViewer"),
         )
     }
 }
@@ -155,7 +155,7 @@ pub fn computer_name() -> String {
         });
     let name = sill_core::pairing::safe_text(&name, 64);
     if name.is_empty() {
-        "Sill Viewer".into()
+        "Palmdesk Viewer".into()
     } else {
         name
     }
@@ -241,7 +241,7 @@ pub fn host_fingerprint(directory: &Path) -> Result<String> {
 }
 pub fn local_host_fingerprint() -> Option<String> {
     let local = std::env::var_os("LOCALAPPDATA")?;
-    host_fingerprint(&PathBuf::from(local).join("SillWindows")).ok()
+    host_fingerprint(&PathBuf::from(local).join("PalmdeskWindows")).ok()
 }
 #[cfg(test)]
 mod migration_tests {

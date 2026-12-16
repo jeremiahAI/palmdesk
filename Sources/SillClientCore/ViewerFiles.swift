@@ -18,7 +18,7 @@ public enum ViewerFiles {
             ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).appendingPathComponent("Downloads", isDirectory: true)
     }
 
-    /// Staged until whole and checked: Application Support/Sill/Viewer Incoming, never the host's own staging (Sill.app
+    /// Staged until whole and checked: Application Support/Palmdesk/Viewer Incoming, never the host's own staging (Palmdesk.app
     /// is a host too, and DeviceInbox clears its staging folder before each transfer).
     public static var staging: URL {
         if let dir = ProcessInfo.processInfo.environment["SILL_TEST_DOWNLOADS"], !dir.isEmpty {
@@ -26,7 +26,7 @@ public enum ViewerFiles {
         }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).appendingPathComponent("Library/Application Support", isDirectory: true)
-        return support.appendingPathComponent("Sill/Viewer Incoming", isDirectory: true)
+        return support.appendingPathComponent("Palmdesk/Viewer Incoming", isDirectory: true)
     }
 
     /// The word `done` tells the host, which its own Activity shows ("Saved in Downloads on ‹Mac›").

@@ -132,7 +132,7 @@ mod platform {
     /// The mutex, and whether another host of this session already held it.
     pub fn host_mutex() -> anyhow::Result<(HostMutex, bool)> {
         unsafe {
-            let handle = CreateMutexW(None, false, w!("Local\\SillWindows.Host.v1"))?;
+            let handle = CreateMutexW(None, false, w!("Local\\PalmdeskWindows.Host.v1"))?;
             let existed = GetLastError() == ERROR_ALREADY_EXISTS;
             Ok((HostMutex(handle), existed))
         }

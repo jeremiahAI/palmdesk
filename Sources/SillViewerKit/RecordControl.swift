@@ -84,7 +84,7 @@ struct RecordControl: View {
                 }
                 Divider()
                 Button("Show Recordings in Finder", action: showFolder)
-                Text("Saves what \(hostName) shows as a movie in \(ViewerRecordings.place), without Sill’s controls or the pointer. \(hostName) shows that this Mac is recording.")
+                Text("Saves what \(hostName) shows as a movie in \(ViewerRecordings.place), without Palmdesk’s controls or the pointer. \(hostName) shows that this Mac is recording.")
             } label: {
                 Image(systemName: "record.circle")
                     .foregroundStyle(model.row == .start ? ViewerStyle.text : ViewerStyle.muted)

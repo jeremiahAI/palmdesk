@@ -13,7 +13,7 @@ enum AnswerWithin {
     /// The call did not answer in time: what was asked, and how long it was waited for. An NSError of its own domain
     /// (`domain`, code 1), which CaptureRestart reads as a capture service that does not answer.
     struct NoAnswer: Error, CustomNSError, CustomStringConvertible, Equatable {
-        static let domain = "Sill.NoAnswer"
+        static let domain = "Palmdesk.NoAnswer"
         let what: String
         let seconds: TimeInterval
         static var errorDomain: String { domain }

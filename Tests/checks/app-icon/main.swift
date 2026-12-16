@@ -36,7 +36,7 @@ func exists(_ p: String) -> Bool { FileManager.default.fileExists(atPath: path(p
 
 let order: [C] = [.original, .community, .community2, .windowsill, .ipadDesktop, .laptopFold, .glassPhone, .retroBlue,
                   .retroSunshine, .houseplant, .pointAndTouch]
-check("eleven choices in Settings' order: the original, the community's three, then Sill's own by category",
+check("eleven choices in Settings' order: the original, the community's three, then Palmdesk's own by category",
       C.allCases == order)
 check("a new install shows the original (the standard)", C.standard == .original)
 check("the original is the primary icon, AppIcon: no alternate name, so setAlternateIconName(nil) brings it back",
@@ -70,8 +70,8 @@ check("no two icon names differ only in case (one folder each on a Mac's disk, w
 
 // MARK: - The categories
 
-check("five categories in order: Sill, Community, Devices, Retro, Playful", K.allCases == [.sill, .community, .devices, .retro, .playful])
-check("the categories' words", K.allCases.map(\.title) == ["Sill", "Community", "Devices", "Retro", "Playful"])
+check("five categories in order: Palmdesk, Community, Devices, Retro, Playful", K.allCases == [.sill, .community, .devices, .retro, .playful])
+check("the categories' words", K.allCases.map(\.title) == ["Palmdesk", "Community", "Devices", "Retro", "Playful"])
 check("a category's id is its raw value", K.allCases.allSatisfy { K(rawValue: $0.id) == $0 })
 let members: [K: [C]] = [
     .sill: [.original], .community: [.community, .community2, .windowsill], .devices: [.ipadDesktop, .laptopFold, .glassPhone],
@@ -85,14 +85,14 @@ check("every choice in exactly one category, and Settings' order (category by ca
       K.allCases.flatMap(\.choices) == C.allCases && C.allCases.allSatisfy { c in K.allCases.filter { $0.choices.contains(c) } == [c.category] })
 check("the original alone in the first category, first in Settings: the way back is the first icon",
       K.allCases.first?.choices == [C.standard] && C.standard.category == .sill)
-check("Community holds exactly the icons credited to an author, and nothing of Sill's own",
+check("Community holds exactly the icons credited to an author, and nothing of Palmdesk's own",
       Set(K.community.choices) == Set(C.allCases.filter { $0.author != nil }))
 
 // MARK: - The words
 
 let titles: [C: String] = [
     .original: "Original", .community: "Lifted", .community2: "Mac in Hand", .windowsill: "Windowsill",
-    .ipadDesktop: "iPad Desktop", .laptopFold: "Laptop Fold", .glassPhone: "Glass Phone", .retroBlue: "Sill Blue",
+    .ipadDesktop: "iPad Desktop", .laptopFold: "Laptop Fold", .glassPhone: "Glass Phone", .retroBlue: "Palmdesk Blue",
     .retroSunshine: "Sunshine", .houseplant: "Houseplant", .pointAndTouch: "Point and Touch",
 ]
 check("the titles: \(order.map { titles[$0]! }.joined(separator: ", "))", C.allCases.allSatisfy { $0.title == titles[$0] })
@@ -100,7 +100,7 @@ check("no icon is called by a category's word (a Community icon called Community
       Set(C.allCases.map { $0.title.lowercased() }).isDisjoint(with: K.allCases.map { $0.title.lowercased() }))
 check("grub-basket's two designs credited to grub-basket, joannou's to joannou, by login",
       C.community.author == "grub-basket" && C.community2.author == "grub-basket" && C.windowsill.author == "joannou")
-check("Sill's own credited to no one", [C.original, .ipadDesktop, .laptopFold, .glassPhone, .retroBlue, .retroSunshine, .houseplant,
+check("Palmdesk's own credited to no one", [C.original, .ipadDesktop, .laptopFold, .glassPhone, .retroBlue, .retroSunshine, .houseplant,
                                        .pointAndTouch].allSatisfy { $0.author == nil && $0.credit == nil })
 check("the credits under the titles: \"by grub-basket\", \"by joannou\"",
       C.community.credit == "by grub-basket" && C.community2.credit == "by grub-basket" && C.windowsill.credit == "by joannou")
@@ -110,16 +110,16 @@ check("VoiceOver: \"Original icon\", \"Lifted icon, by grub-basket\", \"Windowsi
 check("the group's title: App Icon", C.Copy.title == "App Icon")
 check("the footnote, on an iPad: what it changes and the way back",
       C.Copy.footnote(device: "iPad")
-        == "The icon Sill shows on this iPad’s Home Screen. You can switch back to Original here whenever you’re connected to a Mac.")
+        == "The icon Palmdesk shows on this iPad’s Home Screen. You can switch back to Original here whenever you’re connected to a Mac.")
 check("the footnote, on an iPhone: its own device's word", C.Copy.footnote(device: "iPhone").contains("this iPhone’s Home Screen")
       && !C.Copy.footnote(device: "iPhone").contains("iPad"))
 check("the footnote names the standard's title as the way back", C.Copy.footnote(device: "iPad").contains("switch back to \(C.standard.title) here"))
 check("the footnote says the way back needs a Mac connected (Settings is a session's), and never promises it always",
       C.Copy.footnote(device: "iPad").hasSuffix("whenever you’re connected to a Mac.")
       && !C.Copy.footnote(device: "iPad").lowercased().contains("always"))
-check("a tile's hint: what choosing it does; the one set, that it is Sill's icon now",
-      C.Copy.hint(selected: false) == "Changes Sill’s icon on the Home Screen to this one." && C.Copy.hint(selected: true) == "Sill’s icon now.")
-check("the refusal's words", C.Copy.failed == "Sill’s icon didn’t change. Try again in a moment.")
+check("a tile's hint: what choosing it does; the one set, that it is Palmdesk's icon now",
+      C.Copy.hint(selected: false) == "Changes Palmdesk’s icon on the Home Screen to this one." && C.Copy.hint(selected: true) == "Palmdesk’s icon now.")
+check("the refusal's words", C.Copy.failed == "Palmdesk’s icon didn’t change. Try again in a moment.")
 check("the words use typographic apostrophes, never a straight one",
       ([C.Copy.footnote(device: "iPad"), C.Copy.hint(selected: false), C.Copy.hint(selected: true), C.Copy.failed]
         + C.allCases.flatMap { [$0.title, $0.spoken, $0.credit ?? ""] } + K.allCases.map(\.title)).allSatisfy { !$0.contains("'") })
@@ -244,9 +244,9 @@ let previewSets = ((try? FileManager.default.contentsOfDirectory(atPath: path("i
 check("every icon preview in the asset catalog is a choice's (\(previewSets.count) of \(C.allCases.count))",
       Set(previewSets) == Set(C.allCases.map { $0.previewImageName + ".imageset" }))
 let macInfo = read("Packaging/Info.plist") ?? ""
-check("Sill for Mac's icon is the original (Packaging/Info.plist's CFBundleIconName is AppIcon)",
+check("Palmdesk for Mac's icon is the original (Packaging/Info.plist's CFBundleIconName is AppIcon)",
       macInfo.range(of: "<key>CFBundleIconName</key>\\s*<string>\(C.standard.iconName)</string>", options: .regularExpression) != nil)
-check("Scripts/make-app.sh compiles the original's document for Sill for Mac, and no alternate",
+check("Scripts/make-app.sh compiles the original's document for Palmdesk for Mac, and no alternate",
       (read("Scripts/make-app.sh") ?? "").contains("[ -d Packaging/\(C.standard.iconName).icon ]")
       && C.alternateIconNames.allSatisfy { !(read("Scripts/make-app.sh") ?? "").contains("doc=\"$PWD/Packaging/\($0).icon\"") })
 

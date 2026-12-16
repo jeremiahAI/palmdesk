@@ -338,7 +338,7 @@ mod platform {
         let (set, devices) = devices()?;
         ensure!(
             devices.len() == 1,
-            "Sill needs exactly one Root\\MttVDD device; found {}. Run sill-windows install.",
+            "Palmdesk needs exactly one Root\\MttVDD device; found {}. Run sill-windows install.",
             devices.len()
         );
         unsafe {
@@ -393,7 +393,7 @@ mod platform {
     pub fn config_dir() -> Result<PathBuf> {
         Ok(
             PathBuf::from(std::env::var_os("ProgramFiles").context("ProgramFiles unavailable")?)
-                .join("SillWindows")
+                .join("PalmdeskWindows")
                 .join("vdd"),
         )
     }

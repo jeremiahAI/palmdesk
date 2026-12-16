@@ -1,6 +1,7 @@
 //! Release feed URL policy, GitHub release JSON parsing, schedule timing, and update.json/result.json state.
 use crate::update::manifest::{
     ASSET_NAME, MANIFEST_ASSET_NAME, MAX_ARCHIVE_BYTES, MAX_MANIFEST_BYTES, SemVer,
+    version_from_tag,
 };
 use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -9,7 +10,8 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const RELEASE_FEED_URL: &str =
-    "https://api.github.com/repos/jeremiahAI/sill-windows/releases/latest";
+    "https://api.github.com/repos/jeremiahAI/palmdesk/releases?per_page=30";
+const RELEASES_PATH: &str = "/jeremiahAI/palmdesk/releases/";
 pub const MAX_FEED_BYTES: usize = 1024 * 1024;
 pub const MAX_REDIRECTS: usize = 5;
 
@@ -202,10 +204,21 @@ impl UrlPolicy {
             );
             return Ok(());
         }
-        ensure!(url.is_https(), "update URL must use HTTPS");
+        ensure!(url.is_https() && url.port == 443, "update URL must use HTTPS on port 443");
         match kind {
-            RequestKind::Feed => ensure!(url.host == "api.github.com", "disallowed feed host"),
-            RequestKind::Asset => ensure!(url.host == "github.com", "disallowed asset host"),
+            RequestKind::Feed => ensure!(
+                url.host == "api.github.com" && url.path_and_query == "/repos/jeremiahAI/palmdesk/releases?per_page=30",
+                "disallowed feed URL"
+            ),
+            RequestKind::Asset => ensure!(
+                url.host == "github.com"
+                    && url.path_and_query.strip_prefix(RELEASES_PATH)
+                        .and_then(|path| path.strip_prefix("download/"))
+                        .and_then(|path| path.split_once('/'))
+                        .is_some_and(|(tag, asset)| version_from_tag(tag).is_some()
+                            && matches!(asset, ASSET_NAME | MANIFEST_ASSET_NAME)),
+                "disallowed asset URL"
+            ),
         }
         Ok(())
     }
@@ -220,18 +233,14 @@ impl UrlPolicy {
             );
             return Ok(());
         }
-        ensure!(url.is_https(), "redirect must stay on HTTPS");
+        ensure!(url.is_https() && url.port == 443, "redirect must stay on HTTPS on port 443");
         match kind {
-            RequestKind::Feed => ensure!(
-                matches!(url.host.as_str(), "api.github.com" | "github.com"),
-                "disallowed feed redirect host"
-            ),
+            RequestKind::Feed => self.validate_initial(url, kind)?,
+            RequestKind::Asset if url.host == "github.com" => self.validate_initial(url, kind)?,
             RequestKind::Asset => ensure!(
                 matches!(
                     url.host.as_str(),
-                    "github.com"
-                        | "objects.githubusercontent.com"
-                        | "release-assets.githubusercontent.com"
+                    "objects.githubusercontent.com" | "release-assets.githubusercontent.com"
                 ),
                 "disallowed asset redirect host"
             ),
@@ -249,8 +258,12 @@ impl UrlPolicy {
             return Ok(url);
         }
         ensure!(
-            url.is_https() && url.host == "github.com",
-            "release page URL must be HTTPS on github.com"
+            url.is_https() && url.port == 443 && url.host == "github.com"
+                && url.path_and_query.strip_prefix(RELEASES_PATH)
+                    .and_then(|path| path.strip_prefix("tag/"))
+                    .and_then(version_from_tag)
+                    .is_some(),
+            "release page URL must point to a Palmdesk release"
         );
         Ok(url)
     }
@@ -283,14 +296,14 @@ pub struct FeedRelease {
     pub manifest_size: u64,
 }
 
-pub const CHECK_ERR_NO_RELEASE: &str = "Couldn\u{2019}t check: GitHub has no release of Sill yet.";
+pub const CHECK_ERR_NO_RELEASE: &str = "Couldn\u{2019}t check: GitHub has no release of Palmdesk for Windows yet.";
 pub const CHECK_ERR_RATE_LIMIT: &str =
     "Couldn\u{2019}t check: GitHub is limiting requests from this network. Try again later.";
 pub const CHECK_ERR_NO_CONNECTION: &str = "Couldn\u{2019}t check: no connection.";
 pub const CHECK_ERR_BAD_ANSWER: &str =
     "Couldn\u{2019}t check: the answer is not a published release.";
-pub const STATUS_UP_TO_DATE: &str = "Sill is up to date.";
-pub const STATUS_DEV_BUILD: &str = "This build of Sill doesn't check for updates.";
+pub const STATUS_UP_TO_DATE: &str = "Palmdesk is up to date.";
+pub const STATUS_DEV_BUILD: &str = "This build of Palmdesk doesn't check for updates.";
 
 pub fn check_error_for_status(status: u16) -> String {
     match status {
@@ -301,7 +314,7 @@ pub fn check_error_for_status(status: u16) -> String {
 }
 
 pub fn available_line(label: &str) -> String {
-    format!("Sill {label} is available.")
+    format!("Palmdesk {label} is available.")
 }
 
 /// Names a release by its version, adding the build number when the version matches `running`.
@@ -317,15 +330,30 @@ pub fn parse_release_json(bytes: &[u8], policy: &UrlPolicy) -> Result<FeedReleas
     if bytes.len() > MAX_FEED_BYTES {
         return Err(CHECK_ERR_BAD_ANSWER);
     }
-    let release: GitHubRelease = serde_json::from_slice(bytes).map_err(|_| CHECK_ERR_BAD_ANSWER)?;
+    let release = if policy.test_host.is_some() {
+        serde_json::from_slice(bytes).map_err(|_| CHECK_ERR_BAD_ANSWER)?
+    } else {
+        let releases: Vec<GitHubRelease> =
+            serde_json::from_slice(bytes).map_err(|_| CHECK_ERR_BAD_ANSWER)?;
+        releases
+            .into_iter()
+            .filter(|release| !release.draft && !release.prerelease)
+            .filter_map(|release| {
+                let version = SemVer::parse(release.tag_name.strip_prefix("windows-v")?)?;
+                Some((version, release))
+            })
+            .max_by_key(|(version, _)| *version)
+            .map(|(_, release)| release)
+            .ok_or(CHECK_ERR_NO_RELEASE)?
+    };
+    parse_release(release, policy)
+}
+
+fn parse_release(release: GitHubRelease, policy: &UrlPolicy) -> Result<FeedRelease, &'static str> {
     if release.draft || release.prerelease {
         return Err(CHECK_ERR_BAD_ANSWER);
     }
-    let version = release
-        .tag_name
-        .strip_prefix('v')
-        .and_then(SemVer::parse)
-        .ok_or(CHECK_ERR_BAD_ANSWER)?;
+    let version = version_from_tag(&release.tag_name).ok_or(CHECK_ERR_BAD_ANSWER)?;
     policy
         .validate_release_page(&release.html_url)
         .map_err(|_| CHECK_ERR_BAD_ANSWER)?;
@@ -370,7 +398,7 @@ pub fn parse_release_json(bytes: &[u8], policy: &UrlPolicy) -> Result<FeedReleas
     })
 }
 
-/// Persisted updater state in `%LOCALAPPDATA%\SillWindows\update.json`.
+/// Persisted updater state in `%LOCALAPPDATA%\PalmdeskWindows\update.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SavedState {
@@ -429,7 +457,7 @@ pub fn initial_wait(now: u64, saved: &SavedState) -> Duration {
     }
 }
 
-/// Written by `update-apply` to `%ProgramFiles%\SillWindows\update\result.json`.
+/// Written by `update-apply` to `%ProgramFiles%\PalmdeskWindows\update\result.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplyResult {
     pub from: String,
@@ -466,9 +494,9 @@ impl ApplyResult {
                 (Self::version_part(&self.to), Self::version_part(&self.from))
             };
         match self.outcome.as_str() {
-            "installed" => (format!("Sill {to_ver} was installed successfully."), true),
+            "installed" => (format!("Palmdesk {to_ver} was installed successfully."), true),
             "rolled_back" => (
-                format!("Sill {to_ver} didn\u{2019}t start, so {from_ver} is back."),
+                format!("Palmdesk {to_ver} didn\u{2019}t start, so {from_ver} is back."),
                 false,
             ),
             _ => {
@@ -478,7 +506,7 @@ impl ApplyResult {
                     self.why.as_str()
                 };
                 (
-                    format!("Couldn\u{2019}t update: {why}. Sill {from_ver} is unchanged."),
+                    format!("Couldn\u{2019}t update: {why}. Palmdesk {from_ver} is unchanged."),
                     false,
                 )
             }
@@ -528,20 +556,19 @@ mod tests {
         p.validate_initial(&feed, RequestKind::Feed).unwrap();
 
         let good_asset =
-            ParsedUrl::parse("https://github.com/jeremiahAI/sill-windows/releases/download/v0.2.0/Sill-Windows.zip")
+            ParsedUrl::parse("https://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip")
                 .unwrap();
         p.validate_initial(&good_asset, RequestKind::Asset).unwrap();
 
         let http_asset =
-            ParsedUrl::parse("http://github.com/jeremiahAI/sill-windows/releases/download/v0.2.0/Sill-Windows.zip")
+            ParsedUrl::parse("http://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip")
                 .unwrap();
         assert!(p.validate_initial(&http_asset, RequestKind::Asset).is_err());
 
-        let evil_asset = ParsedUrl::parse("https://evil.example/Sill-Windows.zip").unwrap();
+        let evil_asset = ParsedUrl::parse("https://evil.example/Palmdesk-Windows.zip").unwrap();
         assert!(p.validate_initial(&evil_asset, RequestKind::Asset).is_err());
 
         for host in [
-            "github.com",
             "objects.githubusercontent.com",
             "release-assets.githubusercontent.com",
         ] {
@@ -550,7 +577,12 @@ mod tests {
             let http_u = ParsedUrl::parse(&format!("http://{host}/a/b")).unwrap();
             assert!(p.validate_redirect(&http_u, RequestKind::Asset).is_err());
         }
-        let bad_redir = ParsedUrl::parse("https://cdn.example.com/Sill-Windows.zip").unwrap();
+        let upstream = ParsedUrl::parse(
+            "https://github.com/Saffsanity/sill/releases/download/v0.2.0/Palmdesk-Windows.zip",
+        ).unwrap();
+        assert!(p.validate_initial(&upstream, RequestKind::Asset).is_err());
+        assert!(p.validate_redirect(&upstream, RequestKind::Asset).is_err());
+        let bad_redir = ParsedUrl::parse("https://cdn.example.com/Palmdesk-Windows.zip").unwrap();
         assert!(p.validate_redirect(&bad_redir, RequestKind::Asset).is_err());
     }
 
@@ -586,25 +618,25 @@ mod tests {
     #[test]
     fn parses_github_release_json_and_rejects_draft_prerelease_or_bad_assets() {
         let p = UrlPolicy::from_test_feed(None);
-        let good = r#"{
-            "tag_name": "v0.2.0",
+        let good = r#"[{
+            "tag_name": "windows-v0.2.0",
             "draft": false,
             "prerelease": false,
-            "html_url": "https://github.com/jeremiahAI/sill-windows/releases/tag/v0.2.0",
+            "html_url": "https://github.com/jeremiahAI/palmdesk/releases/tag/windows-v0.2.0",
             "assets": [
-                {"name": "Sill-Windows.zip", "browser_download_url": "https://github.com/jeremiahAI/sill-windows/releases/download/v0.2.0/Sill-Windows.zip", "size": 5000},
-                {"name": "Sill-Windows.zip.manifest", "browser_download_url": "https://github.com/jeremiahAI/sill-windows/releases/download/v0.2.0/Sill-Windows.zip.manifest", "size": 600}
+                {"name": "Palmdesk-Windows.zip", "browser_download_url": "https://github.com/jeremiahAI/palmdesk/releases/download/windows-v0.2.0/Palmdesk-Windows.zip", "size": 5000},
+                {"name": "Palmdesk-Windows.zip.manifest", "browser_download_url": "https://github.com/jeremiahAI/palmdesk/releases/download/windows-v0.2.0/Palmdesk-Windows.zip.manifest", "size": 600}
             ]
-        }"#;
+        }]"#;
         let rel = parse_release_json(good.as_bytes(), &p).unwrap();
-        assert_eq!(rel.tag, "v0.2.0");
+        assert_eq!(rel.tag, "windows-v0.2.0");
         assert_eq!(rel.version, SemVer { major: 0, minor: 2, patch: 0 });
         assert_eq!(rel.zip_size, 5000);
 
         // Draft refused
         assert_eq!(
             parse_release_json(good.replace("\"draft\": false", "\"draft\": true").as_bytes(), &p),
-            Err(CHECK_ERR_BAD_ANSWER)
+            Err(CHECK_ERR_NO_RELEASE)
         );
         // Prerelease refused
         assert_eq!(
@@ -613,12 +645,12 @@ mod tests {
                     .as_bytes(),
                 &p
             ),
-            Err(CHECK_ERR_BAD_ANSWER)
+            Err(CHECK_ERR_NO_RELEASE)
         );
         // Missing manifest asset refused
         assert_eq!(
             parse_release_json(
-                good.replace("Sill-Windows.zip.manifest", "other.txt")
+                good.replace("Palmdesk-Windows.zip.manifest", "other.txt")
                     .as_bytes(),
                 &p
             ),
@@ -664,7 +696,7 @@ mod tests {
             next_check_at: Some(now + 86_400),
             latest_tag: Some("v0.2.0".into()),
             latest_build: Some(12),
-            latest_url: Some("https://github.com/jeremiahAI/sill-windows/releases/tag/v0.2.0".into()),
+            latest_url: Some("https://github.com/jeremiahAI/palmdesk/releases/tag/v0.2.0".into()),
             seen_result_token: Some("abc".into()),
         };
         state.save(dir.path()).unwrap();
@@ -680,7 +712,7 @@ mod tests {
         };
         assert_eq!(
             ok.status_line(),
-            ("Sill 0.2.0 was installed successfully.".into(), true)
+            ("Palmdesk 0.2.0 was installed successfully.".into(), true)
         );
         assert!(ok.concerns("0.2.0 (12)"));
         assert!(!ok.concerns("0.1.0 (11)"));
@@ -691,7 +723,7 @@ mod tests {
         };
         assert_eq!(
             rb.status_line(),
-            ("Sill 0.2.0 didn\u{2019}t start, so 0.1.0 is back.".into(), false)
+            ("Palmdesk 0.2.0 didn\u{2019}t start, so 0.1.0 is back.".into(), false)
         );
         assert!(rb.concerns("0.1.0 (11)"));
         assert!(!rb.concerns("0.2.0 (12)"));
@@ -704,7 +736,7 @@ mod tests {
         };
         assert_eq!(
             same.status_line(),
-            ("Sill 0.1.0 (3) didn\u{2019}t start, so 0.1.0 (1) is back.".into(), false)
+            ("Palmdesk 0.1.0 (3) didn\u{2019}t start, so 0.1.0 (1) is back.".into(), false)
         );
         assert_eq!(
             release_label(SemVer::parse("0.1.0").unwrap(), 2, SemVer::parse("0.1.0").unwrap()),

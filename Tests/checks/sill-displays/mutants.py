@@ -72,7 +72,7 @@ MUTANTS = [
     (MANAGER, "W25 a change's beginning taken for a change", "guard !flags.contains(.beginConfigurationFlag), let context else { return }",
      "guard let context else { return }"),
     (MANAGER, "W26 registered at every call", "        guard onReconfigured == nil else { return }\n", ""),
-    # The darkening (PR #400, rule 13): Sill.app's display watch hears macOS's changes through SillDisplays' callback.
+    # The darkening (PR #400, rule 13): Palmdesk.app's display watch hears macOS's changes through SillDisplays' callback.
     (CURTAIN, "W46 the darkening's display watch registers its own callback again", "        Self.current = self\n        if observer == nil {\n",
      "        Self.current = self\n        _ = CGDisplayRegisterReconfigurationCallback({ _, _, _ in }, nil)\n        if observer == nil {\n"),
     (COORD, "W47 the darkening never hears SillDisplays' changes", "            self.darken.displaysReconfigured()\n", ""),

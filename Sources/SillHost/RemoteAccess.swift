@@ -7,7 +7,7 @@ import StreamProtocol
 /// docs/home-pairing-plan.md §4.6): the Mac's identity and trust list, Require pairing, the pairing
 /// window, the asks at the home door (the cable, the limits), the addresses (Reachability,
 /// RouterAddress, AddressList), the remote door (RemoteServer) and kind 18. The coordinator owns
-/// one: Sill.app always, SillHost only with --remote or --pairing. Main actor; both doors run on
+/// one: Palmdesk.app always, SillHost only with --remote or --pairing. Main actor; both doors run on
 /// the network queue and read only `trust`, a lock-protected snapshot replaced whole on every
 /// change, so nothing there waits on this actor. (The name stays: it owns pairing for both doors.)
 ///
@@ -85,7 +85,7 @@ package final class RemoteAccess {
     private var door: RemoteServer?
     private var macName = "Mac"
     private var testHost = false
-    /// The home door speaks TLS (Sill.app, SillHost --pairing): its asks and proofs come here, its
+    /// The home door speaks TLS (Palmdesk.app, SillHost --pairing): its asks and proofs come here, its
     /// TXT record carries `p`, and a window a device opens there is its alone.
     private var homeTLS = false
     /// The home door has no listener at all (fail closed), and why.
@@ -131,7 +131,7 @@ package final class RemoteAccess {
     /// The core's "Pairing window open …" line (the CLI prints its own from `onPairingOffer`).
     package var logsPairingWindows = true
     /// Whether a window the Mac's user opens runs the remote door and lets it take proofs, on a
-    /// TLS home door: Sill.app (true), the CLI only with --remote. On a plain home door every
+    /// TLS home door: Palmdesk.app (true), the CLI only with --remote. On a plain home door every
     /// window does, as the plain door takes no proof.
     package var userWindowsOpenRemoteDoor = true
     /// A paired device's session started (its key prefix, when, its route label): the app saves it

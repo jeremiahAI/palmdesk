@@ -11,7 +11,7 @@
 #   Scripts/sign-update.sh v0.6.2 --run 123456     the same for a release the release workflow built in run 123456
 #   Scripts/sign-update.sh --audit [--notify]      every release on GitHub, drafts and pre-releases included,
 #                                                  against what this signer signed: says, and exits 1, when a
-#                                                  manifest or a Sill.zip isn't in the record (a release Noah
+#                                                  manifest or a Palmdesk.zip isn't in the record (a release Noah
 #                                                  didn't sign), or a release it names isn't listed
 #   Scripts/sign-update.sh --pulled v0.6.2         mark a release you pulled from GitHub in the record
 #
@@ -38,15 +38,15 @@
 # N10 e). Before it signs, it shows what changed in the updater's own files since the last release he signed
 # and asks, whatever --yes says (R2: the record pins the trust constants, not the code that uses them).
 # GitHub's copy must equal it, and is also checked as
-# release-checklist.md checks a download: Sill.zip.sha256 and GitHub's digest; exactly one Sill.app;
+# release-checklist.md checks a download: Palmdesk.zip.sha256 and GitHub's digest; exactly one Palmdesk.app;
 # codesign --verify --strict --deep with Sill's pinned requirement and `notarized`; stapler validate;
 # spctl's "Notarized Developer ID"; the version is the tag's. Then the manifest (tag, version, build, size,
 # SHA-256, each slice's cdhash as codesign reads it) is signed by the installed signer, which asks Noah in
 # person first (Touch ID or his password, the prompt naming the tag, the size and the whole SHA-256), read
-# back with the recorded keys, shown, and uploaded as Sill.zip.manifest once the answer is yes.
+# back with the recorded keys, shown, and uploaded as Palmdesk.zip.manifest once the answer is yes.
 #
 # Every manifest it signs goes in the signing record (signed.txt beside the signer: the time, the tag, the
-# manifest's SHA-256 and the zip's). `--audit` reads the Sill.zip.manifest of every release on GitHub that
+# manifest's SHA-256 and the zip's). `--audit` reads the Palmdesk.zip.manifest of every release on GitHub that
 # carries one, drafts and pre-releases too (the third security pass's AU1: one turned into either around the
 # audit's run would otherwise pass unseen), and checks each against that record: one that verifies with a key
 # the record trusts but that this signer never made is a release Noah didn't sign (a leaked update key), which
@@ -58,18 +58,18 @@
 # of Noah's account here, who also controls signed.txt, this script and the LaunchAgent.
 #
 # Options: --zip PATH, --run ID, --key-file PATH (a key in a file of mode 0600 instead of the login keychain:
-# no in-person prompt, for tests and the rehearsal), --repo OWNER/NAME (default Saffsanity/sill), --source DIR
+# no in-person prompt, for tests and the rehearsal), --repo OWNER/NAME (default jeremiahAI/palmdesk), --source DIR
 # (the checkout whose tag is read and whose files the signer is built from; by default this script's own),
 # --yes (no question before building the signer or the upload; the updater's changes are asked about anyway),
 # --replace (a manifest is already there), --notify (with --audit). SILL_SIGNER_DIR (TEST ONLY, with
-# --key-file, or --audit) puts the signer elsewhere than ~/Library/Application Support/Sill Update Signer;
+# --key-file, or --audit) puts the signer elsewhere than ~/Library/Application Support/Palmdesk Update Signer;
 # SILL_SIGN_TEST_BUILT_FROM (TEST ONLY, with SILL_SIGNER_DIR and the tests' key alone, UpdateManifest.testKeySeed,
 # which no Sill trusts: never a real key restored to a file, N10 m) stands for the commit the app names (the
 # genuine v0.6.1 the test signs predates SillCommit), and is compared with the tag's commit as the app's own would be.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
-repo="Saffsanity/sill" tag="" keyfile="" yes=0 replace=0 mode="sign" zip="" run_id="" source="$root" notify=0
+repo="jeremiahAI/palmdesk" tag="" keyfile="" yes=0 replace=0 mode="sign" zip="" run_id="" source="$root" notify=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --install-signer) mode="install-signer" ;;
@@ -95,7 +95,7 @@ die() { last_error="$*"; echo "sign-update: $*" >&2; exit 1; }
 # A notification (with --audit --notify), its words without quotes or backslashes for AppleScript's string.
 notify_audit() {
     local words; words="$(printf '%s' "$1" | tr -d '"\\' | cut -c1-220)"
-    osascript -e "display notification \"$words\" with title \"Sill update audit\"" > /dev/null 2>&1 || true
+    osascript -e "display notification \"$words\" with title \"Palmdesk update audit\"" > /dev/null 2>&1 || true
 }
 # The folders made for this run go at the end, whatever the end; and an audit with --notify that didn't end clean
 # says so, whatever stopped it (the third security pass's AU1: an expired gh login or no network must not pass in
@@ -108,8 +108,8 @@ on_exit() {
     fi
 }
 trap on_exit EXIT
-pinned='anchor apple generic and identifier "me.saffer.sill.mac" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "9B2KKVM937"'
-signer_dir="${SILL_SIGNER_DIR:-$HOME/Library/Application Support/Sill Update Signer}"
+pinned='anchor apple generic and identifier "dev.palmdesk.mac" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "9B2KKVM937"'
+signer_dir="${SILL_SIGNER_DIR:-$HOME/Library/Application Support/Palmdesk Update Signer}"
 signer="$signer_dir/update-manifest"
 anchors_file="$signer_dir/trust.txt"
 record="$signer_dir/signed.txt"
@@ -188,7 +188,7 @@ if [ "$mode" = install-signer ]; then
     rm -f "$signer.new"
     swiftc -O "$src"/*.swift -o "$signer.new" > "$src/build.log" 2>&1 || { cat "$src/build.log" >&2; rm -f "$signer.new"; die "the signer did not compile"; }
     # The hardened runtime: no DYLD_INSERT_LIBRARIES, no debugger, for the binary the key trusts (F1).
-    codesign -s - -f -o runtime -i me.saffer.sill.update-signer "$signer.new" 2>/dev/null || { rm -f "$signer.new"; die "couldn't sign the signer with the hardened runtime"; }
+    codesign -s - -f -o runtime -i dev.palmdesk.update-signer "$signer.new" 2>/dev/null || { rm -f "$signer.new"; die "couldn't sign the signer with the hardened runtime"; }
     # The whole output read first: `grep -q` stops reading at its match, and under pipefail codesign's SIGPIPE
     # would then fail the pipe however the flags read.
     flags="$(codesign -dv "$signer.new" 2>&1 || true)"
@@ -229,18 +229,18 @@ fi
 
 # --audit: every release on GitHub against the signing record (A1), drafts and pre-releases included (the third
 # security pass's AU1), read with a login GitHub lists drafts to (`permissions.push`). It names:
-# - a Sill.zip.manifest not in the record (one that verifies with a recorded key is a release Noah didn't sign), and
+# - a Palmdesk.zip.manifest not in the record (one that verifies with a recorded key is a release Noah didn't sign), and
 #   one larger than any Sill reads (4 KiB), not downloaded (the fourth security pass's N11 g);
-# - a Sill.zip not in the record, by GitHub's digest (AU2: its manifest renamed or gone hides nothing), on any release
+# - a Palmdesk.zip not in the record, by GitHub's digest (AU2: its manifest renamed or gone hides nothing), on any release
 #   whose version is at or above the lowest the record names (older ones predate the update key);
 # - a release the record names that GitHub doesn't list, unless marked pulled (--pulled), and a listing with no
 #   release at all (N11 b: a short or empty answer passes nothing);
 # - a release marked pulled that GitHub lists again (the fifth security pass's AU3: published again from its genuine
 #   files, it would install on every Mac below it 48 hours after it is read; pulling stops a release only while it
 #   stays pulled, and a newer release stops it for good);
-# - a release at or above that lowest version that carries neither Sill.zip nor Sill.zip.manifest and isn't in the
+# - a release at or above that lowest version that carries neither Palmdesk.zip nor Palmdesk.zip.manifest and isn't in the
 #   record (AU2's narrower form: both renamed away while the audit looks, back for the Sills' reads).
-# Reads only: the repository's permissions, GitHub's release listing and each Sill.zip.manifest by its asset id (a
+# Reads only: the repository's permissions, GitHub's release listing and each Palmdesk.zip.manifest by its asset id (a
 # draft's has no download address), a few KB each.
 if [ "$mode" = audit ]; then
     command -v gh >/dev/null || die "gh is not installed"
@@ -252,10 +252,10 @@ if [ "$mode" = audit ]; then
     push="$(gh api "repos/$repo" | jq -r '.permissions.push // false')" || die "can't read $repo"
     [ "$push" = true ] || die "this gh login can't push to $repo, and GitHub lists drafts only to one that can: the audit can't see them (gh auth status)"
     gh api --paginate "repos/$repo/releases?per_page=100" > "$dir/releases.json" || die "can't list $repo's releases"
-    # One line a release: its tag, its state, its Sill.zip's digest, its Sill.zip.manifest's asset id and size ("-": none).
+    # One line a release: its tag, its state, its Palmdesk.zip's digest, its Palmdesk.zip.manifest's asset id and size ("-": none).
     jq -r -s 'add // [] | .[] | . as $r
-              | ([.assets[] | select(.name == "Sill.zip")] | first) as $z
-              | ([.assets[] | select(.name == "Sill.zip.manifest")] | first) as $m
+              | ([.assets[] | select(.name == "Palmdesk.zip")] | first) as $z
+              | ([.assets[] | select(.name == "Palmdesk.zip.manifest")] | first) as $m
               | [$r.tag_name, (if $r.draft then "a draft" elif $r.prerelease then "a pre-release" else "published" end),
                  (if $z then ($z.digest // "none") else "-" end), (if $m then ($m.id | tostring) else "-" end),
                  (if $m then ($m.size | tostring) else "-" end)]
@@ -275,12 +275,12 @@ if [ "$mode" = audit ]; then
         if [ "$id" != - ]; then
             n=$((n + 1))
             if ! [[ "$id" =~ ^[0-9]{1,20}$ ]]; then
-                alarm "$t ($state): a Sill.zip.manifest with an asset id that isn't one"
+                alarm "$t ($state): a Palmdesk.zip.manifest with an asset id that isn't one"
             elif ! [[ "$size" =~ ^[0-9]{1,9}$ ]] || [ "$size" -gt 4096 ]; then
-                alarm "$t ($state): a Sill.zip.manifest of $size bytes, more than any Sill reads (4 KiB), not downloaded. Nobody signs one so large: look at the release."
+                alarm "$t ($state): a Palmdesk.zip.manifest of $size bytes, more than any Sill reads (4 KiB), not downloaded. Nobody signs one so large: look at the release."
             else
                 f="$dir/$id.manifest"
-                gh api -H "Accept: application/octet-stream" "repos/$repo/releases/assets/$id" > "$f" || die "can't download $t's Sill.zip.manifest ($state)"
+                gh api -H "Accept: application/octet-stream" "repos/$repo/releases/assets/$id" > "$f" || die "can't download $t's Palmdesk.zip.manifest ($state)"
                 m="$(shasum -a 256 "$f" | cut -d' ' -f1)"
                 if awk -v t="$t" -v m="$m" '$2 == t && $3 == m { found = 1 } END { exit !found }' "$record"; then
                     echo "  $t ($state): signed here ($(awk -v t="$t" -v m="$m" '$2 == t && $3 == m { print $1; exit }' "$record"))"
@@ -299,16 +299,16 @@ if [ "$mode" = audit ]; then
         # AU2's narrower form: a release of the update key's time with neither of Sill's assets under its name.
         if [ "$digest" = - ] && [ "$id" = - ] && [ -n "$floor" ] && [[ "$t" =~ ^v[0-9]+(\.[0-9]+){0,7}$ ]] \
            && [ "$(awk "$vcmp"' BEGIN { print vcmp(ARGV[1], ARGV[2]) }' "$t" "$floor")" -ge 0 ] && ! grep -qxF -- "$t" "$dir/signed-tags"; then
-            alarm "$t ($state): A RELEASE SINCE YOUR FIRST SIGNED ONE THAT CARRIES NEITHER Sill.zip NOR Sill.zip.manifest AND ISN'T IN YOUR SIGNING RECORD: its files renamed away while the audit looks, or a release that isn't Sill's. Look at it, and pull it if you didn't make it."
+            alarm "$t ($state): A RELEASE SINCE YOUR FIRST SIGNED ONE THAT CARRIES NEITHER Palmdesk.zip NOR Palmdesk.zip.manifest AND ISN'T IN YOUR SIGNING RECORD: its files renamed away while the audit looks, or a release that isn't Sill's. Look at it, and pull it if you didn't make it."
         fi
         # AU2: the zip itself, whatever became of its manifest, on a release of the update key's time.
         if [ "$digest" != - ] && [ -n "$floor" ] && [[ "$t" =~ ^v[0-9]+(\.[0-9]+){0,7}$ ]] \
            && [ "$(awk "$vcmp"' BEGIN { print vcmp(ARGV[1], ARGV[2]) }' "$t" "$floor")" -ge 0 ]; then
             z="${digest#sha256:}"
             if ! [[ "$digest" == sha256:* && "$z" =~ ^[0-9a-f]{64}$ ]]; then
-                alarm "$t ($state): a Sill.zip whose digest GitHub doesn't give ($digest), so it can't be compared with your signing record."
+                alarm "$t ($state): a Palmdesk.zip whose digest GitHub doesn't give ($digest), so it can't be compared with your signing record."
             elif ! awk -v t="$t" -v z="$z" '$2 == t && $4 == z { found = 1 } END { exit !found }' "$record"; then
-                alarm "$t ($state): CARRIES A Sill.zip THAT ISN'T IN YOUR SIGNING RECORD (SHA-256 $z), whatever its manifest is called. If you published it just now, sign it; if not, pull it now (docs/release-checklist.md, part 1 §7)."
+                alarm "$t ($state): CARRIES A Palmdesk.zip THAT ISN'T IN YOUR SIGNING RECORD (SHA-256 $z), whatever its manifest is called. If you published it just now, sign it; if not, pull it now (docs/release-checklist.md, part 1 §7)."
             fi
         fi
     done < "$dir/releases"
@@ -319,7 +319,7 @@ if [ "$mode" = audit ]; then
             || alarm "$t: IN YOUR SIGNING RECORD BUT NOT ON GITHUB: deleted, or a listing that misses it. If you pulled it, mark it: Scripts/sign-update.sh --pulled $t."
     done < "$dir/signed-tags"
     if [ "$alarms" = 0 ]; then
-        echo "Audit: all $n signed releases in $repo (drafts and pre-releases included) are in your signing record, every Sill.zip since ${floor:-the first signed release} is too, and every release you signed is listed."
+        echo "Audit: all $n signed releases in $repo (drafts and pre-releases included) are in your signing record, every Palmdesk.zip since ${floor:-the first signed release} is too, and every release you signed is listed."
         exit 0
     fi
     echo "Audit: $alarms thing(s) in $repo aren't what this signer signed or recorded." >&2
@@ -413,10 +413,10 @@ if [ -n "$run_id" ]; then
     cleanup+=("$run_dir")
     gh run download "$run_id" --repo "$repo" --name "sill-zip-$tag" --dir "$run_dir" > /dev/null \
         || die "run $run_id has no artifact sill-zip-$tag (release.yml keeps the published zip as one for 30 days)"
-    zip="$run_dir/Sill-$version.zip"
-    [ -f "$zip" ] && [ ! -L "$zip" ] || die "run $run_id's artifact holds no Sill-$version.zip"
+    zip="$run_dir/Palmdesk-$version.zip"
+    [ -f "$zip" ] && [ ! -L "$zip" ] || die "run $run_id's artifact holds no Palmdesk-$version.zip"
 fi
-[ -n "$zip" ] || zip="$source/.build/Sill-$version.zip"
+[ -n "$zip" ] || zip="$source/.build/Palmdesk-$version.zip"
 [ -f "$zip" ] || die "no zip of $version built on this Mac at $zip. Sign only a release you built here (release.sh --publish), or one the release workflow built in a run you approved (--run with its number): a build CI made unapproved is never signed (docs/one-click-update-plan.md T4)."
 sha_expected="$(shasum -a 256 "$zip" | cut -d' ' -f1)"
 echo "== the zip you know: $zip, SHA-256 $sha_expected"
@@ -425,29 +425,29 @@ echo "== $tag in $repo"
 release="$(gh api "repos/$repo/releases/tags/$tag")" || die "no release $tag in $repo"
 [ "$(jq -r '.draft' <<<"$release")" = false ] || die "$tag is a draft: publish it first"
 [ "$(jq -r '.prerelease' <<<"$release")" = false ] || die "$tag is a prerelease: Update Now never offers one"
-for a in Sill.zip Sill.zip.sha256; do
+for a in Palmdesk.zip Palmdesk.zip.sha256; do
     [ "$(jq -r --arg n "$a" '[.assets[] | select(.name == $n and .state == "uploaded")] | length' <<<"$release")" = 1 ] || die "$tag has no uploaded $a"
 done
-if [ "$(jq -r '[.assets[] | select(.name == "Sill.zip.manifest")] | length' <<<"$release")" != 0 ] && [ "$replace" = 0 ]; then
-    die "$tag already has Sill.zip.manifest (--replace to sign it again)"
+if [ "$(jq -r '[.assets[] | select(.name == "Palmdesk.zip.manifest")] | length' <<<"$release")" != 0 ] && [ "$replace" = 0 ]; then
+    die "$tag already has Palmdesk.zip.manifest (--replace to sign it again)"
 fi
-digest="$(jq -r '.assets[] | select(.name == "Sill.zip") | .digest // empty' <<<"$release")"
+digest="$(jq -r '.assets[] | select(.name == "Palmdesk.zip") | .digest // empty' <<<"$release")"
 
 dir="$(mktemp -d "$work/$tag.XXXXXX")"
 cleanup+=("$dir")
-echo "== downloading Sill.zip into $dir"
-gh release download "$tag" --repo "$repo" --pattern Sill.zip --pattern Sill.zip.sha256 --dir "$dir"
-sha="$(shasum -a 256 "$dir/Sill.zip" | cut -d' ' -f1)"
-size="$(stat -f %z "$dir/Sill.zip")"
-[ "$sha" = "$sha_expected" ] || die "GitHub's Sill.zip ($sha) is not the zip you know ($sha_expected): nothing signed"
-[ "$(cut -d' ' -f1 "$dir/Sill.zip.sha256")" = "$sha" ] || die "Sill.zip is not what Sill.zip.sha256 says"
-[ -z "$digest" ] || [ "$digest" = "sha256:$sha" ] || die "Sill.zip is not what GitHub's digest says ($digest)"
+echo "== downloading Palmdesk.zip into $dir"
+gh release download "$tag" --repo "$repo" --pattern Palmdesk.zip --pattern Palmdesk.zip.sha256 --dir "$dir"
+sha="$(shasum -a 256 "$dir/Palmdesk.zip" | cut -d' ' -f1)"
+size="$(stat -f %z "$dir/Palmdesk.zip")"
+[ "$sha" = "$sha_expected" ] || die "GitHub's Palmdesk.zip ($sha) is not the zip you know ($sha_expected): nothing signed"
+[ "$(cut -d' ' -f1 "$dir/Palmdesk.zip.sha256")" = "$sha" ] || die "Palmdesk.zip is not what Palmdesk.zip.sha256 says"
+[ -z "$digest" ] || [ "$digest" = "sha256:$sha" ] || die "Palmdesk.zip is not what GitHub's digest says ($digest)"
 
 echo "== checking the app in it"
 mkdir "$dir/unpacked"
-ditto -x -k --noqtn --norsrc --noextattr "$dir/Sill.zip" "$dir/unpacked"
-[ "$(ls -A "$dir/unpacked")" = "Sill.app" ] || die "Sill.zip holds more than Sill.app: $(ls -A "$dir/unpacked" | tr '\n' ' ')"
-app="$dir/unpacked/Sill.app"
+ditto -x -k --noqtn --norsrc --noextattr "$dir/Palmdesk.zip" "$dir/unpacked"
+[ "$(ls -A "$dir/unpacked")" = "Palmdesk.app" ] || die "Palmdesk.zip holds more than Palmdesk.app: $(ls -A "$dir/unpacked" | tr '\n' ' ')"
+app="$dir/unpacked/Palmdesk.app"
 plist="$app/Contents/Info.plist"
 # A nightly is never signed as a release (the third security pass's N10 e): a nightly of the tag's commit would
 # otherwise pass every other check.
@@ -457,7 +457,7 @@ codesign --verify --strict --deep --verbose=2 -R "=$pinned and notarized" "$app"
 xcrun stapler validate "$app" >/dev/null || die "the app has no valid stapled ticket"
 assessment="$(spctl -a -t exec -vv "$app" 2>&1 || true)"
 grep -q "source=Notarized Developer ID" <<< "$assessment" || die "spctl does not say Notarized Developer ID"
-[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "me.saffer.sill.mac" ] || die "not me.saffer.sill.mac"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "dev.palmdesk.mac" ] || die "not dev.palmdesk.mac"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version" ] || die "the app's version is not $version"
 build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
 
@@ -469,34 +469,34 @@ if [ "$built_from" != "$commit" ]; then
 fi
 echo "  built from $commit, the commit of your $tag and of GitHub's"
 cdargs=()
-for arch in $(lipo -archs "$app/Contents/MacOS/Sill"); do
+for arch in $(lipo -archs "$app/Contents/MacOS/Palmdesk"); do
     case "$arch" in arm64|x86_64) ;; *) die "a slice Update Now doesn't know: $arch" ;; esac
     h="$(codesign -dvvv --arch "$arch" "$app" 2>&1 | sed -n 's/^CDHash=//p')"
     [[ "$h" =~ ^[0-9a-f]{40}$ ]] || die "no cdhash for $arch"
     cdargs+=(--cdhash "$arch=$h")
 done
-echo "  Sill $version ($build), $size bytes"
+echo "  Palmdesk $version ($build), $size bytes"
 echo "  SHA-256 $(grouped "$sha")"
 echo "  ${cdargs[*]}"
 
 echo "== signing"
 [ -n "$keyfile" ] || echo "  Touch ID or your password next: allow only if the prompt's SHA-256 is the one above, which must be the one release.sh (or the approved run) printed."
-"$signer" sign --tag "$tag" --build "$build" --asset Sill.zip --size "$size" --sha256 "$sha" "${cdargs[@]}" \
-    --out "$dir/Sill.zip.manifest" ${keyargs[@]+"${keyargs[@]}"}
+"$signer" sign --tag "$tag" --build "$build" --asset Palmdesk.zip --size "$size" --sha256 "$sha" "${cdargs[@]}" \
+    --out "$dir/Palmdesk.zip.manifest" ${keyargs[@]+"${keyargs[@]}"}
 # The signing record (A1), before anything is uploaded: --audit compares GitHub's manifests with it.
-printf '%s %s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$tag" "$(shasum -a 256 "$dir/Sill.zip.manifest" | cut -d' ' -f1)" "$sha" >> "$record"
+printf '%s %s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$tag" "$(shasum -a 256 "$dir/Palmdesk.zip.manifest" | cut -d' ' -f1)" "$sha" >> "$record"
 # Read back with the recorded keys: the keys the tag's Sill carries, and so the keys of every Sill that will
 # install it unless this release brings a new one (a rotation: sign with the old key, part 1 §7).
-"$signer" verify "$dir/Sill.zip.manifest" "${keys[@]}" | sed 's/^/  /'
-sed 's/^/  | /' "$dir/Sill.zip.manifest"
+"$signer" verify "$dir/Palmdesk.zip.manifest" "${keys[@]}" | sed 's/^/  /'
+sed 's/^/  | /' "$dir/Palmdesk.zip.manifest"
 
 if [ "$yes" = 0 ]; then
-    read -r -p "Upload Sill.zip.manifest to $tag in $repo? [y/N] " answer
+    read -r -p "Upload Palmdesk.zip.manifest to $tag in $repo? [y/N] " answer
     [ "$answer" = y ] || [ "$answer" = Y ] || die "not uploaded"
 fi
 clobber=(); [ "$replace" = 1 ] && clobber=(--clobber)
-gh release upload "$tag" "$dir/Sill.zip.manifest" --repo "$repo" ${clobber[@]+"${clobber[@]}"}
+gh release upload "$tag" "$dir/Palmdesk.zip.manifest" --repo "$repo" ${clobber[@]+"${clobber[@]}"}
 mkdir "$dir/back"
-gh release download "$tag" --repo "$repo" --pattern Sill.zip.manifest --dir "$dir/back"
-cmp -s "$dir/Sill.zip.manifest" "$dir/back/Sill.zip.manifest" || die "the uploaded manifest is not the one signed"
+gh release download "$tag" --repo "$repo" --pattern Palmdesk.zip.manifest --dir "$dir/back"
+cmp -s "$dir/Palmdesk.zip.manifest" "$dir/back/Palmdesk.zip.manifest" || die "the uploaded manifest is not the one signed"
 echo "Uploaded and read back: $tag is signed for Update Now."

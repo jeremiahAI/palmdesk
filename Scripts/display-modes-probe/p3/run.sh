@@ -15,7 +15,7 @@
 #   run.sh --build        builds the probe (an agent: through the heavy lock), then stops
 # Built into .build/display-modes-probe/p3/probe-phone (swiftc -Onone: Sources/SillHost/VirtualDisplay.swift and
 # probe-phone.swift alone, no VideoToolbox, no ScreenCaptureKit), and built again when either source is newer. Refused
-# without a terminal (an agent's shell) and while Sill.app, the bare SillMenuBar or a SillHost runs (one could be
+# without a terminal (an agent's shell) and while Palmdesk.app, the bare SillMenuBar or a SillHost runs (one could be
 # streaming, and Sill would take the probe's display for its own Desktop display). The run stops itself at 90 s and is
 # killed two seconds later (its display goes with its process); Ctrl-C stops it, and its display goes with it.
 emulate -L zsh

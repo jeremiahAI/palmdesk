@@ -300,7 +300,7 @@ pub fn free_space(folder: &Path) -> Option<u64> {
 /// A folder the person may choose: it can be made, it is a real folder (not a link), and Sill can write in it.
 pub fn check_folder(folder: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(folder)
-        .map_err(|e| anyhow::anyhow!("Sill can't make that folder ({e})"))?;
+        .map_err(|e| anyhow::anyhow!("Palmdesk can't make that folder ({e})"))?;
     let meta = std::fs::symlink_metadata(folder)?;
     anyhow::ensure!(
         meta.is_dir() && !meta.file_type().is_symlink(),
@@ -308,7 +308,7 @@ pub fn check_folder(folder: &Path) -> anyhow::Result<()> {
     );
     let probe = folder.join(format!("{PARTIAL_PREFIX}probe{PARTIAL_SUFFIX}"));
     std::fs::write(&probe, b"")
-        .map_err(|_| anyhow::anyhow!("Sill can't save files in that folder"))?;
+        .map_err(|_| anyhow::anyhow!("Palmdesk can't save files in that folder"))?;
     let _ = std::fs::remove_file(probe);
     Ok(())
 }
@@ -317,14 +317,14 @@ pub fn check_folder(folder: &Path) -> anyhow::Result<()> {
 pub fn default_folder() -> PathBuf {
     #[cfg(windows)]
     if let Some(downloads) = known_downloads() {
-        return downloads.join("Sill");
+        return downloads.join("Palmdesk");
     }
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
         .join("Downloads")
-        .join("Sill")
+        .join("Palmdesk")
 }
 #[cfg(windows)]
 fn known_downloads() -> Option<PathBuf> {
@@ -341,7 +341,7 @@ fn known_downloads() -> Option<PathBuf> {
 /// A folder in a device's words: "Downloads › Sill" for the default, else the folder's own name.
 pub fn place(folder: &Path) -> String {
     if folder == default_folder() {
-        return "Downloads \u{203a} Sill".into();
+        return "Downloads \u{203a} Palmdesk".into();
     }
     folder
         .file_name()
@@ -1227,7 +1227,7 @@ impl Env for HostEnv {
         free_space(folder)
     }
     fn pick(&self, hub: Hub, session: usize, transfer: u32, device: &str, folder: &Path) {
-        let title = format!("Send files to {device} \u{2014} Sill");
+        let title = format!("Send files to {device} \u{2014} Palmdesk");
         self.titles.lock().unwrap().insert(transfer, title.clone());
         let (folder, titles) = (folder.to_path_buf(), self.titles.clone());
         std::thread::spawn(move || {
@@ -1353,7 +1353,7 @@ mod tests {
             Config {
                 share: true,
                 folder: dir.path().join("in"),
-                place: "Downloads \u{203a} Sill".into(),
+                place: "Downloads \u{203a} Palmdesk".into(),
             },
         );
         let (tx, out) = tokio::sync::mpsc::channel(64);
@@ -1470,7 +1470,7 @@ mod tests {
                 "File..-photo.jpg".to_string()
             ])
         );
-        assert_eq!(done.place.as_deref(), Some("Downloads \u{203a} Sill"));
+        assert_eq!(done.place.as_deref(), Some("Downloads \u{203a} Palmdesk"));
         assert_eq!(
             r.kept(),
             vec!["File..-photo.jpg", "photo 2.jpg", "photo.jpg"]

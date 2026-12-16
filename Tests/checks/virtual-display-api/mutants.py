@@ -119,8 +119,8 @@ MUTANTS = [
     ("TEST ONLY: the lid's line left out",
      "case [\"lid\", \"closed\"]: lidClosed = true", "case [\"lid\", \"closed\"]: break"),
     ("TEST ONLY: taken by any host",
-     "guard testHost else { return (nil, \"\\(testHeadlessVariable) ignored: only a --synthetic test host takes it, never Sill.app.\") }",
-     "guard testHost || true else { return (nil, \"\\(testHeadlessVariable) ignored: only a --synthetic test host takes it, never Sill.app.\") }"),
+     "guard testHost else { return (nil, \"\\(testHeadlessVariable) ignored: only a --synthetic test host takes it, never Palmdesk.app.\") }",
+     "guard testHost || true else { return (nil, \"\\(testHeadlessVariable) ignored: only a --synthetic test host takes it, never Palmdesk.app.\") }"),
     ("the Desktop leaves the kept display for a real one",
      "for wanted in sillsFirst ? [Kind.sills, .real] : [Kind.real, .sills] {", "for wanted in [Kind.real, .sills] {"),
     # The kinds by role (HeadlessDisplayKind.swift, the assessment of 2026-11-18's defect 3)

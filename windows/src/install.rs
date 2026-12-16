@@ -71,7 +71,7 @@ fn aside_name(
     unreachable!("exhausted aside names")
 }
 /// The Start-menu shortcut's file name, in all users' Programs folder.
-pub const START_MENU_LINK: &str = "Sill.lnk";
+pub const START_MENU_LINK: &str = "Palmdesk.lnk";
 /// The Run value: the login start, which honours "Start minimized to tray".
 pub fn logon_command(exe: &std::path::Path) -> String {
     format!("\"{}\" run --login", exe.display())
@@ -220,7 +220,7 @@ mod platform {
         core::{PCWSTR, w},
     };
     const RUN_KEY: PCWSTR = w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run");
-    const REG_NAME: PCWSTR = w!("SillWindows");
+    const REG_NAME: PCWSTR = w!("PalmdeskWindows");
     const SAS_KEY: PCWSTR = w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System");
     const SAS_VALUE: PCWSTR = w!("SoftwareSASGeneration");
     /// What the installer set up, as (title, detail, ok), for This PC's checklist.
@@ -230,7 +230,7 @@ mod platform {
         let service = unsafe {
             OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT).is_ok_and(|manager| {
                 let manager = Sc(manager);
-                OpenServiceW(manager.0, w!("SillWindowsService"), SERVICE_QUERY_STATUS)
+                OpenServiceW(manager.0, w!("PalmdeskWindowsService"), SERVICE_QUERY_STATUS)
                     .map(Sc)
                     .is_ok()
             })
@@ -240,7 +240,7 @@ mod platform {
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
                 let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER)?;
-                Ok(policy.Rules()?.Item(&windows::core::BSTR::from("SillWindows")).is_ok())
+                Ok(policy.Rules()?.Item(&windows::core::BSTR::from("PalmdeskWindows")).is_ok())
             }
         })()
         .unwrap_or(false)
@@ -260,18 +260,18 @@ mod platform {
         let sas = matches!(software_sas_policy(), Ok(Some(1 | 3)));
         vec![
             (
-                "Sill service",
-                if service { "Works at the sign-in screen and with UAC" } else { "Install Sill as Administrator to add it" },
+                "Palmdesk service",
+                if service { "Works at the sign-in screen and with UAC" } else { "Install Palmdesk as Administrator to add it" },
                 service,
             ),
             (
                 "Firewall",
-                if firewall { "Devices can reach Sill\u{2019}s port" } else { "Devices on the network may be blocked" },
+                if firewall { "Devices can reach Palmdesk\u{2019}s port" } else { "Devices on the network may be blocked" },
                 firewall,
             ),
             (
                 "Starts when you sign in",
-                if logon { "Sill is ready after a restart" } else { "Start Sill yourself after a restart" },
+                if logon { "Palmdesk is ready after a restart" } else { "Start Palmdesk yourself after a restart" },
                 logon,
             ),
             (
@@ -428,7 +428,7 @@ mod platform {
     pub fn root() -> Result<PathBuf> {
         Ok(
             PathBuf::from(std::env::var_os("ProgramFiles").context("ProgramFiles unavailable")?)
-                .join("SillWindows"),
+                .join("PalmdeskWindows"),
         )
     }
     pub fn elevated() -> Result<()> {
@@ -467,7 +467,7 @@ mod platform {
         }))
     }
     fn existing(manager: &Sc) -> Result<Option<Sc>> {
-        match unsafe { OpenServiceW(manager.0, w!("SillWindowsService"), SERVICE_ALL_ACCESS) } {
+        match unsafe { OpenServiceW(manager.0, w!("PalmdeskWindowsService"), SERVICE_ALL_ACCESS) } {
             Ok(s) => Ok(Some(Sc(s))),
             Err(e) if e.code() == ERROR_SERVICE_DOES_NOT_EXIST.to_hresult() => Ok(None),
             Err(e) => Err(e.into()),
@@ -497,7 +497,7 @@ mod platform {
                     }
                     ensure!(
                         Instant::now() < deadline,
-                        "Sill service did not stop within 30 seconds"
+                        "Palmdesk service did not stop within 30 seconds"
                     );
                     std::thread::sleep(Duration::from_millis(100));
                 }
@@ -520,13 +520,13 @@ mod platform {
                     PCWSTR::null(),
                     w!("LocalSystem"),
                     PCWSTR::null(),
-                    w!("Sill Windows Service"),
+                    w!("Palmdesk for Windows Service"),
                 )?;
             } else {
                 let _service = Sc(CreateServiceW(
                     manager.0,
-                    w!("SillWindowsService"),
-                    w!("Sill Windows Service"),
+                    w!("PalmdeskWindowsService"),
+                    w!("Palmdesk for Windows Service"),
                     SERVICE_ALL_ACCESS,
                     SERVICE_WIN32_OWN_PROCESS,
                     SERVICE_AUTO_START,
@@ -578,7 +578,7 @@ mod platform {
             let (_, found) = vdd::devices()?;
             ensure!(
                 found.len() <= 1,
-                "Multiple Root\\MttVDD devices exist; remove duplicates before installing Sill"
+                "Multiple Root\\MttVDD devices exist; remove duplicates before installing Palmdesk"
             );
             let mut created = None;
             if found.is_empty() {
@@ -594,7 +594,7 @@ mod platform {
                     set.0,
                     w!("Display"),
                     &vdd::DISPLAY_CLASS,
-                    w!("Sill Virtual Display (MttVDD)"),
+                    w!("Palmdesk Virtual Display (MttVDD)"),
                     None,
                     DICD_GENERATE_ID,
                     Some(&mut data),
@@ -728,13 +728,13 @@ mod platform {
             .map(|d| crate::launch::AppSettings::load(&d).door().remote_port)
             .unwrap_or(crate::door::DEFAULT_PORT)
     }
-    /// The one port the SillWindows rule allows, if there is such a rule with a single port.
+    /// The one port the PalmdeskWindows rule allows, if there is such a rule with a single port.
     pub fn firewall_port() -> Option<u16> {
         use windows::Win32::{NetworkManagement::WindowsFirewall::*, System::Com::*};
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER).ok()?;
-            let rule = policy.Rules().ok()?.Item(&windows::core::BSTR::from("SillWindows")).ok()?;
+            let rule = policy.Rules().ok()?.Item(&windows::core::BSTR::from("PalmdeskWindows")).ok()?;
             rule.LocalPorts().ok()?.to_string().trim().parse().ok()
         }
     }
@@ -768,7 +768,7 @@ mod platform {
             let policy: INetFwPolicy2 =
                 CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER)?;
             let rules = policy.Rules()?;
-            let name = BSTR::from("SillWindows");
+            let name = BSTR::from("PalmdeskWindows");
             // GPO rules can remain visible after Remove returns S_OK. Require
             // progress and cap work even if another process keeps adding rules.
             let mut remaining = 64;
@@ -781,18 +781,18 @@ mod platform {
                     {
                         break;
                     }
-                    Err(e) => return Err(e).context("find Sill firewall rule"),
+                    Err(e) => return Err(e).context("find Palmdesk firewall rule"),
                 }
                 if remaining == 0 {
                     eprintln!(
-                        "Warning: SillWindows firewall rule remains after 64 removal attempts; continuing."
+                        "Warning: PalmdeskWindows firewall rule remains after 64 removal attempts; continuing."
                     );
                     break;
                 }
                 let before = rules.Count()?;
                 if let Err(e) = rules.Remove(&name) {
                     eprintln!(
-                        "Warning: cannot remove SillWindows firewall rule (possibly managed by Group Policy): {e}; continuing."
+                        "Warning: cannot remove PalmdeskWindows firewall rule (possibly managed by Group Policy): {e}; continuing."
                     );
                     break;
                 }
@@ -800,7 +800,7 @@ mod platform {
                 if rules.Count()? >= before {
                     if rules.Item(&name).is_ok() {
                         eprintln!(
-                            "Warning: non-removable SillWindows firewall rule remains (possibly managed by Group Policy); continuing."
+                            "Warning: non-removable PalmdeskWindows firewall rule remains (possibly managed by Group Policy); continuing."
                         );
                     }
                     break;
@@ -808,8 +808,8 @@ mod platform {
             }
             if let Some(exe) = exe {
                 let rule: INetFwRule = CoCreateInstance(&NetFwRule, None, CLSCTX_INPROC_SERVER)?;
-                rule.SetName(&BSTR::from("SillWindows"))?;
-                rule.SetDescription(&BSTR::from("Sill Windows Android streaming host"))?;
+                rule.SetName(&BSTR::from("PalmdeskWindows"))?;
+                rule.SetDescription(&BSTR::from("Palmdesk Windows Android streaming host"))?;
                 rule.SetApplicationName(&BSTR::from(
                     exe.to_str().context("non-Unicode install path")?,
                 ))?;
@@ -931,7 +931,7 @@ mod platform {
             }
             ensure!(
                 Instant::now() < deadline,
-                "Sill is still open after 30 seconds. Close Connect, all stream windows and the Sill host, then rerun setup."
+                "Palmdesk is still open after 30 seconds. Close Connect, all stream windows and the Palmdesk host, then rerun setup."
             );
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -960,7 +960,7 @@ mod platform {
                     Ok(()) => aside,
                     Err(e) => {
                         eprintln!(
-                            "WARNING: could not move {} aside: {e}. Windows must restart before reinstalling Sill; otherwise the new file may be deleted at reboot.",
+                            "WARNING: could not move {} aside: {e}. Windows must restart before reinstalling Palmdesk; otherwise the new file may be deleted at reboot.",
                             path.display()
                         );
                         path.clone()
@@ -1138,7 +1138,7 @@ mod platform {
                             ensure!(
                                 status.dwCurrentState != SERVICE_STOPPED
                                     && Instant::now() < deadline,
-                                "Sill service failed to start; check Windows Event Viewer"
+                                "Palmdesk service failed to start; check Windows Event Viewer"
                             );
                             std::thread::sleep(Duration::from_millis(100));
                         }
@@ -1204,7 +1204,7 @@ mod platform {
             })?;
         }
         log(&format!(
-            "Sill Windows {} complete.{}",
+            "Palmdesk Windows {} complete.{}",
             if uninstall { "uninstall" } else { "install" },
             if uninstall {
                 ""
@@ -1376,9 +1376,9 @@ mod tests {
         assert!(!p.contains(&RemoveStartMenu));
         assert_eq!(
             logon_command(std::path::Path::new(
-                "C:\\Program Files\\SillWindows\\sill-windows.exe"
+                "C:\\Program Files\\PalmdeskWindows\\sill-windows.exe"
             )),
-            "\"C:\\Program Files\\SillWindows\\sill-windows.exe\" run --login"
+            "\"C:\\Program Files\\PalmdeskWindows\\sill-windows.exe\" run --login"
         );
         let p = plan(true, false);
         assert_eq!(p.last(), Some(&RemoveFiles));
@@ -1393,7 +1393,7 @@ mod purge_tests {
     #[test]
     fn host_purge_retains_viewer_marker_and_pairing() {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().join("SillWindows");
+        let root = tmp.path().join("PalmdeskWindows");
         std::fs::create_dir_all(root.join("viewer")).unwrap();
         for file in [
             "identity.dat",

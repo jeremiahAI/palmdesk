@@ -4,7 +4,7 @@ import Foundation
 /// what the coordinator sees in, make, keep or remove out. Noah, 2026-11-11 and 11-12: off by default, "only while a
 /// device shows it, plus 30 s", windows left on it moved to the main display and back (DesktopWindowLedger); and
 /// 2026-11-29: "a choice in Settings of 5 or 30 seconds, with 5 as the default" (HostConfig.virtualDesktopWait, the
-/// grace). Sill's display for the Desktop is one display in two roles (plan §1, SillDisplays' `.desktop`):
+/// grace). Palmdesk's display for the Desktop is one display in two roles (plan §1, SillDisplays' `.desktop`):
 /// - **headless**: a Mac with no working screen gets it by itself (PR #200, phase 2a): made and released by
 ///   `HeadlessDesktopPolicy.Watch` alone (its settle, its 2 s, the screens' sleep), never by this; kept between
 ///   connections while no real screen works. A display that exists while no real screen works is in this role.
@@ -65,7 +65,7 @@ struct VirtualDesktopLife: Equatable {
         var available = true
         /// The guard for #380 holds (DisplayMakeGuard): Sill makes no display by itself until Try Again.
         var guardHolds = false
-        /// Sill's Desktop display exists (SillDisplays' `.desktop`, in either role).
+        /// Palmdesk's Desktop display exists (SillDisplays' `.desktop`, in either role).
         var exists = false
         /// It is the main display (CGMainDisplayID).
         var isMain = false
@@ -213,7 +213,7 @@ struct VirtualDesktopLife: Equatable {
         if changes.count > Self.perMinute { changes.removeFirst(changes.count - Self.perMinute) }
     }
 
-    // MARK: The lines (Sill.log; each names no window)
+    // MARK: The lines (Palmdesk.log; each names no window)
 
     /// Why it went, in the removal's line; `grace`: the grace it had (Settings' 5 or 30 s, a test host's its own).
     static func words(_ why: Why, grace: Double) -> String {
@@ -271,7 +271,7 @@ struct VirtualDesktopLife: Equatable {
     static let testVariable = "SILL_TEST_VIRTUAL_DESKTOP"
     static let testGraceVariable = "SILL_TEST_VD_GRACE"
 
-    /// TEST ONLY: `SILL_TEST_VIRTUAL_DESKTOP=1` on a test host (`--synthetic`, never Sill.app's own executable:
+    /// TEST ONLY: `SILL_TEST_VIRTUAL_DESKTOP=1` on a test host (`--synthetic`, never Palmdesk.app's own executable:
     /// DoorPolicy.isTestHost) with SILL_TEST_DISPLAYS (`stops`), whose stops are its screens: this host can have the
     /// Virtual Desktop, which it only says it makes (SillDisplays.say, as SILL_TEST_HEADLESS's display), listed as one more
     /// stop after them; and `SILL_TEST_VD_GRACE=<s>` (1 to 120) its grace in place of Settings' (`wait`: the config's, 5 or
@@ -282,7 +282,7 @@ struct VirtualDesktopLife: Equatable {
         let raw = environment[testGraceVariable] ?? ""
         guard asked || !raw.isEmpty else { return (false, nil, []) }
         guard testHost else {
-            return (false, nil, ["\(testVariable) and \(testGraceVariable) ignored: only a --synthetic test host takes them, never Sill.app."])
+            return (false, nil, ["\(testVariable) and \(testGraceVariable) ignored: only a --synthetic test host takes them, never Palmdesk.app."])
         }
         guard asked, stops else {
             return (false, nil, ["\(testVariable) and \(testGraceVariable) ignored: they need SILL_TEST_DISPLAYS, whose stops are the screens, and \(testVariable)=1."])

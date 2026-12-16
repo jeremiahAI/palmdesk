@@ -44,9 +44,9 @@ extension View {
 
 // MARK: - What it remembers
 
-/// `Sill.tourSeen` (the topics passed with Next or Done, What's New's as "whatsNew") and `Sill.tourSkipped`,
+/// `Palmdesk.tourSeen` (the topics passed with Next or Done, What's New's as "whatsNew") and `Palmdesk.tourSkipped`,
 /// in the app's own defaults: per device, not per Mac (the privacy manifest's UserDefaults reason covers them);
-/// and `Sill.tourVersion`, the tour's version they are of (an Int; 0.5 and 0.5.1 stored none). An older
+/// and `Palmdesk.tourVersion`, the tour's version they are of (an Int; 0.5 and 0.5.1 stored none). An older
 /// version's memory is read once as this version has it and stored with this version (TourPolicy.upgraded):
 /// 0.6's keeps its basics and owes What's New, so What's New shows once on every device that used an earlier
 /// Sill; an older one, or none, owes the basics (and What's New, but on a fresh install). SwiftUI makes a
@@ -62,9 +62,9 @@ extension View {
 /// version, so it never uses up the once that a TestFlight or App Store build gives. The mock harness writes
 /// nothing unless `saved` says so.
 final class TourStore {
-    static let seenKey = "Sill.tourSeen"
-    static let skippedKey = "Sill.tourSkipped"
-    static let versionKey = "Sill.tourVersion"
+    static let seenKey = "Palmdesk.tourSeen"
+    static let skippedKey = "Palmdesk.tourSkipped"
+    static let versionKey = "Palmdesk.tourVersion"
 
     private(set) var memory: TourMemory
     /// Whether the automatic tour runs at all (Release: always).

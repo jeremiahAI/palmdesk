@@ -238,7 +238,7 @@ public struct Goodbye: Codable, Sendable, Equatable {
     /// The host no longer serves this device's version: update it (DeviceGate).
     public static let update = "update"
     /// Sill on the Mac is restarting to install an update by itself, and holds new sessions until it has
-    /// (Sill.app's automatic update, which installs only while no device is connected). Always with its
+    /// (Palmdesk.app's automatic update, which installs only while no device is connected). Always with its
     /// `message` and `reconnect` true: a device that doesn't know it shows the message and reconnects.
     public static let restarting = "restarting"
     /// The Mac's user ended this paired device's session from the Mac (Disconnect in its paired devices); the device

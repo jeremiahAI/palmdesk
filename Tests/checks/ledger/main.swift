@@ -355,7 +355,7 @@ do {   // rule 9: a host without sound is never sent it
     check(mixed == HostSettingsChange(token: 2, bitrate: 25_000_000) && l.pending[.sendAudio] == nil,
           "rule 9: a two-field pick to it sends only the field it reported")
     let old = #"{"settings":{"maxFPS":120,"bitrate":15000000,"captureScale":2,"prioritizeSpeed":false,"virtualDisplay":false,"directWireless":false},"persistent":true,"virtualDisplayAvailable":true,"softwareEncoder":false}"#
-    check(dec(HostSettingsState.self, Data(old.utf8))?.settings.sendAudio == nil, "a state without the key (Sill for Mac 0.3.1) decodes with it nil")
+    check(dec(HostSettingsState.self, Data(old.utf8))?.settings.sendAudio == nil, "a state without the key (Palmdesk for Mac 0.3.1) decodes with it nil")
 }
 do {   // on at once, cleared by its answer; refused, back; on → off → on; unanswered, back at the timeout
     var withSound = base; withSound.sendAudio = false
@@ -622,7 +622,7 @@ final class Host {
         publish()
     }
 
-    func macMenu(_ change: HostSettingsChange) {   // Sill.app: HostSettings.config → setTarget, synchronously
+    func macMenu(_ change: HostSettingsChange) {   // Palmdesk.app: HostSettings.config → setTarget, synchronously
         var change = change
         if old { change.directWireless = nil }   // an older Mac has no such control
         if noSound { change.sendAudio = nil }

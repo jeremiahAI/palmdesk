@@ -223,8 +223,8 @@ do {
     check("a keyboard's top exactly 10 pt under the key row: nothing moves; a point higher, a 1 pt lift",
           unmoved(exact) && K(l, glass: 464, tuck: false).lift == 1 && K(l, glass: 464.9, tuck: false).lift == 1)
 }
-check("the switch: Sill.hideThumbnailsWhileTyping, off unless turned on",
-      K.switchKey == "Sill.hideThumbnailsWhileTyping" && K.defaultOn == false)
+check("the switch: Palmdesk.hideThumbnailsWhileTyping, off unless turned on",
+      K.switchKey == "Palmdesk.hideThumbnailsWhileTyping" && K.defaultOn == false)
 check("the switch offered wherever a phone's arrangement is drawn (the Duo's too), never on an iPad",
       K.offered(phoneArrangement: true) && !K.offered(phoneArrangement: false))
 check("its words", K.Copy.title == "Hide Thumbnails While Typing"

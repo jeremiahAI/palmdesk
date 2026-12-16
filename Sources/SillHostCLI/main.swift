@@ -23,7 +23,7 @@ let synthetic = CommandLine.arguments.contains("--synthetic")
 
 // `SillHost --virtual-display`: a picked window is moved onto its own HiDPI virtual display and
 // that display is captured, so the window keeps repainting whatever covers its old spot on the
-// Mac. Off by default here (Sill.app has it on since 2026-10-27: HostConfig.app). Needs the AppKit
+// Mac. Off by default here (Palmdesk.app has it on since 2026-10-27: HostConfig.app). Needs the AppKit
 // event loop below: without it this process never sees the display's modes (VirtualDisplay.swift,
 // "Event loop").
 let virtualDisplay = CommandLine.arguments.contains("--virtual-display")
@@ -37,27 +37,27 @@ config.virtualDisplay = virtualDisplay
 config.directWireless = CommandLine.arguments.contains("--direct-wireless")
 
 // `SillHost --no-clipboard`: share nothing of the clipboard with devices for this run (kind 32,
-// docs/clipboard-plan.md). On by default, as in Sill.app: a device whose Share Clipboard is on is
+// docs/clipboard-plan.md). On by default, as in Palmdesk.app: a device whose Share Clipboard is on is
 // sent the text copied on this Mac while it is connected, and its own text becomes this Mac's.
 // A --synthetic host shares a pasteboard of its own, never this Mac's clipboard.
 config.shareClipboard = !CommandLine.arguments.contains("--no-clipboard")
 
-// `SillHost --no-clipboard-images`: the clipboard's text alone for this run, as Sill.app's Include images
+// `SillHost --no-clipboard-images`: the clipboard's text alone for this run, as Palmdesk.app's Include images
 // off (docs/clipboard-plan.md, "Generation 2"): the lists say `clipboard` 1, so devices offer no images,
-// and none is read, sent or taken here. Images on by default, as in Sill.app: an image copied here goes to
+// and none is read, sent or taken here. Images on by default, as in Palmdesk.app: an image copied here goes to
 // a device whose Include Images is on, made smaller to fit 8 MB (2 MB away from home). Without the flag
 // the output is what it always was.
 config.shareClipboardImages = !CommandLine.arguments.contains("--no-clipboard-images")
 
 // `SillHost --no-files`: take no files from devices for this run (kinds 34 and 49, docs/files-plan.md). On by
-// default, as in Sill.app, but only with an identity (--pairing or --remote): the plain door has no pairing, and
+// default, as in Palmdesk.app, but only with an identity (--pairing or --remote): the plain door has no pairing, and
 // files come only from a paired device. A --synthetic host keeps them in a folder of its own, never ~/Downloads.
 config.shareFiles = !CommandLine.arguments.contains("--no-files")
 
 // `SillHost --audio`: Send Audio for this run, a beta (docs/audio-plan.md): every connected device that
 // plays the Mac's sound (its hello lists a codec) gets the streamed app's sound, or every app's for the
-// Desktop, or with --synthetic a test tone. Off by default, as in Sill.app: the Mac keeps playing its
-// own sound. A device can turn it on or off from its Settings panel, as in Sill.app (DeviceSettings);
+// Desktop, or with --synthetic a test tone. Off by default, as in Palmdesk.app: the Mac keeps playing its
+// own sound. A device can turn it on or off from its Settings panel, as in Palmdesk.app (DeviceSettings);
 // that lasts until SillHost quits. Without it the output is what it always was.
 let audioFlag = CommandLine.arguments.contains("--audio")
 config.sendAudio = audioFlag
@@ -65,20 +65,20 @@ config.sendAudio = audioFlag
 // `SillHost --off-console-view`: show this account while another user is on the screen, for this run
 // (docs/off-console-plan.md, issue #316): while another user's session, the login window or nobody holds
 // this Mac's console, devices see this session's own desktop and windows, to look at, and nothing they send
-// acts on it. Off by default, as in Sill.app (Settings › Devices): such a Mac shows nothing of this session.
+// acts on it. Off by default, as in Palmdesk.app (Settings › Devices): such a Mac shows nothing of this session.
 config.offConsoleView = CommandLine.arguments.contains("--off-console-view")
 
 // `SillHost --lock-after-session[=away][,nosleep]`, with --synthetic only: Lock this Mac when the last device leaves for
 // this run, as a dry run (docs/privacy-mode-plan.md, part 1): 30 s after the last session ends the host says it would
 // lock this Mac and put its display to sleep, and does neither (--lock-wait=5: 5 s after a device that left). `away`: only after a device away from home; `nosleep`:
 // Turn off its display too off; `afterunlock` (run 9 of PR #400): Not if you unlocked it here meanwhile off (it counts only
-// with --darken, which tells the lock each unlock). The switches are Sill.app's (Settings › Devices), whose lock is the only one that locks
+// with --darken, which tells the lock each unlock). The switches are Palmdesk.app's (Settings › Devices), whose lock is the only one that locks
 // a Mac (PrivacyPolicy.locksForReal: the CLI's never does); without --synthetic this run ignores the flag with one line,
 // and a value it doesn't know too. Without it the output is what it always was.
 if let lockFlag = CommandLine.arguments.first(where: { $0 == "--lock-after-session" || $0.hasPrefix("--lock-after-session=") }) {
     let values = lockFlag.split(separator: "=", maxSplits: 1).dropFirst().first.map { $0.split(separator: ",").map(String.init) } ?? []
     if !synthetic {
-        print("--lock-after-session ignored: it is Sill.app's (Settings › Devices). SillHost takes it only with --synthetic, where it locks nothing and says what it would do.")
+        print("--lock-after-session ignored: it is Palmdesk.app's (Settings › Devices). SillHost takes it only with --synthetic, where it locks nothing and says what it would do.")
     } else if values.allSatisfy({ $0 == "away" || $0 == "nosleep" || $0 == "afterunlock" }) {
         config.lockAfterSession = true
         config.lockOnlyAfterAway = values.contains("away")
@@ -90,7 +90,7 @@ if let lockFlag = CommandLine.arguments.first(where: { $0 == "--lock-after-sessi
 }
 
 // `SillHost --lock-wait=5|30`, with --synthetic only, as --lock-after-session: Wait before locking for this run (30 s by
-// default, as Sill.app's; Noah, 2026-12-08). A dropped connection still waits 30 s. Without it the output is what it was.
+// default, as Palmdesk.app's; Noah, 2026-12-08). A dropped connection still waits 30 s. Without it the output is what it was.
 if let raw = CommandLine.arguments.first(where: { $0.hasPrefix("--lock-wait") }) {
     let value = raw.hasPrefix("--lock-wait=") ? Int(raw.dropFirst("--lock-wait=".count)) : nil
     if !synthetic {
@@ -183,18 +183,18 @@ if let raw = CommandLine.arguments.first(where: { $0.hasPrefix("--darken-speaker
     }
 }
 
-// `SillHost --no-headless-display`: with --virtual-display, make no display of Sill's own when this Mac has no working
-// screen (PR #200, issues #61 and #298; HostConfig.headlessDisplay). On by default, as in Sill.app (Settings › Virtual
+// `SillHost --no-headless-display`: with --virtual-display, make no display of Palmdesk's own when this Mac has no working
+// screen (PR #200, issues #61 and #298; HostConfig.headlessDisplay). On by default, as in Palmdesk.app (Settings › Virtual
 // Display): a device's Desktop on a closed-lid Mac with nothing attached, or a Mac mini with no monitor, gets a display
 // the size of that device. Without --virtual-display none is made either way (it needs the AppKit loop).
 config.headlessDisplay = !CommandLine.arguments.contains("--no-headless-display")
 
-// `SillHost --virtual-desktop[=device|main|WxH@S[:HZ]]` (WxH@S: one of Sill for Mac's sizes, or since 2026-11-25 one of your
+// `SillHost --virtual-desktop[=device|main|WxH@S[:HZ]]` (WxH@S: one of Palmdesk for Mac's sizes, or since 2026-11-25 one of your
 // own, in points at 1x or 2x; HZ 24 to 120): the Virtual Desktop for this run (phase 2b of
 // docs/virtual-desktop-plan.md; HostConfig.virtualDesktop): a desktop of Sill's own after this Mac's screens, the Desktop
 // button's last stop, made while a device shows it and 5 s after (--virtual-desktop-wait). By default the size and rate of the device that shows it
 // (`device`); `main` the main display's mode, or a size from Sill for Mac's list ("1920x1080@2"), and a rate after a colon
-// (30, 60, 120). Off by default, as in Sill.app (Settings › Displays). Runs the AppKit loop as --virtual-display does (every
+// (30, 60, 120). Off by default, as in Palmdesk.app (Settings › Displays). Runs the AppKit loop as --virtual-display does (every
 // display Sill makes needs it). A paired device can turn it off and on for the run. Without it the output is as it was.
 let virtualDesktopFlag = CommandLine.arguments.first { $0 == "--virtual-desktop" || $0.hasPrefix("--virtual-desktop=") }
 if let flag = virtualDesktopFlag {
@@ -217,13 +217,13 @@ let appKitLoop = virtualDisplay || virtualDesktopFlag != nil
 
 // `SillHost --no-virtual-desktop-apps`: an app picked from a device's Apps list while it shows the Virtual Desktop is picked
 // as before (its window streams alone) for this run (HostConfig.virtualDesktopApps, VirtualDesktopApps). On by default, as
-// in Sill.app (Settings › Displays, under the Virtual Desktop's switch): such an app opens on the Virtual Desktop and the
+// in Palmdesk.app (Settings › Displays, under the Virtual Desktop's switch): such an app opens on the Virtual Desktop and the
 // devices stay there. A paired device can turn it off and on for the run. Without it the output is as it was.
 let noVirtualDesktopApps = CommandLine.arguments.contains("--no-virtual-desktop-apps")
 if noVirtualDesktopApps { config.virtualDesktopApps = false }
 
 // `SillHost --virtual-desktop-wait=5|30`: how long the Virtual Desktop stays once no device shows it, for this run
-// (HostConfig.virtualDesktopWait, VirtualDesktopLife's grace): 5 s by default, as in Sill.app (Settings › Displays, Keep it
+// (HostConfig.virtualDesktopWait, VirtualDesktopLife's grace): 5 s by default, as in Palmdesk.app (Settings › Displays, Keep it
 // after no device shows it; Noah, 2026-11-29), or 30 s. A test host's SILL_TEST_VD_GRACE still wins over it. A value it
 // doesn't know is ignored with one line. Without it the wait is 5 s.
 if let raw = CommandLine.arguments.first(where: { $0.hasPrefix("--virtual-desktop-wait") }) {
@@ -236,7 +236,7 @@ if let raw = CommandLine.arguments.first(where: { $0.hasPrefix("--virtual-deskto
 }
 
 // `SillHost --remote[=PORT]`: the remote door for this run (TLS 1.3, paired devices only), on
-// PORT or any free port, so it never collides with Sill.app's 7455. A new in-memory identity and
+// PORT or any free port, so it never collides with Palmdesk.app's 7455. A new in-memory identity and
 // trust list every run. A pairing window is always open (a fresh one after each use or expiry);
 // its code and link are printed here, to this process's stdout only, and again when a device
 // near the Mac asks (kind 21). `--internet` also admits sources outside this Mac's networks and
@@ -263,14 +263,14 @@ if let remoteFlag {
 }
 
 // `SillHost --pairing`: the home door speaks TLS 1.3 with both keys pinned and pairing required
-// (docs/home-pairing-plan.md §5), as Sill.app's does: a device pairs once, over the USB cable by
+// (docs/home-pairing-plan.md §5), as Palmdesk.app's does: a device pairs once, over the USB cable by
 // itself or with the code or link printed here. A throwaway identity (the one --remote uses when
 // both are given); a pairing window is always open, and its code goes to this process's stdout
 // only. Without it the home door stays plain and open, as it always was: a development host.
 let pairingFlag = CommandLine.arguments.contains("--pairing")
 
 // TEST ONLY: SILL_TEST_REQUIRE_PAIRING=0 on a --synthetic host: --pairing's TLS home door lets any
-// device in, still over TLS, as Sill.app's does with Require pairing off (Settings › Devices), so an
+// device in, still over TLS, as Palmdesk.app's does with Require pairing off (Settings › Devices), so an
 // unpaired device's session can be tried headless. Anywhere else TestHooks says it is ignored (the
 // bare app takes `-requirePairing NO` instead).
 if synthetic, ProcessInfo.processInfo.environment["SILL_TEST_REQUIRE_PAIRING"] == "0" { config.requirePairing = false }
@@ -305,7 +305,7 @@ if let app = MenuSelfTest.requested(in: CommandLine.arguments) {
     MenuSelfTest.run(app: app)
 }
 
-// `SillHost --pen-selftest`: what AppKit reads from the tablet events Sill would post for an Apple
+// `SillHost --pen-selftest`: what AppKit reads from the tablet events Palmdesk would post for an Apple
 // Pencil's pressure and tilt (docs/pencil-pressure-plan.md, H0). Builds and reads them back only:
 // nothing is posted and no permission is needed. Exits 0 when every reading is what was written.
 if CommandLine.arguments.contains("--pen-selftest") {

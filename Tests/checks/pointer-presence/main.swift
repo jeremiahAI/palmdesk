@@ -528,9 +528,9 @@ do {
 
 // MARK: TouchMode (issue #178: Direct Touch, or the whole picture as the Mac's trackpad)
 
-check(TouchMode.defaultsKey == "Sill.touchMode", "TouchMode defaults key")
+check(TouchMode.defaultsKey == "Palmdesk.touchMode", "TouchMode defaults key")
 check(TouchMode.allCases == [.direct, .trackpad], "TouchMode cases")
-check(TouchMode.direct.rawValue == "direct" && TouchMode.trackpad.rawValue == "trackpad", "what Sill.touchMode holds (`-Sill.touchMode trackpad`)")
+check(TouchMode.direct.rawValue == "direct" && TouchMode.trackpad.rawValue == "trackpad", "what Palmdesk.touchMode holds (`-Palmdesk.touchMode trackpad`)")
 check(TouchMode.direct.title == "Direct Touch" && TouchMode.trackpad.title == "Trackpad", "TouchMode titles")
 check(TouchMode.stored(nil) == .direct && TouchMode.stored("unknown") == .direct && TouchMode.stored("") == .direct
       && TouchMode.stored("Trackpad") == .direct && TouchMode.stored("direct") == .direct && TouchMode.stored("trackpad") == .trackpad,

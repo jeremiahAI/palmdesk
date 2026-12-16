@@ -101,11 +101,11 @@ final class HEVCEncoder {
     /// A new session, made and prepared, that the next frame handed over goes into.
     private var replacement: VTCompressionSession?
 
-    private let encodeQueue = DispatchQueue(label: "sill.encode", qos: .userInteractive)
+    private let encodeQueue = DispatchQueue(label: "dev.palmdesk.encode", qos: .userInteractive)
     /// The watchdog must not share `encodeQueue`: when VideoToolbox hangs, it hangs *inside*
     /// `submit` on that queue, and a timer queued behind it would never fire (seen in the self-test).
     /// A keyframe request's second look (`keyframeCheck`) runs here for the same reason.
-    private let watchdogQueue = DispatchQueue(label: "sill.encode.watchdog", qos: .utility)
+    private let watchdogQueue = DispatchQueue(label: "dev.palmdesk.encode.watchdog", qos: .utility)
     private var watchdog: DispatchSourceTimer?
     static let hangAfter: CFTimeInterval = 1.5
     /// A hardware stream session that settles in the slow state is replaced (`EncoderSlowState`).

@@ -189,7 +189,7 @@ do {
     l.personControl(1_400); l.disconnects(); eq(l.ends(1_400), nil, "Disconnect: nothing held while nothing streams")
     l.personConnects(2_000); eq(l.ends(2_000), 2_600, "a tap on the Mac again: held from that session's start")
     l.reconnectsByItself(2_100); eq(l.ends(2_100), 2_600, "the automatic reconnect carries that session's start, no more")
-    l.toBackground(); eq(l.ends(2_200), nil, "Sill in the background: the device's own")
+    l.toBackground(); eq(l.ends(2_200), nil, "Palmdesk in the background: the device's own")
     l.toFront(3_000); eq(l.ends(3_000), 3_600, "back in front: the person brought it, held 10 minutes from then")
     l.macStopsAndDeviceAsksAgain(3_500); eq(l.ends(3_500), 3_600, "the Mac's capture stopped and asked again: nothing more")
 }

@@ -378,9 +378,9 @@ for rd in readings { for paired in [false, true] {
 // with no working screen, at a locked screen too; never off console, the off-console view included. The stage's (a
 // picked window's, `virtualDisplay`) stays off while locked.
 check(P.makesDesktopDisplay(.unlocked) && P.makesDesktopDisplay(.screenLocked) && !P.makesDesktopDisplay(.offConsole),
-      "Sill's Desktop display: unlocked and at a locked screen, never off console")
+      "Palmdesk's Desktop display: unlocked and at a locked screen, never off console")
 check(!screen.virtualDisplay && P.makesDesktopDisplay(.screenLocked),
-      "at a locked screen: no stage display, Sill's Desktop display the written exception")
+      "at a locked screen: no stage display, Palmdesk's Desktop display the written exception")
 check(!P.allowed(.offConsole, offConsoleView: true).virtualDisplay && !P.makesDesktopDisplay(.offConsole),
       "the off-console view: neither display")
 
@@ -526,7 +526,7 @@ for rd in [Reading.screenLocked, .offConsole] {
 }
 let before = #"{"macName":"Mac mini","windows":[],"active":{"desktop":{}},"launchID":"L","hostVersion":"0.5.1","protocol":1,"gestures":1,"clipboard":1}"#
 check(Wire.decode(WindowList.self, from: Data(before.utf8)).map { $0.locked == nil && $0.offConsole == nil && $0.clipboard == 1 } == true,
-      "an older host's list (Sill for Mac 0.5.1's keys) decodes, locked and offConsole nil")
+      "an older host's list (Palmdesk for Mac 0.5.1's keys) decodes, locked and offConsole nil")
 struct OlderReader: Decodable { var macName: String; var windows: [WindowInfo]; var active: StreamSource; var clipboard: Int?; var keyRepeat: Int? }
 check(Wire.decode(OlderReader.self, from: Wire.encode(P.list(full, reading: .offConsole))).map { $0.windows.isEmpty && $0.clipboard == nil } == true,
       "an older device reads a locked list (it skips both keys) and sees no windows")
@@ -612,9 +612,9 @@ check(P.fileReading("1") == .screenLocked && P.fileReading("1\n") == .screenLock
 check(P.fileReading("2") == .offConsole && P.fileReading("2\n") == .offConsole, "the file: 2 is off console")
 check(P.fileReading("0") == nil && P.fileReading("") == nil && P.fileReading(nil) == nil && P.fileReading("yes") == nil
       && P.fileReading("11") == nil && P.fileReading("3") == nil && P.fileReading("12") == nil, "the file: anything else says nothing")
-check(P.testNotifyName("me.saffer.sill.test.lock.1") == "me.saffer.sill.test.lock.1", "a test notify name under the prefix")
-check(P.testNotifyName("com.apple.sessionagent.screenIsLocked") == nil && P.testNotifyName("me.saffer.sill.test.") == nil
-      && P.testNotifyName(nil) == nil && P.testNotifyName("me.saffer.sill.test." + String(repeating: "x", count: 120)) == nil,
+check(P.testNotifyName("dev.palmdesk.test.lock.1") == "dev.palmdesk.test.lock.1", "a test notify name under the prefix")
+check(P.testNotifyName("com.apple.sessionagent.screenIsLocked") == nil && P.testNotifyName("dev.palmdesk.test.") == nil
+      && P.testNotifyName(nil) == nil && P.testNotifyName("dev.palmdesk.test." + String(repeating: "x", count: 120)) == nil,
       "never a system name, an empty one or a long one")
 let notes = P.testNotes("3 screenIsLocked; 8.5 com.apple.screenIsUnlocked;10 sessionDidResignActive")
 check(notes?.count == 3 && notes?[0].at == 3 && notes?[0].name == "com.apple.screenIsLocked" && notes?[1].at == 8.5
@@ -634,11 +634,11 @@ check(P.line(P.Change(from: .offConsole, to: .unlocked)) == P.unlockedLine
       && P.unlockedLine == "Unlocked: this Mac's screen is unlocked; devices see its windows again.", "the unlock's line")
 check(P.menuNote == "The Mac is locked.", "the menus' note")
 // The displays as a lock or an unlock finds them (#298: a Mac with no active display turns its password away).
-check(P.displaysLine(online: 2, active: 0, asleep: 2, sills: 0, standIn: 0) == "Displays: 2 online, 0 active, 2 asleep, 0 Sill's, 0 macOS's stand-in.",
+check(P.displaysLine(online: 2, active: 0, asleep: 2, sills: 0, standIn: 0) == "Displays: 2 online, 0 active, 2 asleep, 0 Palmdesk's, 0 macOS's stand-in.",
       "the displays' line: a closed lid, its two monitors asleep")
-check(P.displaysLine(online: 1, active: 1, asleep: 0, sills: 1, standIn: 0) == "Displays: 1 online, 1 active, 0 asleep, 1 Sill's, 0 macOS's stand-in.",
-      "the displays' line: Sill's own display alone")
-check(P.displaysLine(online: 0, active: 0, asleep: 0, sills: 0, standIn: 0) == "Displays: 0 online, 0 active, 0 asleep, 0 Sill's, 0 macOS's stand-in.",
+check(P.displaysLine(online: 1, active: 1, asleep: 0, sills: 1, standIn: 0) == "Displays: 1 online, 1 active, 0 asleep, 1 Palmdesk's, 0 macOS's stand-in.",
+      "the displays' line: Palmdesk's own display alone")
+check(P.displaysLine(online: 0, active: 0, asleep: 0, sills: 0, standIn: 0) == "Displays: 0 online, 0 active, 0 asleep, 0 Palmdesk's, 0 macOS's stand-in.",
       "the displays' line: none")
 check(P.displaysLine(online: 1, active: 1, asleep: 0, sills: 0, standIn: 1).hasSuffix("1 macOS's stand-in."), "the displays' line: macOS's stand-in counted")
 let words: [(P.Refusal, String, String)] = [
@@ -677,7 +677,7 @@ check(LockedMac.why(locked1) == .screenLocked && LockedMac.why(locked2) == .othe
 var odd = WindowList(macName: "M", windows: [], active: .desktop); odd.offConsole = true
 check(LockedMac.why(odd) == nil, "`offConsole` without `locked`: not locked")
 check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .screenLocked) == "Noah’s MacBook Pro is locked. Unlock it to see its windows.", "the line, locked")
-check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .otherUser) == "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Sill.",
+check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .otherUser) == "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Palmdesk.",
       "the line, another user: the cover's two sentences, Noah's words, no Mac's name")
 check(LockedMac.line(mac: "", why: .screenLocked) == "The Mac is locked. Unlock it to see its windows.", "the line without the Mac's name")
 check(LockedMac.title(mac: "Mac mini", shade: .locked(.screenLocked)) == "Mac mini is locked"
@@ -687,8 +687,8 @@ check(LockedMac.detail(shade: .locked(.screenLocked), paired: true) == "To unloc
       && LockedMac.detail(shade: .locked(.screenLocked), paired: false) == "Its windows come back once it is unlocked."
       && LockedMac.detail(shade: .locked(.screenLocked), paired: nil) == "Its windows come back once it is unlocked.",
       "the cover's line at a locked screen: the password only for a paired session")
-check(LockedMac.detail(shade: .locked(.otherUser), paired: true) == "Log in to your account to reactivate screen sharing with Sill."
-      && LockedMac.detail(shade: .locked(.otherUser), paired: false) == "Log in to your account to reactivate screen sharing with Sill."
+check(LockedMac.detail(shade: .locked(.otherUser), paired: true) == "Log in to your account to reactivate screen sharing with Palmdesk."
+      && LockedMac.detail(shade: .locked(.otherUser), paired: false) == "Log in to your account to reactivate screen sharing with Palmdesk."
       && LockedMac.detail(shade: .unlocking, paired: true) == nil, "the cover's line for another user (Noah's words), paired or not; none while unlocking")
 check(LockedMac.shade(nil, list: nil) == nil && LockedMac.shade(nil, list: .screenLocked) == nil
       && LockedMac.shade(nil, list: .otherUser) == .locked(.otherUser) && LockedMac.shade(.locked(.otherUser), list: .otherUser) == .locked(.otherUser)

@@ -59,7 +59,7 @@ jobs:
 
       - name: Name and checksum the APK
         run: |
-          out="sill-android-${GITHUB_REF_NAME}.apk"
+          out="palmdesk-android-${GITHUB_REF_NAME}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$out"
           sha256sum "$out" > "$out.sha256"
           "$ANDROID_HOME"/build-tools/37.0.0/apksigner verify --print-certs "$out" | head -5
@@ -67,13 +67,13 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           files: |
-            android/sill-android-*.apk
-            android/sill-android-*.apk.sha256
+            android/palmdesk-android-*.apk
+            android/palmdesk-android-*.apk.sha256
           generate_release_notes: true
           body: |
-            Sill for Android, built from this tag by GitHub Actions and signed with this repository's release key.
+            Palmdesk for Android, built from this tag by GitHub Actions and signed with this repository's release key.
             Install the APK directly, or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) to get updates.
-            Needs Sill for Mac 0.4.0 or later ([getsill.app](https://getsill.app)), 0.6.1 for copy and paste, the Mac's sound and a locked Mac's cover, and Android 10 or later.
-            The keyboard comes up by itself in a Mac text field with a Sill for Mac build that sends text focus ([aminehmida/sill](https://github.com/aminehmida/sill/releases)); turn it off in Settings › Show Keyboard in Text Fields.
+            Works with Palmdesk for Mac or Sill for Mac 0.4.0 or later, 0.6.1 for copy and paste, the Mac's sound and a locked Mac's cover, and Android 10 or later.
+            The keyboard comes up by itself in a Mac text field with a Palmdesk or Sill host that sends text focus; turn it off in Settings › Show Keyboard in Text Fields.
 
             Code by [Omar Marei](https://github.com/omarei-omoto) ([Saffsanity/sill#89](https://github.com/Saffsanity/sill/pull/89)); Sill is by [Noah Saffer](https://github.com/Saffsanity). Apache License 2.0.

@@ -1,4 +1,4 @@
-// StageRelease (Sources/SillHost/StageRelease.swift) on its own: when Sill's display (the stage, Virtual Display) may be
+// StageRelease (Sources/SillHost/StageRelease.swift) on its own: when Palmdesk's display (the stage, Virtual Display) may be
 // removed after the staged window was sent home, and what the look after the removal does; a model of the window server
 // and an app that commits an Accessibility move late, run through both orders (the display removed at once, as before
 // 2026-11-12, and removed once the window has left it); the way out's wiring in VirtualStage.swift and
@@ -25,12 +25,12 @@ let chromeOnMain = CGRect(x: 0, y: 30, width: 2560, height: 1410)           // w
 
 check(StageRelease.leftStage(listed: nil, home: chromeHome, stage: stage), "a window not listed (closed) has left")
 check(StageRelease.leftStage(listed: chromeHome, home: chromeHome, stage: stage), "a window listed at its home has left")
-check(!StageRelease.leftStage(listed: chromeStaged, home: chromeHome, stage: stage), "a window still listed on Sill's display has not left")
+check(!StageRelease.leftStage(listed: chromeStaged, home: chromeHome, stage: stage), "a window still listed on Palmdesk's display has not left")
 check(StageRelease.leftStage(listed: chromeHome.offsetBy(dx: 2, dy: -2), home: chromeHome, stage: stage), "2 pt from home is home")
 check(StageRelease.leftStage(listed: chromeOnMain, home: chromeHome, stage: stage), "off the display anywhere (kept on the main display) has left")
-let halfOn = CGRect(x: 2400, y: 100, width: 400, height: 300)               // half on the main display, half on Sill's
-check(!StageRelease.leftStage(listed: halfOn, home: chromeHome, stage: stage), "a window half on Sill's display has not left")
-check(StageRelease.leftStage(listed: halfOn, home: halfOn, stage: stage), "a home that itself reaches over Sill's display is home all the same")
+let halfOn = CGRect(x: 2400, y: 100, width: 400, height: 300)               // half on the main display, half on Palmdesk's
+check(!StageRelease.leftStage(listed: halfOn, home: chromeHome, stage: stage), "a window half on Palmdesk's display has not left")
+check(StageRelease.leftStage(listed: halfOn, home: halfOn, stage: stage), "a home that itself reaches over Palmdesk's display is home all the same")
 check(!StageRelease.leftStage(listed: halfOn.offsetBy(dx: 3, dy: 0), home: halfOn, stage: stage), "3 pt from such a home, on the display, has not left")
 let touching = CGRect(x: 2160, y: 100, width: 400, height: 300)            // its right edge on the display's left edge
 check(StageRelease.leftStage(listed: touching, home: chromeHome, stage: stage), "a window touching the display's edge is off it")
@@ -160,7 +160,7 @@ check(stageSource.contains("StageRelease.decide(") && stageSource.contains("Stag
 check(stageSource.contains("homeward = (p, display?.displayID)"), "releaseWindow notes the window on its way home and the display it left")
 // select's Desktop or nothing: the display goes once the window is home.
 check(coordinator.contains("                await stage.leaveFullScreenIfNeeded()\n                await stage.releaseHome()\n            }"),
-      "select's Desktop or nothing waits for the window to leave Sill's display")
+      "select's Desktop or nothing waits for the window to leave Palmdesk's display")
 check(coordinator.contains("await stage.leaveFullScreenIfNeeded(); await stage.releaseHome()\n                if case .window = source"),
       "Virtual Display turned off waits for the window too")
 check(coordinator.contains("if virtualDisplay { await stage.releaseHome() }   // nothing streams"), "a stream that did not start waits too")

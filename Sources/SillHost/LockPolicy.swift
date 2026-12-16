@@ -13,7 +13,7 @@ import StreamProtocol
 ///   within its bound, a lock notification with no unlock yet (`reading`).
 /// - The witnesses (`Witnesses`), any one saying locked wins: the console's user (SCDynamicStore), the
 ///   screen's lock state (notify(3)'s `com.apple.sessionagent.screenIsLocked`), the session dictionary
-///   (CGSessionCopyCurrentDictionary, a bounded confirmation read off the main actor), and Sill.app's
+///   (CGSessionCopyCurrentDictionary, a bounded confirmation read off the main actor), and Palmdesk.app's
 ///   notifications, which set a reading themselves (`noteNames`). TEST ONLY: a test host's file or
 ///   variable.
 /// - The effective reading (`Reader`): a lock, and a change between the two locked readings, at once;
@@ -101,11 +101,11 @@ enum LockPolicy {
         return .unlocked
     }
 
-    /// A notification Sill.app hears (`noteNames`), or the TEST ONLY hook's stand-in for one.
+    /// A notification Palmdesk.app hears (`noteNames`), or the TEST ONLY hook's stand-in for one.
     enum Note: Equatable, Sendable { case screenLocked, screenUnlocked, offConsole, onConsole }
 
     /// The distributed notifications loginwindow posts (registered with `.deliverImmediately`, so none
-    /// waits while Sill.app is not active) and NSWorkspace's session notifications, by name.
+    /// waits while Palmdesk.app is not active) and NSWorkspace's session notifications, by name.
     static let distributedNames = ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked",
                                    "com.apple.sessionDidMoveOffConsole", "com.apple.sessionDidMoveOnConsole"]
     static let workspaceNames = ["NSWorkspaceSessionDidResignActiveNotification", "NSWorkspaceSessionDidBecomeActiveNotification"]
@@ -657,7 +657,7 @@ enum LockPolicy {
     /// SILL_TEST_LOCK_NOTIFY: a notify(3) name of the test's own for the screen's lock state, read in
     /// place of `screenStateName` so a test sets it (notify_set_state, notify_post); only a name under
     /// this prefix, never one another process listens to.
-    static let testNotifyPrefix = "me.saffer.sill.test."
+    static let testNotifyPrefix = "dev.palmdesk.test."
     static func testNotifyName(_ raw: String?) -> String? {
         guard let raw, raw.hasPrefix(testNotifyPrefix), raw.count > testNotifyPrefix.count, raw.count <= 128 else { return nil }
         return raw
@@ -720,7 +720,7 @@ enum LockPolicy {
     /// The displays as a lock or an unlock finds them, the line after it (#298: a Mac with no active display
     /// turns its password away, and one whose display changes may lock again).
     static func displaysLine(online: Int, active: Int, asleep: Int, sills: Int, standIn: Int) -> String {
-        "Displays: \(online) online, \(active) active, \(asleep) asleep, \(sills) Sill's, \(standIn) macOS's stand-in."
+        "Displays: \(online) online, \(active) active, \(asleep) asleep, \(sills) Palmdesk's, \(standIn) macOS's stand-in."
     }
 
     /// The menus' note for a fetch or a choice refused while locked.

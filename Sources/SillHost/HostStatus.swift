@@ -149,7 +149,7 @@ package struct HostStatusSnapshot: Equatable {
     package var displayMakeHeld = false
     /// --synthetic: the Desktop is a test pattern and the host is not advertised.
     package var synthetic = false
-    /// Remote access, on a host with an identity (Sill.app, SillHost --remote); nil otherwise.
+    /// Remote access, on a host with an identity (Palmdesk.app, SillHost --remote); nil otherwise.
     package var remote: RemoteStatus?
     /// Away from home (docs/remote-bundle-plan.md §5): at least one device is connected and every
     /// connected device is away, so the away quality is the target. The menu's Quality subtitle
@@ -158,22 +158,22 @@ package struct HostStatusSnapshot: Equatable {
     /// The off-console view applies (docs/off-console-plan.md): another user is on this Mac's screen and devices
     /// see this session anyway, to look at. The card says so under its header.
     package var offConsoleView = false
-    /// Transfers of files from devices running now (FileHub, docs/files-plan.md §7.1): while any is, Sill.app
+    /// Transfers of files from devices running now (FileHub, docs/files-plan.md §7.1): while any is, Palmdesk.app
     /// keeps the Mac from idle sleep, at home too, as for a device away (AppModel's App Nap hold).
     package var fileTransfers = 0
     /// The Mac's sound while it is wanted (Send Audio on, something streams, a device plays it); nil
     /// otherwise.
     package var audio: Audio?
     /// What the macOS firewall does to devices connecting to this host (FirewallRule), as last asked:
-    /// at launch, when the listener comes up, when Sill.app's menu or Settings › General opens, when a
+    /// at launch, when the listener comes up, when Palmdesk.app's menu or Settings › General opens, when a
     /// device gets in while it said none could. Nil before the first answer. While it blocks them,
     /// Settings › General shows why with the Terminal command that unblocks Sill, and the menu says
     /// "Devices Can’t Connect".
     package var firewall: FirewallRule.Verdict?
     /// Lock this Mac when the last device leaves (PrivacyLock; docs/privacy-mode-plan.md, part 1): Settings › Devices'
-    /// warning under the switch, and whether a wait runs, for Sill.app's App Nap hold.
+    /// warning under the switch, and whether a wait runs, for Palmdesk.app's App Nap hold.
     package var privacyLock = PrivacyLockStatus()
-    /// Darken this Mac's screen (PrivacyScreen; docs/privacy-mode-plan.md, part 2): its black windows are up. Sill.app's
+    /// Darken this Mac's screen (PrivacyScreen; docs/privacy-mode-plan.md, part 2): its black windows are up. Palmdesk.app's
     /// App Nap hold reads it, so the wait's ticks and the watchdog's beats keep their time with no device left.
     package var privacyDark = false
 
@@ -195,14 +195,14 @@ package struct HostStatusSnapshot: Equatable {
         }
     }
 
-    /// The Virtual Desktop (phase 2b; HostConfig.virtualDesktop) as Sill.app's Settings, menu and card show it, and as kind
+    /// The Virtual Desktop (phase 2b; HostConfig.virtualDesktop) as Palmdesk.app's Settings, menu and card show it, and as kind
     /// 16 tells each device: whether this Mac can make it now (`note` nil) and why not (VirtualDesktopWords.note), and
     /// whether the Desktop shows it now. Its size and rate, while it exists, are `sillDisplay`'s.
     package struct VirtualDesktop: Equatable {
         package var available = false
         package var note: String?
         package var shown = false
-        /// The devices connected that say their screen, as its budget counts them (part B: VirtualDesktopBudget): Sill.app
+        /// The devices connected that say their screen, as its budget counts them (part B: VirtualDesktopBudget): Palmdesk.app
         /// keeps each, so Settings › Displays knows which get a chosen size as it is and which scaled.
         package var devices: [VirtualDesktopBudget.Device] = []
         /// What this Mac's encoder carries of the chosen size and rate (`encoderFor`, "2752x2064@2:120"), for the note beside
@@ -254,11 +254,11 @@ extension HostStatusSnapshot.Stream {
 }
 
 /// Lock this Mac when the last device leaves (PrivacyLock, PrivacyPolicy; docs/privacy-mode-plan.md, part 1), as
-/// Settings › Devices shows it and Sill.app's App Nap hold reads it.
+/// Settings › Devices shows it and Palmdesk.app's App Nap hold reads it.
 package struct PrivacyLockStatus: Equatable {
     /// The switch as the host runs it.
     package var on = false
-    /// A wait after the last device left, or a lock's confirmation, runs: Sill.app holds App Nap off meanwhile, so
+    /// A wait after the last device left, or a lock's confirmation, runs: Palmdesk.app holds App Nap off meanwhile, so
     /// the wait's ticks keep their time.
     package var pending = false
     /// This Mac had no display to type its password at when Sill last looked (rule 10, issue #298).

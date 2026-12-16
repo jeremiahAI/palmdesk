@@ -229,7 +229,7 @@ fn service_is_running() -> bool {
             return false;
         };
         let mgr = Sc(mgr);
-        let Ok(svc) = OpenServiceW(mgr.0, w!("SillWindowsService"), SERVICE_QUERY_STATUS) else {
+        let Ok(svc) = OpenServiceW(mgr.0, w!("PalmdeskWindowsService"), SERVICE_QUERY_STATUS) else {
             return false;
         };
         let svc = Sc(svc);

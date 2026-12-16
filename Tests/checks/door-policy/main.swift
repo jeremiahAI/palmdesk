@@ -267,23 +267,23 @@ for s in statuses {
     let rExp: D.HandshakeRefusal? = doorRefusal ? .refused("unpaired") : nil
     check("handshake \(s): home \(h.map { "\($0)" } ?? "not counted"), remote \(r.map { "\($0)" } ?? "not counted")", h == hExp && r == rExp)
 }
-check("handshake: an older Sill's plain bytes (-9836) at home count toward no backoff; an HTTP request (-9858) does",
+check("handshake: an older Palmdesk's plain bytes (-9836) at home count toward no backoff; an HTTP request (-9858) does",
       D.handshakeRefusal(.home, status: -9836) == .olderSill && D.handshakeRefusal(.home, status: -9858) == .refused("unpaired"))
 check("handshake: the remote door keeps -9836 as unpaired, toward the backoff (unchanged)", D.handshakeRefusal(.remote, status: -9836) == .refused("unpaired"))
 
 // The menu's "An iPhone or iPad Needs Sill Updated" (the security review, 2026-09-27): a TLS 1.2
 // client fails with -9836 too, but tries once; an older Sill tries again and again (a tap, then its
 // reconnect every 2 to 10 s). The item waits for a source's third plain try within a minute.
-check("older Sill: 3 tries in 60 s", D.olderSillTries == 3 && D.olderSillSpan == 60)
+check("older Palmdesk: 3 tries in 60 s", D.olderSillTries == 3 && D.olderSillSpan == 60)
 var tries: [Double] = []
 var shown: [Bool] = []
 for t in [100.0, 102, 106] { let r = D.olderSillTry(tries, now: t); tries = r.tries; shown.append(r.shown) }
-check("older Sill: one try (a TLS 1.2 scanner) shows nothing, nor a second; the third within a minute does", shown == [false, false, true])
-check("older Sill: every later try shows it too, while three are within the minute", D.olderSillTry(tries, now: 116).shown && D.olderSillTry(tries, now: 150).shown)
-check("older Sill: tries a minute apart never add up", D.olderSillTry(D.olderSillTry(D.olderSillTry([], now: 0).tries, now: 60).tries, now: 120) == ([120], false))
-check("older Sill: a try exactly 60 s old no longer counts", D.olderSillTry([0, 30], now: 60) == ([30, 60], false)
+check("older Palmdesk: one try (a TLS 1.2 scanner) shows nothing, nor a second; the third within a minute does", shown == [false, false, true])
+check("older Palmdesk: every later try shows it too, while three are within the minute", D.olderSillTry(tries, now: 116).shown && D.olderSillTry(tries, now: 150).shown)
+check("older Palmdesk: tries a minute apart never add up", D.olderSillTry(D.olderSillTry(D.olderSillTry([], now: 0).tries, now: 60).tries, now: 120) == ([120], false))
+check("older Palmdesk: a try exactly 60 s old no longer counts", D.olderSillTry([0, 30], now: 60) == ([30, 60], false)
       && D.olderSillTry([0.1, 30], now: 60) == ([0.1, 30, 60], true))
-check("older Sill: an older Sill's reconnect (2, 4, 8, 10 s apart) shows it at its third try",
+check("older Palmdesk: an older Palmdesk's reconnect (2, 4, 8, 10 s apart) shows it at its third try",
       { var t: [Double] = []; var at = 0.0; var n = 0
         for gap in [0.0, 2, 4, 8, 10] { at += gap; n += 1; let r = D.olderSillTry(t, now: at); t = r.tries; if r.shown { return n == 3 } }
         return false }())
@@ -588,7 +588,7 @@ check("group: an address counts for 6 at most toward its /64, half the 12", D.gr
 var gOlder = Places()
 var gOlderBacked: [String] = []
 for n in 0..<300 { let t = Double(n) * 2; if case .taken = gOlder.arrive(n, src("fe80::30", "en0"), now: t) { gOlderBacked += gOlder.leave(n, .ended, now: t + 0.01) } }
-check("group: an older Sill's plain try every 2 s on its link-local address for 10 minutes backs off neither it nor its link (counted for \(String(format: "%.1f", gOlder.failures("fe80::/64%en0", now: 599))))",
+check("group: an older Palmdesk's plain try every 2 s on its link-local address for 10 minutes backs off neither it nor its link (counted for \(String(format: "%.1f", gOlder.failures("fe80::/64%en0", now: 599))))",
       gOlderBacked.isEmpty && near(gOlder.failures("fe80::/64%en0", now: 599), 6) && !gOlder.backedOff(src("fe80::99", "en0"), now: 599))
 func refusedEvery16(_ addresses: [String]) -> (backed: [String], at: Double?) {
     var p = Places(), backed: [String] = [], at: Double?
@@ -1024,7 +1024,7 @@ let losers = legit((0..<100).map { (Double($0) * 6, 1.0, Places.End.ended) })
 check("legit: a dial's loser every 6 s for 10 minutes from an address that never wins (held 1 s each): never backed off",
       !losers.backedOff(v4("10.0.0.30"), now: 600) && losers.failures("10.0.0.30", now: 599) < 2)
 let older = legit((0..<300).map { (Double($0) * 2, 0.01, Places.End.ended) })
-check("legit: an older Sill's plain try every 2 s for 10 minutes: never backed off", !older.backedOff(v4("10.0.0.30"), now: 600))
+check("legit: an older Palmdesk's plain try every 2 s for 10 minutes: never backed off", !older.backedOff(v4("10.0.0.30"), now: 600))
 let older6 = legit((0..<300).map { (Double($0) * 2, 0.01, Places.End.ended) }, source: src("2601:600:1:2::30"))
 check("legit: the same from an IPv6 address: never backed off, nor its /64 (the review's second pass: at 238 s before)",
       !older6.backedOff(src("2601:600:1:2::30"), now: 600) && !older6.backedOff(src("2601:600:1:2::31"), now: 600))
@@ -1207,7 +1207,7 @@ check("issue #314, the trade-off: four devices whose dials all stall fill the ei
 
 // MARK: Test hooks
 
-check("test host: does not advertise and is not Sill.app's own code (bundled)",
+check("test host: does not advertise and is not Palmdesk.app's own code (bundled)",
       D.isTestHost(advertises: false, bundled: false) && !D.isTestHost(advertises: false, bundled: true)
       && !D.isTestHost(advertises: true, bundled: false) && !D.isTestHost(advertises: true, bundled: true))
 let hook = ["SILL_TEST_ASK_FROM_THIS_MAC": "1"]
@@ -1224,7 +1224,7 @@ func composed(_ source: String, testHost: Bool, env: [String: String]) -> (D.Ask
     let a = ask(me: me)
     return (a, D.menuRequest(a, fromThisMac: me))
 }
-check("composed: an ask from this Mac's own fe80 on Sill.app → openOnMac, no menu", composed("fe80::47b:5945:e0aa:d0ac", testHost: false, env: hook) == (.openOnMac("this Mac"), nil))
+check("composed: an ask from this Mac's own fe80 on Palmdesk.app → openOnMac, no menu", composed("fe80::47b:5945:e0aa:d0ac", testHost: false, env: hook) == (.openOnMac("this Mac"), nil))
 check("composed: the same from 127.0.0.1 on a test host with the hook → a window and the menu", composed("127.0.0.1", testHost: true, env: hook) == (.shown(opened: true), "showing"))
 check("composed: the same on a test host without the hook → openOnMac, no menu", composed("127.0.0.1", testHost: true, env: [:]) == (.openOnMac("this Mac"), nil))
 check("composed: another device → a window and the menu", composed("fe80::18fe:abff:febb:459f", testHost: false, env: [:]) == (.shown(opened: true), "showing"))

@@ -45,9 +45,9 @@ check(!lists(win("Tiny", app: "Pages", bundle: "com.apple.iWork.Pages", 600, 100
 check(lists(win("Tiny", app: "Pages", bundle: "com.apple.iWork.Pages", 600, 101)), "101 points tall is listed")
 check(!lists(win("", app: "BetterDisplay", bundle: "pro.betterdisplay.BetterDisplay", 1, 1)),
       "a menu bar app's 1 × 1 window is not")
-check(!lists(win("Pair iPad", app: "Sill", bundle: "me.saffer.sill.mac", pid: own)),
-      "Sill's own windows (the pairing window with its code) are not")
-check(lists(win("Pair iPad", app: "Sill", bundle: "me.saffer.sill.mac", pid: own + 1)),
+check(!lists(win("Pair iPad", app: "Palmdesk", bundle: "dev.palmdesk.mac", pid: own)),
+      "Palmdesk's own windows (the pairing window with its code) are not")
+check(lists(win("Pair iPad", app: "Palmdesk", bundle: "dev.palmdesk.mac", pid: own + 1)),
       "another process's window of the same name is")
 
 // MARK: LayerProbeParent (left out before #114 too)
@@ -128,7 +128,7 @@ check(CatalogWindows.leftOutLines(thisMac, ownPID: own, named: &named).isEmpty,
 check(listedBefore(probeWindow) && !lists(probeWindow), "the probe's untitled window of a tool was a tile, and is none now")
 check(CatalogWindows.leftOutLines(thisMac + [probeWindow], ownPID: own, named: &named)
         == ["Catalog: leaving out the untitled windows of testwin (no bundle identifier): a helper's, not an app's."],
-      "and Sill.log names it once")
+      "and Palmdesk.log names it once")
 
 // MARK: Stage Manager's strip (#114's likely cause, not seen here: Stage Manager is off on this Mac)
 

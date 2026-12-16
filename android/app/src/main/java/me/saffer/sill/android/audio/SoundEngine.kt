@@ -30,7 +30,7 @@ internal class SoundEngine private constructor(
     private val onDead: () -> Unit,
 ) {
     companion object {
-        private const val TAG = "Sill"
+        private const val TAG = "Palmdesk"
         private const val STAMP_EVERY_NS = 100_000_000L
         /** No time stamp this long after the start: the head position and a guessed device latency stand in. */
         private const val GUESS_AFTER_NS = 500_000_000L

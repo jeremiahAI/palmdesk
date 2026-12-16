@@ -202,8 +202,8 @@ import Foundation
 ///
 /// Pure: Foundation only, checked in Tests/checks/hardware-keyboard.
 @_spi(iOSApp) public enum MacKeyCommands {
-    /// UserDefaults' key (`-Sill.macKeyCommands 0` turns it off for one run, in the normal app too).
-    public static let key = "Sill.macKeyCommands"
+    /// UserDefaults' key (`-Palmdesk.macKeyCommands 0` turns it off for one run, in the normal app too).
+    public static let key = "Palmdesk.macKeyCommands"
     public static let defaultOn = true
 
     /// The switch as UserDefaults holds it (`object(forKey: key)`): the pane's Bool, or a launch argument's string
@@ -231,7 +231,7 @@ import Foundation
         public static func title(mac: String) -> String { "Send ⌘ Shortcuts to \(mac)" }
         /// Under the switch: what goes where, ⌘Q's exception, and the layout it is made for.
         public static func footnote(mac: String) -> String {
-            "⌘W, ⌘C, ⌘V and the other ⌘ shortcuts you type go to \(mac) while its picture has the keyboard, not to Sill on this Mac. ⌘Q still quits Sill. Made for a US keyboard layout: with another, a shortcut can arrive as a different one, so turn this off."
+            "⌘W, ⌘C, ⌘V and the other ⌘ shortcuts you type go to \(mac) while its picture has the keyboard, not to Palmdesk on this Mac. ⌘Q still quits Palmdesk. Made for a US keyboard layout: with another, a shortcut can arrive as a different one, so turn this off."
         }
     }
 }

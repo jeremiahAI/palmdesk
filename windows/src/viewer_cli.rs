@@ -268,7 +268,7 @@ fn logging() -> Result<()> {
         .try_init()
         .map_err(|e| anyhow::anyhow!("initialize logging: {e}"))?;
     std::panic::set_hook(Box::new(|info| tracing::error!("panic: {info}")));
-    tracing::info!("Sill Viewer {} started", env!("CARGO_PKG_VERSION"));
+    tracing::info!("Palmdesk Viewer {} started", env!("CARGO_PKG_VERSION"));
     Ok(())
 }
 

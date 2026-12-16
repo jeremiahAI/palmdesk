@@ -571,7 +571,7 @@ enum HeadlessDesktopPolicy {
     /// the switch is turned on again.
     static let switchedOffLine = "Headless display: no real screen, but Sill's display for a Mac with no screen is turned off; none made."
 
-    /// Its switch turned off (Settings › Virtual Display, Sill.app's alone at run time) while Sill's display exists: it
+    /// Its switch turned off (Settings › Virtual Display, Palmdesk.app's alone at run time) while Sill's display exists: it
     /// goes at once, and the Desktop starts again on what macOS shows.
     static let switchedOffRemovedLine = "Headless display: turned off in Settings; removed Sill's display."
 
@@ -731,7 +731,7 @@ enum HeadlessDesktopPolicy {
     }
 
     /// TEST ONLY: the variable whose file a test host reads its displays from instead of this Mac's (and makes and
-    /// removes no display: it says what it would do). Honoured only by a test host (`--synthetic`, and never Sill.app's
+    /// removes no display: it says what it would do). Honoured only by a test host (`--synthetic`, and never Palmdesk.app's
     /// own executable: DoorPolicy.isTestHost). Not SILL_TEST_DISPLAYS, which is the Desktop's stops'
     /// (DesktopDisplaysHook, #355); the local fixes of 2026-11-12 named this one so before #355 landed.
     static let testHeadlessVariable = "SILL_TEST_HEADLESS"
@@ -739,7 +739,7 @@ enum HeadlessDesktopPolicy {
     /// The file the variable names, and the one line it prints at start (nil when it is not set).
     static func testHeadless(environment: [String: String], testHost: Bool) -> (path: String?, line: String?) {
         guard let value = environment[testHeadlessVariable], !value.isEmpty else { return (nil, nil) }
-        guard testHost else { return (nil, "\(testHeadlessVariable) ignored: only a --synthetic test host takes it, never Sill.app.") }
+        guard testHost else { return (nil, "\(testHeadlessVariable) ignored: only a --synthetic test host takes it, never Palmdesk.app.") }
         return (value, "Test displays: this host's displays are what \(value) lists, read at each look; Sill's display is never made or removed here, only said.")
     }
 

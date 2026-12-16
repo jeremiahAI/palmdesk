@@ -9,7 +9,7 @@ import Foundation
 /// access (`swiftc -package-name sill ClientLink.swift main.swift`, the checks in main.swift): no
 /// test can reach awdl0 headless (docs/direct-wireless-plan.md, "Fixes after Noah's first sessions").
 ///
-/// What a connection shows (2026-09-24, Sill.log and a local probe): an accepted connection's
+/// What a connection shows (2026-09-24, Palmdesk.log and a local probe): an accepted connection's
 /// endpoint is the device's address, and a link-local address carries the interface it lives on,
 /// in the log's own text: "fe80::8425:bdff:fe62:8930%awdl0.63101" over AWDL,
 /// "fe80::47b:5945:e0aa:d0ac%en0.55690" over Wi-Fi, "fe80::18fe:abff:febb:459f%anri0.61390" over

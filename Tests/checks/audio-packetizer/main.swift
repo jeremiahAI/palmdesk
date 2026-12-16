@@ -243,9 +243,9 @@ check(safari == safariRenamed && safari != music && AudioKey.desktop != .test &&
 let safariStaged = AudioKey.app(pid: 501, display: 77, name: "Safari")
 let safariRemade = AudioKey.app(pid: 501, display: 78, name: "Safari")
 check(safari != safariStaged && safariStaged != safariRemade && safariStaged == AudioKey.app(pid: 501, display: 77, name: "Safari TP"),
-      "#365: an app moved to Sill's display, or Sill's display remade under a new ID, is a new source")
+      "#365: an app moved to Palmdesk's display, or Palmdesk's display remade under a new ID, is a new source")
 check(rule(safari, .running, safariStaged) == .start && rule(safari, .ended, since: 0.2, safariStaged) == .start,
-      "#365: moving to Sill's display starts the sound there at once, even 0.2 s after an ended start")
+      "#365: moving to Palmdesk's display starts the sound there at once, even 0.2 s after an ended start")
 check(rule(safariStaged, .running, AudioKey.app(pid: 501, display: 77, name: "Safari")) == .keep
       && rule(safariStaged, .ended, since: 3, AudioKey.app(pid: 501, display: 77, name: "Safari")) == .keep,
       "#365: the same app on the same display: kept running, and not started again 3 s after it ended")

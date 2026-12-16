@@ -13,7 +13,7 @@ import StreamProtocol
 ///    and link-local sources are never routed, so it is the device at the other end of the cable,
 ///    never something behind it (the other clients of an iPhone's Personal Hotspot over USB). An
 ///    IPv4 source never counts, 169.254/16 included: its arrival would only be inferred from the
-///    local address, and the iPad never used IPv4 over the cable (41 of 41 sessions in Sill.log);
+///    local address, and the iPad never used IPv4 over the cable (41 of 41 sessions in Palmdesk.log);
 /// 2. that source is none of this Mac's own addresses: a process on this Mac that dials the
 ///    Mac's own address on the cable's interface arrives scoped to it, with that address as its
 ///    source (the Simulator did, 2026-09-24), and would otherwise pair itself while a device is

@@ -49,7 +49,7 @@ enum UpdateAutoPolicy {
     /// A checked copy that waited this long for a quiet moment is dropped (and is never kept across
     /// launches); a later check downloads and checks it again.
     static let maxWait: TimeInterval = 24 * 3600
-    /// How long Settings says that Sill updated itself.
+    /// How long Settings says that Palmdesk updated itself.
     static let updatedShown: TimeInterval = 7 * 24 * 3600
 
     /// What is kept stays small whatever is offered (the second security pass's A3): at most this many
@@ -195,7 +195,7 @@ enum UpdateAutoPolicy {
         guard let offered, let offeredTag else { return .no("no release is offered") }
         guard UpdateInstallPolicy.isNewer(offered, build: releaseBuild, than: running, runningBuild: runningBuild, byBuild: false,
                                           overNightly: runningIsNightly) else { return .no("the offered release isn’t newer") }
-        guard signed else { return .no("the release isn’t signed with Sill’s update key yet") }
+        guard signed else { return .no("the release isn’t signed with Palmdesk’s update key yet") }
         if let r = refusal { return .no(UpdateInstallPolicy.words(r)) }
         if isStopped(m, tag: offeredTag) { return .no("a stop signed with an update key names \(offered)") }
         if let highest = m.highestSigned.flatMap(UpdateInstallPolicy.strictVersion), offered < highest {
@@ -359,7 +359,7 @@ enum UpdateAutoPolicy {
         return n
     }
 
-    /// Whether a stop this Sill read names `tag`'s version (SillVersion's order: v0.7.0, v0.7 and v0.7.0.0 are one).
+    /// Whether a stop this Palmdesk read names `tag`'s version (SillVersion's order: v0.7.0, v0.7 and v0.7.0.0 are one).
     static func isStopped(_ m: Memory, tag: String) -> Bool {
         guard let v = UpdateInstallPolicy.strictTag(tag) else { return false }
         return m.stopped.contains { UpdateInstallPolicy.strictTag($0) == v }
@@ -372,7 +372,7 @@ enum UpdateAutoPolicy {
         return n
     }
 
-    /// Sill updated itself to `version` (a nightly's `build`): attempts at it and older versions are forgotten.
+    /// Palmdesk updated itself to `version` (a nightly's `build`): attempts at it and older versions are forgotten.
     static func updated(_ m: Memory, to version: SillVersion, at: Date, build: Int? = nil) -> Memory {
         var n = m
         n.updatedTo = key(version, build: build)
@@ -452,8 +452,8 @@ enum UpdateAutoPolicy {
     static func storeRead(status: Int32, data: Data?, error: String) -> StoreRead {
         if status == -25300 { return .noItem }
         guard status == 0, let data else { return .unreadable(error) }
-        guard data.count <= maxItemBytes else { return .unreadable("the item is \(data.count) bytes, larger than Sill ever writes") }
-        guard let memory = try? JSONDecoder().decode(Memory.self, from: data) else { return .unreadable("the item isn’t what Sill writes") }
+        guard data.count <= maxItemBytes else { return .unreadable("the item is \(data.count) bytes, larger than Palmdesk ever writes") }
+        guard let memory = try? JSONDecoder().decode(Memory.self, from: data) else { return .unreadable("the item isn’t what Palmdesk writes") }
         return .memory(memory)
     }
 
@@ -490,14 +490,14 @@ enum UpdateAutoPolicy {
 
     /// The switch in Settings › General.
     struct Switch: Equatable, Sendable {
-        /// Shown only in a build with Update Now (an update key, Sill.app).
+        /// Shown only in a build with Update Now (an update key, Palmdesk.app).
         var shown = false
         var enabled = false
         /// Why it can't be turned on here, or won't act, under it.
         var note: String?
     }
 
-    /// `canKeep`: Sill's keychain item can hold the switch (a release Sill.app with its keychain group).
+    /// `canKeep`: Palmdesk's keychain item can hold the switch (a release Palmdesk.app with its keychain group).
     /// `unreadable`: the item is there but couldn't be read (A3): the switch reads off until turned on again.
     static func switchState(available: Bool, canKeep: Bool, checkOn: Bool, refusal: UpdateInstallPolicy.Refusal?, on: Bool,
                             unreadable: Bool = false) -> Switch {
@@ -519,9 +519,9 @@ enum UpdateAutoPolicy {
 
     /// Why a copy without Sill's keychain group can't keep the switch (the second pass's N9: a notarized build
     /// can lack the group too).
-    static let canKeepNote = "This copy of Sill can’t keep this setting: only Sill’s releases from GitHub can."
+    static let canKeepNote = "This copy of Palmdesk can’t keep this setting: only Palmdesk’s releases from GitHub can."
     /// Under the switch while Sill's keychain item couldn't be read (A3).
-    static let unreadableNote = "Sill couldn’t read what it keeps for this setting, so it is off. Turning it on starts it afresh."
+    static let unreadableNote = "Palmdesk couldn’t read what it keeps for this setting, so it is off. Turning it on starts it afresh."
 
     /// A release beside a nightly in the pane: what the automatic update would install by itself meanwhile.
     struct Alongside: Equatable, Sendable {
@@ -557,50 +557,50 @@ enum UpdateAutoPolicy {
         guard let r = release, !isStopped(m, tag: r.tag),
               m.highestSigned.flatMap(UpdateInstallPolicy.strictVersion).map({ r.version >= $0 }) ?? true,
               (m.attempts[r.version.description]?.count ?? 0) < maxAttempts else {
-            return "Automatically update Sill installs releases only. \(click)"
+            return "Automatically update Palmdesk installs releases only. \(click)"
         }
         let timing: String
         if let w = r.waitUntil, now < w { timing = " \(when(w, now: now, future: true)) or later" }
         else if r.waitUntil == nil, coolingOff > 0 { timing = " \(coolingOffWords)" }
         else { timing = "" }
-        return "Automatically update Sill installs releases only: it installs Sill \(r.version) by itself\(timing), once no device has been connected for \(quietMinutes) minutes. \(click)"
+        return "Automatically update Palmdesk installs releases only: it installs Palmdesk \(r.version) by itself\(timing), once no device has been connected for \(quietMinutes) minutes. \(click)"
     }
 
     /// While a release is offered and the switch is on: when Sill installs it by itself, or why it won't.
     static func offerNote(_ m: Memory, offered: SillVersion, offeredTag: String?, waitUntil: Date?, now: Date) -> String {
         if let offeredTag, isStopped(m, tag: offeredTag) {
-            return "A stop signed with Sill’s update key names Sill \(offered), so Sill won’t install it."
+            return "A stop signed with Palmdesk’s update key names Palmdesk \(offered), so Palmdesk won’t install it."
         }
         if let highest = m.highestSigned.flatMap(UpdateInstallPolicy.strictVersion), offered < highest {
-            return "Sill won’t install \(offered) by itself: Sill \(highest) was out before it. Update Now still can."
+            return "Palmdesk won’t install \(offered) by itself: Palmdesk \(highest) was out before it. Update Now still can."
         }
         if let a = m.attempts[offered.description], a.count >= maxAttempts {
-            return "Sill won’t install \(offered) by itself again; Update Now still can."
+            return "Palmdesk won’t install \(offered) by itself again; Update Now still can."
         }
         if let waitUntil {
             if now < waitUntil {
-                return "Sill installs it by itself \(when(waitUntil, now: now, future: true)) or later, once no device has been connected for \(quietMinutes) minutes."
+                return "Palmdesk installs it by itself \(when(waitUntil, now: now, future: true)) or later, once no device has been connected for \(quietMinutes) minutes."
             }
         } else if coolingOff > 0 {
             // Not read yet: the wait starts when this Sill first reads its signed release (A1).
-            return "Sill installs it by itself \(coolingOffWords), once no device has been connected for \(quietMinutes) minutes."
+            return "Palmdesk installs it by itself \(coolingOffWords), once no device has been connected for \(quietMinutes) minutes."
         }
-        return "Sill installs it by itself once no device has been connected for \(quietMinutes) minutes."
+        return "Palmdesk installs it by itself once no device has been connected for \(quietMinutes) minutes."
     }
 
-    /// The pane's note after Sill updated itself (this launch runs that version), for `updatedShown`.
+    /// The pane's note after Palmdesk updated itself (this launch runs that version), for `updatedShown`.
     static func updatedLine(_ m: Memory, running: SillVersion?, now: Date, runningBuild: Int? = nil) -> String? {
         guard let to = m.updatedTo, let at = m.updatedAt, let running, key(running, build: runningBuild) == to || running.description == to,
               now.timeIntervalSince(at) < updatedShown, at.timeIntervalSince(now) < clockSkew else { return nil }
-        return "Sill updated itself to \(to) \(when(at, now: now))."
+        return "Palmdesk updated itself to \(to) \(when(at, now: now))."
     }
 
     /// What follows a failed automatic attempt's line.
     static func afterFailure(_ m: Memory, version: SillVersion) -> String {
         if let a = m.attempts[version.description], a.count >= maxAttempts {
-            return "Sill won’t install \(version) by itself again; Update Now still can."
+            return "Palmdesk won’t install \(version) by itself again; Update Now still can."
         }
-        return "Sill tries again after its next daily check."
+        return "Palmdesk tries again after its next daily check."
     }
 
     /// "today at 03:12", "yesterday at 21:40", "on 12 Nov 2026 at 03:12" (this Mac's zone and format);

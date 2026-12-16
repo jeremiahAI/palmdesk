@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""A fake GitHub "latest release" endpoint for testing Sill.app's update check without GitHub.
+r"""A fake GitHub "latest release" endpoint for testing Palmdesk.app's update check without GitHub.
 
 usage: sillfeed.py PORT [flags...]      (PORT 0: any free port; the first line says which)
   --tag TAG          the release's tag_name (default v0.4.0)
@@ -9,7 +9,7 @@ usage: sillfeed.py PORT [flags...]      (PORT 0: any free port; the first line s
   --no-etag          send no ETag
   --draft            "draft": true
   --prerelease       "prerelease": true
-  --html-url URL     the release page (default https://github.com/Saffsanity/sill/releases/tag/TAG)
+  --html-url URL     the release page (default https://github.com/jeremiahAI/palmdesk/releases/tag/TAG)
   --body JSON        this body instead of the release (sent as written)
   --big N            a body of N bytes (a JSON string padded to N): more than 1 MB is refused
   --slow S           wait S seconds before answering (the check gives up after 10)
@@ -57,8 +57,8 @@ def etag(body):
 def release_body():
     if cfg["body"] is not None: return cfg["body"].encode()
     tag = cfg["tag"]
-    page = cfg["htmlurl"] or f"https://github.com/Saffsanity/sill/releases/tag/{tag}"
-    d = {"url": f"https://api.github.com/repos/Saffsanity/sill/releases/1", "html_url": page, "id": 1, "tag_name": tag,
+    page = cfg["htmlurl"] or f"https://github.com/jeremiahAI/palmdesk/releases/tag/{tag}"
+    d = {"url": f"https://api.github.com/repos/jeremiahAI/palmdesk/releases/1", "html_url": page, "id": 1, "tag_name": tag,
          "target_commitish": "main", "name": f"Sill {tag.lstrip('vV')}", "draft": cfg["draft"], "prerelease": cfg["prerelease"],
          "published_at": "2026-09-25T12:00:00Z", "assets": [], "body": "Release notes."}
     b = json.dumps(d).encode()

@@ -154,7 +154,7 @@ fun ControlsHandle(
                     )
                 }
                 .semantics {
-                    contentDescription = "Sill’s controls"
+                    contentDescription = "Palmdesk’s controls"
                     onClick(if (open) "Close" else "Open") { open = !open; touchedAt = System.currentTimeMillis(); true }
                 },
             contentAlignment = Alignment.Center,

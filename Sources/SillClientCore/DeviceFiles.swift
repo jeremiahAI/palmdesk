@@ -129,7 +129,7 @@ import StreamProtocol
         let serial: Int
     }
 
-    public let queue = DispatchQueue(label: "sill.files", qos: .utility)
+    public let queue = DispatchQueue(label: "dev.palmdesk.files", qos: .utility)
     private let link: SessionLink
     private let inbox: DeviceInbox
     private var context = Context()
@@ -554,9 +554,9 @@ import StreamProtocol
         if folder.deletingLastPathComponent().standardizedFileURL == outbox.standardizedFileURL { try? fm.removeItem(at: folder) }
     }
 
-    /// Where copies of Sill's own wait to go (a photo's file, a shared file iOS copied in): tmp/SillOutbox,
+    /// Where copies of Palmdesk's own wait to go (a photo's file, a shared file iOS copied in): tmp/SillOutbox,
     /// one folder for each pick, deleted once its transfer ends and, for what a quit left, at launch.
-    public static var outbox: URL { FileManager.default.temporaryDirectory.appendingPathComponent("SillOutbox", isDirectory: true) }
+    public static var outbox: URL { FileManager.default.temporaryDirectory.appendingPathComponent("PalmdeskOutbox", isDirectory: true) }
 
     /// At launch: what an earlier run left in the outbox.
     public static func cleanOutbox() {

@@ -30,12 +30,12 @@ struct ReachabilitySections: View {
             } label: {
                 HStack(spacing: 4) {
                     Text("Remote access")
-                    InfoButton("Lets the iPhone and iPad you pair connect to this Mac from other networks: through a VPN such as Tailscale, or through a port you forward on your router (Settings › Privacy & Security). Sill turns away every device you haven’t paired, and encrypts everything the paired ones send and receive.")
+                    InfoButton("Lets the iPhone and iPad you pair connect to this Mac from other networks: through a VPN such as Tailscale, or through a port you forward on your router (Settings › Privacy & Security). Palmdesk turns away every device you haven’t paired, and encrypts everything the paired ones send and receive.")
                 }
                 Text("Reach this Mac from other networks.")
             }
             if let problem = status.identityProblem {
-                Warning("Remote access isn’t available: Sill couldn’t use the keychain (\(withoutFullStop(problem))).")
+                Warning("Remote access isn’t available: Palmdesk couldn’t use the keychain (\(withoutFullStop(problem))).")
             }
         } header: {
             Text("Reachability")
@@ -47,7 +47,7 @@ struct ReachabilitySections: View {
             } label: {
                 HStack(spacing: 4) {
                     Label("Sleep blocks remote access", systemImage: "moon.zzz")
-                    InfoButton("This Mac can’t be reached while it’s asleep. While a device is connected from away, Sill keeps it from going to sleep by itself.")
+                    InfoButton("This Mac can’t be reached while it’s asleep. While a device is connected from away, Palmdesk keeps it from going to sleep by itself.")
                 }
             }
         }
@@ -63,10 +63,10 @@ struct ReachabilitySections: View {
                 LabeledContent {
                     Button("Change…") { startEditingPort() }
                 } label: {
-                    Warning("Port \(p) is in use by another app, so devices can’t reach this Mac remotely. Sill tries again every 30 seconds.")
+                    Warning("Port \(p) is in use by another app, so devices can’t reach this Mac remotely. Palmdesk tries again every 30 seconds.")
                 }
             case .failed(let error):
-                Warning("Remote access couldn’t start (\(error)). Sill tries again every 30 seconds.")
+                Warning("Remote access couldn’t start (\(error)). Palmdesk tries again every 30 seconds.")
             case .off, .listening:
                 EmptyView()
             }
@@ -192,7 +192,7 @@ struct InternetSection: View {
                 Button("Allow") { internetAccess = true }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Anyone on the internet will be able to reach port \(String(port)) on this Mac and try to connect. Sill turns away every device you haven’t paired.")
+                Text("Anyone on the internet will be able to reach port \(String(port)) on this Mac and try to connect. Palmdesk turns away every device you haven’t paired.")
             }
             if internetAccess {
                 if let lan = status.lanAddress {

@@ -1,9 +1,9 @@
 //! Release feed URL policy, GitHub release JSON parsing, schedule timing, and update.json/result.json state.
 use crate::update::manifest::{
-    ASSET_NAME, MANIFEST_ASSET_NAME, MAX_ARCHIVE_BYTES, MAX_MANIFEST_BYTES, SemVer,
-    version_from_tag,
+    version_from_tag, SemVer, ASSET_NAME, MANIFEST_ASSET_NAME, MAX_ARCHIVE_BYTES,
+    MAX_MANIFEST_BYTES,
 };
-use anyhow::{Result, bail, ensure};
+use anyhow::{bail, ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub const RELEASE_FEED_URL: &str =
     "https://api.github.com/repos/jeremiahAI/palmdesk/releases?per_page=30";
 const RELEASES_PATH: &str = "/jeremiahAI/palmdesk/releases/";
+pub const MAX_FEED_PAGES: u8 = 5;
 pub const MAX_FEED_BYTES: usize = 1024 * 1024;
 pub const MAX_REDIRECTS: usize = 5;
 
@@ -157,8 +158,7 @@ pub fn is_allowed_test_host(host: &str) -> bool {
     if h == "127.0.0.1" || h == "localhost" || h == "[::1]" || h == "::1" {
         return true;
     }
-    h.parse::<Ipv4Addr>()
-        .is_ok_and(|ip| ip.octets()[0] == 100)
+    h.parse::<Ipv4Addr>().is_ok_and(|ip| ip.octets()[0] == 100)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,6 +194,14 @@ impl UrlPolicy {
         }
     }
 
+    pub fn feed_url_for_page(&self, page: u8) -> String {
+        if page == 1 {
+            self.feed_url.clone()
+        } else {
+            format!("{RELEASE_FEED_URL}&page={page}")
+        }
+    }
+
     pub fn validate_initial(&self, url: &ParsedUrl, kind: RequestKind) -> Result<()> {
         if let Some(ref test_host) = self.test_host {
             ensure!(
@@ -204,15 +212,23 @@ impl UrlPolicy {
             );
             return Ok(());
         }
-        ensure!(url.is_https() && url.port == 443, "update URL must use HTTPS on port 443");
+        ensure!(
+            url.is_https() && url.port == 443,
+            "update URL must use HTTPS on port 443"
+        );
         match kind {
             RequestKind::Feed => ensure!(
-                url.host == "api.github.com" && url.path_and_query == "/repos/jeremiahAI/palmdesk/releases?per_page=30",
+                url.host == "api.github.com"
+                    && (1..=MAX_FEED_PAGES).any(|page| {
+                        self.feed_url_for_page(page)
+                            .strip_prefix("https://api.github.com")
+                            == Some(url.path_and_query.as_str())
+                    }),
                 "disallowed feed URL"
             ),
             RequestKind::Asset => ensure!(
                 url.host == "github.com"
-                    && url.path_and_query.strip_prefix(RELEASES_PATH)
+                    && fork_release_path(&url.path_and_query)
                         .and_then(|path| path.strip_prefix("download/"))
                         .and_then(|path| path.split_once('/'))
                         .is_some_and(|(tag, asset)| version_from_tag(tag).is_some()
@@ -233,7 +249,10 @@ impl UrlPolicy {
             );
             return Ok(());
         }
-        ensure!(url.is_https() && url.port == 443, "redirect must stay on HTTPS on port 443");
+        ensure!(
+            url.is_https() && url.port == 443,
+            "redirect must stay on HTTPS on port 443"
+        );
         match kind {
             RequestKind::Feed => self.validate_initial(url, kind)?,
             RequestKind::Asset if url.host == "github.com" => self.validate_initial(url, kind)?,
@@ -250,7 +269,8 @@ impl UrlPolicy {
 
     /// Validate `html_url` before opening it in the user's browser via ShellExecuteW.
     pub fn validate_release_page(&self, raw: &str) -> Result<ParsedUrl> {
-        let url = ParsedUrl::parse(raw).ok_or_else(|| anyhow::anyhow!("invalid release page URL"))?;
+        let url =
+            ParsedUrl::parse(raw).ok_or_else(|| anyhow::anyhow!("invalid release page URL"))?;
         if let Some(ref test_host) = self.test_host
             && url.host == *test_host
             && is_allowed_test_host(&url.host)
@@ -258,8 +278,10 @@ impl UrlPolicy {
             return Ok(url);
         }
         ensure!(
-            url.is_https() && url.port == 443 && url.host == "github.com"
-                && url.path_and_query.strip_prefix(RELEASES_PATH)
+            url.is_https()
+                && url.port == 443
+                && url.host == "github.com"
+                && fork_release_path(&url.path_and_query)
                     .and_then(|path| path.strip_prefix("tag/"))
                     .and_then(version_from_tag)
                     .is_some(),
@@ -267,6 +289,11 @@ impl UrlPolicy {
         );
         Ok(url)
     }
+}
+
+fn fork_release_path(path: &str) -> Option<&str> {
+    let (prefix, rest) = path.split_at_checked(RELEASES_PATH.len())?;
+    prefix.eq_ignore_ascii_case(RELEASES_PATH).then_some(rest)
 }
 
 #[derive(Deserialize)]
@@ -296,7 +323,8 @@ pub struct FeedRelease {
     pub manifest_size: u64,
 }
 
-pub const CHECK_ERR_NO_RELEASE: &str = "Couldn\u{2019}t check: GitHub has no release of Palmdesk for Windows yet.";
+pub const CHECK_ERR_NO_RELEASE: &str =
+    "Couldn\u{2019}t check: GitHub has no release of Palmdesk for Windows yet.";
 pub const CHECK_ERR_RATE_LIMIT: &str =
     "Couldn\u{2019}t check: GitHub is limiting requests from this network. Try again later.";
 pub const CHECK_ERR_NO_CONNECTION: &str = "Couldn\u{2019}t check: no connection.";
@@ -487,14 +515,16 @@ impl ApplyResult {
     /// Returns `(caption, ok)` for Settings › General › Update.
     pub fn status_line(&self) -> (String, bool) {
         // Name builds only when the versions match ("0.1.0 (3) didn't start, so 0.1.0 (2) is back").
-        let (to_ver, from_ver) =
-            if Self::version_part(&self.to) == Self::version_part(&self.from) {
-                (self.to.as_str(), self.from.as_str())
-            } else {
-                (Self::version_part(&self.to), Self::version_part(&self.from))
-            };
+        let (to_ver, from_ver) = if Self::version_part(&self.to) == Self::version_part(&self.from) {
+            (self.to.as_str(), self.from.as_str())
+        } else {
+            (Self::version_part(&self.to), Self::version_part(&self.from))
+        };
         match self.outcome.as_str() {
-            "installed" => (format!("Palmdesk {to_ver} was installed successfully."), true),
+            "installed" => (
+                format!("Palmdesk {to_ver} was installed successfully."),
+                true,
+            ),
             "rolled_back" => (
                 format!("Palmdesk {to_ver} didn\u{2019}t start, so {from_ver} is back."),
                 false,
@@ -555,14 +585,16 @@ mod tests {
         let feed = ParsedUrl::parse(RELEASE_FEED_URL).unwrap();
         p.validate_initial(&feed, RequestKind::Feed).unwrap();
 
-        let good_asset =
-            ParsedUrl::parse("https://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip")
-                .unwrap();
+        let good_asset = ParsedUrl::parse(
+            "https://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip",
+        )
+        .unwrap();
         p.validate_initial(&good_asset, RequestKind::Asset).unwrap();
 
-        let http_asset =
-            ParsedUrl::parse("http://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip")
-                .unwrap();
+        let http_asset = ParsedUrl::parse(
+            "http://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip",
+        )
+        .unwrap();
         assert!(p.validate_initial(&http_asset, RequestKind::Asset).is_err());
 
         let evil_asset = ParsedUrl::parse("https://evil.example/Palmdesk-Windows.zip").unwrap();
@@ -579,11 +611,36 @@ mod tests {
         }
         let upstream = ParsedUrl::parse(
             "https://github.com/Saffsanity/sill/releases/download/v0.2.0/Palmdesk-Windows.zip",
-        ).unwrap();
+        )
+        .unwrap();
         assert!(p.validate_initial(&upstream, RequestKind::Asset).is_err());
         assert!(p.validate_redirect(&upstream, RequestKind::Asset).is_err());
         let bad_redir = ParsedUrl::parse("https://cdn.example.com/Palmdesk-Windows.zip").unwrap();
         assert!(p.validate_redirect(&bad_redir, RequestKind::Asset).is_err());
+    }
+
+    #[test]
+    fn production_feed_allows_only_the_fork_and_bounded_pages() {
+        let policy = UrlPolicy::from_test_feed(None);
+        for page in 1..=MAX_FEED_PAGES {
+            let url = ParsedUrl::parse(&policy.feed_url_for_page(page)).unwrap();
+            policy.validate_initial(&url, RequestKind::Feed).unwrap();
+        }
+
+        let beyond_limit = ParsedUrl::parse(&policy.feed_url_for_page(MAX_FEED_PAGES + 1)).unwrap();
+        assert!(policy
+            .validate_initial(&beyond_limit, RequestKind::Feed)
+            .is_err());
+        let upstream = ParsedUrl::parse(
+            "https://api.github.com/repos/Saffsanity/sill/releases?per_page=30&page=2",
+        )
+        .unwrap();
+        assert!(policy
+            .validate_initial(&upstream, RequestKind::Feed)
+            .is_err());
+        assert!(policy
+            .validate_redirect(&upstream, RequestKind::Feed)
+            .is_err());
     }
 
     #[test]
@@ -630,12 +687,23 @@ mod tests {
         }]"#;
         let rel = parse_release_json(good.as_bytes(), &p).unwrap();
         assert_eq!(rel.tag, "windows-v0.2.0");
-        assert_eq!(rel.version, SemVer { major: 0, minor: 2, patch: 0 });
+        assert_eq!(
+            rel.version,
+            SemVer {
+                major: 0,
+                minor: 2,
+                patch: 0
+            }
+        );
         assert_eq!(rel.zip_size, 5000);
 
         // Draft refused
         assert_eq!(
-            parse_release_json(good.replace("\"draft\": false", "\"draft\": true").as_bytes(), &p),
+            parse_release_json(
+                good.replace("\"draft\": false", "\"draft\": true")
+                    .as_bytes(),
+                &p
+            ),
             Err(CHECK_ERR_NO_RELEASE)
         );
         // Prerelease refused
@@ -658,7 +726,11 @@ mod tests {
         );
         // Non-github asset URL refused
         assert_eq!(
-            parse_release_json(good.replace("https://github.com/", "https://evil.com/").as_bytes(), &p),
+            parse_release_json(
+                good.replace("https://github.com/", "https://evil.com/")
+                    .as_bytes(),
+                &p
+            ),
             Err(CHECK_ERR_BAD_ANSWER)
         );
         // Bad status lines
@@ -723,11 +795,18 @@ mod tests {
         };
         assert_eq!(
             rb.status_line(),
-            ("Palmdesk 0.2.0 didn\u{2019}t start, so 0.1.0 is back.".into(), false)
+            (
+                "Palmdesk 0.2.0 didn\u{2019}t start, so 0.1.0 is back.".into(),
+                false
+            )
         );
         assert!(rb.concerns("0.1.0 (11)"));
         assert!(!rb.concerns("0.2.0 (12)"));
-        let failed = ApplyResult { outcome: "failed".into(), from: "unknown".into(), ..rb.clone() };
+        let failed = ApplyResult {
+            outcome: "failed".into(),
+            from: "unknown".into(),
+            ..rb.clone()
+        };
         assert!(failed.concerns("0.2.0 (12)"));
         let same = ApplyResult {
             from: "0.1.0 (1)".into(),
@@ -736,14 +815,25 @@ mod tests {
         };
         assert_eq!(
             same.status_line(),
-            ("Palmdesk 0.1.0 (3) didn\u{2019}t start, so 0.1.0 (1) is back.".into(), false)
+            (
+                "Palmdesk 0.1.0 (3) didn\u{2019}t start, so 0.1.0 (1) is back.".into(),
+                false
+            )
         );
         assert_eq!(
-            release_label(SemVer::parse("0.1.0").unwrap(), 2, SemVer::parse("0.1.0").unwrap()),
+            release_label(
+                SemVer::parse("0.1.0").unwrap(),
+                2,
+                SemVer::parse("0.1.0").unwrap()
+            ),
             "0.1.0 (2)"
         );
         assert_eq!(
-            release_label(SemVer::parse("0.2.0").unwrap(), 2, SemVer::parse("0.1.0").unwrap()),
+            release_label(
+                SemVer::parse("0.2.0").unwrap(),
+                2,
+                SemVer::parse("0.1.0").unwrap()
+            ),
             "0.2.0"
         );
 

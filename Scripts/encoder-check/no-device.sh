@@ -11,7 +11,7 @@
 # Why: a hardware encoder run beside a stream shares the Mac's one encoder engine with it (CLAUDE.md,
 # "Busy, not stuck": the operational rule). SILL_LOG_DIR overrides ~/Library/Logs/Palmdesk.
 L=${SILL_LOG_DIR:-$HOME/Library/Logs/Palmdesk}
-cat $L/Sill.1.log $L/Palmdesk.log 2>/dev/null | python3 -c '
+cat $L/Palmdesk.1.log $L/Palmdesk.log 2>/dev/null | python3 -c '
 import re, sys, datetime
 since = sys.argv[1] if len(sys.argv) > 1 else None
 def ts(s):

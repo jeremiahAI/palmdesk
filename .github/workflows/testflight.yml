@@ -69,6 +69,8 @@ jobs:
     runs-on: xcode-27
     # Above the upload step's limit (75 minutes) and the rest (Tests/checks/release-ios).
     timeout-minutes: 90
+    env:
+      PALMDESK_TEAM_ID: ${{ vars.PALMDESK_TEAM_ID }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

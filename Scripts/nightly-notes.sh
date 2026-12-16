@@ -89,7 +89,7 @@ main() {
     ios_version="$(sed -n -E 's/^[[:space:]]*MARKETING_VERSION = "?([^";]*)"?;[[:space:]]*$/\1/p' iOSClient/Sill.xcodeproj/project.pbxproj | sort -u | head -n 1)"
     tag="$(last_release_tag)"
     range="${tag:+$tag..HEAD}"
-    say "The night of $day: $short, build $build; Sill for Mac $mac_version, Sill for iPhone and iPad ${ios_version:-?}; merged since ${tag:-the first commit}"
+    say "The night of $day: $short, build $build; Palmdesk for Mac $mac_version, Palmdesk for iPhone and iPad ${ios_version:-?}; merged since ${tag:-the first commit}"
 
     # The pull requests, newest first: "<number><tab><title><tab><author>".
     local from_git titles="" merged="" number title author fallback count=0
@@ -119,7 +119,7 @@ main() {
             if [ "$count" = 0 ]; then
                 echo "### Nothing merged into main since ${tag:-the first commit}"
             else
-                echo "### Merged into main since ${tag:+Sill }$since ($count pull request$([ "$count" = 1 ] || echo s))"
+                echo "### Merged into main since ${tag:+Palmdesk }$since ($count pull request$([ "$count" = 1 ] || echo s))"
                 echo
                 while IFS=$'\t' read -r number title author; do
                     [ -n "$number" ] || continue

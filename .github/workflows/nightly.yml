@@ -386,14 +386,13 @@ jobs:
           SILL_RELEASE_REPO: ${{ github.repository }}
           SILL_NIGHTLY_UPDATE_KEY: ${{ secrets.SILL_NIGHTLY_UPDATE_KEY }}
         run: |
-          if [ -z "$SILL_NIGHTLY_UPDATE_KEY" ]; then
-            echo "::notice::The nightly isn't signed for Update Now: the environment nightly has no SILL_NIGHTLY_UPDATE_KEY (docs/release-checklist.md, Nightlies)."
+          # Leave Update Now disabled until Palmdesk has a trusted nightly key.
+          if ! grep -m1 'static let nightlyKeys' Sources/SillMenuBar/UpdateManifest.swift | grep -q '"'; then
+            echo "::notice::Palmdesk’s update checks are disabled. This commit has no trusted nightly key."
             exit 0
           fi
-          # No nightly key compiled into this commit's Sill: no Sill would take a signed nightly, so nothing is signed
-          # (sign-nightly.sh refuses it too). A key compiled in that isn't the secret's half still stops the step.
-          if ! grep -m1 'static let nightlyKeys' Sources/SillMenuBar/UpdateManifest.swift | grep -q '"'; then
-            echo "::notice::The nightly isn't signed for Update Now: this commit has no nightly key (UpdateManifest.nightlyKeys is empty; docs/release-checklist.md, Nightlies)."
+          if [ -z "$SILL_NIGHTLY_UPDATE_KEY" ]; then
+            echo "::notice::The nightly isn't signed for Update Now: the environment nightly has no SILL_NIGHTLY_UPDATE_KEY (docs/release-checklist.md, Nightlies)."
             exit 0
           fi
           key="$RUNNER_TEMP/sill-nightly-update.key"
@@ -445,6 +444,7 @@ jobs:
       contents: read
     env:
       BUILD_NUMBER: ${{ needs.decide.outputs.build }}
+      PALMDESK_TEAM_ID: ${{ vars.PALMDESK_TEAM_ID }}
     steps:
       - name: Check out tonight's commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

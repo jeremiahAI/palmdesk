@@ -640,7 +640,6 @@ publish_release() {
 # Palmdesk for iPhone and iPad's public beta on TestFlight (docs/release-checklist.md, TestFlight §7): the
 # pre-release's notes carry its link, as the README and the download page do, since every night's
 # notes replace the last; a new link is changed here too.
-nightly_testflight_link=https://testflight.apple.com/join/6v7nqyn3
 
 # The night's date, YYYYMMDD in UTC: SILL_NIGHTLY_DATE when it is set (the nightly workflow gives its
 # jobs the same one), else today.
@@ -728,9 +727,9 @@ nightly_body() {
     local repo="$1" version="$2" build="$3" stem="$4" dmg_sha="$5" zip_sha="$6" notes="$7" older="$8"
     local head date url offered
     head="$(git rev-parse HEAD)"
-    # Whether this commit's Sill can take a nightly (Use nightly builds: a nightly key compiled in, plan §16).
+    # Whether this commit's Palmdesk can take a nightly (Use nightly builds: a nightly key compiled in, plan §16).
     if grep -m1 'static let nightlyKeys' Sources/SillMenuBar/UpdateManifest.swift 2>/dev/null | grep -q '"'; then
-        offered='Sill offers a nightly only to a Mac whose Settings › General has "Use nightly builds" turned on (off unless you turn it on).'
+        offered='Palmdesk offers a nightly only to a Mac whose Settings › General has "Use nightly builds" turned on (off unless you turn it on).'
     else
         offered="Palmdesk’s update checks are disabled."
     fi
@@ -738,7 +737,7 @@ nightly_body() {
     date="${date%%-*}"
     url="https://github.com/$repo/releases/download/nightly"
     cat <<BODY
-**Not a release.** A nightly is Palmdesk for Mac built from \`main\` on a night it changed: signed with Developer ID and notarized like a release, but not tried by hand, so it can break. $offered To go back, download the release from https://github.com/jeremiahAI/palmdesk/releases and replace Sill in your Applications folder: a nightly keeps its settings, permissions and paired devices where the release keeps them, so nothing has to be set up again either way.
+**Not a release.** A nightly is Palmdesk for Mac built from \`main\` on a night it changed: signed with Developer ID and notarized like a release, but not tried by hand, so it can break. $offered To go back, download the release from https://github.com/jeremiahAI/palmdesk/releases and replace Palmdesk in your Applications folder: a nightly keeps its settings, permissions and paired devices where the release keeps them, so nothing has to be set up again either way.
 
 **Newest: Palmdesk for Mac $version ($build), ${date:0:4}-${date:4:2}-${date:6:2}, from [\`${head:0:7}\`](https://github.com/$repo/commit/$head)**
 
@@ -746,8 +745,6 @@ nightly_body() {
 |---|---|
 | [$stem.dmg]($url/$stem.dmg) | \`$dmg_sha\` |
 | [$stem.zip]($url/$stem.zip) | \`$zip_sha\` |
-
-The same night's Palmdesk for iPhone and iPad goes to TestFlight. Palmdesk for iPhone and iPad's public beta: $nightly_testflight_link
 
 $(cat "$notes")
 BODY

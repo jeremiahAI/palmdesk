@@ -31,7 +31,7 @@
 #                                             required-reason APIs its binary uses; how to make
 #                                             Xcode's privacy report
 #
-# Signing is Xcode's automatic signing on team 9B2KKVM937, as the project sets it. The archive is
+# Signing is Xcode's automatic signing on the team set by PALMDESK_TEAM_ID. The archive is
 # signed for development (Apple Development), as Product › Archive signs it; the export signs it
 # again for App Store Connect with an Apple Distribution certificate and an App Store provisioning
 # profile. -allowProvisioningUpdates lets xcodebuild make or renew those through the Apple Account
@@ -156,6 +156,8 @@ usage: Scripts/release-ios.sh [--bump | --build-number N] [--upload] [--sign-at-
   -v, --verbose
       also shows xcodebuild's own output (it always goes to .build/ios/*.log).
 
+Set PALMDESK_TEAM_ID to your Apple Developer team ID for signing.
+
 Every mode that builds refuses to start unless Xcode 27.1 or a later Xcode 27 is selected.
 The export and the upload, which talk to Apple, are stopped past 10 and 15 minutes and tried once
 more when they hung or Apple's service failed; an upload App Store Connect already has is not sent again.
@@ -167,7 +169,7 @@ project=iOSClient/Sill.xcodeproj
 pbxproj="$project/project.pbxproj"
 scheme=Sill
 bundle_id=dev.palmdesk
-team=9B2KKVM937
+team="${PALMDESK_TEAM_ID:-}"
 xcode_major=27
 xcode_minimum=27.1   # the iOS 27.1 SDK: the iPhone Duo's hinge and fold (docs/iphone-duo-plan.md)
 export_options=Packaging/ExportOptions-appstore.plist
@@ -198,7 +200,6 @@ unpacked=""      # an .ipa's copy being checked; removed on exit
 bumped=""        # the build --bump committed, for a failure's last line
 
 say() { printf '==> %s\n' "$*"; }
-warn() { printf 'warning: %s\n' "$*" >&2; }
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
 cleanup() {
     if [ -n "$limited_pid" ]; then end_tree "$limited_pid"; limited_pid=""; fi
@@ -875,7 +876,7 @@ make_archive() {
     if [ "$signed" = 1 ]; then
         say "Archiving (Release, generic/platform=iOS) into $archive with automatic signing through $signer (log: $out/archive.log)"
         run_logged "$out/archive.log" xcodebuild -project "$project" -scheme "$scheme" -destination 'generic/platform=iOS' \
-            -configuration Release -archivePath "$archive" archive -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} \
+            -configuration Release -archivePath "$archive" archive DEVELOPMENT_TEAM="$team" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} \
             ${overrides[@]+"${overrides[@]}"} \
             || { explain_failure "$out/archive.log" "The archive"; exit 1; }
     else
@@ -898,18 +899,13 @@ make_archive() {
     fi
 }
 
-# SillLinks.appStoreText, the link under a Mac's update notice: the placeholder only warns (no link
-# shows), and anything else must be an App Store address, such as
-# https://apps.apple.com/app/id6712345678: the app would show a mistyped one as a link to nowhere.
-check_app_store_address() {
-    local text pattern='^https://apps\.apple\.com/([a-z]{2}/)?app/([^/]+/)?id[0-9]+$'
-    text="$(sed -n -E 's/^[[:space:]]*static let appStoreText = "([^"]*)".*$/\1/p' "$links" | head -1)"
-    if [ "$text" = APP_STORE_URL_PLACEHOLDER ]; then
-        warn "$links still says APP_STORE_URL_PLACEHOLDER, so a Mac's update notice shows no App Store link in this build. Once the App Store Connect record exists, put its address there (docs/release-checklist.md, TestFlight §2)."
-    elif [ -z "$text" ]; then
-        warn "$links has no appStoreText line this script can read, so the App Store address went unchecked."
-    elif ! [[ "$text" =~ $pattern ]]; then
-        echo "error: $links gives appStoreText \"$text\", which is not an App Store address such as https://apps.apple.com/app/id6712345678 (the Apple ID is in App Store Connect › App Information; docs/release-checklist.md, TestFlight §2). Nothing was built." >&2
+# The viewer's update notice must lead to Palmdesk releases.
+check_release_address() {
+    local repository
+    repository="$(sed -nE 's/^[[:space:]]*static let repository = URL\(string: "([^"]*)"\)!$/\1/p' "$links")"
+    if [ "$repository" != https://github.com/jeremiahAI/palmdesk ] ||
+        ! grep -Fq 'static let download = repository.appending(path: "releases")' "$links"; then
+        echo "error: $links must point the viewer’s update link to Palmdesk’s GitHub releases. Nothing was built." >&2
         exit 2
     fi
 }
@@ -1016,7 +1012,10 @@ main() {
     else
         check_committed ""
     fi
-    check_app_store_address
+    check_release_address
+    if [ "$unsigned" = 0 ]; then
+        [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || fail "set PALMDESK_TEAM_ID to your Apple Developer team ID for signing."
+    fi
     trap cleanup EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
@@ -1055,6 +1054,10 @@ main() {
         make_archive 1 "$version" "$build" "signed for development for now; the export signs it for App Store Connect"
     fi
 
+    local export_template="$export_options"
+    export_options="$out/ExportOptions-export.plist"
+    cp "$export_template" "$export_options"
+    /usr/libexec/PlistBuddy -c "Add :teamID string $team" "$export_options"
     say "Exporting for App Store Connect ($export_options, destination export) into $export_dir (log: $out/export.log)"
     export_ipa
     [ -f "$export_dir/Sill.ipa" ] || fail "the export succeeded but left no $export_dir/Sill.ipa (see $out/export.log)."

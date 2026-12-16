@@ -108,7 +108,6 @@ on_exit() {
     fi
 }
 trap on_exit EXIT
-pinned='anchor apple generic and identifier "dev.palmdesk.mac" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "9B2KKVM937"'
 signer_dir="${SILL_SIGNER_DIR:-$HOME/Library/Application Support/Palmdesk Update Signer}"
 signer="$signer_dir/update-manifest"
 anchors_file="$signer_dir/trust.txt"
@@ -146,7 +145,7 @@ trust() {
         pol="$(cat "$1/Sources/SillMenuBar/UpdateInstallPolicy.swift")" || return 1
     fi
     keys="$(printf '%s\n' "$man" | grep -E '^[[:space:]]*[^/[:space:]].*releaseKeys' || true)"
-    req="$(printf '%s\n' "$pol" | grep -E '^[[:space:]]*[^/[:space:]].*pinnedRequirement' || true)"
+    req="$(printf '%s\n' "$pol" | grep -E '^[[:space:]]*[^/[:space:]].*(pinnedRequirement|static let bundleIdentifier|static let developerIDTeam)' || true)"
     blocks="$(printf '%s\n' "$pol" | awk '/^extension UpdateInstallPolicy\.(Trust|Endpoints) \{/ { on = 1 } on { print } on && /^\}/ { on = 0 }' \
         | grep -vE '^[[:space:]]*//' || true)"
     grep -q 'static let releaseKeys' <<<"$keys" && grep -q 'static let pinnedRequirement' <<<"$req" \
@@ -359,6 +358,11 @@ fi
 keys=()
 for k in $(trusted_keys < "$anchors_file"); do keys+=(--key "$k"); done
 [ "${#keys[@]}" -gt 0 ] || die "$tag's Sill carries no update key, so no Sill would accept this"
+bundle_id="$(sed -nE 's/^[[:space:]]*static let bundleIdentifier = "([^"]*)"$/\1/p' "$anchors_file")"
+team="$(sed -nE 's/^[[:space:]]*static let developerIDTeam = "([^"]*)"$/\1/p' "$anchors_file")"
+[ "$bundle_id" = dev.palmdesk.mac ] || die "the recorded trust has the wrong bundle identifier"
+[[ "$team" =~ ^[A-Z0-9]{10}$ ]] || die "set the Palmdesk Developer ID team in UpdateInstallPolicy.swift before signing"
+pinned='anchor apple generic and identifier "'"$bundle_id"'" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "'"$team"'"'
 echo "  the recorded trust: ${#keys[@]} update key(s), the pinned requirement, Trust.release and Endpoints.github"
 
 # R1: your tag's commit, and GitHub's tag naming the same one (a moved tag there is never signed).

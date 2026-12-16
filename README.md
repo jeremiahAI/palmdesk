@@ -2,6 +2,16 @@
 
 Any window from your Mac, on your iPhone and iPad.
 
+> **This repository** holds every platform in one place:
+>
+> | Folder | What it is |
+> |---|---|
+> | the root (`Sources/`, `iOSClient/`, `Package.swift`) | The Mac host and viewer, and the iOS app |
+> | [`android/`](android/) | The Android client (formerly jeremiahAI/sill-android) |
+> | [`windows/`](windows/) | The Windows host and viewer (formerly jeremiahAI/sill-windows) |
+>
+> Android and Windows came in with `git subtree`, so their full history is kept. Android releases are tagged `android-v*`.
+
 Sill shows a window from your Mac, or the whole desktop, on your iPhone or
 iPad. You use it there with touch, a trackpad, a keyboard or Apple Pencil.
 Sill for Mac captures the window, encodes it as HEVC video and sends it to the

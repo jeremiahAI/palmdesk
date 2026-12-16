@@ -1,13 +1,19 @@
-name: CI
+name: Android CI
 
 on:
   push:
     branches: [main]
+    paths: ['android/**', '.github/workflows/android-ci.yml']
   pull_request:
+    paths: ['android/**', '.github/workflows/android-ci.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: android
 
 jobs:
   build:
@@ -36,10 +42,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: sill-android-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-results
-          path: app/build/test-results/
+          path: android/app/build/test-results/

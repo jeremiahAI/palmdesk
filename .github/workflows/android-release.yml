@@ -1,15 +1,19 @@
-name: Release
+name: Android Release
 
-# Pushing a tag such as v0.5.1 builds a signed release APK and publishes it as a GitHub Release,
+# Pushing a tag such as android-v0.5.1 (android- keeps it apart from the Mac's v* tags) builds a signed release APK and publishes it as a GitHub Release,
 # which Obtainium picks up. The versionCode is the workflow run number, so each release installs
 # over the one before it; versionName comes from app/build.gradle.kts and should match the tag.
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["android-v*"]
 
 permissions:
   contents: write
+
+defaults:
+  run:
+    working-directory: android
 
 jobs:
   release:
@@ -39,10 +43,10 @@ jobs:
 
       - name: Check the tag against versionName
         run: |
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${GITHUB_REF_NAME#android-v}"
           name="$(sed -nE 's/^\s*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)"
           echo "tag=$tag versionName=$name"
-          [ "$tag" = "$name" ] || { echo "::error::tag v$tag does not match versionName $name in app/build.gradle.kts"; exit 1; }
+          [ "$tag" = "$name" ] || { echo "::error::tag android-v$tag does not match versionName $name in app/build.gradle.kts"; exit 1; }
 
       - name: Release APK
         run: ./gradlew assembleRelease
@@ -63,8 +67,8 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           files: |
-            sill-android-*.apk
-            sill-android-*.apk.sha256
+            android/sill-android-*.apk
+            android/sill-android-*.apk.sha256
           generate_release_notes: true
           body: |
             Sill for Android, built from this tag by GitHub Actions and signed with this repository's release key.

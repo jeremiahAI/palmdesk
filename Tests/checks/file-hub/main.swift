@@ -37,8 +37,7 @@ final class Rig {
     let picks = PickBox()
     /// How many transfers run, at each change (onRunning: Palmdesk.app's App Nap hold).
     let running = PickBox()
-    // FileStore checks volume capacity separately. Keep transfer cases independent of the host disk.
-    init(_ name: String, free: UInt64 = 1_000_000_000) {
+    init(_ name: String, free: UInt64? = nil) {
         folder = scratch.appendingPathComponent(name, isDirectory: true)
         let box = SentBox(), parts = self.parts, input = self.input, picks = self.picks
         hub = FileHub(gate: gate, folder: folder, testFree: free, send: { t, c in box.add(t, c) },

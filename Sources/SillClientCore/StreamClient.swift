@@ -1429,6 +1429,7 @@ import StreamProtocol
     /// front or an interruption ends.
     @Published public var micInputFailed = false
     var micCapture: MicrophoneCapture?
+    public internal(set) var microphoneActivity = MicrophoneActivity()
     /// Files and photos (StreamClient+Files, docs/files-plan.md): what this session's Mac does with files
     /// (`WindowList.files`: 0 its switch off, 1 it takes them from a paired device, 2 it also gives them),
     /// nil from a Mac before it, from the CLI's plain door and while the Mac is locked. Cleared with the

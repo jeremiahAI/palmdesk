@@ -114,8 +114,6 @@ import StreamProtocol
     /// Input messages counted for the session's connection: those handed to it since it became the
     /// session's, and those waiting to go out on it (see `inputsOnSession`).
     private var inputs = 0
-    /// The microphone's packets messages handed to a connection and not yet taken by it (`.contentProcessed`).
-    private var micUnsent = 0
     /// What the session's connection was handed and has not taken yet, by lane (UplinkLedger).
     private var ledger = UplinkLedger()
     /// When an input message (kind 8) was last handed to `send` (systemUptime): the person using the
@@ -204,8 +202,7 @@ import StreamProtocol
         lock.lock(); defer { lock.unlock() }
         guard fences.isEmpty && holding == nil else { return .fenced }
         guard let c = current else { return .noConnection }
-        guard micUnsent < unsentAtMost else { return .behind }
-        micUnsent += 1
+        guard ledger.microphoneMessages(for: ObjectIdentifier(c)) < unsentAtMost else { return .behind }
         handLocked(data, .microphone, to: c)
         return .sent
     }
@@ -238,7 +235,6 @@ import StreamProtocol
     /// off, and a file waiting for room is told once nothing is left. On the connection's queue.
     private func taken(_ bytes: Int, _ lane: UplinkLedger.Lane, epoch: Int) {
         lock.lock()
-        if lane == .microphone { micUnsent = max(0, micUnsent - 1) }
         let room = ledger.taken(bytes, lane, epoch: epoch)
         let call = room ? onRoom : nil
         lock.unlock()
@@ -371,6 +367,11 @@ import StreamProtocol
     /// completion of what an earlier one was handed counts nothing.
     public private(set) var connection: ObjectIdentifier?
     public private(set) var epoch = 0
+    /// Messages still awaiting local completion on this connection. Data the network
+    /// stack has accepted may still be in flight or waiting for the remote reader.
+    private var micUnsent = 0
+    func microphoneMessages(for c: ObjectIdentifier) -> Int { connection == c ? micUnsent : 0 }
+
     public private(set) var pending = [Int](repeating: 0, count: Lane.allCases.count)
     /// A file's message found no room: the completion that leaves the connection holding nothing says so.
     public private(set) var roomWanted = false
@@ -388,9 +389,11 @@ import StreamProtocol
         if connection != c {
             connection = c
             epoch += 1
+            micUnsent = 0
             pending = [Int](repeating: 0, count: Lane.allCases.count)
             roomWanted = false
         }
+        if lane == .microphone { micUnsent += 1 }
         pending[lane.rawValue] += bytes
         return epoch
     }
@@ -399,6 +402,7 @@ import StreamProtocol
     /// for room and the connection now holds nothing (said once).
     public mutating func taken(_ bytes: Int, _ lane: Lane, epoch: Int) -> Bool {
         guard epoch == self.epoch else { return false }
+        if lane == .microphone { micUnsent = max(0, micUnsent - 1) }
         pending[lane.rawValue] = max(0, pending[lane.rawValue] - bytes)
         guard roomWanted, total == 0 else { return false }
         roomWanted = false

@@ -314,6 +314,7 @@ import StreamProtocol
         didSet {
             // The pointer sprite shows nothing while nothing streams.
             let streaming = active != .none
+            if !streaming { endMicTap() }
             if presence.streaming != streaming {
                 presence.streaming = streaming
                 renderPointer()
@@ -1416,6 +1417,9 @@ import StreamProtocol
     @Published public var hostMicrophone: Int?
     /// This connection's kind 16 `microphone`, kept across a move's hand-over until the new connection says.
     @Published public var micState: MicrophoneState?
+    @Published public var micButton = MicrophonePolicy.InputButton()
+    public var micTap: MicrophonePolicy.InputTap? { micButton.tap }
+    @Published public var micTapError: String?
     /// The offers and ends this connection has sent (MicrophonePolicy.DeviceLink).
     var micDeviceLink = MicrophonePolicy.DeviceLink()
     /// MicrophoneHub's word: this window is the one, or another of Sill's windows sends the microphone.
@@ -3415,6 +3419,9 @@ import StreamProtocol
         // their next turn, since each checks that it is still `connection`, and its read loop goes on
         // only until the fence's pong (`deliver`), or stops at once without a fence.
         let reconnected = sessionDead
+        // End the old input before adopting or fencing the link. A queued tap is
+        // scoped to the old connection by SessionLink itself.
+        endMicTap()
         let fenced = kind != .toWifi && !reconnected
         if fenced {
             let nonce = withUnsafeBytes(of: UInt64.random(in: .min ... .max)) { Data($0) }

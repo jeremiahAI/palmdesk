@@ -30,6 +30,8 @@ MUTANTS = [
     ("Z14 another pane keeps the offset as it was (another point at the middle)", "offset.width * size.width / pane.width", "offset.width"),
     ("Z15 the visible part as big as the pane", "return CGRect(x: origin.x, y: origin.y, width: size.width / s, height: size.height / s)",
      "return CGRect(x: origin.x, y: origin.y, width: size.width, height: size.height)"),
+    ("Z16 a pinch step zooms about its midpoint but never pans with it", "let rawX = (to.x - cx) - (from.x - cx - offset.width) * ratio\n        let rawY = (to.y - cy) - (from.y - cy - offset.height) * ratio",
+     "let rawX = (from.x - cx) - (from.x - cx - offset.width) * ratio\n        let rawY = (from.y - cy) - (from.y - cy - offset.height) * ratio"),
     # The trackpad's edge follow.
     ("F1 no horizontal follow", "offset.width + shift(at.x, span: pane.width)", "offset.width"),
     ("F2 no vertical follow", "offset.height + shift(at.y, span: pane.height)", "offset.height"),

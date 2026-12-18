@@ -26,8 +26,8 @@ import kotlin.math.hypot
  * The latched modifiers of the key row wrap a click or a drag. Reverse Scrolling turns the two-finger
  * scroll and its coast around (ScrollDirection's pad), read as each scroll begins.
  *
- * Two fingers that pinch rather than slide zoom the picture above, about the Mac's pointer, and send
- * nothing ([PadPinch]). While the picture is zoomed the pad's pointer keeps its speed on screen (its
+ * Two fingers that pinch rather than slide zoom the picture above about the Mac's pointer and, in the
+ * same gesture, pan it as their midpoint moves; they send nothing ([PadPinch]). While the picture is zoomed the pad's pointer keeps its speed on screen (its
  * travel is undone by the zoom), and the picture follows it as it nears an edge.
  */
 @SuppressLint("ViewConstructor")
@@ -139,15 +139,20 @@ class TrackpadView(context: Context, private val client: SillClient) : View(cont
         state.set(z.keepingInView(p, followMargin(z.paneW, z.paneH, density), z.paneW, z.paneH))
     }
 
-    /** One step of a pinch on the pad: the picture zooms by `factor` about the pointer, where it shows. */
-    private fun pinchBy(factor: Double) {
+    /**
+     * One step of a pinch on the pad: the picture zooms about the pointer, where it shows, and pans with the
+     * fingers' midpoint at the pointer's own speed on screen (a full swipe across the pad is 1.25 of the
+     * picture), so the pinch zooms and moves the picture in one gesture ([StreamZoom.padPinched]).
+     */
+    private fun pinchBy(step: PadPinch.Step) {
         val state = zoomState ?: return
         catchUp()
         val z = state.zoom
         val p = pointerInPane() ?: return
-        val at = z.zoomed(p, z.paneW, z.paneH)
-        val next = z.pinch(factor, at, at, z.paneW, z.paneH)
-        state.set(next.keepingInView(p, followMargin(z.paneW, z.paneH, density), z.paneW, z.paneH))
+        val r = pictureRect() ?: return
+        if (width <= 0) return
+        val pan = Pt(step.pan.x / width * 1.25 * r.width(), step.pan.y / ySpan() * 1.25 * r.height())
+        state.set(z.padPinched(step.factor, p, pan, followMargin(z.paneW, z.paneH, density), z.paneW, z.paneH))
     }
 
     private fun endPinch() {

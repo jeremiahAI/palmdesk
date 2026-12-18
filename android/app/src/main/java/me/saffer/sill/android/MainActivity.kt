@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
 
     private fun changeFullScreen(on: Boolean) {
         fullScreen = on
+        if (::client.isInitialized) client.controlsHiddenChanged(on)
         fullScreenControls.enabled = on
         immersive(streaming)
     }

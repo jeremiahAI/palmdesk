@@ -447,6 +447,8 @@ package final class StreamCoordinator {
     /// The Mac's cursor shape, streamed to the clients that draw the pointer themselves.
     let cursorShapes = CursorShapeWatcher()
     private let textFocus = TextFocusWatcher()
+    /// Aa made up with an Electron app's own zoom where its window kept a larger minimum (AppZoom).
+    private let appZoom = AppZoomer()
     private let macName = Host.current().localizedName ?? "Mac"
     /// In every window list (`WindowList.launchID`): a device moving its session from AWDL to the
     /// network checks that the new connection reaches this same running host, since the Bonjour
@@ -952,6 +954,11 @@ package final class StreamCoordinator {
             return Self.activePID(trustAppKit: self.appKitLoop)
         }
         textFocus.mayRead = { [weak self] in self?.lockAllowed.pointer == true }
+        appZoom.frontmostPID = { [weak self] in
+            guard let self else { return nil }
+            return Self.activePID(trustAppKit: self.appKitLoop)
+        }
+        appZoom.mayAct = { [weak self] in self?.lockAllowed.actsOnWindows == true }
         textFocus.pictureRect = { [weak self] in self?.currentSourceRect().flatMap { $0.isNull ? nil : $0 } }
         textFocus.onChange = { [weak self] focus in self?.server.sendTextFocus(focus) }
         cursorShapes.onChange = { [weak self] blob, standard in
@@ -2607,7 +2614,7 @@ package final class StreamCoordinator {
             // select can have run to completion meanwhile: only restart if `id` is still active.
             guard let w = found, case .window(let now) = active, now == id else { return }
             let want = wantedStage(for: w)
-            if stage.matches(windowID: id, size: want.size) { return }
+            if stage.matches(windowID: id, size: want.size) { zoomForTextScale(); return }   // the same window: Aa may still need the zoom changed
             await select(.window(id))
             return
         }
@@ -2615,6 +2622,27 @@ package final class StreamCoordinator {
         // Nor does the off-console view (Accessibility acts in a session nobody at the device can use).
         guard case .window(let id) = active, lockAllowed.actsOnWindows, let w = catalog.window(id: id) else { return }
         if fitToViewport(w) != nil { await catalog.refreshWindows() }
+        zoomForTextScale()
+    }
+
+    /// Aa's scale made up with the app's own zoom where the streamed window kept a larger minimum than the
+    /// size Aa asked (AppZoom; Claude at 600 pt on a phone, 2026-12-18), and taken back from every other
+    /// window: after each stream starts, each viewport and each catalog poll. The window's size is the
+    /// window server's now; a window the catalog has lost for a poll keeps what it has. Only a window
+    /// the host sized (a fit on record) or staged counts, and not one in full screen on the virtual
+    /// display: a window it could not size, or that fills the display, is no app's minimum.
+    private func zoomForTextScale() {
+        guard !shuttingDown else { return }
+        guard case .window(let id) = active else { appZoom.want(nil, asked: nil, took: .zero); return }
+        guard let w = catalog.window(id: id), let pid = w.owningApplication?.processID, let took = Self.liveBounds(of: id)?.size
+        else { appZoom.settle(); return }
+        let staged = virtualDisplay && stage.isStaged
+        let sized = staged ? !stage.windowStillFullScreen : fits.entries[id] != nil
+        let asked = sized ? viewport.flatMap {
+            AppZoom.asked(panel: CGSize(width: $0.width, height: $0.height), scale: $0.scale, onVirtualDisplay: staged)
+        } : nil
+        appZoom.want(.init(windowID: id, pid: pid, appName: w.owningApplication?.applicationName ?? "?", title: w.title ?? ""),
+                     asked: asked, took: took)
     }
 
     /// `--virtual-display`: how big the window should be on the virtual display and how big the
@@ -3312,6 +3340,7 @@ package final class StreamCoordinator {
         streamDisplayScale = displayScale
         injector.displayScale = displayScale
         print("Streaming \(describe) at \(width)×\(height), \(fps) fps, \(streamBitrate / 1_000_000) Mbps")
+        zoomForTextScale()
         // The card names Sill's own display when the Desktop shows it (a Mac with no working screen).
         let onSills = kind == .desktop && picture == .display && headlessDisplay != nil && desktopOnSills(desktopStreamDisplay)
         status.update {
@@ -3990,6 +4019,7 @@ package final class StreamCoordinator {
     /// before a fit landed can still give at its old value; a resize is `windowsChanged`'s.
     private func catalogPolled() {
         menusPolled()
+        if !switching { zoomForTextScale() }
         // Open Apps on the Virtual Desktop: a waited app listed already but whose window Accessibility did not know yet (or
         // whose first was a splash) is looked at again at each poll, not only when the list changes.
         if !desktopLaunches.isEmpty, !switching, !shuttingDown {
@@ -4463,6 +4493,7 @@ package final class StreamCoordinator {
         server.goodbyeAll(Goodbye(reason: Goodbye.quit), within: 0.1)
         shuttingDown = true
         audio.shutdown()   // "Audio stopped: Palmdesk is quitting."
+        appZoom.quit()     // the zoom Aa made up, taken back from a window still in front
         restoreFits(keeping: nil)
         stage.release()
         releaseCheck?.cancel()
@@ -5598,6 +5629,7 @@ package final class StreamCoordinator {
         darken.quit()        // and its screen is lit at once
         files.quit()
         injector.releaseAll()
+        appZoom.quit()     // the zoom Aa made up, taken back from a window still in front
         restoreFits(keeping: nil)
     }
 

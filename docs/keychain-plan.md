@@ -272,7 +272,7 @@ attributes, and one code path is easier to keep sound than two.
   `[9B2KKVM937.me.saffer.sill.mac]`, `com.apple.developer.team-identifier`, **no XML comments** —
   codesign's AMFI entitlement parser rejects a comment in a file that carries restricted
   entitlements; §9a). `make-app.sh --release`: **with** a profile at
-  `Packaging/embedded.provisionprofile` (or `SILL_PROVISION_PROFILE`) it checks what macOS checks at
+  `Packaging/embedded.provisionprofile` (or `PALMDESK_PROVISION_PROFILE`) it checks what macOS checks at
   every launch (§9b): the profile grants every entitlement the file asks for, one added later too
   (the application identifier and the team the same, the group by its name or a pattern such as
   `9B2KKVM937.*`), lists the certificate that signed the build, and **has not expired**; a profile

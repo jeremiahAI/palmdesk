@@ -1731,7 +1731,7 @@ say). Releases are still offered beside nightlies (§16.3).
 
 A nightly can't carry Noah's offline update key: nobody signs at 09:17 UTC by hand. So:
 - **A separate nightly key** (Ed25519), its private half a GitHub Actions secret of the environment
-  `nightly` (`SILL_NIGHTLY_UPDATE_KEY`), used only by nightly.yml to sign each nightly's manifest; its
+  `nightly` (`PALMDESK_NIGHTLY_UPDATE_KEY`), used only by nightly.yml to sign each nightly's manifest; its
   public half compiled into Sill (`UpdateManifest.nightlyKeys`, empty until Noah makes the key: until then
   the switch doesn't show and the channel is inert, as Update Now is without an update key).
 - **Separate everywhere.** A nightly's manifest has its own first line, "Sill nightly 1", and is verified
@@ -1830,7 +1830,7 @@ v0.6.1, tagged at 1388, and after it), and only the build orders builds of one v
 ### 16.4 What nightly.yml publishes
 
 After `release.sh --nightly --publish` (the dated `Sill-nightly-<yyyymmdd>-<sha7>` files, as today), a step
-"Sign the nightly for Update Now" with the secret `SILL_NIGHTLY_UPDATE_KEY`:
+"Sign the nightly for Update Now" with the secret `PALMDESK_NIGHTLY_UPDATE_KEY`:
 `Scripts/sign-nightly.sh` reads tonight's notarized zip, its app's version, build and every slice's cdhash,
 the zip's size and SHA-256 and the commit (refusing an app that isn't a nightly, `SillChannel`, or was built
 from another commit, `SillCommit`), signs a "Sill nightly 1" manifest with the key (in a file under
@@ -1840,7 +1840,7 @@ another key, and it stops: no Sill would take it), and uploads
 reading between the two sees a manifest that names another zip, and refuses; a night that fails or
 publishes half leaves either last night's pair or a mismatched pair, and a mismatched pair is never
 installed (the manifest binds the size, the SHA-256 and the cdhashes). Without the secret the step says
-"The nightly isn't signed for Update Now: the environment nightly has no SILL_NIGHTLY_UPDATE_KEY
+"The nightly isn't signed for Update Now: the environment nightly has no PALMDESK_NIGHTLY_UPDATE_KEY
 (docs/release-checklist.md, Nightlies)" and the job stays green; with the secret but no nightly key compiled
 into the commit (Noah's steps between setting the one and committing the other) it says so and stays green
 too; only a compiled key that isn't the secret's half stops the step. No secret or setting is added by this
@@ -1922,9 +1922,9 @@ nightly builds" is off by default.
    compiles the signer, about half a minute, and refuses a file that is there already). It shows "public key
    <44 characters> (key ID <8 hex digits>)" and where each half goes.
 2. Store the private half as the secret, straight from that file, without the clipboard:
-   `gh secret set SILL_NIGHTLY_UPDATE_KEY --env nightly --repo Saffsanity/sill < "/Volumes/<encrypted
+   `gh secret set PALMDESK_NIGHTLY_UPDATE_KEY --env nightly --repo Saffsanity/sill < "/Volumes/<encrypted
    image>/sill-nightly.key"`. It answers with a line starting "✓" that names the secret; `gh secret list
-   --env nightly --repo Saffsanity/sill` then lists SILL_NIGHTLY_UPDATE_KEY.
+   --env nightly --repo Saffsanity/sill` then lists PALMDESK_NIGHTLY_UPDATE_KEY.
 3. The public key into `Sources/SillMenuBar/UpdateManifest.swift`, `nightlyKeys` (one line, a commit of its
    own; `Tests/checks/update-install` checks that it is usable and differs from every release key).
 4. Eject the disk image (or delete the file: losing it costs nothing but a new key, step 1 to 3 again, and

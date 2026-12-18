@@ -104,7 +104,7 @@ commits 1 to 3 of twelve; nothing a person sees changes, and nothing changes on 
    1376x1032" "120 1496x800" "60 1133x744"; do .build/release/SillHost --virtual-display-selftest $a; done`.
 3. The stage as before (its display now goes through SillDisplays): this branch built as a release and installed
    (`SILL_RELEASE_DRY_RUN=1 SILL_SIGN_IDENTITY='Developer ID Application: … (9B2KKVM937)'
-   SILL_PROVISION_PROFILE=/Users/noah/Downloads/winstream/Packaging/embedded.provisionprofile Scripts/make-app.sh
+   PALMDESK_PROVISION_PROFILE=/Users/noah/Downloads/winstream/Packaging/embedded.provisionprofile Scripts/make-app.sh
    --release --install --open`), Virtual Display on: pick a window from the iPad (`Virtual display … created …`, the
    window on Sill's display); pick another (the first home, the display kept); pick the Desktop (`Removed virtual
    display N (… home after … ms)`); then Quit Sill with a window staged (the window home, no "Sill" left in System
@@ -373,7 +373,7 @@ Desktop|Headless|Displays:|Desktop:|Settings from" ~/Library/Logs/Sill/Sill.log 
 2. P1 (from #395), on the same Mac at rest: `swift build -c release && for a in "60 1218x800" "120 1376x1032" "120
    1496x800" "60 1133x744"; do .build/release/SillHost --virtual-display-selftest $a; done`.
 3. Install this branch: Sill.app (`SILL_RELEASE_DRY_RUN=1 SILL_SIGN_IDENTITY='Developer ID Application: … (9B2KKVM937)'
-   SILL_PROVISION_PROFILE=/Users/noah/Downloads/winstream/Packaging/embedded.provisionprofile Scripts/make-app.sh
+   PALMDESK_PROVISION_PROFILE=/Users/noah/Downloads/winstream/Packaging/embedded.provisionprofile Scripts/make-app.sh
    --release --install --open`), and the iPad mini and the iPhone 15 Pro on a build of it. 4 to 14 use them.
 4. Turn it on in Settings › Displays and step past the screens from the iPad: "Virtual Desktop 1218×800 pt @2× at 60 Hz id
    N: made in … ms for iPad mini (its screen).", listed in System Settings › Displays with a menu bar; with Full Screen on it

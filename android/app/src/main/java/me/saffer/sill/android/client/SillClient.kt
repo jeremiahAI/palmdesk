@@ -225,6 +225,21 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     private var openKey: ByteArray? = null
     private var userClosed = false
     private var lastAutoDesktopAt = 0L
+
+    /** What the last session that ended streamed, and full screen (ScreenResume): the next session to that Mac shows it again. */
+    private var screenMemory: ScreenResume.Memory?
+        get() = ScreenResume.decode(prefs.getString(ScreenResume.PREF_KEY, null))
+        set(value) { prefs.edit().apply { if (value == null) remove(ScreenResume.PREF_KEY) else putString(ScreenResume.PREF_KEY, ScreenResume.encode(value)) }.apply() }
+    /** Full screen is on, as the activity last said, while something streams. */
+    private var controlsHidden = false
+    /** The source whose stream brings full screen back (ScreenResume.Plan.fullScreenFor); the stream screen clears it. */
+    var fullScreenOwed by mutableStateOf<StreamSource?>(null); private set
+
+    /** Full screen turned on or off. Only while something streams: its end turning it off is not the person's choice. */
+    fun controlsHiddenChanged(hidden: Boolean) { if (hidden || active != StreamSource.None) controlsHidden = hidden }
+
+    /** The stream screen brought full screen back for [fullScreenOwed], or could not. */
+    fun fullScreenRestored() { fullScreenOwed = null }
     private var lastUserPickAt = 0L
     private var previousActive: StreamSource = StreamSource.None
     private var panel: Pair<Double, Double>? = null
@@ -497,6 +512,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         session?.close("disconnected by the user")
         session = null
         endSessionState()
+        screenMemory = null     // the person left: the next connection starts afresh (ScreenResume)
         phase = Phase.Idle
         status = null
     }
@@ -600,6 +616,13 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     }
 
     private fun endSessionState() {
+        // What this session showed, for the next one to the same Mac (ScreenResume).
+        if (sessionReady) {
+            screenMemory = ScreenResume.remember(currentMac?.macID, macName, active, windows, controlsHidden, System.currentTimeMillis())
+            Log.i(TAG, "resume: kept ${screenMemory?.let { "${it.source}, full screen ${it.fullScreen}" } ?: "nothing"}")
+        }
+        fullScreenOwed = null
+        controlsHidden = false
         decoder.reset()
         params = null
         sessionReady = false
@@ -777,6 +800,15 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             session.sendJson(Kind.FETCH_MENU, Payloads.fetchMenu(sub.token))
             lastViewportJson = null
             sendViewport(immediately = true)
+            // What the last session to this Mac showed comes back (ScreenResume), as the Desktop rule's own
+            // request: within its 10 s spacing the rule below asks for nothing else.
+            val plan = ScreenResume.plan(screenMemory, currentMac?.macID, macName, list.windows, list.active, System.currentTimeMillis())
+            fullScreenOwed = plan.fullScreenFor
+            plan.pick?.let { pick ->
+                Log.i(TAG, "resume: picking $pick on the first list" + if (plan.fullScreenFor != null) ", full screen once it streams" else "")
+                lastAutoDesktopAt = SystemClock.uptimeMillis()
+                select(pick, user = false)
+            }
         }
         // Nothing streams: ask for the Desktop (at most every 10 s), unless the watched window just
         // closed, when the device waits 2 s for the person's own pick first.

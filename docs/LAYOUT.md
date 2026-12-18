@@ -1459,7 +1459,9 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   home card for a row), `CodeScanner` (VisionKit),
   `PairingOverlay` (Pair This iPad…), `GoodbyePolicy` (the words and the
   reconnect after a session ends, a Mac's notice included; pure, checked with
-  swiftc). The Mac's menus (docs/menu-bar-plan.md §7): `MacMenuState` (one
+  swiftc), `ScreenResume` (what a session that ended by itself
+  streamed and whether the controls were hidden, shown again by the next session
+  to that Mac, with its fallbacks; pure, `Tests/checks/screen-resume`). The Mac's menus (docs/menu-bar-plan.md §7): `MacMenuState` (one
   connection's view: the top level, the menus asked for and the choices sent,
   each opened menu's completion settled exactly once, the rows and sections;
   pure, `Tests/checks/menu-state`), `MacMenuElements` (the one builder of

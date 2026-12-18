@@ -18,7 +18,7 @@ final class WindowSizer {
 
     /// How far apart (in points) the SCWindow's frame and an AX window's frame may be and still be
     /// the same window. Covers rounding between the two APIs, not a window that moved.
-    private static let frameTolerance: CGFloat = 4
+    static let frameTolerance: CGFloat = 4
 
     /// What `resize` did, for the window's way back (WindowRestore, issue #57): the window's element,
     /// matched once, with the frame it had before this resize (`placement.originalFrame`), and the

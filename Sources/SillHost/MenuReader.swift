@@ -16,7 +16,7 @@ import StreamProtocol
 /// `AXUIElementCopyMultipleAttributeValues` as an AXValue holding an AX error, read here as nil
 /// (nil title: missing; "" title: a separator's).
 final class MenuReader: @unchecked Sendable {
-    let queue = DispatchQueue(label: "sill.menus", qos: .userInitiated)
+    let queue = DispatchQueue(label: "dev.palmdesk.menus", qos: .userInitiated)
     static let timeout: Float = 1.0
     /// The bar's menus read, the Apple menu not counted.
     static let maxMenus = 32

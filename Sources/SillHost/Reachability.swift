@@ -8,7 +8,7 @@ import Darwin
 /// point tunnels that are no network service). Read-only. AddressList decides what to show.
 ///
 /// It runs only while the remote door does (Remote Access on, or a pairing window open), in
-/// Sill.app and SillHost --remote; never on the CLI's default path. Changes arrive through
+/// Palmdesk.app and SillHost --remote; never on the CLI's default path. Changes arrive through
 /// SCDynamicStoreSetNotificationKeys on a utility queue, are coalesced for 0.5 s, read again and
 /// handed to the main actor. No polling.
 final class Reachability: @unchecked Sendable {
@@ -30,7 +30,7 @@ final class Reachability: @unchecked Sendable {
         }
     }
 
-    private let queue = DispatchQueue(label: "sill.reachability", qos: .utility)
+    private let queue = DispatchQueue(label: "dev.palmdesk.reachability", qos: .utility)
     private let onChange: @MainActor (Snapshot) -> Void
     private var store: SCDynamicStore?
     private var readScheduled = false
@@ -50,7 +50,7 @@ final class Reachability: @unchecked Sendable {
             guard store == nil, !stopped else { return }
             var context = SCDynamicStoreContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
                                                 retain: nil, release: nil, copyDescription: nil)
-            guard let s = SCDynamicStoreCreate(nil, "Sill remote access" as CFString, { _, _, info in
+            guard let s = SCDynamicStoreCreate(nil, "Palmdesk remote access" as CFString, { _, _, info in
                 guard let info else { return }
                 Unmanaged<Reachability>.fromOpaque(info).takeUnretainedValue().changed()
             }, &context) else { return }
@@ -90,7 +90,7 @@ final class Reachability: @unchecked Sendable {
     /// actor.
     static func read() -> Snapshot {
         var snap = Snapshot()
-        guard let store = SCDynamicStoreCreate(nil, "Sill remote access (read)" as CFString, nil, nil) else { return snap }
+        guard let store = SCDynamicStoreCreate(nil, "Palmdesk remote access (read)" as CFString, nil, nil) else { return snap }
         snap.primaryInterface = (SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any])?["PrimaryInterface"] as? String
         snap.localHostName = SCDynamicStoreCopyLocalHostName(store) as String?
         func name(of id: String) -> String {

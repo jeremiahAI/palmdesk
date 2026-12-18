@@ -76,7 +76,7 @@ import StreamProtocol
     /// Hold to Lock Modifiers, this device's switch (Settings › This iPad › Keys): off unless turned on
     /// (`defaultOn`). Off, a finger held on a modifier's cap is a tap, as before the lock, and VoiceOver
     /// offers no lock. The device's own preference, never sent to the Mac.
-    public static let switchKey = "Sill.holdToLockModifiers"
+    public static let switchKey = "Palmdesk.holdToLockModifiers"
     public static let defaultOn = false
 
     /// A tap on `flag`'s cap: a locked modifier is let go; any other latches, or unlatches.

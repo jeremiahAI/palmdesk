@@ -45,7 +45,7 @@ MUTANTS = [
      "offset = CGSize(width: offset.width + shift(at.x, span: pane.width),"),
     # Follow the Pointer, the switch over the follow and the pad's step (the review of 2026-11-18).
     ("P1 Follow the Pointer on by default", "static let defaultOn = false", "static let defaultOn = true"),
-    ("P2 another key (-Sill.followPointer 1 does nothing)", "static let key = \"Sill.followPointer\"", "static let key = \"Sill.followThePointer\""),
+    ("P2 another key (-Palmdesk.followPointer 1 does nothing)", "static let key = \"Palmdesk.followPointer\"", "static let key = \"Palmdesk.followThePointer\""),
     ("P3 the panel's switch ignored", "case let flag as Bool: return flag", "case let flag as Bool: return flag && defaultOn"),
     ("P4 a launch argument's string read as YES alone", "case let text as String: return NSString(string: text).boolValue",
      "case let text as String: return text == \"YES\""),

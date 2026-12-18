@@ -307,7 +307,7 @@ impl Policy {
                 self.taken_back = false;
                 self.dark_until = None;
                 if self.config.lock_after_session {
-                    say.push(Action::Say("Privacy: the last device left; this PC was unlocked here meanwhile, so Sill leaves it unlocked.".into()));
+                    say.push(Action::Say("Privacy: the last device left; this PC was unlocked here meanwhile, so Palmdesk leaves it unlocked.".into()));
                 }
             } else if self.config.lock_after_session && (!self.config.lock_only_after_away || self.visit_away) {
                 let wait = self.config.lock_wait(departure);
@@ -333,11 +333,11 @@ impl Policy {
         if self.sessions > 0 {
             if self.config.darken != Darken::Off && !self.taken_back {
                 self.taken_back = true;
-                say.push(Action::Say("Privacy: this PC was unlocked here; its screen stays lit until every device has left, and Sill won't lock it then.".into()));
+                say.push(Action::Say("Privacy: this PC was unlocked here; its screen stays lit until every device has left, and Palmdesk won't lock it then.".into()));
             }
         } else if self.dark_until.take().is_some() | self.lock_at.take().is_some() {
             self.hold_until = None;
-            say.push(Action::Say("Privacy: this PC was unlocked here; its screen is lit and Sill won't lock it.".into()));
+            say.push(Action::Say("Privacy: this PC was unlocked here; its screen is lit and Palmdesk won't lock it.".into()));
         }
         say
     }
@@ -370,9 +370,9 @@ impl Policy {
             if self.reading == Reading::Unlocked || self.reading == Reading::SecureDesktop {
                 self.last_lock = Some(now);
                 say.push(Action::Say(if self.config.lock_sleeps_display {
-                    "Privacy: the last device left; Sill locked this PC and turned off its display.".into()
+                    "Privacy: the last device left; Palmdesk locked this PC and turned off its display.".into()
                 } else {
-                    "Privacy: the last device left; Sill locked this PC.".into()
+                    "Privacy: the last device left; Palmdesk locked this PC.".into()
                 }));
                 say.push(Action::Lock { sleep: self.config.lock_sleeps_display });
             } else {
@@ -438,7 +438,7 @@ impl Words {
                 "Lock this PC when the last device leaves is on: {} s after the last device leaves{}{}",
                 c.lock_wait,
                 if c.lock_only_after_away { ", when one connected from away from home," } else { "," },
-                if c.lock_sleeps_display { " Sill locks this PC and turns off its display." } else { " Sill locks this PC." },
+                if c.lock_sleeps_display { " Palmdesk locks this PC and turns off its display." } else { " Palmdesk locks this PC." },
             )
         } else {
             "Lock this PC when the last device leaves is off.".into()

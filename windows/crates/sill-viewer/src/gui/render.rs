@@ -355,14 +355,14 @@ mod tests {
         video::{Decoder, Parameters},
     };
     #[test]
-    #[ignore = "DXGI swapchains require an interactive desktop; run via SillViewerInput with --ignored"]
+    #[ignore = "DXGI swapchains require an interactive desktop; run via PalmdeskViewerInput with --ignored"]
     fn recreate_swapchain_on_the_same_window() -> Result<()> {
         use windows::{Win32::UI::WindowsAndMessaging::*, core::w};
         unsafe {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("STATIC"),
-                w!("Sill render test"),
+                w!("Palmdesk render test"),
                 WS_POPUP,
                 0,
                 0,

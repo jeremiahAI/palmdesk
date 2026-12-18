@@ -185,7 +185,7 @@ class ConnectionListTest {
         val rows = macEntries(listOf(m1, m2, m3), home)
         assertEquals(listOf("Office iMac", "Mac M2", "Old Mac", "Mac M1", "Mac M3"), rows.map { it.name })
         assertEquals(listOf(null, "M2", null, "M1", "M3"), rows.map { it.macID })
-        assertEquals(listOf("Not paired", "Wi‑Fi", "Update Sill", "Remote · Tailscale", "Remote · Tailscale"), rows.map { it.word })
+        assertEquals(listOf("Not paired", "Wi‑Fi", "Update Host App", "Remote · Tailscale", "Remote · Tailscale"), rows.map { it.word })
         assertEquals("every key is distinct", rows.size, rows.map { it.key }.toSet().size)
         val revoked = macEntries(listOf(m3.copy(revoked = true)), emptyList()).single()
         assertEquals("Removed this device. Pair it again.", revoked.word)

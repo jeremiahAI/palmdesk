@@ -85,7 +85,7 @@ pub fn show(
     poll: impl Fn() -> Option<String> + 'static,
 ) -> Result<()> {
     unsafe {
-        if let Ok(existing) = FindWindowW(w!("SillPairing"), PCWSTR::null())
+        if let Ok(existing) = FindWindowW(w!("PalmdeskPairing"), PCWSTR::null())
             && !existing.is_invalid()
         {
             let _ = ShowWindow(existing, SW_RESTORE);
@@ -96,7 +96,7 @@ pub fn show(
         let class = WNDCLASSW {
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
-            lpszClassName: w!("SillPairing"),
+            lpszClassName: w!("PalmdeskPairing"),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             hIcon: LoadIconW(Some(instance.into()), PCWSTR(1 as *const u16))
                 .or_else(|_| LoadIconW(None, IDI_APPLICATION))?,
@@ -119,7 +119,7 @@ pub fn show(
         let theme = Theme::new(ui::system_dark(), dpi);
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
-            w!("SillPairing"),
+            w!("PalmdeskPairing"),
             w!("Pair a device"),
             STYLE,
             work.left + (work.right - work.left - w) / 2,
@@ -392,7 +392,7 @@ impl Dialog {
         t.text(
             dc,
             match self.state {
-                State::Open(_) => "Scan it in Sill on your phone, or type the code",
+                State::Open(_) => "Scan it in Palmdesk on your phone, or type the code",
                 State::Expired(_) => "This code expired",
                 State::Paired(_) => "Pairing finished",
                 State::Failed(_) => "Pairing couldn\u{2019}t start",

@@ -633,8 +633,8 @@ do {
 
 // MARK: This device's Pencil switches (PencilSettings)
 
-check(PencilSettings.pressureKey == "Sill.pencilPressure" && PencilSettings.ignoreFingersKey == "Sill.pencilIgnoreFingers"
-      && PencilSettings.smoothingKey == "Sill.pencilSmoothing" && PencilSettings.brushOutlineKey == "Sill.pencilBrushOutline", "the four keys")
+check(PencilSettings.pressureKey == "Palmdesk.pencilPressure" && PencilSettings.ignoreFingersKey == "Palmdesk.pencilIgnoreFingers"
+      && PencilSettings.smoothingKey == "Palmdesk.pencilSmoothing" && PencilSettings.brushOutlineKey == "Palmdesk.pencilBrushOutline", "the four keys")
 do {
     let fresh = PencilSettings(stored: { _ in nil })
     check(!fresh.pressure && fresh.ignoreFingers && !fresh.smoothing && !fresh.brushOutline,
@@ -656,7 +656,7 @@ for pen in [false, true] {
     }
 }
 check(PencilSettings.pressureFootnote(on: false, hostPencil: 1, mac: "Studio") == "Apple Pencil works as a mouse while this is off.", "off: the mouse")
-check(PencilSettings.pressureFootnote(on: true, hostPencil: nil, mac: "Studio") == "Update Sill on Studio to use this.", "a Mac without it: update")
+check(PencilSettings.pressureFootnote(on: true, hostPencil: nil, mac: "Studio") == "Update Palmdesk or Sill on Studio to use this.", "a Mac without it: update")
 check(PencilSettings.pressureFootnote(on: true, hostPencil: 1, mac: "Studio")
       == "Apple Pencil draws with pressure and tilt in Mac apps that support drawing tablets.", "on: what it does")
 check(PencilSettings.pressureTitle == "Pencil Pressure and Tilt" && PencilSettings.ignoreFingersTitle == "Ignore Fingers While Drawing"

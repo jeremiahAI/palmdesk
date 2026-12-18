@@ -659,7 +659,7 @@ public struct FileSender: Equatable, Sendable {
 /// iOSClient/FilesCopy+Device.swift, the Mac's menu and Settings in StatusText and SettingsPanes.
 public enum FilesCopy {
     /// Where the Mac keeps files from devices, as its menu, its log and a device say it.
-    public static let defaultPlace = "Downloads › Sill"
+    public static let defaultPlace = "Downloads › Palmdesk"
 
     /// A reason as the person reads it. `mac`, `device`: the names; `name`: the file it is about, if one;
     /// `message`: the other end's own words for a reason this build does not know (cleaned here).
@@ -681,9 +681,9 @@ public enum FilesCopy {
         case .damaged?: return "\(file) didn’t arrive whole. Send it again."
         case .lost?: return "The connection to \(mac) ended. Send it again."
         case .cantSave?: return "\(mac) couldn’t save \(name.map { "“\($0)”" } ?? "the files")."
-        case .cantRead?: return "Sill couldn’t read \(name.map { "“\($0)”" } ?? "the file") on this \(device)."
+        case .cantRead?: return "Palmdesk couldn’t read \(name.map { "“\($0)”" } ?? "the file") on this \(device)."
         case .nothingChosen?: return "No files were chosen on \(mac)."
-        case .background?: return "Sending stopped when Sill left the screen. Send it again."
+        case .background?: return "Sending stopped when Palmdesk left the screen. Send it again."
         case .cancelled?: return "The transfer was stopped."
         case nil:
             let own = SafeText.label(message ?? "", limit: 200)
@@ -774,7 +774,7 @@ public enum FilesCopy {
         case .cantSave?: return "could not save"
         case .cantRead?: return "could not read"
         case .nothingChosen?: return "nothing chosen"
-        case .background?: return "Sill left the screen"
+        case .background?: return "Palmdesk left the screen"
         case .cancelled?: return "its person stopped it"
         case nil: return "a reason this build does not know"
         }

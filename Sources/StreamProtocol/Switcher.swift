@@ -41,7 +41,7 @@ public struct WindowList: Codable {
     /// device moving its session from AWDL to the network must not land on another Mac. Optional:
     /// nil from a host older than 2026-09-24, and an older device ignores the key.
     public var launchID: String?
-    /// The host's version: Sill.app's CFBundleShortVersionString ("0.4.0"); nil from SillHost (no
+    /// The host's version: Palmdesk.app's CFBundleShortVersionString ("0.4.0"); nil from SillHost (no
     /// bundle) and from hosts before 2026-09-25. For later devices: which Mac to update, and to what
     /// (docs/update-notice-plan.md §14).
     public var hostVersion: String?
@@ -221,7 +221,7 @@ public enum LockedMac {
     public static func line(mac: String, why: Why) -> String {
         switch why {
         case .screenLocked: return "\(name(mac)) is locked. Unlock it to see its windows."
-        case .otherUser: return "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Sill."
+        case .otherUser: return "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Palmdesk."
         }
     }
 
@@ -244,7 +244,7 @@ public enum LockedMac {
             return paired == true ? "To unlock it from here, type its password and press Return. Its windows come back once it is unlocked."
                                   : "Its windows come back once it is unlocked."
         case .locked(.otherUser):
-            return "Log in to your account to reactivate screen sharing with Sill."
+            return "Log in to your account to reactivate screen sharing with Palmdesk."
         case .unlocking:
             return nil
         }

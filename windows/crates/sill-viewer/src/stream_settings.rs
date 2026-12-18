@@ -445,7 +445,7 @@ mod tests {
     fn windows_state() -> Value {
         json!({"os":"windows","settings":{"maxFPS":60,"bitrate":15000000,"captureScale":1.0,"prioritizeSpeed":false,
             "virtualDisplay":false,"sendAudio":false},"persistent":true,"virtualDisplayAvailable":false,
-            "virtualDisplayNote":"Install the Sill display driver to use it.","softwareEncoder":false,"sessionPaired":true,
+            "virtualDisplayNote":"Install the Palmdesk display driver to use it.","softwareEncoder":false,"sessionPaired":true,
             "away":{"homeBitrate":15000000,"homeCaptureScale":1.0,"awayBitrate":4000000,"awayCaptureScale":1.0,
             "thisConnectionAway":false,"awayRunning":false}})
     }
@@ -462,7 +462,7 @@ mod tests {
         assert_eq!(mac.running.as_deref(), Some("1512×948 · 60 fps · 15 Mbps"));
         let win = HostState::parse(&windows_state()).unwrap();
         assert_eq!(win.values[&Field::SendAudio], Value1::Switch(false));
-        assert_eq!(win.virtual_display_note.as_deref(), Some("Install the Sill display driver to use it."));
+        assert_eq!(win.virtual_display_note.as_deref(), Some("Install the Palmdesk display driver to use it."));
         assert!(HostState::parse(&json!({"os":"macos"})).is_none(), "an os-only state is not a settings state");
     }
 

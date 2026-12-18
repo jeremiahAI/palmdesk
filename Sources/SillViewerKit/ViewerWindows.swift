@@ -50,10 +50,10 @@ enum ViewerStyle {
     private var streams: [NSWindow: ViewerSession] = [:]
     private let browser: SillClient
     public let devicesState = DevicesPaneState()
-    /// Sill.app's Show in Dock: on, the Dock icon stays when the last viewer window closes; off, it goes
+    /// Palmdesk.app's Show in Dock: on, the Dock icon stays when the last viewer window closes; off, it goes
     /// with it (the menu bar app). A change applies at once. Off for any other user of this type.
     public var keepsDockIcon = false { didSet { applyActivationPolicy() } }
-    /// Set by an app with a main window of its own (Sill.app): `showDevices` shows that window's Devices section
+    /// Set by an app with a main window of its own (Palmdesk.app): `showDevices` shows that window's Devices section
     /// instead of a Connect window. The standalone viewer leaves it nil.
     public var presentsDevices: (() -> Void)?
     /// That main window is on screen: it keeps the Dock icon as a viewer window does.
@@ -87,7 +87,7 @@ enum ViewerStyle {
         present(window)
     }
 
-    /// The Devices pane, for a main window's Devices section; `below` goes under the devices (Sill.app: the
+    /// The Devices pane, for a main window's Devices section; `below` goes under the devices (Palmdesk.app: the
     /// devices paired with this Mac). Browsing starts with it.
     public func devicesView(below: AnyView) -> AnyView {
         browser.startBrowsing()
@@ -872,7 +872,7 @@ private struct DevicesView: View {
         VStack(spacing: 10) {
             Image(systemName: "display.2").font(.system(size: 44, weight: .light)).foregroundStyle(Color.blue.opacity(0.55))
             Text("No devices yet").font(.title3.weight(.semibold))
-            Text("Computers running Sill on this network show up here.").foregroundStyle(.secondary)
+            Text("Computers running Palmdesk on this network show up here.").foregroundStyle(.secondary)
             Button("Add Device…", action: add).buttonStyle(.borderedProminent).padding(.top, 4)
             below.padding(.top, 24).frame(maxWidth: 560)
         }
@@ -1200,7 +1200,7 @@ private struct PairingSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(client.state.pairingHost.map { "Pair with \($0)" } ?? "Add a device")
                 .font(.system(size: 17, weight: .semibold))
-            Text("Enter the address of a computer running Sill.")
+            Text("Enter the address of a computer running Palmdesk.")
                 .font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
             if client.state.pairingHost == nil || !address.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1223,7 +1223,7 @@ private struct PairingSheet: View {
                     .onChange(of: code) { _, value in code = ViewerDevices.pairingCode(value) }
                 if !codeError.isEmpty { problem(codeError) }
                 if case .failed(let message) = client.state.pairing { problem(message) }
-                Text(needsCode ? "This device needs its pairing code the first time." : "Only needed the first time. Sill on the other computer shows it when you pair a new device.")
+                Text(needsCode ? "This device needs its pairing code the first time." : "Only needed the first time. Palmdesk on the other computer shows it when you pair a new device.")
                     .font(.system(size: 12)).foregroundStyle(ViewerStyle.muted).fixedSize(horizontal: false, vertical: true)
             }
             if busy {

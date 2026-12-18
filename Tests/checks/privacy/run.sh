@@ -1,6 +1,6 @@
 #!/bin/bash
 # PrivacyPolicy (Sources/SillHost/PrivacyPolicy.swift; docs/privacy-mode-plan.md, part 1): Lock this Mac when the last
-# device leaves (#283, #275). Who acts (Sill.app itself alone), the gate's reading, which departures count, the wait and
+# device leaves (#283, #275). Who acts (Palmdesk.app itself alone), the gate's reading, which departures count, the wait and
 # what ends it, its end (the lock, or why not: locked already, another user on the screen, no reading yet, no display
 # to type the password at), the lock's confirmation and the display sleep, Turn off its display too and Only after a
 # device away from home, a quit and a crash, the TEST ONLY hooks, every word, and the rule driven as the coordinator's

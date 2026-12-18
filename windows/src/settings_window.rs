@@ -149,7 +149,7 @@ fn remote_rows(host: &Arc<Host>) -> Vec<Row> {
         value: door.internet_access,
         enabled: true,
         confirm: Some(format!(
-            "Allow connections from the internet?\n\nAnyone on the internet will be able to reach port {port} on this PC and try to connect. Sill turns away every device you haven\u{2019}t paired."
+            "Allow connections from the internet?\n\nAnyone on the internet will be able to reach port {port} on this PC and try to connect. Palmdesk turns away every device you haven\u{2019}t paired."
         )),
         change: set(host, |c, on| c.internet_access = on),
     });
@@ -506,8 +506,8 @@ fn general_rows(host: &Arc<Host>) -> Vec<Row> {
     let files = crate::file_hub::Config::from_settings(&app);
     let mut rows = vec![
         Row::Toggle {
-            title: "Open the Sill window when you sign in",
-            caption: "Off: Sill starts in the tray".into(),
+            title: "Open the Palmdesk window when you sign in",
+            caption: "Off: Palmdesk starts in the tray".into(),
             value: !app.start_minimized,
             enabled: true,
             confirm: None,
@@ -558,7 +558,7 @@ fn general_rows(host: &Arc<Host>) -> Vec<Row> {
         },
         Row::Toggle {
             title: "Check for updates automatically",
-            caption: "Sill checks GitHub once a day".into(),
+            caption: "Palmdesk checks GitHub once a day".into(),
             value: app.check_updates,
             enabled: true,
             confirm: None,
@@ -591,7 +591,7 @@ fn general_rows(host: &Arc<Host>) -> Vec<Row> {
     });
     rows.push(Row::Action {
         title: "Installed version",
-        caption: format!("Sill {}", crate::update::running_label()),
+        caption: format!("Palmdesk {}", crate::update::running_label()),
         button: "Check Now",
         confirm: None,
         run: {
@@ -609,13 +609,13 @@ fn general_rows(host: &Arc<Host>) -> Vec<Row> {
             let names = connected_device_names(host);
             let confirm = (!names.is_empty()).then(|| {
                 format!(
-                    "Installing it restarts Sill and disconnects {}.",
+                    "Installing it restarts Palmdesk and disconnects {}.",
                     names.join(", ")
                 )
             });
             rows.push(Row::Action {
                 title: "Install the update",
-                caption: format!("Sill {} \u{00b7} Sill restarts", offer.label()),
+                caption: format!("Palmdesk {} \u{00b7} Palmdesk restarts", offer.label()),
                 button: "Update Now",
                 confirm,
                 run: {
@@ -629,7 +629,7 @@ fn general_rows(host: &Arc<Host>) -> Vec<Row> {
                 },
             });
         }
-        let caption = format!("Sill {} on GitHub", offer.label());
+        let caption = format!("Palmdesk {} on GitHub", offer.label());
         let html_url = offer.html_url;
         rows.push(Row::Action {
             title: "Release notes",

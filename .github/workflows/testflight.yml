@@ -1,4 +1,4 @@
-# TestFlight builds of Sill for iPhone and iPad, only by hand and only from main (Actions ›
+# TestFlight builds of Palmdesk for iPhone and iPad, only by hand and only from main (Actions ›
 # TestFlight › Run workflow). Never on a push, a tag or a pull request. The job runs in the
 # environment nightly (the nightlies' own; docs/release-checklist.md, "Secrets and variables"), which
 # only main may use: GitHub refuses a run from any other branch or a tag before it starts, and the
@@ -69,6 +69,8 @@ jobs:
     runs-on: xcode-27
     # Above the upload step's limit (75 minutes) and the rest (Tests/checks/release-ios).
     timeout-minutes: 90
+    env:
+      PALMDESK_TEAM_ID: ${{ vars.PALMDESK_TEAM_ID }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -195,15 +197,15 @@ jobs:
           version="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' .build/ios/Sill.xcarchive/Info.plist)"
           build="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' .build/ios/Sill.xcarchive/Info.plist)"
           if [ "$MODE" = unsigned ]; then
-            ipa=".build/ios/Sill-$version-$build-unsigned.ipa"
+            ipa=".build/ios/Palmdesk-$version-$build-unsigned.ipa"
             cp .build/ios/export/Sill-unsigned.ipa "$ipa"
           else
-            ipa=".build/ios/Sill-$version-$build.ipa"
+            ipa=".build/ios/Palmdesk-$version-$build.ipa"
             cp .build/ios/export/Sill.ipa "$ipa"
           fi
           echo "path=$ipa" >> "$GITHUB_OUTPUT"
           {
-            echo "Sill for iPhone and iPad $version ($build), from $(git rev-parse --short HEAD) on $GITHUB_REF_NAME."
+            echo "Palmdesk for iPhone and iPad $version ($build), from $(git rev-parse --short HEAD) on $GITHUB_REF_NAME."
             echo
             if [ "$MODE" = unsigned ]; then
               echo "Built without signing and checked. The artifact $(basename "$ipa") is not signed: for looking inside, not for installing or uploading. The environment nightly has no App Store Connect API key (docs/release-checklist.md, TestFlight from GitHub Actions)."

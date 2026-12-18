@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import StreamProtocol
 
-/// Sill.app's update check (docs/update-notice-plan.md §6): asks GitHub's releases feed whether a
+/// Palmdesk.app's update check (docs/update-notice-plan.md §6): asks GitHub's releases feed whether a
 /// newer Sill is out, keeps what it learned in the app's defaults, and says so through `offer` (the
 /// status menu's item) and `pane` (Settings › General). UpdatePolicy decides what every answer
 /// means; this class does the asking and the timing. Foundation and Observation only (and
@@ -33,7 +33,7 @@ final class UpdateChecker {
         /// A feed on this Mac (`-SillUpdateFeed`): any http or https release page counts, and test
         /// pattern mode checks.
         var testFeed = false
-        /// This Sill's version as written (CFBundleShortVersionString, or `-SillUpdateVersion`); a
+        /// This Palmdesk's version as written (CFBundleShortVersionString, or `-SillUpdateVersion`); a
         /// build whose version does not parse ("dev") never checks.
         var running: String?
         /// `--synthetic`: no check without a test feed.
@@ -53,7 +53,7 @@ final class UpdateChecker {
     /// What the defaults keep (UpdatePolicy.Stored).
     private(set) var stored: UpdatePolicy.Stored
     /// This run's last Check Now result, until an automatic check that GitHub answers replaces it
-    /// with what is known then (Sill.app runs from login for weeks: a release out since Check Now
+    /// with what is known then (Palmdesk.app runs from login for weeks: a release out since Check Now
     /// must show), and how many Check Now results there were (VoiceOver hears each).
     private(set) var result: UpdatePolicy.Outcome?
     private(set) var resultCount = 0
@@ -102,7 +102,7 @@ final class UpdateChecker {
         c.waitsForConnectivity = false
         // Accept-Language fixed: URLSession would otherwise send this Mac's preferred languages.
         // What else it adds (Host, Accept-Encoding, Connection) says nothing about the Mac.
-        c.httpAdditionalHeaders = ["User-Agent": "Sill/\(configuration.running ?? "unknown")",
+        c.httpAdditionalHeaders = ["User-Agent": "Palmdesk/\(configuration.running ?? "unknown")",
                                    "Accept": "application/vnd.github+json",
                                    "X-GitHub-Api-Version": "2022-11-28",
                                    "Accept-Language": "en"]
@@ -111,22 +111,27 @@ final class UpdateChecker {
 
     /// Whether this build can check at all: it has a version, and it is not in test pattern mode
     /// without a test feed.
-    var canCheck: Bool { running != nil && !testPatternOnly }
+    var canCheck: Bool { UpdatePolicy.palmdeskUpdateChecksEnabled && running != nil && !testPatternOnly }
     private var testPatternOnly: Bool { configuration.testPattern && !configuration.testFeed }
 
     /// The stored release, newer or not (Update Now's choice beside a nightly).
     var latest: UpdatePolicy.Offer? {
-        UpdatePolicy.latest(stored: stored, anyReleaseURL: configuration.testFeed)
+        guard canCheck else { return nil }
+        return UpdatePolicy.latest(stored: stored, anyReleaseURL: configuration.testFeed)
     }
 
     /// The stored release, when it is newer than what runs.
     var offer: UpdatePolicy.Offer? {
-        UpdatePolicy.offer(stored: stored, running: running, anyReleaseURL: configuration.testFeed)
+        guard canCheck else { return nil }
+        return UpdatePolicy.offer(stored: stored, running: running, anyReleaseURL: configuration.testFeed)
     }
 
     /// Settings › General's line and buttons.
     var pane: UpdatePolicy.Pane {
-        UpdatePolicy.pane(checking: phase == .checking, result: result, resultID: resultCount, offer: offer,
+        guard UpdatePolicy.palmdeskUpdateChecksEnabled else {
+            return .init(line: UpdatePolicy.disabledLine, canCheck: false)
+        }
+        return UpdatePolicy.pane(checking: phase == .checking, result: result, resultID: resultCount, offer: offer,
                           lastCheck: stored.lastCheck, hasVersion: running != nil, testPatternOnly: testPatternOnly,
                           time: Self.time, date: Self.date)
     }
@@ -144,7 +149,7 @@ final class UpdateChecker {
     func start() {
         guard !started else { return }
         started = true
-        if let offer { print("Update: Sill \(offer.version) is available (found by an earlier check).") }
+        if let offer { print("Update: Palmdesk \(offer.version) is available (found by an earlier check).") }
         if configuration.checkAtStart {
             if testPatternOnly {
                 print("SillUpdateNow ignored: test pattern mode checks only a test feed (-SillUpdateFeed).")

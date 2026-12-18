@@ -2,8 +2,8 @@ import Foundation
 
 /// The TEST ONLY variables that bear on who gets in or what pairing needs
 /// (docs/home-pairing-plan.md §4.3). Each is read where it acts, and honoured only on a test host
-/// (DoorPolicy.isTestHost: one that does not advertise and is not Sill.app's own code, by its
-/// signature and bundle wherever it runs from): any process of this user can start Sill.app's own
+/// (DoorPolicy.isTestHost: one that does not advertise and is not Palmdesk.app's own code, by its
+/// signature and bundle wherever it runs from): any process of this user can start Palmdesk.app's own
 /// executable, or a copy of it, with an environment, and it then runs with Sill's Screen Recording
 /// and Accessibility grants. Anywhere else each one set is ignored with one line, here. The
 /// encoder's variables and the test tone's (SyntheticAudio: only a synthetic host has the tone) let
@@ -41,7 +41,7 @@ enum TestHooks {
     static func reportIgnored(testHost: Bool, environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard !testHost else { return }
         for name in doorAndPairing where !(environment[name] ?? "").isEmpty {
-            print("\(name) ignored: only a test host takes it (one that does not advertise and is not Sill.app itself).")
+            print("\(name) ignored: only a test host takes it (one that does not advertise and is not Palmdesk.app itself).")
         }
     }
 }

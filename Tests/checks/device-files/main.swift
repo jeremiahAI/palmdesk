@@ -141,7 +141,7 @@ final class Mac {
     /// The hub's context as the coordinator pushes it: the switch, the folder, each connection's name and pairing.
     func pushContext() {
         var c = FileHub.Context()
-        c.share = share; c.gives = gives; c.folder = folder; c.place = "Downloads › Sill"
+        c.share = share; c.gives = gives; c.folder = folder; c.place = "Downloads › Palmdesk"
         for conn in connections { c.peers[ObjectIdentifier(conn)] = FileHub.Peer(name: "Test iPad", paired: paired, takesFiles: takes) }
         hub.update(c)
         hub.queue.sync {}
@@ -368,7 +368,7 @@ do {
     let seen = flight.finish()
     let took = now() - began
     if case .done(let t)? = end?.phase {
-        check(t.kept == sizes.map(\.0) && t.place == "Downloads › Sill", "done with every name as kept, in order: \(t.kept ?? [])")
+        check(t.kept == sizes.map(\.0) && t.place == "Downloads › Palmdesk", "done with every name as kept, in order: \(t.kept ?? [])")
     } else {
         check(false, "the transfer is done: \(String(describing: end?.phase))")
     }

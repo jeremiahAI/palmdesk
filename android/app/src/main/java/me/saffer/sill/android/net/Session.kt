@@ -227,7 +227,7 @@ class Session(
     }
 
     companion object {
-        private const val TAG = "Sill"
+        private const val TAG = "Palmdesk"
         private val POISON = ByteArray(0)
         fun monotonic(): Double = SystemClock.elapsedRealtimeNanos() / 1e9
     }

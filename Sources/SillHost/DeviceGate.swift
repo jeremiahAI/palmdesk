@@ -61,7 +61,7 @@ package enum DeviceGate {
     /// "Update Sill on your iPad to keep using Mac mini. It needs version 1.2 or later." The Mac by
     /// its name: on the device's connect screen "this Mac" would read as the device itself.
     package static func message(_ hello: Hello?, floor: SillVersion, macName: String) -> String {
-        "Update Sill on your \(deviceWord(hello)) to keep using \(macName). It needs version \(floor) or later."
+        "Update Palmdesk or Sill on your \(deviceWord(hello)) to keep using \(macName). It needs version \(floor) or later."
     }
 
     /// "iPhone" or "iPad" from the start of the hello's cleaned name, else "device".
@@ -80,9 +80,9 @@ package enum DeviceGate {
         let what: String
         if let hello {
             let v = SafeText.label(hello.appVersion ?? "", limit: 32)
-            what = v.isEmpty ? "no version" : "Sill \(v)"
+            what = v.isEmpty ? "no version" : "Palmdesk \(v)"
         } else {
-            what = "an older Sill"
+            what = "an older Palmdesk"
         }
         return "Refused \(name.isEmpty ? endpoint : name) (\(what)): needs \(floor) or later."
     }
@@ -100,7 +100,7 @@ package enum DeviceGate {
         let v = SafeText.label(hello.appVersion ?? "", limit: 32)
         let build = SafeText.label(hello.build ?? "", limit: 32)
         var line = "Client hello: \(name.isEmpty ? endpoint : name), "
-        line += v.isEmpty ? "no version" : "Sill \(v)" + (build.isEmpty ? "" : " (\(build))")
+        line += v.isEmpty ? "no version" : "Palmdesk \(v)" + (build.isEmpty ? "" : " (\(build))")
         if let p = hello.protocol { line += ", protocol \(p)" }
         if let platform = hello.platform { line += ", platform \(SafeText.label(platform, limit: 32))" }
         if let keys = hello.keys { line += ", keys \(SafeText.label(keys, limit: 32))" }

@@ -15,27 +15,27 @@ typealias M = UpdateManifest
 typealias A = UpdateArchive
 let v030 = SillVersion("0.3.0")!, v040 = SillVersion("0.4.0")!, v041 = SillVersion("0.4.1")!
 
-// MARK: The two constants Sill.app uses
+// MARK: The two constants Palmdesk.app uses
 
-let pinned = "anchor apple generic and identifier \"me.saffer.sill.mac\" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"9B2KKVM937\""
+let pinned = "anchor apple generic and identifier \"dev.palmdesk.mac\" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"PALMDESKTEAM\""
 let release = P.Trust.release
 check(P.pinnedRequirement == pinned, "the pinned requirement: \(P.pinnedRequirement)")
 check(release.signer == pinned, "release signs with the pinned requirement")
 check(release.notarized && release.stapledTicket && release.hardenedRuntime && release.runningRequirement, "release: notarized, stapled, runtime, the running requirement")
-check(release.identifier == "me.saffer.sill.mac" && release.teamID == "9B2KKVM937", "release: identifier and team")
-check(release.bundleName == "Sill.app" && release.executable == "Sill", "release: Sill.app/Contents/MacOS/Sill")
-check(release.entitlements == [.string(key: "com.apple.application-identifier", value: "9B2KKVM937.me.saffer.sill.mac"),
-                               .string(key: "com.apple.developer.team-identifier", value: "9B2KKVM937"),
-                               .arrayContaining(key: "keychain-access-groups", value: "9B2KKVM937.me.saffer.sill.mac")],
+check(release.identifier == "dev.palmdesk.mac" && release.teamID == "PALMDESKTEAM", "release: identifier and team")
+check(release.bundleName == "Palmdesk.app" && release.executable == "Palmdesk", "release: Palmdesk.app/Contents/MacOS/Palmdesk")
+check(release.entitlements == [.string(key: "com.apple.application-identifier", value: "PALMDESKTEAM.dev.palmdesk.mac"),
+                               .string(key: "com.apple.developer.team-identifier", value: "PALMDESKTEAM"),
+                               .arrayContaining(key: "keychain-access-groups", value: "PALMDESKTEAM.dev.palmdesk.mac")],
       "release: the three entitlements")
 check(release.updateKeys == M.releaseKeys, "release: the compiled-in update keys")
 for key in M.releaseKeys { check(M.usableKey(key) != nil, "a compiled-in update key is not usable: \(key)") }
 let gh = P.Endpoints.github
 check(gh.latestRelease == UpdatePolicy.feed, "the release request is the check's feed")
-check(gh.latestRelease.absoluteString == "https://api.github.com/repos/Saffsanity/sill/releases/latest", "the feed")
+check(gh.latestRelease.absoluteString == "https://api.github.com/repos/jeremiahAI/palmdesk/releases/latest", "the feed")
 check(gh.apiOrigins == ["https://api.github.com"], "api origins: \(gh.apiOrigins)")
-check(gh.downloadPrefix == "https://github.com/Saffsanity/sill/releases/download/", "download prefix")
-check(gh.assetName == "Sill.zip" && gh.manifestName == "Sill.zip.manifest", "asset names")
+check(gh.downloadPrefix == "https://github.com/jeremiahAI/palmdesk/releases/download/", "download prefix")
+check(gh.assetName == "Palmdesk.zip" && gh.manifestName == "Palmdesk.zip.manifest", "asset names")
 check(gh.redirectOrigins == ["https://release-assets.githubusercontent.com", "https://objects.githubusercontent.com"], "redirect origins")
 check(gh.redirectPathPrefix == "/github-production-release-asset", "redirect path")
 check(gh.maxRedirects == 3 && gh.minAssetBytes == 1024 && gh.maxAssetBytes == 64 << 20, "limits")
@@ -58,7 +58,7 @@ check(!P.downloadRedirectAllowed(u("https://release-assets.githubusercontent.com
 check(!P.downloadRedirectAllowed(u("https://evilrelease-assets.githubusercontent.com/github-production-release-asset/1"), endpoints: gh), "a look-alike host")
 check(!P.downloadRedirectAllowed(u("https://release-assets.githubusercontent.com:8443/github-production-release-asset/1"), endpoints: gh), "a port")
 check(!P.downloadRedirectAllowed(u("https://x@release-assets.githubusercontent.com/github-production-release-asset/1"), endpoints: gh), "a user")
-check(!P.downloadRedirectAllowed(u("https://github.com/Saffsanity/sill/releases/download/v0.4.0/Sill.zip"), endpoints: gh), "github.com is no redirect target")
+check(!P.downloadRedirectAllowed(u("https://github.com/jeremiahAI/palmdesk/releases/download/v0.4.0/Palmdesk.zip"), endpoints: gh), "github.com is no redirect target")
 check(!P.downloadRedirectAllowed(u("https://api.github.com/github-production-release-asset/1"), endpoints: gh), "the API host")
 check(P.apiRedirectAllowed(u("https://api.github.com/repositories/1381093165/releases/latest"), endpoints: gh), "a renamed repository")
 check(!P.apiRedirectAllowed(u("http://api.github.com/x"), endpoints: gh), "the API over http")
@@ -76,14 +76,14 @@ for (tag, ok) in [("v0.6.2", true), ("V0.6.2", false), ("0.6.2", false), ("v0.6.
     check((P.strictTag(tag) != nil) == ok, "strictTag(\(tag)) should be \(ok)")
 }
 check(P.strictTag("v0.4.0") == v040, "v0.4.0 is 0.4")
-check(P.assetURL(tag: "v0.4.0", name: "Sill.zip", endpoints: gh)?.absoluteString == "https://github.com/Saffsanity/sill/releases/download/v0.4.0/Sill.zip", "the zip's URL")
-check(P.assetURL(tag: "v0.4.0", name: "Sill.zip.manifest", endpoints: gh)?.absoluteString == "https://github.com/Saffsanity/sill/releases/download/v0.4.0/Sill.zip.manifest", "the manifest's URL")
+check(P.assetURL(tag: "v0.4.0", name: "Palmdesk.zip", endpoints: gh)?.absoluteString == "https://github.com/jeremiahAI/palmdesk/releases/download/v0.4.0/Palmdesk.zip", "the zip's URL")
+check(P.assetURL(tag: "v0.4.0", name: "Palmdesk.zip.manifest", endpoints: gh)?.absoluteString == "https://github.com/jeremiahAI/palmdesk/releases/download/v0.4.0/Palmdesk.zip.manifest", "the manifest's URL")
 check(P.assetURL(tag: "v0.4.0", name: "Sill.dmg", endpoints: gh) == nil, "another asset")
-check(P.assetURL(tag: "../v0.4.0", name: "Sill.zip", endpoints: gh) == nil, "a tag that is a path")
+check(P.assetURL(tag: "../v0.4.0", name: "Palmdesk.zip", endpoints: gh) == nil, "a tag that is a path")
 
 // MARK: Refusals
 
-let fine = P.Situation(runningIsRelease: true, testFeed: false, bundlePath: "/Applications/Sill.app", bundleIsLink: false,
+let fine = P.Situation(runningIsRelease: true, testFeed: false, bundlePath: "/Applications/Palmdesk.app", bundleIsLink: false,
                        translocated: false, volumeName: "Macintosh HD", readOnlyVolume: false, networkVolume: false, diskImage: false,
                        folderWritable: true, bundleWritable: true, ownedByUser: true, ownerName: "", runningIsInstalled: true, otherAccounts: [],
                        otherInstances: 0, freeBytes: 10 << 30, neededBytes: P.neededBytes(assetBytes: 8 << 20))
@@ -97,11 +97,11 @@ let refusalCases: [(P.Situation, P.Refusal)] = [
     (with { $0.diskImage = true; $0.readOnlyVolume = true }, .diskImage),
     (with { $0.readOnlyVolume = true }, .readOnlyVolume("Macintosh HD")),
     (with { $0.networkVolume = true }, .networkVolume("Macintosh HD")),
-    (with { $0.bundleIsLink = true }, .link("/Applications/Sill.app")),
+    (with { $0.bundleIsLink = true }, .link("/Applications/Palmdesk.app")),
     (with { $0.folderWritable = false }, .notWritable("/Applications")),
     (with { $0.bundleWritable = false }, .notWritable("/Applications")),
     (with { $0.ownedByUser = false; $0.ownerName = "Alex Example" }, .otherOwner("Alex Example")),
-    (with { $0.runningIsInstalled = false }, .changedSinceStart("/Applications/Sill.app")),
+    (with { $0.runningIsInstalled = false }, .changedSinceStart("/Applications/Palmdesk.app")),
     (with { $0.otherAccounts = ["Alex Example", "Zed"] }, .otherAccount("Alex Example")),
     (with { $0.otherInstances = 1 }, .otherInstance),
     (with { $0.freeBytes = 50 << 20 }, .lowSpace(volume: "Macintosh HD", neededMB: 96)),
@@ -111,7 +111,7 @@ for (s, expected) in refusalCases { check(P.refusal(s) == expected, "refusal: \(
 check(P.refusal(with { $0.runningIsRelease = false; $0.testFeed = true; $0.otherInstances = 2 }) == .notRelease, "notRelease first")
 check(P.refusal(with { $0.testFeed = true; $0.translocated = true }) == .testFeed, "testFeed before translocated")
 check(P.refusal(with { $0.otherAccounts = ["A"]; $0.otherInstances = 1; $0.freeBytes = 0 }) == .otherAccount("A"), "another account before the rest")
-check(P.refusal(with { $0.runningIsInstalled = false; $0.otherAccounts = ["A"] }) == .changedSinceStart("/Applications/Sill.app"), "changed before accounts")
+check(P.refusal(with { $0.runningIsInstalled = false; $0.otherAccounts = ["A"] }) == .changedSinceStart("/Applications/Palmdesk.app"), "changed before accounts")
 check(P.refusal(with { $0.bundleWritable = false; $0.ownedByUser = false; $0.ownerName = "A" }) == .notWritable("/Applications"), "not writable before another owner")
 check(P.refusal(with { $0.ownedByUser = false; $0.ownerName = "A"; $0.runningIsInstalled = false; $0.otherAccounts = ["B"] }) == .otherOwner("A"),
       "another owner before a changed copy and other accounts")
@@ -122,17 +122,17 @@ check(P.refusal(with { $0.neededBytes = .max; $0.freeBytes = 0 }) == .lowSpace(v
       "Int64.max needed: \(String(describing: P.refusal(with { $0.neededBytes = .max; $0.freeBytes = 0 })))")
 check(P.mebibytesRoundedUp(0) == 0 && P.mebibytesRoundedUp(1) == 1 && P.mebibytesRoundedUp(1 << 20) == 1
       && P.mebibytesRoundedUp((1 << 20) + 1) == 2 && P.mebibytesRoundedUp(96 << 20) == 96, "MiB rounded up")
-check(P.words(.notRelease) == "This copy of Sill isn’t a notarized release, so it can’t update itself.", "words: notRelease")
-check(P.words(.otherAccount("Alex Example")) == "Sill is open in another account on this Mac (Alex Example). Quit it there first, then update.", "words: otherAccount")
-check(P.words(.notWritable("/Applications")) == "Sill is in a folder this account can’t change (/Applications).", "words: notWritable")
-check(P.words(.otherOwner("Alex Example")) == "Sill belongs to another account on this Mac (Alex Example). Update it from that account.", "words: otherOwner")
-check(P.words(.translocated).hasPrefix("macOS is running Sill from a temporary copy."), "words: translocated")
+check(P.words(.notRelease) == "This copy of Palmdesk isn’t a notarized release, so it can’t update itself.", "words: notRelease")
+check(P.words(.otherAccount("Alex Example")) == "Palmdesk is open in another account on this Mac (Alex Example). Quit it there first, then update.", "words: otherAccount")
+check(P.words(.notWritable("/Applications")) == "Palmdesk is in a folder this account can’t change (/Applications).", "words: notWritable")
+check(P.words(.otherOwner("Alex Example")) == "Palmdesk belongs to another account on this Mac (Alex Example). Update it from that account.", "words: otherOwner")
+check(P.words(.translocated).hasPrefix("macOS is running Palmdesk from a temporary copy."), "words: translocated")
 check(P.words(.lowSpace(volume: "X", neededMB: 96)) == "Not enough free space on X: about 96 MB are needed.", "words: lowSpace")
 
 // MARK: The release
 
-let zipURL = "https://github.com/Saffsanity/sill/releases/download/v0.4.0/Sill.zip"
-let manURL = "https://github.com/Saffsanity/sill/releases/download/v0.4.0/Sill.zip.manifest"
+let zipURL = "https://github.com/jeremiahAI/palmdesk/releases/download/v0.4.0/Palmdesk.zip"
+let manURL = "https://github.com/jeremiahAI/palmdesk/releases/download/v0.4.0/Palmdesk.zip.manifest"
 let sha = String(repeating: "ab", count: 32), sha1x = String(repeating: "cd", count: 32)
 func asset(_ name: String, _ url: String, size: Any = 5_920_002, state: Any = "uploaded", digest: Any? = "sha256:" + String(repeating: "ab", count: 32)) -> [String: Any] {
     var a: [String: Any] = ["name": name, "browser_download_url": url, "size": size, "state": state]
@@ -141,10 +141,10 @@ func asset(_ name: String, _ url: String, size: Any = 5_920_002, state: Any = "u
 }
 func body(tag: Any = "v0.4.0", draft: Any = false, prerelease: Any = false, assets: Any? = nil, published: Any? = "2026-11-11T20:00:00Z",
           id: Any? = 248_311_004) -> Data {
-    let defaultAssets: [[String: Any]] = [asset("Sill.zip", zipURL), asset("Sill.zip.manifest", manURL, size: 700, digest: nil),
+    let defaultAssets: [[String: Any]] = [asset("Palmdesk.zip", zipURL), asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil),
                                           asset("Sill.dmg", zipURL.replacingOccurrences(of: ".zip", with: ".dmg"))]
     var d: [String: Any] = ["tag_name": tag, "draft": draft, "prerelease": prerelease, "assets": assets ?? defaultAssets,
-                            "html_url": "https://github.com/Saffsanity/sill/releases/tag/v0.4.0"]
+                            "html_url": "https://github.com/jeremiahAI/palmdesk/releases/tag/v0.4.0"]
     if let published { d["published_at"] = published }
     if let id { d["id"] = id }
     return try! JSONSerialization.data(withJSONObject: d)
@@ -154,8 +154,8 @@ func rel(_ b: Data, offered: String = "v0.4.0", running: SillVersion = v030) -> 
 }
 if case .success(let r) = rel(body()) {
     check(r.tag == "v0.4.0" && r.version == v040, "the release's tag")
-    check(r.zip == P.Asset(name: "Sill.zip", url: u(zipURL), size: 5_920_002, digest: sha), "the zip: \(r.zip)")
-    check(r.manifest == P.Asset(name: "Sill.zip.manifest", url: u(manURL), size: 700, digest: nil), "the manifest: \(r.manifest)")
+    check(r.zip == P.Asset(name: "Palmdesk.zip", url: u(zipURL), size: 5_920_002, digest: sha), "the zip: \(r.zip)")
+    check(r.manifest == P.Asset(name: "Palmdesk.zip.manifest", url: u(manURL), size: 700, digest: nil), "the manifest: \(r.manifest)")
     check(r.publishedAt == M.date("2026-11-11T20:00:00Z") && r.answeredAt == nil, "AU1: GitHub's published_at read (GitHub's clock is the transfer's)")
     check(r.releaseID == 248_311_004, "AU2: GitHub's id of the release object read: \(String(describing: r.releaseID))")
 } else { check(false, "a good release: \(rel(body()))") }
@@ -188,20 +188,20 @@ if case .success(let r) = rel(body()) {
           && !P.stopNames(stopTag: "garbage", stopSHA256: sha, release: r, manifestSHA256: sha), "N10 l: …and its zip's SHA-256")
 } else { check(false, "a release for the stop rule") }
 check(failure(rel(body(), running: v041)) == .releaseNotNewer, "an older version")
-check(failure(rel(body(assets: [asset("Sill.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("no Sill.zip"), "no zip")
-check(failure(rel(body(assets: [asset("Sill.zip", zipURL)]))) == .notSigned, "no manifest: not signed yet")
-check(failure(rel(body(assets: [asset("Sill.zip", zipURL), asset("Sill.zip", zipURL), asset("Sill.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("two assets named Sill.zip"), "two zips")
-check(failure(rel(body(assets: [asset("Sill.zip", zipURL, state: "starter"), asset("Sill.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Sill.zip is not uploaded"), "an upload not finished")
-check(failure(rel(body(assets: [asset("Sill.zip", zipURL, size: 65 << 20), asset("Sill.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Sill.zip’s size"), "a zip too large")
-check(failure(rel(body(assets: [asset("Sill.zip", zipURL, size: 1000), asset("Sill.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Sill.zip’s size"), "a zip too small")
-check(failure(rel(body(assets: [asset("Sill.zip", zipURL, size: "5920002"), asset("Sill.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Sill.zip’s size"), "a size that is a string")
-check(failure(rel(body(assets: [asset("Sill.zip", zipURL), asset("Sill.zip.manifest", manURL, size: 5000, digest: nil)]))) == .releaseUnreadable("Sill.zip.manifest’s size"), "a manifest too large")
-for bad in ["https://github.com/Evil/sill/releases/download/v0.4.0/Sill.zip", "http://github.com/Saffsanity/sill/releases/download/v0.4.0/Sill.zip",
-            "https://github.com/Saffsanity/sill/releases/download/v0.3.0/Sill.zip", "https://evil.example/Sill.zip"] {
-    check(failure(rel(body(assets: [asset("Sill.zip", bad), asset("Sill.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Sill.zip’s URL"), "a zip URL elsewhere: \(bad)")
+check(failure(rel(body(assets: [asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("no Palmdesk.zip"), "no zip")
+check(failure(rel(body(assets: [asset("Palmdesk.zip", zipURL)]))) == .notSigned, "no manifest: not signed yet")
+check(failure(rel(body(assets: [asset("Palmdesk.zip", zipURL), asset("Palmdesk.zip", zipURL), asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("two assets named Palmdesk.zip"), "two zips")
+check(failure(rel(body(assets: [asset("Palmdesk.zip", zipURL, state: "starter"), asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Palmdesk.zip is not uploaded"), "an upload not finished")
+check(failure(rel(body(assets: [asset("Palmdesk.zip", zipURL, size: 65 << 20), asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Palmdesk.zip’s size"), "a zip too large")
+check(failure(rel(body(assets: [asset("Palmdesk.zip", zipURL, size: 1000), asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Palmdesk.zip’s size"), "a zip too small")
+check(failure(rel(body(assets: [asset("Palmdesk.zip", zipURL, size: "5920002"), asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Palmdesk.zip’s size"), "a size that is a string")
+check(failure(rel(body(assets: [asset("Palmdesk.zip", zipURL), asset("Palmdesk.zip.manifest", manURL, size: 5000, digest: nil)]))) == .releaseUnreadable("Palmdesk.zip.manifest’s size"), "a manifest too large")
+for bad in ["https://github.com/Evil/sill/releases/download/v0.4.0/Palmdesk.zip", "http://github.com/jeremiahAI/palmdesk/releases/download/v0.4.0/Palmdesk.zip",
+            "https://github.com/jeremiahAI/palmdesk/releases/download/v0.3.0/Palmdesk.zip", "https://evil.example/Palmdesk.zip"] {
+    check(failure(rel(body(assets: [asset("Palmdesk.zip", bad), asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Palmdesk.zip’s URL"), "a zip URL elsewhere: \(bad)")
 }
-check(failure(rel(body(assets: [asset("Sill.zip", zipURL, digest: "md5:abc"), asset("Sill.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Sill.zip’s digest"), "a digest of another kind")
-if case .success(let r) = rel(body(assets: [asset("Sill.zip", zipURL, digest: "sha256:" + sha.uppercased()), asset("Sill.zip.manifest", manURL, size: 700, digest: nil)])) {
+check(failure(rel(body(assets: [asset("Palmdesk.zip", zipURL, digest: "md5:abc"), asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil)]))) == .releaseUnreadable("Palmdesk.zip’s digest"), "a digest of another kind")
+if case .success(let r) = rel(body(assets: [asset("Palmdesk.zip", zipURL, digest: "sha256:" + sha.uppercased()), asset("Palmdesk.zip.manifest", manURL, size: 700, digest: nil)])) {
     check(r.zip.digest == sha, "an uppercase digest is read lowercase")
 } else { check(false, "an uppercase digest") }
 check(failure(P.releaseToInstall(Data("[1]".utf8), offeredTag: "v0.4.0", running: v030, endpoints: gh)) == .releaseUnreadable("not a JSON object"), "not an object")
@@ -211,8 +211,8 @@ check(failure(P.releaseToInstall(Data(count: (1 << 20) + 1), offeredTag: "v0.4.0
 
 // The signer's in-person prompt shows the whole SHA-256, in groups of eight (review 3, F4).
 let promptSHA = "a50c5fd38958db5d3f9aea4ef569705effa3462b2d522b73c12baea0a1fc9926"
-let reason = M.signingReason(tag: "v0.6.2", asset: "Sill.zip", size: 5_920_002, sha256: promptSHA)
-check(reason == "sign Sill v0.6.2 for Update Now: Sill.zip, 5920002 bytes, SHA-256 a50c5fd3 8958db5d 3f9aea4e f569705e ffa3462b 2d522b73 c12baea0 a1fc9926",
+let reason = M.signingReason(tag: "v0.6.2", asset: "Palmdesk.zip", size: 5_920_002, sha256: promptSHA)
+check(reason == "sign Palmdesk v0.6.2 for Update Now: Palmdesk.zip, 5920002 bytes, SHA-256 a50c5fd3 8958db5d 3f9aea4e f569705e ffa3462b 2d522b73 c12baea0 a1fc9926",
       "the signer's prompt: \(reason)")
 check(reason.replacingOccurrences(of: " ", with: "").hasSuffix(promptSHA), "the prompt holds all 64 digits")
 
@@ -222,7 +222,7 @@ let testPublic = testKey.publicKey.rawRepresentation.base64EncodedString()
 let otherPublic = otherKey.publicKey.rawRepresentation.base64EncodedString()
 let cd: [String: String] = ["arm64": String(repeating: "1", count: 40), "x86_64": String(repeating: "2", count: 40)]
 let signedDate = M.date("2026-11-12T03:00:00Z")!
-func signedManifest(tag: String = "v0.4.0", build: String = "120", asset: String = "Sill.zip", size: Int64 = 5_920_002,
+func signedManifest(tag: String = "v0.4.0", build: String = "120", asset: String = "Palmdesk.zip", size: Int64 = 5_920_002,
                     sha256: String = sha, cdhashes: [String: String] = cd, signedAt: Date = signedDate,
                     key: Curve25519.Signing.PrivateKey = testKey) -> String {
     let text = M.signedText(tag: tag, build: build, asset: asset, size: size, sha256: sha256, cdhashes: cdhashes,
@@ -230,10 +230,10 @@ func signedManifest(tag: String = "v0.4.0", build: String = "120", asset: String
     return M.document(signedText: text, signature: try! key.signature(for: Data(text.utf8)))
 }
 let good = signedManifest()
-check(good.hasPrefix("Sill update 1\ntag v0.4.0\nversion 0.4.0\nbuild 120\nasset Sill.zip\nsize 5920002\nsha256 \(sha)\ncdhash arm64 \(cd["arm64"]!)\ncdhash x86_64 \(cd["x86_64"]!)\nsigned 2026-11-12T03:00:00Z\nkey "), "the format: \(good)")
+check(good.hasPrefix("Sill update 1\ntag v0.4.0\nversion 0.4.0\nbuild 120\nasset Palmdesk.zip\nsize 5920002\nsha256 \(sha)\ncdhash arm64 \(cd["arm64"]!)\ncdhash x86_64 \(cd["x86_64"]!)\nsigned 2026-11-12T03:00:00Z\nkey "), "the format: \(good)")
 switch M.verify(Data(good.utf8), keys: [testPublic]) {
 case .success(let m):
-    check(m.tag == "v0.4.0" && m.version == v040 && m.build == "120" && m.asset == "Sill.zip" && m.size == 5_920_002 && m.sha256 == sha
+    check(m.tag == "v0.4.0" && m.version == v040 && m.build == "120" && m.asset == "Palmdesk.zip" && m.size == 5_920_002 && m.sha256 == sha
           && m.cdhashes == cd && m.signedAt == signedDate && m.keyID == M.keyID(testKey.publicKey.rawRepresentation), "the manifest read back: \(m)")
 case .failure(let p): check(false, "a good manifest: \(p)")
 }
@@ -243,7 +243,7 @@ func verdictOf(_ text: String, keys: [String] = [testPublic]) -> M.Problem? {
 }
 check(verdictOf(good, keys: [otherPublic, testPublic]) == nil, "a second key beside it (a rotation)")
 check(verdictOf(good, keys: []) == .noKey, "no key compiled in")
-check(verdictOf(good, keys: [otherPublic]) == .unknownKey(M.keyID(testKey.publicKey.rawRepresentation)), "signed with a key this Sill doesn't have")
+check(verdictOf(good, keys: [otherPublic]) == .unknownKey(M.keyID(testKey.publicKey.rawRepresentation)), "signed with a key this Palmdesk doesn't have")
 check(verdictOf(signedManifest(key: otherKey)) == .unknownKey(M.keyID(otherKey.publicKey.rawRepresentation)), "another key's manifest")
 check(verdictOf(good, keys: ["not base64"]) == .badKey, "a key that is not base64")
 check(verdictOf(good, keys: [Data(count: 31).base64EncodedString()]) == .badKey, "a key of 31 bytes")
@@ -284,7 +284,7 @@ let formatCases: [(String, M.Problem)] = [
     (good.replacingOccurrences(of: "version 0.4.0", with: "version 0.4.1"), .format("version")),
     (good.replacingOccurrences(of: "version 0.4.0", with: "version 0.4"), .format("version")),
     (good.replacingOccurrences(of: "build 120", with: "build 12a"), .format("build")),
-    (good.replacingOccurrences(of: "asset Sill.zip", with: "asset ../Sill.zip"), .format("asset")),
+    (good.replacingOccurrences(of: "asset Palmdesk.zip", with: "asset ../Palmdesk.zip"), .format("asset")),
     (good.replacingOccurrences(of: "size 5920002", with: "size 0"), .format("size")),
     (good.replacingOccurrences(of: "size 5920002", with: "size -1"), .format("size")),
     (good.replacingOccurrences(of: "sha256 \(sha)", with: "sha256 \(sha.uppercased())"), .format("sha256")),
@@ -367,13 +367,13 @@ base.signer = true
 base.notarized = true
 base.stapledTicket = true
 base.runningRequirement = true
-base.identifier = "me.saffer.sill.mac"
-base.teamID = "9B2KKVM937"
+base.identifier = "dev.palmdesk.mac"
+base.teamID = "PALMDESKTEAM"
 base.flags = 0x10000
-base.entitlements = ["com.apple.application-identifier": .string("9B2KKVM937.me.saffer.sill.mac"),
-                     "com.apple.developer.team-identifier": .string("9B2KKVM937"),
-                     "keychain-access-groups": .strings(["9B2KKVM937.me.saffer.sill.mac"])]
-base.plist = ["CFBundleIdentifier": "me.saffer.sill.mac", "CFBundleExecutable": "Sill", "CFBundleShortVersionString": "0.4.0",
+base.entitlements = ["com.apple.application-identifier": .string("PALMDESKTEAM.dev.palmdesk.mac"),
+                     "com.apple.developer.team-identifier": .string("PALMDESKTEAM"),
+                     "keychain-access-groups": .strings(["PALMDESKTEAM.dev.palmdesk.mac"])]
+base.plist = ["CFBundleIdentifier": "dev.palmdesk.mac", "CFBundleExecutable": "Palmdesk", "CFBundleShortVersionString": "0.4.0",
               "CFBundleVersion": "120", "LSMinimumSystemVersion": "14.0"]
 base.cdhashes = cd
 let macOS = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)
@@ -393,16 +393,16 @@ let bundleCases: [((inout P.BundleFacts) -> Void, P.BundleProblem)] = [
     ({ $0.stapledTicket = false }, .noStapledTicket),
     ({ $0.runningRequirement = false }, .wouldLosePermissions),
     ({ $0.runningRequirement = nil }, .wouldLosePermissions),
-    ({ $0.identifier = "me.saffer.sill.other" }, .wrongIdentity),
+    ({ $0.identifier = "dev.palmdesk.other" }, .wrongIdentity),
     ({ $0.teamID = "ABCDE12345" }, .wrongIdentity),
     ({ $0.teamID = nil }, .wrongIdentity),
     ({ $0.flags = 0 }, .noHardenedRuntime),
     ({ $0.entitlements["com.apple.application-identifier"] = nil }, .entitlement("com.apple.application-identifier")),
     ({ $0.entitlements["com.apple.developer.team-identifier"] = .string("ABCDE12345") }, .entitlement("com.apple.developer.team-identifier")),
-    ({ $0.entitlements["keychain-access-groups"] = .strings(["9B2KKVM937.other"]) }, .entitlement("keychain-access-groups")),
-    ({ $0.entitlements["keychain-access-groups"] = .string("9B2KKVM937.me.saffer.sill.mac") }, .entitlement("keychain-access-groups")),
+    ({ $0.entitlements["keychain-access-groups"] = .strings(["PALMDESKTEAM.other"]) }, .entitlement("keychain-access-groups")),
+    ({ $0.entitlements["keychain-access-groups"] = .string("PALMDESKTEAM.dev.palmdesk.mac") }, .entitlement("keychain-access-groups")),
     ({ $0.entitlements["com.apple.security.get-task-allow"] = .bool(true) }, .debuggable),
-    ({ $0.plist["CFBundleIdentifier"] = "me.saffer.sill.other" }, .info("CFBundleIdentifier")),
+    ({ $0.plist["CFBundleIdentifier"] = "dev.palmdesk.other" }, .info("CFBundleIdentifier")),
     ({ $0.plist["CFBundleExecutable"] = "Other" }, .info("CFBundleExecutable")),
     ({ $0.plist["CFBundleShortVersionString"] = "0.4.0-beta" }, .info("CFBundleShortVersionString")),
     ({ $0.plist["CFBundleShortVersionString"] = nil }, .info("CFBundleShortVersionString")),
@@ -423,7 +423,7 @@ check(problem(verdict(running: v040)) == .notNewer("0.4.0"), "the same version r
 check(problem(verdict(arch: .x86_64)) == nil, "an Intel Mac takes the x86_64 slice")
 check(problem(verdict({ $0.plist["LSMinimumSystemVersion"] = nil })) == nil, "no minimum macOS")
 check(problem(verdict({ $0.plist["LSMinimumSystemVersion"] = "27.2" })) == nil, "this macOS exactly")
-check(problem(verdict({ $0.entitlements["keychain-access-groups"] = .strings(["X.other", "9B2KKVM937.me.saffer.sill.mac"]) })) == nil, "a second keychain group beside Sill's")
+check(problem(verdict({ $0.entitlements["keychain-access-groups"] = .strings(["X.other", "PALMDESKTEAM.dev.palmdesk.mac"]) })) == nil, "a second keychain group beside Palmdesk's")
 check(problem(verdict({ $0.entitlements["com.apple.security.get-task-allow"] = .bool(false) })) == nil, "get-task-allow false")
 // Order: an invalid signature is said before what the plist says.
 check(problem(verdict({ $0.signatureStatus = -1; $0.plist = [:] })) == .invalidSignature(-1), "the signature before the plist")
@@ -441,29 +441,29 @@ check(problem(verdict({ $0.identifier = "x"; $0.teamID = nil; $0.notarized = fal
 check(P.Failure.didNotStart("x", putBack: false).cleanUp == false && P.Failure.checkAfterSwap(.codeChanged, putBack: false).cleanUp == false,
       "a copy not put back keeps the staging folder")
 check(P.Failure.didNotStart("x", putBack: true).cleanUp && P.Failure.hashMismatch.cleanUp && P.Failure.cancelled.cleanUp, "anything else cleans up")
-check(P.line(.hashMismatch, running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the download didn’t match the release. Sill 0.3 is unchanged.", "line: hash")
-check(P.line(.bundle(.wrongSigner), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the downloaded app isn’t signed with the Developer ID of Sill’s developer. Sill 0.3 is unchanged.", "line: signer")
+check(P.line(.hashMismatch, running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the download didn’t match the release. Palmdesk 0.3 is unchanged.", "line: hash")
+check(P.line(.bundle(.wrongSigner), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the downloaded app isn’t signed with the Developer ID of Palmdesk’s developer. Palmdesk 0.3 is unchanged.", "line: signer")
 // The two checks, named apart (Noah, 2026-11-12: the update key's language where it applies).
-check(P.line(.bundle(.notNotarized), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: Apple hasn’t notarized the downloaded app. Sill 0.3 is unchanged.", "line: notarization")
-check(P.line(.bundle(.notManifest("code")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the downloaded app isn’t the one signed with Sill’s update key. Sill 0.3 is unchanged.", "line: not the signed code")
-check(P.line(.manifest(.badSignature), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release’s signature with Sill’s update key isn’t valid. Sill 0.3 is unchanged.", "line: a bad signature")
-check(P.line(.manifest(.unknownKey("1a2b3c4d")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release is signed with an update key this Sill doesn’t know. Sill 0.3 is unchanged.", "line: another key")
-check(P.line(.manifest(.format("key")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release’s signature with Sill’s update key can’t be read. Sill 0.3 is unchanged.", "line: an unreadable signature")
-check(P.line(.manifest(.noKey), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: this Sill has no usable update key. Sill 0.3 is unchanged.", "line: no key")
-check(P.line(.manifestMismatch("size"), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release on GitHub isn’t the one signed with Sill’s update key. Sill 0.3 is unchanged.", "line: a mismatch")
-check(P.line(.stopped(tag: "v0.4.0"), running: v030, offered: v040, keptAt: nil) == "Sill’s developer stopped Sill 0.4 with a stop signed with Sill’s update key, so it isn’t installed. Sill 0.3 is unchanged.", "line: stopped")
-check(P.line(.notAutomatic("it was signed more than 120 days ago"), running: v030, offered: v040, keptAt: nil) == "Sill didn’t install 0.4 by itself: it was signed more than 120 days ago. Update Now still can.", "line: not by itself")
+check(P.line(.bundle(.notNotarized), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: Apple hasn’t notarized the downloaded app. Palmdesk 0.3 is unchanged.", "line: notarization")
+check(P.line(.bundle(.notManifest("code")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the downloaded app isn’t the one signed with Palmdesk’s update key. Palmdesk 0.3 is unchanged.", "line: not the signed code")
+check(P.line(.manifest(.badSignature), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release’s signature with Palmdesk’s update key isn’t valid. Palmdesk 0.3 is unchanged.", "line: a bad signature")
+check(P.line(.manifest(.unknownKey("1a2b3c4d")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release is signed with an update key this Palmdesk doesn’t know. Palmdesk 0.3 is unchanged.", "line: another key")
+check(P.line(.manifest(.format("key")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release’s signature with Palmdesk’s update key can’t be read. Palmdesk 0.3 is unchanged.", "line: an unreadable signature")
+check(P.line(.manifest(.noKey), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: this Palmdesk has no usable update key. Palmdesk 0.3 is unchanged.", "line: no key")
+check(P.line(.manifestMismatch("size"), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release on GitHub isn’t the one signed with Palmdesk’s update key. Palmdesk 0.3 is unchanged.", "line: a mismatch")
+check(P.line(.stopped(tag: "v0.4.0"), running: v030, offered: v040, keptAt: nil) == "Palmdesk’s developer stopped Palmdesk 0.4 with a stop signed with Palmdesk’s update key, so it isn’t installed. Palmdesk 0.3 is unchanged.", "line: stopped")
+check(P.line(.notAutomatic("it was signed more than 120 days ago"), running: v030, offered: v040, keptAt: nil) == "Palmdesk didn’t install 0.4 by itself: it was signed more than 120 days ago. Update Now still can.", "line: not by itself")
 for f in [P.Failure.manifest(.badSignature), .manifestMismatch("tag"), .stopped(tag: "v0.4.0"), .notSigned, .bundle(.notManifest("code"))] {
     check(P.line(f, running: v030, offered: v040, keptAt: nil).contains("update key"), "\(f) names the update key")
 }
 for f in [P.Failure.bundle(.wrongSigner), .bundle(.notNotarized), .bundle(.noStapledTicket), .bundle(.invalidSignature(-67061))] {
     check(!P.line(f, running: v030, offered: v040, keptAt: nil).contains("update key"), "\(f) is Apple's check, not the update key's")
 }
-check(P.line(.didNotStart("x", putBack: true), running: v030, offered: v040, keptAt: nil) == "Sill 0.4 didn’t start, so Sill 0.3 is back.", "line: put back")
-check(P.line(.didNotStart("x", putBack: false), running: v030, offered: v040, keptAt: "/tmp/k/Sill.app") == "Sill couldn’t put 0.3 back in place. It is at /tmp/k/Sill.app: quit Sill and move it to your Applications folder soon, as macOS empties that folder after a few days.", "line: lost (review 3, N5: soon)")
-check(P.line(.checkAfterSwap(.codeChanged, putBack: false), running: v030, offered: v040, keptAt: nil) == "Sill couldn’t put 0.3 back in place. Download Sill again from getsill.app and put it in your Applications folder.", "line: lost, no whole old copy")
-check(P.line(.notSigned, running: v030, offered: v040, keptAt: nil) == "Sill 0.4 isn’t signed with Sill’s update key yet, so it can’t be installed from here. Try again later, or open its release page.", "line: not signed")
-check(P.line(.cancelled, running: v030, offered: v040, keptAt: nil) == "Update cancelled. Sill 0.3 is unchanged.", "line: cancelled")
+check(P.line(.didNotStart("x", putBack: true), running: v030, offered: v040, keptAt: nil) == "Palmdesk 0.4 didn’t start, so Palmdesk 0.3 is back.", "line: put back")
+check(P.line(.didNotStart("x", putBack: false), running: v030, offered: v040, keptAt: "/tmp/k/Palmdesk.app") == "Palmdesk couldn’t put 0.3 back in place. It is at /tmp/k/Palmdesk.app: quit Palmdesk and move it to your Applications folder soon, as macOS empties that folder after a few days.", "line: lost (review 3, N5: soon)")
+check(P.line(.checkAfterSwap(.codeChanged, putBack: false), running: v030, offered: v040, keptAt: nil) == "Palmdesk couldn’t put 0.3 back in place. Download Palmdesk again from https://github.com/jeremiahAI/palmdesk/releases and put it in your Applications folder.", "line: lost, no whole old copy")
+check(P.line(.notSigned, running: v030, offered: v040, keptAt: nil) == "Palmdesk 0.4 isn’t signed with Palmdesk’s update key yet, so it can’t be installed from here. Try again later, or open its release page.", "line: not signed")
+check(P.line(.cancelled, running: v030, offered: v040, keptAt: nil) == "Update cancelled. Palmdesk 0.3 is unchanged.", "line: cancelled")
 check(P.logText(.checkAfterSwap(.codeChanged, putBack: false)).hasSuffix("NOT put back"), "the log says when nothing was put back")
 check(P.names(["iPad"]) == "iPad" && P.names(["iPad", "iPhone"]) == "iPad and iPhone" && P.names(["a", "b", "c", "d"]) == "a, b and 2 more", "names")
 check(P.megabytes(5_920_002) == "5.9", "megabytes")
@@ -586,44 +586,44 @@ check(available.updateNow && available.updateNowEnabled && available.updateNowTi
 let refused = pane(.idle, refusal: .otherInstance)
 check(refused.updateNow && !refused.updateNowEnabled && refused.note == P.words(.otherInstance), "refused: disabled, with why")
 let asking = pane(.confirming(devices: [D("iPad")]))
-check(!asking.updateNow && asking.question == "Updating restarts Sill and disconnects iPad." && asking.confirmTitle == "Update and Disconnect" && asking.cancel, "the question")
+check(!asking.updateNow && asking.question == "Updating restarts Palmdesk and disconnects iPad." && asking.confirmTitle == "Update and Disconnect" && asking.cancel, "the question")
 check(asking.announce == asking.question, "VoiceOver hears the question")
 let dl = pane(.downloading(received: 2_960_001, total: 5_920_002))
-check(dl.line == "Downloading Sill 0.4…" && dl.detail == "3.0 of 5.9 MB" && dl.progress == 0.5 && dl.cancel && dl.busy && !dl.updateNow, "downloading: \(dl)")
-check(dl.announce == "Downloading Sill 0.4…", "VoiceOver hears the download once, not each size")
+check(dl.line == "Downloading Palmdesk 0.4…" && dl.detail == "3.0 of 5.9 MB" && dl.progress == 0.5 && dl.cancel && dl.busy && !dl.updateNow, "downloading: \(dl)")
+check(dl.announce == "Downloading Palmdesk 0.4…", "VoiceOver hears the download once, not each size")
 check(pane(.downloading(received: 0, total: 0)).detail == nil && pane(.downloading(received: 0, total: 0)).spinning, "a size not known yet")
 for phase in [P.Phase.idle, .fetching, .checking, .installing, .restarting, .failed(.hashMismatch), .ready(devices: [D("iPad")])] {
     check(pane(phase).detail == nil, "only the download has a second line: \(phase)")
 }
-check(pane(.fetching).line == "Getting Sill 0.4 from GitHub…" && pane(.fetching).spinning, "fetching")
-check(pane(.checking).line == "Checking Sill 0.4…" && pane(.unpacking).line == "Checking Sill 0.4…", "checking")
+check(pane(.fetching).line == "Getting Palmdesk 0.4 from GitHub…" && pane(.fetching).spinning, "fetching")
+check(pane(.checking).line == "Checking Palmdesk 0.4…" && pane(.unpacking).line == "Checking Palmdesk 0.4…", "checking")
 let lookPane = pane(.lookingAgain(devices: []))
-check(lookPane.line == "Checking Sill 0.4 with GitHub again…" && lookPane.spinning && lookPane.cancel && lookPane.busy && !lookPane.updateNow, "G1: looking again: \(lookPane)")
+check(lookPane.line == "Checking Palmdesk 0.4 with GitHub again…" && lookPane.spinning && lookPane.cancel && lookPane.busy && !lookPane.updateNow, "G1: looking again: \(lookPane)")
 check(P.menuItem(.lookingAgain(devices: []), offered: v040, running: v030, available: true, refusal: nil).subtitle == "Checking", "looking again in the menu")
 let ready = pane(.ready(devices: [D("iPad"), D("iPhone")]))
-check(ready.line == "Sill 0.4 is ready." && ready.question == "Installing it restarts Sill and disconnects iPad and iPhone." && ready.confirmTitle == "Install and Disconnect", "ready")
-check(pane(.installing).line == "Installing Sill 0.4…" && !pane(.installing).cancel, "installing: no cancel")
-check(pane(.restarting).line == "Restarting Sill…" && pane(.restarting).busy, "restarting")
+check(ready.line == "Palmdesk 0.4 is ready." && ready.question == "Installing it restarts Palmdesk and disconnects iPad and iPhone." && ready.confirmTitle == "Install and Disconnect", "ready")
+check(pane(.installing).line == "Installing Palmdesk 0.4…" && !pane(.installing).cancel, "installing: no cancel")
+check(pane(.restarting).line == "Restarting Palmdesk…" && pane(.restarting).busy, "restarting")
 let failed = pane(.failed(.hashMismatch))
 check(failed.failed && failed.updateNow && failed.updateNowEnabled && failed.updateNowTitle == "Try Again", "failed: try again")
-let lost = pane(.failed(.didNotStart("x", putBack: false)), keptAt: "/k/Sill.app")
-check(lost.line?.contains("/k/Sill.app") == true && !lost.updateNowEnabled, "lost: the path, no try again")
+let lost = pane(.failed(.didNotStart("x", putBack: false)), keptAt: "/k/Palmdesk.app")
+check(lost.line?.contains("/k/Palmdesk.app") == true && !lost.updateNowEnabled, "lost: the path, no try again")
 check(!pane(.failed(.hashMismatch), refusal: .otherInstance).updateNowEnabled, "failed and now refused")
 let menuOld = P.menuItem(.idle, offered: v040, running: v030, available: false, refusal: nil)
-check(menuOld.title == UpdatePolicy.menuTitle(UpdatePolicy.Offer(version: v040, tag: "v0.4.0", url: u("https://github.com/Saffsanity/sill/releases/tag/v0.4.0")))
+check(menuOld.title == UpdatePolicy.menuTitle(UpdatePolicy.Offer(version: v040, tag: "v0.4.0", url: u("https://github.com/jeremiahAI/palmdesk/releases/tag/v0.4.0")))
       && menuOld.subtitle == UpdatePolicy.menuSubtitle(running: v030) && !menuOld.opensSettings, "without Update Now: the item as before")
 let menuNew = P.menuItem(.idle, offered: v040, running: v030, available: true, refusal: nil)
-check(menuNew == ("Sill 0.4 Is Available…", "You have 0.3; update it in Settings", true), "with Update Now: Settings")
+check(menuNew == ("Palmdesk 0.4 Is Available…", "You have 0.3; update it in Settings", true), "with Update Now: Settings")
 check(P.menuItem(.idle, offered: v040, running: v030, available: true, refusal: .otherInstance).opensSettings == false, "refused: the release page")
-check(P.menuItem(.downloading(received: 1, total: 4), offered: v040, running: v030, available: true, refusal: nil) == ("Updating to Sill 0.4…", "Downloading, 25%", true), "downloading in the menu")
+check(P.menuItem(.downloading(received: 1, total: 4), offered: v040, running: v030, available: true, refusal: nil) == ("Updating to Palmdesk 0.4…", "Downloading, 25%", true), "downloading in the menu")
 check(P.menuItem(.installing, offered: v040, running: v030, available: true, refusal: nil).subtitle == "Installing", "installing in the menu")
 for on in [false, true] {
     let f = P.footnote(automatic: on)
-    check(f.contains("Apple’s signature and notarization") && f.contains("signed with Sill’s own update key"), "the footnote names both checks (\(on))")
-    check(f.contains("GitHub sees this Mac’s IP address and which version of Sill it has; nothing else is sent."), "the footnote says what is sent (\(on))")
+    check(f.contains("Apple’s signature and notarization") && f.contains("signed with Palmdesk’s own update key"), "the footnote names both checks (\(on))")
+    check(f.contains("GitHub sees this Mac’s IP address and which version of Palmdesk it has; nothing else is sent."), "the footnote says what is sent (\(on))")
 }
-check(P.footnote(automatic: false).contains("Sill downloads and installs nothing by itself."), "off: nothing by itself")
-check(P.footnote(automatic: true).contains("Automatically update Sill is on") && P.footnote(automatic: true).contains("it never disconnects anyone")
+check(P.footnote(automatic: false).contains("Palmdesk downloads and installs nothing by itself."), "off: nothing by itself")
+check(P.footnote(automatic: true).contains("Automatically update Palmdesk is on") && P.footnote(automatic: true).contains("it never disconnects anyone")
       && P.footnote(automatic: true).contains("two days after it first finds it") && P.footnote(automatic: true).contains("once no device has been connected for 5 minutes;"), "on: what it does: \(P.footnote(automatic: true))")
 check(P.footnote(automatic: true).hasSuffix("Update Now checks it the same way, at once."), "Update Now checks the same way (it does disconnect, after its question: N9)")
 // With "Use nightly builds" on (plan §16.5): what a nightly trusts, said plainly (the third security pass's NB1: GitHub
@@ -631,12 +631,12 @@ check(P.footnote(automatic: true).hasSuffix("Update Now checks it the same way, 
 // (option 4).
 for on in [false, true] {
     let f = P.footnote(automatic: on, nightly: true)
-    check(f.contains("Apple’s signature and notarization") && f.contains("a release must be signed with Sill’s own update key; a nightly build is signed by GitHub, which builds it."),
+    check(f.contains("Apple’s signature and notarization") && f.contains("a release must be signed with Palmdesk’s own update key; a nightly build is signed by GitHub, which builds it."),
           "with nightlies, the footnote says a nightly is GitHub's to build and sign (\(on))")
-    check(f.hasPrefix("Once a day, and with nightly builds on each time Sill opens, Sill asks GitHub whether a newer version is out.")
-          && P.footnote(automatic: on).hasPrefix("Once a day, Sill asks GitHub whether a newer version is out."), "N10 n: with nightlies, each time Sill opens too (\(on))")
+    check(f.hasPrefix("Once a day, and with nightly builds on each time Palmdesk opens, Palmdesk asks GitHub whether a newer version is out.")
+          && P.footnote(automatic: on).hasPrefix("Once a day, Palmdesk asks GitHub whether a newer version is out."), "N10 n: with nightlies, each time Palmdesk opens too (\(on))")
 }
-check(P.footnote(automatic: true, nightly: true).contains("Automatically update Sill is on: Sill downloads a new release two days after it first finds it, then installs it and restarts once no device has been connected for 5 minutes; it never disconnects anyone. A nightly build installs only when you click Update Now.")
+check(P.footnote(automatic: true, nightly: true).contains("Automatically update Palmdesk is on: Palmdesk downloads a new release two days after it first finds it, then installs it and restarts once no device has been connected for 5 minutes; it never disconnects anyone. A nightly build installs only when you click Update Now.")
       && !P.footnote(automatic: true, nightly: false).contains("nightly"), "option 4: with nightlies, the footnote says releases install by themselves and a nightly through Update Now; without, it never names nightlies")
 // Nothing a person reads says a nightly installs by itself, or without the wait a release has (option 4).
 for words in [P.nightlyNote, P.footnote(automatic: true, nightly: true), P.footnote(automatic: false, nightly: true),
@@ -650,9 +650,9 @@ for words in [P.nightlyNote, P.footnote(automatic: true, nightly: true), P.footn
 check(!UpdatePolicy.footnote.contains("update key") && UpdatePolicy.footnote.contains("never downloads or installs anything by itself"),
       "a build with no update key claims no check it can't make")
 
-check(pane(.waiting).line == "Sill 0.4 is ready." && pane(.waiting).updateNowTitle == "Install Now" && pane(.waiting).updateNow
+check(pane(.waiting).line == "Palmdesk 0.4 is ready." && pane(.waiting).updateNowTitle == "Install Now" && pane(.waiting).updateNow
       && pane(.waiting).updateNowEnabled && pane(.waiting).cancel && !pane(.waiting).busy, "waiting: \(pane(.waiting))")
-check(pane(.waiting).note == "Sill installs it by itself once no device has been connected for 5 minutes, then restarts.", "waiting's note")
+check(pane(.waiting).note == "Palmdesk installs it by itself once no device has been connected for 5 minutes, then restarts.", "waiting's note")
 check(!pane(.waiting, refusal: .otherInstance).updateNowEnabled && pane(.waiting, refusal: .otherInstance).note == P.words(.otherInstance), "waiting, refused")
 func autoPane(_ phase: P.Phase, mode: P.Mode = .automatic, offered: SillVersion? = v040, refusal: P.Refusal? = nil, a: P.AutomaticPane) -> P.Pane {
     P.pane(S(phase: phase, mode: mode), offered: offered, running: v030, available: true, refusal: refusal, automatic: a)
@@ -664,7 +664,7 @@ check(autoPane(.idle, refusal: .translocated, a: autoOn).note == P.words(.transl
 check(autoPane(.idle, offered: nil, a: autoOn).note == "UPDATED" && autoPane(.idle, offered: nil, a: autoOn).line == nil, "after it updated itself")
 check(autoPane(.failed(.hashMismatch), a: autoOn).note == "AFTER", "an automatic failure: what's next")
 check(autoPane(.failed(.hashMismatch), mode: .manual, a: autoOn).note == nil, "a failure of Update Now: no automatic note")
-check(P.menuItem(.waiting, offered: v040, running: v030, available: true, refusal: nil) == ("Sill 0.4 Is Ready to Install…", "Installs by itself while no device is connected", true), "waiting in the menu")
+check(P.menuItem(.waiting, offered: v040, running: v030, available: true, refusal: nil) == ("Palmdesk 0.4 Is Ready to Install…", "Installs by itself while no device is connected", true), "waiting in the menu")
 
 // MARK: The automatic update's rule (UpdateAutoPolicy)
 
@@ -688,7 +688,7 @@ check(start(mem, running: nil) == .no("Update Now isn’t available in this buil
 check(start(mem, idle: false) == .no("an update is under way or waiting"), "never beside another")
 check(start(mem, offered: nil) == .no("no release is offered"), "nothing offered")
 check(start(mem, offered: v030) == .no("the offered release isn’t newer"), "not newer")
-check(start(mem, signed: false) == .no("the release isn’t signed with Sill’s update key yet"), "needs the update key")
+check(start(mem, signed: false) == .no("the release isn’t signed with Palmdesk’s update key yet"), "needs the update key")
 check(start(mem, refusal: .otherAccount("Alex")) == .no(P.words(.otherAccount("Alex"))), "a refusal holds: nothing downloaded")
 check(start(AP.stopped(mem, "v0.4.0")) == .no("a stop signed with an update key names 0.4"), "a stopped release")
 check(start(AP.stopped(mem, "v0.4.1")) == .go, "another release's stop")
@@ -697,7 +697,7 @@ check(start(AP.stopped(mem, "v0.4")) == .no("a stop signed with an update key na
       "N10 l: a stop for v0.4 stops v0.4.0, and one for v0.4.0 stops v0.4.0.0")
 check(AP.isStopped(AP.stopped(mem, "v0.7.0"), tag: "v0.7.0.0") && !AP.isStopped(AP.stopped(mem, "v0.7.0"), tag: "v0.7.1") && !AP.isStopped(AP.stopped(mem, "not a tag"), tag: "v0.7"),
       "N10 l: stops compared by version")
-check(AP.offerNote(AP.stopped(mem, "v0.4"), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "A stop signed with Sill’s update key names Sill 0.4, so Sill won’t install it.",
+check(AP.offerNote(AP.stopped(mem, "v0.4"), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "A stop signed with Palmdesk’s update key names Palmdesk 0.4, so Palmdesk won’t install it.",
       "N10 l: the offer's note by version too")
 check(start(AP.signedRelease(mem, SillVersion("0.5")!)) == .no("the latest release went back from 0.5 to 0.4"), "a rollback (F7)")
 check(start(AP.signedRelease(mem, v040)) == .go && start(AP.signedRelease(AP.signedRelease(mem, v040), v030)) == .go, "the highest offer kept")
@@ -833,30 +833,30 @@ check(AP.switchState(available: false, canKeep: true, checkOn: true, refusal: ni
 check(AP.switchState(available: true, canKeep: true, checkOn: true, refusal: nil, on: false) == AP.Switch(shown: true, enabled: true), "usable")
 check(AP.switchState(available: true, canKeep: true, checkOn: false, refusal: nil, on: false) == AP.Switch(shown: true, enabled: false, note: "Works while Check for updates automatically is on."), "the daily check off")
 check(AP.switchState(available: true, canKeep: true, checkOn: false, refusal: nil, on: true).enabled, "on can always be turned off")
-check(AP.switchState(available: true, canKeep: false, checkOn: true, refusal: nil, on: false) == AP.Switch(shown: true, enabled: false, note: "This copy of Sill can’t keep this setting: only Sill’s releases from GitHub can."), "no keychain group (N9: a notarized build can lack it too)")
+check(AP.switchState(available: true, canKeep: false, checkOn: true, refusal: nil, on: false) == AP.Switch(shown: true, enabled: false, note: "This copy of Palmdesk can’t keep this setting: only Palmdesk’s releases from GitHub can."), "no keychain group (N9: a notarized build can lack it too)")
 check(AP.switchState(available: true, canKeep: true, checkOn: true, refusal: nil, on: false, unreadable: true)
-      == AP.Switch(shown: true, enabled: true, note: "Sill couldn’t read what it keeps for this setting, so it is off. Turning it on starts it afresh."), "A3: an unreadable item, said under the switch")
+      == AP.Switch(shown: true, enabled: true, note: "Palmdesk couldn’t read what it keeps for this setting, so it is off. Turning it on starts it afresh."), "A3: an unreadable item, said under the switch")
 check(AP.switchState(available: true, canKeep: true, checkOn: true, refusal: .translocated, on: false) == AP.Switch(shown: true, enabled: true, note: P.words(.translocated)), "a refusal said under it")
 // Its words.
 check(AP.coolingOff == 48 * 3600 && AP.coolingOffWords == "two days after it first finds it", "the cooling-off is 48 hours (Noah's decision) from the first sight, in words")
 check(P.AutomaticPane().quietMinutes == AP.quietMinutes, "the pane's words take the wait from the rule")
 check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0)
-      == "Sill installs it by itself two days after it first finds it, once no device has been connected for 5 minutes.", "the offer's note before the first sight")
-check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(-1), now: t0) == "Sill installs it by itself once no device has been connected for 5 minutes.",
+      == "Palmdesk installs it by itself two days after it first finds it, once no device has been connected for 5 minutes.", "the offer's note before the first sight")
+check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(-1), now: t0) == "Palmdesk installs it by itself once no device has been connected for 5 minutes.",
       "the offer's note once the wait is over")
-check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(30), now: t0).hasPrefix("Sill installs it by itself tomorrow at ")
-      || AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(30), now: t0).hasPrefix("Sill installs it by itself on "), "cooling off: from when")
-check(AP.offerNote(AP.stopped(mem, "v0.4.0"), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "A stop signed with Sill’s update key names Sill 0.4, so Sill won’t install it.", "stopped")
-check(AP.offerNote(tried, offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "Sill won’t install 0.4 by itself again; Update Now still can.", "after two attempts")
-check(AP.offerNote(AP.signedRelease(mem, SillVersion("0.5")!), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "Sill won’t install 0.4 by itself: Sill 0.5 was out before it. Update Now still can.", "a rollback")
-check(AP.afterFailure(AP.began(mem, v040, now: t0), version: v040) == "Sill tries again after its next daily check.", "after one failure")
-check(AP.afterFailure(tried, version: v040) == "Sill won’t install 0.4 by itself again; Update Now still can.", "after two")
-check(AP.updatedLine(done, running: v040, now: later(2))?.hasPrefix("Sill updated itself to 0.4 today at ") == true
-      || AP.updatedLine(done, running: v040, now: later(2))?.hasPrefix("Sill updated itself to 0.4 yesterday at ") == true, "updated: \(String(describing: AP.updatedLine(done, running: v040, now: later(2))))")
+check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(30), now: t0).hasPrefix("Palmdesk installs it by itself tomorrow at ")
+      || AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(30), now: t0).hasPrefix("Palmdesk installs it by itself on "), "cooling off: from when")
+check(AP.offerNote(AP.stopped(mem, "v0.4.0"), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "A stop signed with Palmdesk’s update key names Palmdesk 0.4, so Palmdesk won’t install it.", "stopped")
+check(AP.offerNote(tried, offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "Palmdesk won’t install 0.4 by itself again; Update Now still can.", "after two attempts")
+check(AP.offerNote(AP.signedRelease(mem, SillVersion("0.5")!), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "Palmdesk won’t install 0.4 by itself: Palmdesk 0.5 was out before it. Update Now still can.", "a rollback")
+check(AP.afterFailure(AP.began(mem, v040, now: t0), version: v040) == "Palmdesk tries again after its next daily check.", "after one failure")
+check(AP.afterFailure(tried, version: v040) == "Palmdesk won’t install 0.4 by itself again; Update Now still can.", "after two")
+check(AP.updatedLine(done, running: v040, now: later(2))?.hasPrefix("Palmdesk updated itself to 0.4 today at ") == true
+      || AP.updatedLine(done, running: v040, now: later(2))?.hasPrefix("Palmdesk updated itself to 0.4 yesterday at ") == true, "updated: \(String(describing: AP.updatedLine(done, running: v040, now: later(2))))")
 check(AP.updatedLine(done, running: v030, now: later(2)) == nil, "only while that version runs (not after a put-back)")
 check(AP.updatedLine(done, running: v040, now: later(1 + 7 * 24)) == nil, "for a week")
 let paneNow = AP.pane(AP.began(mem, v040, now: t0), offered: v040, offeredTag: "v0.4.0", running: v030, waitUntil: nil, now: t0)
-check(paneNow.on && paneNow.quietMinutes == 5 && paneNow.afterFailure == "Sill tries again after its next daily check." && paneNow.updated == nil, "the pane's part")
+check(paneNow.on && paneNow.quietMinutes == 5 && paneNow.afterFailure == "Palmdesk tries again after its next daily check." && paneNow.updated == nil, "the pane's part")
 // What is kept stays small whatever is offered (the second security pass's A3).
 var many = mem
 for i in 1...1500 { many = AP.failed(AP.began(many, SillVersion("0.\(i)")!, now: later(Double(i))), SillVersion("0.\(i)")!, why: String(repeating: "x", count: 900)) }
@@ -876,12 +876,12 @@ let turnedOn = AP.began(AP.switchedNightly(AP.switched(AP.Memory(), on: true), o
 let heldOn = AP.heldBack(turnedOn, current: AP.Memory())
 check(!heldOn.on && !heldOn.nightly && heldOn.attempts["0.4"]?.count == 1, "N10 g: neither switch turns on without the write; the attempt holds")
 check(AP.heldBack(turnedOn, current: turnedOn) == turnedOn, "…and a switch already on stays on")
-check(AP.bounded(AP.began(mem, SillVersion("0.2")!, now: t0), running: v030).attempts.isEmpty, "an attempt at a version not newer than this Sill goes")
+check(AP.bounded(AP.began(mem, SillVersion("0.2")!, now: t0), running: v030).attempts.isEmpty, "an attempt at a version not newer than this Palmdesk goes")
 var stops = mem
 for i in 1...100 { stops = AP.stopped(stops, "v0.\(i)") }
 let fewerStops = AP.bounded(AP.stopped(stops, "not a tag"), running: v030)
 check(fewerStops.stopped.count == AP.maxStops && fewerStops.stopped.first == "v0.100" && !fewerStops.stopped.contains("v0.3")
-      && !fewerStops.stopped.contains("not a tag"), "stops bounded, the highest kept, none at or below this Sill")
+      && !fewerStops.stopped.contains("not a tag"), "stops bounded, the highest kept, none at or below this Palmdesk")
 var sights = mem
 for i in 1...50 { sights = AP.sighted(sights, tag: "v0.\(i + 3)", sha256: sha1, signedAt: t0, now: later(Double(i)), release: 7) }
 check(AP.bounded(sights, running: v030).seen.count == AP.maxRemembered, "sightings bounded")
@@ -891,13 +891,13 @@ full.stopped = fewerStops.stopped
 full.seen = AP.bounded(sights, running: v030).seen
 full.highestSigned = "0.1500"
 let fullBytes = (try? JSONEncoder().encode(full))?.count ?? Int.max
-check(fullBytes < AP.maxItemBytes / 8, "the fullest memory Sill writes stays far under the item's limit: \(fullBytes) bytes")
+check(fullBytes < AP.maxItemBytes / 8, "the fullest memory Palmdesk writes stays far under the item's limit: \(fullBytes) bytes")
 // A3: the item as read: none, a memory, or unreadable, never "nothing remembered" for an item that is there.
 check(AP.storeRead(status: -25300, data: nil, error: "x") == .noItem, "no item: nothing remembered")
 check(AP.storeRead(status: 0, data: try? JSONEncoder().encode(seenMem), error: "x") == .memory(seenMem), "an item: what it remembers")
-check(AP.storeRead(status: 0, data: Data(count: AP.maxItemBytes + 1), error: "x") == .unreadable("the item is \(AP.maxItemBytes + 1) bytes, larger than Sill ever writes"),
+check(AP.storeRead(status: 0, data: Data(count: AP.maxItemBytes + 1), error: "x") == .unreadable("the item is \(AP.maxItemBytes + 1) bytes, larger than Palmdesk ever writes"),
       "A3: an oversized item is unreadable, not nothing")
-check(AP.storeRead(status: 0, data: Data("garbage".utf8), error: "x") == .unreadable("the item isn’t what Sill writes"), "an item that isn't Sill's: unreadable")
+check(AP.storeRead(status: 0, data: Data("garbage".utf8), error: "x") == .unreadable("the item isn’t what Palmdesk writes"), "an item that isn't Palmdesk's: unreadable")
 check(AP.storeRead(status: -25308, data: nil, error: "User interaction is not allowed.") == .unreadable("User interaction is not allowed."), "a keychain error: unreadable")
 check(AP.storeRead(status: 0, data: nil, error: "x") == .unreadable("x"), "no data: unreadable")
 // The watcher's token (W2): only a UUID's text names a started note.
@@ -908,19 +908,19 @@ check(P.isToken(UUID().uuidString) && !P.isToken("not-the-token") && !P.isToken(
 
 // The nightly key's manifest: its own first line and key list, never a release's, and never the other way round.
 func nightlyManifest(version: String = "0.6.2", build: String = "1471", commit: String = String(repeating: "c", count: 40),
-                     asset: String = "Sill-nightly.zip", size: Int64 = 6_210_000, sha256: String = sha, signedAt: Date = signedDate,
+                     asset: String = "Palmdesk-nightly.zip", size: Int64 = 6_210_000, sha256: String = sha, signedAt: Date = signedDate,
                      key: Curve25519.Signing.PrivateKey = testKey) -> String {
     let text = M.nightlyText(version: version, build: build, commit: commit, asset: asset, size: size, sha256: sha256, cdhashes: cd,
                              signedAt: signedAt, keyID: M.keyID(key.publicKey.rawRepresentation))
     return M.document(signedText: text, signature: try! key.signature(for: Data(text.utf8)))
 }
 let nightlyDoc = nightlyManifest()
-check(nightlyDoc.hasPrefix("Sill nightly 1\nversion 0.6.2\nbuild 1471\ncommit \(String(repeating: "c", count: 40))\nasset Sill-nightly.zip\nsize 6210000\nsha256 \(sha)\n"),
+check(nightlyDoc.hasPrefix("Sill nightly 1\nversion 0.6.2\nbuild 1471\ncommit \(String(repeating: "c", count: 40))\nasset Palmdesk-nightly.zip\nsize 6210000\nsha256 \(sha)\n"),
       "the nightly format: \(nightlyDoc)")
 switch M.verify(Data(nightlyDoc.utf8), keys: [testPublic], channel: .nightly) {
 case .success(let m):
     check(m.channel == .nightly && m.tag == "nightly" && m.version == SillVersion("0.6.2")! && m.build == "1471"
-          && m.commit == String(repeating: "c", count: 40) && m.asset == "Sill-nightly.zip" && m.size == 6_210_000, "a nightly read back: \(m)")
+          && m.commit == String(repeating: "c", count: 40) && m.asset == "Palmdesk-nightly.zip" && m.size == 6_210_000, "a nightly read back: \(m)")
 case .failure(let p): check(false, "a good nightly: \(p)")
 }
 func nightlyProblem(_ text: String, keys: [String] = [testPublic], channel: M.Channel = .nightly) -> M.Problem? {
@@ -934,10 +934,10 @@ check(nightlyProblem(nightlyManifest(commit: "abc")) == .format("commit"), "a ni
 check(nightlyProblem(nightlyManifest(build: "14x1")) == .format("build"), "a nightly's build is digits")
 check(nightlyProblem(nightlyManifest(version: "0.6.2-beta")) == .format("version"), "a nightly's version is strict")
 check(nightlyProblem(nightlyDoc.replacingOccurrences(of: "build 1471", with: "build 1472")) == .badSignature, "a nightly's build is signed")
-check(P.Trust.release.nightlyKeys == M.nightlyKeys.filter { !M.releaseKeys.contains($0) && $0 != M.testPublicKey }, "the nightly keys Sill trusts: never an update key")
+check(P.Trust.release.nightlyKeys == M.nightlyKeys.filter { !M.releaseKeys.contains($0) && $0 != M.testPublicKey }, "the nightly keys Palmdesk trusts: never an update key")
 // N10 a (the third security pass): a key in both lists is trusted for neither, by the code itself; the tests' key, which
 // anyone can make (N10 m), for nothing.
-check(P.Trust.release.updateKeys == M.releaseKeys.filter { !M.nightlyKeys.contains($0) && $0 != M.testPublicKey }, "N10 a: the update keys Sill trusts: never a nightly key, never the tests'")
+check(P.Trust.release.updateKeys == M.releaseKeys.filter { !M.nightlyKeys.contains($0) && $0 != M.testPublicKey }, "N10 a: the update keys Palmdesk trusts: never a nightly key, never the tests'")
 check(M.usableKey(M.testPublicKey) != nil && M.testKeyID.count == 8 && !M.releaseKeys.contains(M.testPublicKey) && !M.nightlyKeys.contains(M.testPublicKey),
       "the tests' key: usable, and in neither list")
 check(M.keyID(M.testPrivateKey.publicKey.rawRepresentation) == M.testKeyID && M.testPrivateKey.rawRepresentation == Data(SHA256.hash(data: Data(M.testKeySeed.utf8))),
@@ -953,7 +953,7 @@ check(!P.isNewer(v062, build: 1471, than: v062, runningBuild: 1400, byBuild: fal
 check(!P.isNewer(v062, build: 9999, than: v063, runningBuild: 1, byBuild: true), "a lower version never wins by its build")
 // What Update Now offers.
 func offer(_ v: SillVersion, build: Int? = nil) -> UpdatePolicy.Offer {
-    UpdatePolicy.Offer(version: v, tag: build == nil ? "v\(v)" : "nightly", url: u("https://github.com/Saffsanity/sill/releases/tag/x"), signed: true, build: build)
+    UpdatePolicy.Offer(version: v, tag: build == nil ? "v\(v)" : "nightly", url: u("https://github.com/jeremiahAI/palmdesk/releases/tag/x"), signed: true, build: build)
 }
 check(P.chooseOffer(release: offer(v063), nightly: nil, running: v062, runningBuild: 1471) == offer(v063), "a newer release")
 check(P.chooseOffer(release: nil, nightly: offer(v063, build: 1500), running: v062, runningBuild: 1471) == offer(v063, build: 1500), "a newer nightly")
@@ -968,7 +968,7 @@ check(P.chooseOffer(release: offer(v062), nightly: offer(v062, build: 1500), run
 // (the rule and its checks: "The release of a nightly's own version", below).
 check(P.chooseOffer(release: offer(v062), nightly: nil, running: v062, runningBuild: 1471) == nil, "release V never offered to V by its version alone, a nightly's or a release's")
 check(P.chooseOffer(release: nil, nightly: offer(v062, build: 1400), running: v062, runningBuild: 1471) == nil, "never an older nightly")
-check(P.name(version: v062, build: 1471) == "Sill nightly 0.6.2 (1471)" && P.name(version: v062, build: nil) == "Sill 0.6.2", "names")
+check(P.name(version: v062, build: 1471) == "Palmdesk nightly 0.6.2 (1471)" && P.name(version: v062, build: nil) == "Palmdesk 0.6.2", "names")
 // The downloaded app's order (verdict): a release's manifest by its version alone, a nightly's by version, then build.
 if case .success(let nm) = M.verify(Data(nightlyManifest(version: "0.4.0", build: "120").utf8), keys: [testPublic], channel: .nightly) {
     check(problem(P.verdict(base, trust: release, manifest: nm, running: v040, arch: .arm64, macOS: macOS, runningBuild: 100)) == nil,
@@ -980,33 +980,33 @@ check(problem(P.verdict(base, trust: release, manifest: manifest, running: v040,
       "a release's manifest of this version never passes by its build over a release")
 // The nightly channel's endpoints and listing: the version and build come from the signed manifest alone.
 let ne = P.Endpoints.nightly
-check(ne.latestRelease.absoluteString == "https://api.github.com/repos/Saffsanity/sill/releases/tags/nightly" && ne.channelTag == "nightly"
-      && ne.assetName == "Sill-nightly.zip" && ne.manifestName == "Sill-nightly.zip.manifest" && ne.stopName == nil
+check(ne.latestRelease.absoluteString == "https://api.github.com/repos/jeremiahAI/palmdesk/releases/tags/nightly" && ne.channelTag == "nightly"
+      && ne.assetName == "Palmdesk-nightly.zip" && ne.manifestName == "Palmdesk-nightly.zip.manifest" && ne.stopName == nil
       && ne.downloadPrefix == gh.downloadPrefix && ne.redirectOrigins == gh.redirectOrigins && ne.apiOrigins == gh.apiOrigins, "the nightly endpoints")
-check(P.assetURL(tag: "nightly", name: "Sill-nightly.zip", endpoints: ne)?.absoluteString == "https://github.com/Saffsanity/sill/releases/download/nightly/Sill-nightly.zip"
-      && P.assetURL(tag: "nightly", name: "Sill.zip", endpoints: gh) == nil, "the tag nightly only on the nightly channel")
-let nZip = "https://github.com/Saffsanity/sill/releases/download/nightly/Sill-nightly.zip"
+check(P.assetURL(tag: "nightly", name: "Palmdesk-nightly.zip", endpoints: ne)?.absoluteString == "https://github.com/jeremiahAI/palmdesk/releases/download/nightly/Palmdesk-nightly.zip"
+      && P.assetURL(tag: "nightly", name: "Palmdesk.zip", endpoints: gh) == nil, "the tag nightly only on the nightly channel")
+let nZip = "https://github.com/jeremiahAI/palmdesk/releases/download/nightly/Palmdesk-nightly.zip"
 let nMan = nZip + ".manifest"
 func nightlyBody(tag: Any = "nightly", draft: Any = false, prerelease: Any = true, assets: Any? = nil, name: Any = "Sill nightly 9.9 (1), 2026-11-12") -> Data {
-    let defaultAssets: [[String: Any]] = [asset("Sill-nightly.zip", nZip, size: 6_210_000), asset("Sill-nightly.zip.manifest", nMan, size: 900, digest: nil),
-                                          asset("Sill-nightly-20261112-abcdef0.dmg", "https://github.com/Saffsanity/sill/releases/download/nightly/Sill-nightly-20261112-abcdef0.dmg")]
+    let defaultAssets: [[String: Any]] = [asset("Palmdesk-nightly.zip", nZip, size: 6_210_000), asset("Palmdesk-nightly.zip.manifest", nMan, size: 900, digest: nil),
+                                          asset("Palmdesk-nightly-20261112-abcdef0.dmg", "https://github.com/jeremiahAI/palmdesk/releases/download/nightly/Palmdesk-nightly-20261112-abcdef0.dmg")]
     let d: [String: Any] = ["tag_name": tag, "draft": draft, "prerelease": prerelease, "assets": assets ?? defaultAssets, "name": name,
                             "html_url": "https://evil.example/elsewhere"]
     return try! JSONSerialization.data(withJSONObject: d)
 }
 func listing(_ b: Data, endpoints: P.Endpoints = ne) -> Result<P.NightlyListing, P.Failure> { P.nightlyListing(b, endpoints: endpoints) }
 if case .success(let l) = listing(nightlyBody()) {
-    check(l.page.absoluteString == "https://github.com/Saffsanity/sill/releases/tag/nightly", "the page is Sill's own, never GitHub's word: \(l.page)")
+    check(l.page.absoluteString == "https://github.com/jeremiahAI/palmdesk/releases/tag/nightly", "the page is Palmdesk's own, never GitHub's word: \(l.page)")
     check(l.zip.size == 6_210_000 && l.zip.url.absoluteString == nZip && l.manifest.url.absoluteString == nMan, "the pair under the fixed names")
 } else { check(false, "a good nightly listing: \(listing(nightlyBody()))") }
 func listingFailure(_ r: Result<P.NightlyListing, P.Failure>) -> P.Failure? { if case .failure(let f) = r { return f }; return nil }
 check(listingFailure(listing(nightlyBody(prerelease: false))) == .releaseUnreadable("not the nightly pre-release"), "the nightly is a pre-release")
 check(listingFailure(listing(nightlyBody(draft: true))) == .releaseUnreadable("not the nightly pre-release"), "never a draft")
 check(listingFailure(listing(nightlyBody(tag: "v0.6.2"))) == .releaseUnreadable("not the nightly pre-release"), "only the tag nightly")
-check(listingFailure(listing(nightlyBody(assets: [asset("Sill-nightly.zip", nZip, size: 6_210_000)]))) == .notSigned, "no manifest yet: nothing offered")
-check(listingFailure(listing(nightlyBody(assets: [asset("Sill-nightly.zip", nZip.replacingOccurrences(of: "/nightly/", with: "/v0.6.2/"), size: 6_210_000),
-                                                   asset("Sill-nightly.zip.manifest", nMan, size: 900, digest: nil)]))) == .releaseUnreadable("Sill-nightly.zip’s URL"),
-      "the zip at the URL Sill builds")
+check(listingFailure(listing(nightlyBody(assets: [asset("Palmdesk-nightly.zip", nZip, size: 6_210_000)]))) == .notSigned, "no manifest yet: nothing offered")
+check(listingFailure(listing(nightlyBody(assets: [asset("Palmdesk-nightly.zip", nZip.replacingOccurrences(of: "/nightly/", with: "/v0.6.2/"), size: 6_210_000),
+                                                   asset("Palmdesk-nightly.zip.manifest", nMan, size: 900, digest: nil)]))) == .releaseUnreadable("Palmdesk-nightly.zip’s URL"),
+      "the zip at the URL Palmdesk builds")
 check(listingFailure(listing(nightlyBody(), endpoints: gh)) == .releaseUnreadable("no nightly channel"), "the release endpoints read no nightly")
 check(failure(P.releaseToInstall(nightlyBody(), offeredTag: "nightly", running: v030, endpoints: ne)) == .releaseUnreadable("the nightly channel's answer"),
       "the release rule never reads the nightly channel")
@@ -1015,7 +1015,7 @@ if case .success(let l) = listing(nightlyBody()), case .success(let m) = M.verif
     if case .success(let m2) = M.verify(Data(nightlyManifest(size: 6_210_001).utf8), keys: [testPublic], channel: .nightly) {
         check(P.nightlyMatches(m2, listing: l, endpoints: ne) == .manifestMismatch("size"), "T37: a manifest of another night than the zip beside it")
     }
-    if case .success(let m3) = M.verify(Data(nightlyManifest(asset: "Sill.zip").utf8), keys: [testPublic], channel: .nightly) {
+    if case .success(let m3) = M.verify(Data(nightlyManifest(asset: "Palmdesk.zip").utf8), keys: [testPublic], channel: .nightly) {
         check(P.nightlyMatches(m3, listing: l, endpoints: ne) == .manifestMismatch("asset"), "a nightly naming another zip")
     }
 } else { check(false, "the nightly pair") }
@@ -1067,48 +1067,48 @@ check(AP.nightlySwitch(available: true, keyCompiled: true, canKeep: true, on: tr
       "on: what nightlies are")
 // NB1 (the third security pass) and option 4: the words say what a nightly trusts, that Sill says when one is out and
 // Update Now installs it, and never that one installs by itself.
-check(P.nightlyNote == "Nightly builds are built and signed by GitHub from Sill’s newest code; nobody looks at them first. They are less tested than releases and may break. Sill tells you when one is out, and Update Now installs it; a nightly never installs by itself, even with Automatically update Sill on. Turning this off doesn’t go back to the last release: Sill keeps the nightly you have until a release that is at least as new.",
+check(P.nightlyNote == "Nightly builds are built and signed by GitHub from Palmdesk’s newest code; nobody looks at them first. They are less tested than releases and may break. Palmdesk tells you when one is out, and Update Now installs it; a nightly never installs by itself, even with Automatically update Palmdesk on. Turning this off doesn’t go back to the last release: Palmdesk keeps the nightly you have until a release that is at least as new.",
       "the nightly note: what a nightly trusts, Update Now alone, no downgrade")
 check(AP.waitWords(0) == "once it finds it" && AP.waitWords(48 * 3600) == "two days after it first finds it" && AP.waitWords(24 * 3600) == "a day after it first finds it"
       && AP.waitWords(12 * 3600) == "12 hours after it first finds it" && AP.waitWords(3600) == "an hour after it first finds it"
       && AP.waitWords(1800) == "30 minutes after it first finds it" && AP.waitWords(60) == "1 minute after it first finds it", "the waits' words")
 check(AP.nightlySwitch(available: true, keyCompiled: true, canKeep: true, on: false, runningNightly: (v063, 1520)).note
-      == "You have a nightly build, 0.6.3 (1520). Sill updates to the next release that is at least as new.", "off on a nightly: no downgrade")
+      == "You have a nightly build, 0.6.3 (1520). Palmdesk updates to the next release that is at least as new.", "off on a nightly: no downgrade")
 check(AP.nightlySwitch(available: true, keyCompiled: true, canKeep: false, on: false, runningNightly: nil).note == AP.canKeepNote, "no keychain group")
 // The pane while a nightly is offered and Automatically update Sill is on: releases only; and the release the
 // automatic update would install meanwhile, when there is one it would.
-check(AP.nightlyOfferNote(nmem, release: nil, now: t0) == "Automatically update Sill installs releases only. This nightly installs only when you click Update Now.",
+check(AP.nightlyOfferNote(nmem, release: nil, now: t0) == "Automatically update Palmdesk installs releases only. This nightly installs only when you click Update Now.",
       "option 4: a nightly's offer note")
 check(AP.nightlyOfferNote(nmem, release: AP.Alongside(version: v040, tag: "v0.4", waitUntil: nil), now: t0)
-      == "Automatically update Sill installs releases only: it installs Sill 0.4 by itself two days after it first finds it, once no device has been connected for 5 minutes. This nightly installs only when you click Update Now.",
+      == "Automatically update Palmdesk installs releases only: it installs Palmdesk 0.4 by itself two days after it first finds it, once no device has been connected for 5 minutes. This nightly installs only when you click Update Now.",
       "option 4: a release alongside, not read yet")
 let alongsideLater = AP.nightlyOfferNote(nmem, release: AP.Alongside(version: v040, tag: "v0.4", waitUntil: later(30)), now: t0)
-check(alongsideLater.hasPrefix("Automatically update Sill installs releases only: it installs Sill 0.4 by itself tomorrow at ")
-      || alongsideLater.hasPrefix("Automatically update Sill installs releases only: it installs Sill 0.4 by itself on "), "option 4: a release alongside, cooling off: \(alongsideLater)")
+check(alongsideLater.hasPrefix("Automatically update Palmdesk installs releases only: it installs Palmdesk 0.4 by itself tomorrow at ")
+      || alongsideLater.hasPrefix("Automatically update Palmdesk installs releases only: it installs Palmdesk 0.4 by itself on "), "option 4: a release alongside, cooling off: \(alongsideLater)")
 check(AP.nightlyOfferNote(nmem, release: AP.Alongside(version: v040, tag: "v0.4", waitUntil: later(-1)), now: t0)
-      == "Automatically update Sill installs releases only: it installs Sill 0.4 by itself, once no device has been connected for 5 minutes. This nightly installs only when you click Update Now.",
+      == "Automatically update Palmdesk installs releases only: it installs Palmdesk 0.4 by itself, once no device has been connected for 5 minutes. This nightly installs only when you click Update Now.",
       "option 4: a release alongside, its wait over")
 check(AP.nightlyOfferNote(AP.stopped(nmem, "v0.4.0"), release: AP.Alongside(version: v040, tag: "v0.4", waitUntil: nil), now: t0)
-      == "Automatically update Sill installs releases only. This nightly installs only when you click Update Now.", "option 4: a stopped release isn't named")
+      == "Automatically update Palmdesk installs releases only. This nightly installs only when you click Update Now.", "option 4: a stopped release isn't named")
 check(AP.pane(nmem, offered: v062, offeredTag: "nightly", running: v030, waitUntil: nil, now: t0, offeredBuild: 1500).offerNote
-      == "Automatically update Sill installs releases only. This nightly installs only when you click Update Now.", "option 4: the pane's note under a nightly")
+      == "Automatically update Palmdesk installs releases only. This nightly installs only when you click Update Now.", "option 4: the pane's note under a nightly")
 check(AP.pane(nmem, offered: v062, offeredTag: "nightly", running: v030, waitUntil: nil, now: t0, offeredBuild: 1500,
-              release: (version: v040, tag: "v0.4", waitUntil: nil)).offerNote?.contains("it installs Sill 0.4 by itself") == true,
+              release: (version: v040, tag: "v0.4", waitUntil: nil)).offerNote?.contains("it installs Palmdesk 0.4 by itself") == true,
       "option 4: …with the release alongside")
 // The third security pass's W3: the watcher kept the new copy, not started, when the old one failed its last check.
 check(P.line(.keptUnstarted("it quit before it had run for long enough"), running: v040, offered: v040, keptAt: nil)
-      == "Sill 0.4 didn’t start the first time, and the copy it replaced failed its last check, so Sill 0.4 stayed. If it misbehaves, download Sill again from getsill.app.",
+      == "Palmdesk 0.4 didn’t start the first time, and the copy it replaced failed its last check, so Palmdesk 0.4 stayed. If it misbehaves, download Palmdesk again from https://github.com/jeremiahAI/palmdesk/releases.",
       "W3: the words for a new copy kept")
-check(P.logText(.keptUnstarted("x")).contains("the new copy left at Sill's path, not started") && P.Failure.keptUnstarted("x").cleanUp, "W3: its log line")
+check(P.logText(.keptUnstarted("x")).contains("the new copy left at Palmdesk's path, not started") && P.Failure.keptUnstarted("x").cleanUp, "W3: its log line")
 // The fourth security pass's W4: the watcher couldn't leave a whole Sill at its path, and says so.
 check(P.line(.noWholeSillLeft("it quit before it had run for long enough"), running: v040, offered: v040, keptAt: nil)
-      == "An update of Sill didn’t finish: the new version didn’t start the first time, and Sill’s watcher couldn’t leave a whole copy of Sill in its place. If this copy misbehaves, download Sill again from getsill.app.",
-      "W4: the words when no whole Sill was left")
-check(P.logText(.noWholeSillLeft("x")).contains("couldn't leave a whole Sill at Sill's path") && P.Failure.noWholeSillLeft("x").cleanUp, "W4: its log line")
+      == "An update of Palmdesk didn’t finish: the new version didn’t start the first time, and Palmdesk’s watcher couldn’t leave a whole copy of Palmdesk in its place. If this copy misbehaves, download Palmdesk again from https://github.com/jeremiahAI/palmdesk/releases.",
+      "W4: the words when no whole Palmdesk was left")
+check(P.logText(.noWholeSillLeft("x")).contains("couldn't leave a whole Palmdesk at Palmdesk's path") && P.Failure.noWholeSillLeft("x").cleanUp, "W4: its log line")
 check(P.line(.manifest(.badSignature), running: v062, offered: v062, keptAt: nil, offeredBuild: 1500)
-      == "Couldn’t update: the nightly’s signature with Sill’s nightly key isn’t valid. Sill 0.6.2 is unchanged.", "a nightly's failure names the nightly key")
-check(P.menuItem(.idle, offered: v062, running: v030, available: true, refusal: nil, offeredBuild: 1500).title == "Sill nightly 0.6.2 (1500) Is Available…", "the menu names the build")
-check(P.pane(S(), offered: v062, running: v030, available: true, refusal: nil, offeredBuild: 1500, ownLine: true).line == "Sill nightly 0.6.2 (1500) is available.",
+      == "Couldn’t update: the nightly’s signature with Palmdesk’s nightly key isn’t valid. Palmdesk 0.6.2 is unchanged.", "a nightly's failure names the nightly key")
+check(P.menuItem(.idle, offered: v062, running: v030, available: true, refusal: nil, offeredBuild: 1500).title == "Palmdesk nightly 0.6.2 (1500) Is Available…", "the menu names the build")
+check(P.pane(S(), offered: v062, running: v030, available: true, refusal: nil, offeredBuild: 1500, ownLine: true).line == "Palmdesk nightly 0.6.2 (1500) is available.",
       "the pane says a nightly is available itself")
 
 // What Sill remembers survives as JSON, and an empty item is the switch off.
@@ -1178,22 +1178,22 @@ func zip(_ entries: [Z], comment: String = "", zip64Locator: Bool = false, prefi
 var seed: UInt32 = 0x5111
 let exe = (0..<5000).map { _ -> UInt8 in seed = seed &* 1_664_525 &+ 1_013_904_223; return UInt8(truncatingIfNeeded: seed >> 24) } + Array("the executable".utf8)
 let plist = Array("<?xml version=\"1.0\"?><plist><dict/></plist>".utf8)
-func app(_ extra: [Z] = [], top: String = "Sill.app") -> [Z] {
+func app(_ extra: [Z] = [], top: String = "Palmdesk.app") -> [Z] {
     [Z(name: "\(top)/", mode: 0o040755), Z(name: "\(top)/Contents/", mode: 0o040755),
      Z(name: "\(top)/Contents/Info.plist", data: plist, method: 0),
      Z(name: "\(top)/Contents/MacOS/", mode: 0o040755),
-     Z(name: "\(top)/Contents/MacOS/Sill", data: exe, mode: 0o100755, descriptor: true)] + extra
+     Z(name: "\(top)/Contents/MacOS/Palmdesk", data: exe, mode: 0o100755, descriptor: true)] + extra
 }
-func read(_ d: Data, limits: A.Limits = A.Limits()) -> Result<A.Listing, A.Problem> { A.read(d, top: "Sill.app", limits: limits) }
+func read(_ d: Data, limits: A.Limits = A.Limits()) -> Result<A.Listing, A.Problem> { A.read(d, top: "Palmdesk.app", limits: limits) }
 func archiveProblem(_ d: Data, limits: A.Limits = A.Limits()) -> A.Problem? { if case .failure(let p) = read(d, limits: limits) { return p }; return nil }
-switch read(zip(app([Z(name: "Sill.app/Contents/Frameworks/", mode: 0o040755),
-                     Z(name: "Sill.app/Contents/Frameworks/Current", data: Array("../MacOS".utf8), mode: 0o120755, method: 0),
-                     Z(name: "Sill.app/Contents/._Info.plist", data: [1, 2, 3]),
-                     Z(name: "__MACOSX/Sill.app/._Contents", data: [4, 5])]), comment: "a comment")) {
+switch read(zip(app([Z(name: "Palmdesk.app/Contents/Frameworks/", mode: 0o040755),
+                     Z(name: "Palmdesk.app/Contents/Frameworks/Current", data: Array("../MacOS".utf8), mode: 0o120755, method: 0),
+                     Z(name: "Palmdesk.app/Contents/._Info.plist", data: [1, 2, 3]),
+                     Z(name: "__MACOSX/Palmdesk.app/._Contents", data: [4, 5])]), comment: "a comment")) {
 case .success(let l):
     check(l.entries.count == 7 && l.skipped == 2, "a good app: \(l.entries.map(\.path)), skipped \(l.skipped)")
-    check(l.entries.map(\.path) == ["Sill.app", "Sill.app/Contents", "Sill.app/Contents/Info.plist", "Sill.app/Contents/MacOS",
-                                    "Sill.app/Contents/MacOS/Sill", "Sill.app/Contents/Frameworks", "Sill.app/Contents/Frameworks/Current"], "the order")
+    check(l.entries.map(\.path) == ["Palmdesk.app", "Palmdesk.app/Contents", "Palmdesk.app/Contents/Info.plist", "Palmdesk.app/Contents/MacOS",
+                                    "Palmdesk.app/Contents/MacOS/Palmdesk", "Palmdesk.app/Contents/Frameworks", "Palmdesk.app/Contents/Frameworks/Current"], "the order")
     check(l.entries[4].kind == .file(executable: true) && l.entries[2].kind == .file(executable: false), "executable bits")
     check(l.entries[6].kind == .link(target: "../MacOS"), "the link")
     check(l.totalBytes == Int64(exe.count + plist.count + 8), "total \(l.totalBytes)")
@@ -1211,7 +1211,7 @@ case .success(let l):
                     check(c == e.crc32, "the CRC of \(e.path)")
                 } else { check(false, "inflate \(e.path)") }
             }
-            check(made == (e.path.hasSuffix("Sill") ? exe : plist), "the bytes of \(e.path)")
+            check(made == (e.path.hasSuffix("Palmdesk") ? exe : plist), "the bytes of \(e.path)")
         }
     }
 case .failure(let p): check(false, "a good app: \(p)")
@@ -1221,101 +1221,101 @@ let archiveCases: [(Data, A.Problem)] = [
     (Data("not a zip at all, just words".utf8), .notAZip),
     (Data(), .notAZip),
     (zip(app(), zip64Locator: true), .zip64),
-    (zip(app([Z(name: "Sill.app/../evil", data: [1])])), .badName("Sill.app/../evil")),
-    (zip(app([Z(name: "Sill.app/./x", data: [1])])), .badName("Sill.app/./x")),
-    (zip(app([Z(name: "Sill.app//x", data: [1])])), .badName("Sill.app//x")),
+    (zip(app([Z(name: "Palmdesk.app/../evil", data: [1])])), .badName("Palmdesk.app/../evil")),
+    (zip(app([Z(name: "Palmdesk.app/./x", data: [1])])), .badName("Palmdesk.app/./x")),
+    (zip(app([Z(name: "Palmdesk.app//x", data: [1])])), .badName("Palmdesk.app//x")),
     (zip(app([Z(name: "/etc/evil", data: [1])])), .badName("/etc/evil")),
-    (zip(app([Z(name: "Sill.app/a\\b", data: [1])])), .badName("a name with a byte outside printable ASCII")),
-    (zip(app([Z(name: "Sill.app/caf\u{e9}", data: [1])])), .badName("a name with a byte outside printable ASCII")),
+    (zip(app([Z(name: "Palmdesk.app/a\\b", data: [1])])), .badName("a name with a byte outside printable ASCII")),
+    (zip(app([Z(name: "Palmdesk.app/caf\u{e9}", data: [1])])), .badName("a name with a byte outside printable ASCII")),
     (zip(app([Z(name: "Other.app/x", data: [1])])), .notUnderTop("Other.app/x")),
     (zip(app([Z(name: "evil", data: [1])])), .notUnderTop("evil")),
-    (zip(app([Z(name: "Sill.app/Contents/info.plist", data: [1])])), .duplicate("Sill.app/Contents/info.plist")),
-    (zip(app([Z(name: "Sill.app/Contents/MacOS/Sill", data: [1])])), .duplicate("Sill.app/Contents/MacOS/Sill")),
-    (zip(app([Z(name: "Sill.app/x", data: [1], madeBy: 0x0014)])), .notUnix("Sill.app/x")),
-    (zip(app([Z(name: "Sill.app/x", data: [1], mode: 0o104755)])), .badMode("Sill.app/x", 0o104755)),
-    (zip(app([Z(name: "Sill.app/x", data: [1], mode: 0o102755)])), .badMode("Sill.app/x", 0o102755)),
-    (zip(app([Z(name: "Sill.app/x", data: [1], mode: 0o010644)])), .badMode("Sill.app/x", 0o010644)),
-    (zip(app([Z(name: "Sill.app/x", data: [1], mode: 0o040755)])), .badMode("Sill.app/x", 0o040755)),
-    (zip(app([Z(name: "Sill.app/x", data: [1], flags: 1)])), .encrypted("Sill.app/x")),
-    (zip(app([Z(name: "Sill.app/x", data: [1], method: 12)])), .method("Sill.app/x", 12)),
-    (zip(app([Z(name: "Sill.app/x", data: [1, 2, 3], localName: "Sill.app/y")])), .localMismatch("Sill.app/x")),
-    (zip(app([Z(name: "Sill.app/x", data: [1, 2, 3], localMethod: 0)])), .localMismatch("Sill.app/x")),
-    (zip(app([Z(name: "Sill.app/x", data: [1, 2, 3], method: 0, localSize: 2)])), .localMismatch("Sill.app/x")),
-    (zip(app([Z(name: "Sill.app/x", data: [1, 2, 3], method: 0, size: 2)])), .badSizes("Sill.app/x")),
-    (zip(app([Z(name: "Sill.app/link", data: Array("../../evil".utf8), mode: 0o120755, method: 0)])), .badLink("Sill.app/link")),
-    (zip(app([Z(name: "Sill.app/link", data: Array("/etc".utf8), mode: 0o120755, method: 0)])), .badLink("Sill.app/link")),
-    (zip(app([Z(name: "Sill.app/link", data: Array("Contents/missing".utf8), mode: 0o120755, method: 0)])), .badLink("Sill.app/link")),
-    (zip(app([Z(name: "Sill.app/link", data: Array("..".utf8), mode: 0o120755, method: 0)])), .badLink("Sill.app/link")),
-    (zip(app([Z(name: "Sill.app/link", data: Array("Contents".utf8), mode: 0o120755)])), .badLink("Sill.app/link")),
-    (zip(app([Z(name: "Sill.app/link", data: Array("Contents".utf8), mode: 0o120755, method: 0),
-              Z(name: "Sill.app/link/escape", data: [1])])), .throughLink("Sill.app/link/escape")),
-    (zip(app([Z(name: "Sill.app/a", data: Array("Contents".utf8), mode: 0o120755, method: 0),
-              Z(name: "Sill.app/b", data: Array("a".utf8), mode: 0o120755, method: 0)])), .throughLink("Sill.app/b")),
-    (zip(app([Z(name: "Sill.app/Contents/Info.plist/x", data: [1])])), .underFile("Sill.app/Contents/Info.plist/x")),
+    (zip(app([Z(name: "Palmdesk.app/Contents/info.plist", data: [1])])), .duplicate("Palmdesk.app/Contents/info.plist")),
+    (zip(app([Z(name: "Palmdesk.app/Contents/MacOS/Palmdesk", data: [1])])), .duplicate("Palmdesk.app/Contents/MacOS/Palmdesk")),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1], madeBy: 0x0014)])), .notUnix("Palmdesk.app/x")),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1], mode: 0o104755)])), .badMode("Palmdesk.app/x", 0o104755)),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1], mode: 0o102755)])), .badMode("Palmdesk.app/x", 0o102755)),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1], mode: 0o010644)])), .badMode("Palmdesk.app/x", 0o010644)),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1], mode: 0o040755)])), .badMode("Palmdesk.app/x", 0o040755)),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1], flags: 1)])), .encrypted("Palmdesk.app/x")),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1], method: 12)])), .method("Palmdesk.app/x", 12)),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1, 2, 3], localName: "Palmdesk.app/y")])), .localMismatch("Palmdesk.app/x")),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1, 2, 3], localMethod: 0)])), .localMismatch("Palmdesk.app/x")),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1, 2, 3], method: 0, localSize: 2)])), .localMismatch("Palmdesk.app/x")),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1, 2, 3], method: 0, size: 2)])), .badSizes("Palmdesk.app/x")),
+    (zip(app([Z(name: "Palmdesk.app/link", data: Array("../../evil".utf8), mode: 0o120755, method: 0)])), .badLink("Palmdesk.app/link")),
+    (zip(app([Z(name: "Palmdesk.app/link", data: Array("/etc".utf8), mode: 0o120755, method: 0)])), .badLink("Palmdesk.app/link")),
+    (zip(app([Z(name: "Palmdesk.app/link", data: Array("Contents/missing".utf8), mode: 0o120755, method: 0)])), .badLink("Palmdesk.app/link")),
+    (zip(app([Z(name: "Palmdesk.app/link", data: Array("..".utf8), mode: 0o120755, method: 0)])), .badLink("Palmdesk.app/link")),
+    (zip(app([Z(name: "Palmdesk.app/link", data: Array("Contents".utf8), mode: 0o120755)])), .badLink("Palmdesk.app/link")),
+    (zip(app([Z(name: "Palmdesk.app/link", data: Array("Contents".utf8), mode: 0o120755, method: 0),
+              Z(name: "Palmdesk.app/link/escape", data: [1])])), .throughLink("Palmdesk.app/link/escape")),
+    (zip(app([Z(name: "Palmdesk.app/a", data: Array("Contents".utf8), mode: 0o120755, method: 0),
+              Z(name: "Palmdesk.app/b", data: Array("a".utf8), mode: 0o120755, method: 0)])), .throughLink("Palmdesk.app/b")),
+    (zip(app([Z(name: "Palmdesk.app/Contents/Info.plist/x", data: [1])])), .underFile("Palmdesk.app/Contents/Info.plist/x")),
     // The security review's F6 cases (its first pass, written ready to paste). A link through another link, then
     // "..": the file system applies ".." to where the first link leads, not to its name, so every name below is in
-    // the archive and yet L leaves Sill.app. Lexically "A/../../X" from Contents is Sill.app/X; really A is
-    // Sill.app/Z, so it is the staging folder's X.
-    (zip(app([Z(name: "Sill.app/Z/", mode: 0o040755), Z(name: "Sill.app/X", data: [1]),
-              Z(name: "Sill.app/Contents/A", data: Array("../Z".utf8), mode: 0o120755, method: 0),
-              Z(name: "Sill.app/Contents/L", data: Array("A/../../X".utf8), mode: 0o120755, method: 0)])), .throughLink("Sill.app/Contents/L")),
+    // the archive and yet L leaves Palmdesk.app. Lexically "A/../../X" from Contents is Palmdesk.app/X; really A is
+    // Palmdesk.app/Z, so it is the staging folder's X.
+    (zip(app([Z(name: "Palmdesk.app/Z/", mode: 0o040755), Z(name: "Palmdesk.app/X", data: [1]),
+              Z(name: "Palmdesk.app/Contents/A", data: Array("../Z".utf8), mode: 0o120755, method: 0),
+              Z(name: "Palmdesk.app/Contents/L", data: Array("A/../../X".utf8), mode: 0o120755, method: 0)])), .throughLink("Palmdesk.app/Contents/L")),
     // Through a link with nothing after it but a name inside the link's own target: refused before and after the fix.
-    (zip(app([Z(name: "Sill.app/Z/", mode: 0o040755), Z(name: "Sill.app/Z/y", data: [1]),
-              Z(name: "Sill.app/Contents/A", data: Array("../Z".utf8), mode: 0o120755, method: 0),
-              Z(name: "Sill.app/Contents/L", data: Array("A/y".utf8), mode: 0o120755, method: 0)])), .throughLink("Sill.app/Contents/L")),
-    (zip([Z(name: "Sill.app", data: [1])]), .topNotFolder),
-    (zip([Z(name: "Sill.app", data: Array("/Applications".utf8), mode: 0o120755, method: 0)]), .topNotFolder),
-    (zip([Z(name: "Sill.app/", mode: 0o040755)]), .noTop),
-    (zip(app([Z(name: "Sill.app/x", data: [1, 2, 3]), Z(name: "Sill.app/x", data: [1, 2, 3], reuse: 5)])), .overlap("Sill.app/x")),
-    (zip(app([Z(name: "Sill.app/y", data: [1, 2, 3], reuse: 2)])), .localMismatch("Sill.app/y")),
+    (zip(app([Z(name: "Palmdesk.app/Z/", mode: 0o040755), Z(name: "Palmdesk.app/Z/y", data: [1]),
+              Z(name: "Palmdesk.app/Contents/A", data: Array("../Z".utf8), mode: 0o120755, method: 0),
+              Z(name: "Palmdesk.app/Contents/L", data: Array("A/y".utf8), mode: 0o120755, method: 0)])), .throughLink("Palmdesk.app/Contents/L")),
+    (zip([Z(name: "Palmdesk.app", data: [1])]), .topNotFolder),
+    (zip([Z(name: "Palmdesk.app", data: Array("/Applications".utf8), mode: 0o120755, method: 0)]), .topNotFolder),
+    (zip([Z(name: "Palmdesk.app/", mode: 0o040755)]), .noTop),
+    (zip(app([Z(name: "Palmdesk.app/x", data: [1, 2, 3]), Z(name: "Palmdesk.app/x", data: [1, 2, 3], reuse: 5)])), .overlap("Palmdesk.app/x")),
+    (zip(app([Z(name: "Palmdesk.app/y", data: [1, 2, 3], reuse: 2)])), .localMismatch("Palmdesk.app/y")),
 ]
 for (d, expected) in archiveCases { check(archiveProblem(d) == expected, "archive: \(String(describing: archiveProblem(d))) instead of \(expected)") }
 // Review 3, F6: a link whose target steps into another link. Lexically "D1/…/D12/B" and fourteen ".." land
-// in Sill.app (etc/hosts is there); the file system follows B (a link 13 levels up, to Sill.app/Z) and the
+// in Palmdesk.app (etc/hosts is there); the file system follows B (a link 13 levels up, to Palmdesk.app/Z) and the
 // ".." then climb out of the app to /etc/hosts. Refused at the step into B.
 let deep = (1...12).map { "D\($0)" }
-var throughLinks: [Z] = [Z(name: "Sill.app/Z/", mode: 0o040755), Z(name: "Sill.app/etc/", mode: 0o040755),
-                         Z(name: "Sill.app/etc/hosts", data: [1])]
-for i in 1...12 { throughLinks.append(Z(name: "Sill.app/Contents/" + deep[0..<i].joined(separator: "/") + "/", mode: 0o040755)) }
-throughLinks.append(Z(name: "Sill.app/Contents/" + deep.joined(separator: "/") + "/B",
+var throughLinks: [Z] = [Z(name: "Palmdesk.app/Z/", mode: 0o040755), Z(name: "Palmdesk.app/etc/", mode: 0o040755),
+                         Z(name: "Palmdesk.app/etc/hosts", data: [1])]
+for i in 1...12 { throughLinks.append(Z(name: "Palmdesk.app/Contents/" + deep[0..<i].joined(separator: "/") + "/", mode: 0o040755)) }
+throughLinks.append(Z(name: "Palmdesk.app/Contents/" + deep.joined(separator: "/") + "/B",
                       data: Array((String(repeating: "../", count: 13) + "Z").utf8), mode: 0o120755, method: 0))
-throughLinks.append(Z(name: "Sill.app/Contents/L",
+throughLinks.append(Z(name: "Palmdesk.app/Contents/L",
                       data: Array((deep.joined(separator: "/") + "/B/" + String(repeating: "../", count: 14) + "etc/hosts").utf8),
                       mode: 0o120755, method: 0))
-check(archiveProblem(zip(app(throughLinks))) == .throughLink("Sill.app/Contents/L"),
+check(archiveProblem(zip(app(throughLinks))) == .throughLink("Palmdesk.app/Contents/L"),
       "a link through a link out of the app: \(String(describing: archiveProblem(zip(app(throughLinks)))))")
 check(archiveProblem(zip(app(Array(throughLinks.dropLast())))) == nil, "the same archive without L: the link B alone is fine")
 // Links at the code signature's own paths (Security opens them first): never.
-for (name, target) in [("Sill.app/Contents/_CodeSignature", "MacOS"), ("Sill.app/Contents/CodeResources", "Info.plist"),
-                       ("Sill.app/Contents/_CodeSignature/CodeResources", "../Info.plist")] {
-    let extra = name.hasSuffix("/CodeResources") && name.contains("_CodeSignature/") ? [Z(name: "Sill.app/Contents/_CodeSignature/", mode: 0o040755)] : []
+for (name, target) in [("Palmdesk.app/Contents/_CodeSignature", "MacOS"), ("Palmdesk.app/Contents/CodeResources", "Info.plist"),
+                       ("Palmdesk.app/Contents/_CodeSignature/CodeResources", "../Info.plist")] {
+    let extra = name.hasSuffix("/CodeResources") && name.contains("_CodeSignature/") ? [Z(name: "Palmdesk.app/Contents/_CodeSignature/", mode: 0o040755)] : []
     let d = zip(app(extra + [Z(name: name, data: Array(target.utf8), mode: 0o120755, method: 0)]))
     check(archiveProblem(d) == .badLink(name), "a link at \(name): \(String(describing: archiveProblem(d)))")
 }
-check(archiveProblem(zip(app([Z(name: "Sill.app/big", data: [UInt8](repeating: 0, count: 2_000_000))])), limits: A.Limits(totalBytes: 1_000_000)) == .tooLarge, "over the total")
+check(archiveProblem(zip(app([Z(name: "Palmdesk.app/big", data: [UInt8](repeating: 0, count: 2_000_000))])), limits: A.Limits(totalBytes: 1_000_000)) == .tooLarge, "over the total")
 check(archiveProblem(zip(app()), limits: A.Limits(entries: 3)) == .tooManyEntries(5), "too many entries")
 // A bomb that lies: it says 100 bytes and inflates to two megabytes.
-let bomb = zip(app([Z(name: "Sill.app/bomb", data: [UInt8](repeating: 0, count: 2_000_000), size: 100)]))
-check(archiveProblem(bomb) == .badSizes("Sill.app/bomb") || archiveProblem(bomb) == nil, "a lying bomb: \(String(describing: archiveProblem(bomb)))")
-if case .success(let l) = read(bomb), let e = l.entries.first(where: { $0.path == "Sill.app/bomb" }) {
+let bomb = zip(app([Z(name: "Palmdesk.app/bomb", data: [UInt8](repeating: 0, count: 2_000_000), size: 100)]))
+check(archiveProblem(bomb) == .badSizes("Palmdesk.app/bomb") || archiveProblem(bomb) == nil, "a lying bomb: \(String(describing: archiveProblem(bomb)))")
+if case .success(let l) = read(bomb), let e = l.entries.first(where: { $0.path == "Palmdesk.app/bomb" }) {
     var made = 0
     let r = bomb.withUnsafeBytes { all in
         A.inflate(UnsafeRawBufferPointer(rebasing: all[e.dataOffset..<(e.dataOffset + e.compressedSize)]), size: e.size, name: e.path,
                   write: { made += $0.count; return true })
     }
-    check(r == .failure(.inflate("Sill.app/bomb")) && made <= 100 + 65536, "inflating the lying bomb stops at its size: \(r), \(made)")
+    check(r == .failure(.inflate("Palmdesk.app/bomb")) && made <= 100 + 65536, "inflating the lying bomb stops at its size: \(r), \(made)")
 }
 // An honest bomb over the ratio (a limit of 10 to 1 here; the real one is deflate's own, 1,100).
-let zeros = zip(app([Z(name: "Sill.app/zeros", data: [UInt8](repeating: 0, count: 100_000))]))
-check(archiveProblem(zeros, limits: A.Limits(ratio: 10)) == .badSizes("Sill.app/zeros"), "the ratio: \(String(describing: archiveProblem(zeros, limits: A.Limits(ratio: 10))))")
+let zeros = zip(app([Z(name: "Palmdesk.app/zeros", data: [UInt8](repeating: 0, count: 100_000))]))
+check(archiveProblem(zeros, limits: A.Limits(ratio: 10)) == .badSizes("Palmdesk.app/zeros"), "the ratio: \(String(describing: archiveProblem(zeros, limits: A.Limits(ratio: 10))))")
 // A truncated deflate stream ends short of its size.
 let short = deflate([UInt8](repeating: 7, count: 100_000)).dropLast(20)
 let truncated: Result<UInt32, A.Problem> = Array(short).withUnsafeBytes { A.inflate($0, size: 100_000, name: "t", write: { _ in true }) }
 check(truncated == .failure(.inflate("t")), "a truncated stream: \(truncated)")
 let writeRefused: Result<UInt32, A.Problem> = deflate([1, 2, 3]).withUnsafeBytes { A.inflate($0, size: 3, name: "w", write: { _ in false }) }
 check(writeRefused == .failure(.writeFailed("w")), "a refused write")
-check(A.resolve("../MacOS", from: ["Sill.app", "Contents", "Frameworks"]) == ["Sill.app", "Contents", "MacOS"], "resolve")
-check(A.resolve("../../../..", from: ["Sill.app", "Contents"]) == nil, "resolve above the root")
+check(A.resolve("../MacOS", from: ["Palmdesk.app", "Contents", "Frameworks"]) == ["Palmdesk.app", "Contents", "MacOS"], "resolve")
+check(A.resolve("../../../..", from: ["Palmdesk.app", "Contents"]) == nil, "resolve above the root")
 check(A.components(of: "a/b/", isDirectory: true) == ["a", "b"] && A.components(of: "a/b/", isDirectory: false) == nil, "components")
 
 // MARK: The app's sources, as text (T21)
@@ -1348,7 +1348,7 @@ for file in ["UpdateInstallPolicy.swift", "UpdateManifest.swift", "UpdateArchive
     let s = text(file).components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
     check(!s.isEmpty, "\(file) is there")
     for forbidden in ["UserDefaults", "NSUserDefaults", "CFPreferences", "NSUbiquitousKeyValueStore", ".environment", ".arguments",
-                      "CommandLine", "getenv", "-Sill", "SILL_"] {
+                      "CommandLine", "getenv", "-Palmdesk", "SILL_"] {
         check(!s.contains(forbidden), "\(file) reads \(forbidden)")
     }
 }
@@ -1359,7 +1359,7 @@ check(text("UpdateManifest.swift").contains("static let releaseKeys: [String] = 
 let store = text("AutoUpdateStore.swift")
 check(store.contains("kSecUseDataProtectionKeychain as String: true") && store.contains("kSecAttrAccessGroup as String: group")
       && store.contains("kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly") && store.contains("kSecAttrSynchronizable as String] = false"),
-      "the switch's item: Sill's group, the data-protection keychain, this device only, never synced")
+      "the switch's item: Palmdesk's group, the data-protection keychain, this device only, never synced")
 check(!store.contains("kSecAttrSynchronizable as String] = true") && !store.contains("kSecAttrAccessibleAlways"), "never synced, never readable while locked before the first unlock")
 let setters = files.filter { $0 != "AppUpdater.swift" && text($0).contains(".setAutomaticUpdate(") }
 check(setters == ["SettingsPanes.swift"], "only Settings › General turns the switch on: \(setters)")
@@ -1414,7 +1414,7 @@ check(updater.contains("            if restored.count > 2, restored[2] == \"kept
 check(updater.contains("            if restored.count > 2, restored[2] == \"lost\", let p = pending, p.count >= 3, restored.first == p[0] {")
       && updater.contains("state = Policy.State(phase: .failed(.noWholeSillLeft(why)), mode: automatic ? .automatic : .manual)")
       && after("if restored.count > 2, restored[2] == \"lost\"", "if let p = pending, p.count >= 3, restored.first == p[0], let (failed, failedBuild) = Auto.parseKey(p[1])", in: updater),
-      "W4: a note that says no whole Sill was left is said, before the put-back's words")
+      "W4: a note that says no whole Palmdesk was left is said, before the put-back's words")
 check(updater.contains("store.update({ Auto.bounded(change($0), running: running, runningBuild: runningBuild, runningIsNightly: runningIsNightly) }"),
       "A3: every write kept small")
 check(!updater.contains("Auto.switched($0, on: true)") && updater.contains("remember(replacingUnreadable: on) { Auto.switched($0, on: on) }")
@@ -1449,7 +1449,7 @@ let watcher = installerText.components(separatedBy: "static let watcherScript").
 check(after("/bin/mv \"$old\" \"$app\"", "if ! whole \"$app\" \"$cdhash\"; then", in: watcher)
       && after("' \"$token\" \"$why\" 1<>\"$note\" && /bin/mv -f -h \"$note\" \"$restored\"\nif ! whole \"$app\" \"$cdhash\"; then", "\"$launcher\" \"$app\"", in: watcher)
       && watcher.contains("whole \"$old\" \"$cdhash\" || exit 3"),
-      "W1: the copy at Sill's path checked after the move and the note, before it starts, each check with the cdhash it must have")
+      "W1: the copy at Palmdesk's path checked after the move and the note, before it starts, each check with the cdhash it must have")
 check(!watcher.contains("> \"$restored\"") && watcher.contains("1<>\"$note\""), "W1: the restored note never written through a link or onto a FIFO")
 check(watcher.contains("many=$(/usr/bin/find \"$1\" -type f -links +1 -print 2>/dev/null) || return 1") && watcher.contains("[ -z \"$many\" ] || return 1"),
       "W3: a copy with a file of two names is never whole")
@@ -1479,7 +1479,7 @@ for path in ["StreamProtocol/HostSettings.swift", "StreamProtocol/StreamMessage.
 check(!text("DebugHooks.swift").contains("setAutomaticUpdate(") && !text("DebugHooks.swift").contains("AutoUpdateStore")
       && !text("DebugHooks.swift").contains("setNightly("), "the previews draw the switches, never set them")
 
-// The other Sill a launch waits for (AppUpdater.waitForOtherSill): gone by the kernel's word, ProcessLife. The
+// The other Palmdesk a launch waits for (AppUpdater.waitForOtherSill): gone by the kernel's word, ProcessLife. The
 // rehearsal's first update (2026-11-15) waited 30 s for a Sill that had exited after 0.2 s: NSRunningApplication's
 // isTerminated never changed in the new copy.
 do {
@@ -1528,12 +1528,12 @@ do {
     }
     check(installerText.contains("            guard same || text.hasPrefix(prefix) else { continue }\n")
           && installerText.contains("            if ProcessLife.parent(of: pid) == own { continue }\n            found.append((pid, uid(of: pid) ?? uid_t.max))"),
-          "the look for other copies of Sill leaves out a helper Sill itself is starting")
+          "the look for other copies of Palmdesk leaves out a helper Palmdesk itself is starting")
     // The wait asks it: a mutant that asks AppKit alone is the fault as it was.
     let wait = text("AppUpdater.swift")
     check(wait.contains("let lives = others.map { (app: $0, life: ProcessLife.of($0.processIdentifier)) }")
           && wait.contains("if lives.allSatisfy({ $0.app.isTerminated || ($0.life?.gone ?? true) }) {")
-          && !wait.contains("others.allSatisfy({ $0.isTerminated })"), "the launch wait asks the kernel as well as AppKit whether the other Sill has gone")
+          && !wait.contains("others.allSatisfy({ $0.isTerminated })"), "the launch wait asks the kernel as well as AppKit whether the other Palmdesk has gone")
 }
 
 // One update at a time (the nightly rehearsal, 2026-11-15: a release, a nightly 29 s later, and the first update's
@@ -1542,12 +1542,12 @@ do {
 do {
     var just = fine
     just.finishingUpdate = true
-    check(P.refusal(fine) == nil && !fine.finishingUpdate, "a Sill that no update installed just now: Update Now may run")
-    check(P.refusal(just) == .finishingUpdate, "a Sill an update installed less than 30 s ago: no other update begins")
-    check(P.words(.finishingUpdate) == "Sill was just updated. Update Now is ready again in half a minute.", "…and it says so")
+    check(P.refusal(fine) == nil && !fine.finishingUpdate, "a Palmdesk that no update installed just now: Update Now may run")
+    check(P.refusal(just) == .finishingUpdate, "a Palmdesk an update installed less than 30 s ago: no other update begins")
+    check(P.words(.finishingUpdate) == "Palmdesk was just updated. Update Now is ready again in half a minute.", "…and it says so")
     var other = just
     other.otherInstances = 1
-    check(P.refusal(other) == .otherInstance, "another running Sill is said first")
+    check(P.refusal(other) == .otherInstance, "another running Palmdesk is said first")
     var low = just
     low.freeBytes = 1
     check(P.refusal(low) == .finishingUpdate, "…and the space after it")
@@ -1557,16 +1557,16 @@ do {
     check(updater.contains("        UpdateInstaller.writeNote(Self.startedNote(token), lines: [token])\n        // The watcher has its word: another update may begin (the pane's note goes at the next look).\n        proving = false\n        refresh()"),
           "…until it has given the watcher its word, and then looks again")
     check(updater.contains("finishingUpdate: proving)") && updater.contains("s.finishingUpdate = i.finishingUpdate"),
-          "the look at where Sill runs carries it")
+          "the look at where Palmdesk runs carries it")
     check(watcher.contains("later() {\n    /usr/bin/codesign --verify --deep --strict \"-R=$req\" \"$app\" >/dev/null 2>&1 || return 1\n    have=$(/usr/bin/codesign -d -vvv --arch \"$arch\" \"$app\" 2>&1 | /usr/bin/sed -n 's/^CDHash=//p' | /usr/bin/head -n 1)\n    [ -n \"$have\" ] && [ \"$have\" != \"$newcdhash\" ] && [ \"$have\" != \"$cdhash\" ]\n}"),
-          "the watcher knows a later update's copy: a genuine Sill at Sill's path that is neither the one it watched nor the one it would put back")
+          "the watcher knows a later update's copy: a genuine Palmdesk at Palmdesk's path that is neither the one it watched nor the one it would put back")
     check(watcher.contains("later && exit 4\nwhole \"$old\" \"$cdhash\" || exit 3\n"), "…and leaves it alone, before it moves anything")
 }
 
 // After an update the person started in Settings › General, the new Sill opens that window again (Noah, the
 // rehearsal of 2026-11-15); never after one Sill installed by itself.
 check(UpdateInstallPolicy.reopensSettings(automatic: false), "an update started by hand: Settings opens on General again")
-check(!UpdateInstallPolicy.reopensSettings(automatic: true), "an update Sill installed by itself: no window opens")
+check(!UpdateInstallPolicy.reopensSettings(automatic: true), "an update Palmdesk installed by itself: no window opens")
 do {
     let updater = text("AppUpdater.swift"), model = text("AppModel.swift")
     check(updater.components(separatedBy: "if Policy.reopensSettings(automatic: automatic) { showUpdated?() }").count - 1 == 3
@@ -1577,17 +1577,17 @@ do {
     check(model.contains("updater.showUpdated = { [weak self] in self?.showSettings?(.general) }"), "the window that opens is Settings on General")
 }
 // …and says so in green: "Sill 0.6.3 was installed successfully." (Noah, the same night).
-check(UpdateInstallPolicy.installedLine(UpdateInstallPolicy.name(version: SillVersion("0.6.3")!, build: nil), automatic: false) == "Sill 0.6.3 was installed successfully.",
-      "after an update started by hand: Sill 0.6.3 was installed successfully.")
-check(UpdateInstallPolicy.installedLine(UpdateInstallPolicy.name(version: SillVersion("0.6.2")!, build: 1600), automatic: false) == "Sill nightly 0.6.2 (1600) was installed successfully.",
+check(UpdateInstallPolicy.installedLine(UpdateInstallPolicy.name(version: SillVersion("0.6.3")!, build: nil), automatic: false) == "Palmdesk 0.6.3 was installed successfully.",
+      "after an update started by hand: Palmdesk 0.6.3 was installed successfully.")
+check(UpdateInstallPolicy.installedLine(UpdateInstallPolicy.name(version: SillVersion("0.6.2")!, build: 1600), automatic: false) == "Palmdesk nightly 0.6.2 (1600) was installed successfully.",
       "a nightly installed by hand is named with its build")
-check(UpdateInstallPolicy.installedLine("Sill 0.6.3", automatic: true) == nil, "after an update Sill installed by itself: no green line")
+check(UpdateInstallPolicy.installedLine("Palmdesk 0.6.3", automatic: true) == nil, "after an update Palmdesk installed by itself: no green line")
 check(UpdateInstallPolicy.Pane().installed == nil, "a pane says nothing was installed unless told")
 do {
     let updater = text("AppUpdater.swift"), panes = text("SettingsPanes.swift")
     check(updater.contains("Policy.installedLine(Policy.name(version: $0, build: runningIsNightly ? runningBuild : nil), automatic: automatic)")
           && updater.contains("if pane.line == nil { pane.installed = installedLine }"),
-          "the updater makes the line for the Sill an update installed, and shows it while no other update has the pane's line")
+          "the updater makes the line for the Palmdesk an update installed, and shows it while no other update has the pane's line")
     check(panes.contains("if let installed = install.installed {\n                        Text(installed)\n                            .foregroundStyle(Color.green)"),
           "Settings draws the line in green")
 }
@@ -1651,7 +1651,7 @@ do {
     check(problem(P.verdict(base, trust: release, manifest: manifest, running: v040, arch: .arm64, macOS: macOS, runningBuild: 121, runningIsNightly: true)) == .notNewer("0.4.0"),
           "…never with an older one")
     check(problem(P.verdict(base, trust: release, manifest: manifest, running: v040, arch: .arm64, macOS: macOS, runningBuild: nil, runningIsNightly: true)) == .notNewer("0.4.0"),
-          "…never without this Sill's build")
+          "…never without this Palmdesk's build")
     if case .success(let nm) = M.verify(Data(nightlyManifest(version: "0.4.0", build: "120").utf8), keys: [testPublic], channel: .nightly) {
         check(problem(P.verdict(base, trust: release, manifest: nm, running: v040, arch: .arm64, macOS: macOS, runningBuild: 120, runningIsNightly: true)) == .notNewer("0.4.0"),
               "a nightly's manifest of this very build still doesn't pass over a nightly")
@@ -1685,19 +1685,19 @@ do {
           "a note without a channel line is a release's")
     check(!P.noteNames(["t", "0.6.2 (1472)", "manual", "release"], key: key, nightly: false) && !P.noteNames(["t", key], key: key, nightly: false)
           && !P.noteNames(nil, key: key, nightly: false) && !P.noteNames(["t", key, "manual", "release"], key: nil, nightly: false),
-          "another build, a short note, no note, no key: not this Sill")
+          "another build, a short note, no note, no key: not this Palmdesk")
     // The words name a nightly with its build: the release offered to it can have its version.
-    check(P.line(.didNotStart("x", putBack: true), running: v062, offered: v062, keptAt: nil, runningBuild: 1471) == "Sill 0.6.2 didn’t start, so Sill nightly 0.6.2 (1471) is back.",
+    check(P.line(.didNotStart("x", putBack: true), running: v062, offered: v062, keptAt: nil, runningBuild: 1471) == "Palmdesk 0.6.2 didn’t start, so Palmdesk nightly 0.6.2 (1471) is back.",
           "the put-back's line names the nightly that is back")
     check(P.line(.didNotStart("x", putBack: true), running: v062, offered: v063, keptAt: nil, offeredBuild: 1500, runningBuild: 1471)
-          == "Sill nightly 0.6.3 (1500) didn’t start, so Sill nightly 0.6.2 (1471) is back.", "…after a nightly that didn't start too")
-    check(P.line(.cancelled, running: v062, offered: v062, keptAt: nil, runningBuild: 1471) == "Update cancelled. Sill nightly 0.6.2 (1471) is unchanged.",
+          == "Palmdesk nightly 0.6.3 (1500) didn’t start, so Palmdesk nightly 0.6.2 (1471) is back.", "…after a nightly that didn't start too")
+    check(P.line(.cancelled, running: v062, offered: v062, keptAt: nil, runningBuild: 1471) == "Update cancelled. Palmdesk nightly 0.6.2 (1471) is unchanged.",
           "a failure's line names the nightly that is unchanged")
     check(P.pane(S(phase: .failed(.cancelled)), offered: v062, running: v062, available: true, refusal: nil, runningBuild: 1471).line
-          == "Update cancelled. Sill nightly 0.6.2 (1471) is unchanged.", "…in the pane")
+          == "Update cancelled. Palmdesk nightly 0.6.2 (1471) is unchanged.", "…in the pane")
     let item = P.menuItem(.idle, offered: v062, running: v062, available: true, refusal: nil, runningBuild: 1471)
-    check(item.title == "Sill 0.6.2 Is Available…" && item.subtitle == "You have nightly 0.6.2 (1471); update it in Settings" && item.opensSettings,
-          "the menu's item says which Sill this is: \(item.subtitle)")
+    check(item.title == "Palmdesk 0.6.2 Is Available…" && item.subtitle == "You have nightly 0.6.2 (1471); update it in Settings" && item.opensSettings,
+          "the menu's item says which Palmdesk this is: \(item.subtitle)")
     check(P.menuItem(.idle, offered: v062, running: v062, available: false, refusal: nil, runningBuild: 1471).subtitle == "You have nightly 0.6.2 (1471); opens its download page",
           "…where it opens the page too")
     // The app's sources: every read of the release and every check of the app says whether this Sill is a nightly.
@@ -1725,13 +1725,13 @@ do {
     check(updater.components(separatedBy: "Policy.noteNames(p, key: runningKey, nightly: runningIsNightly)").count - 1 == 3
           && updater.contains("guard isApp, let p = UpdateInstaller.readNote(Self.pendingNote), Policy.noteNames(p, key: runningKey, nightly: runningIsNightly) else { return }")
           && !updater.contains("p[1] == runningKey"),
-          "the launch that follows an update, the copy the watcher kept and a quit: each asks whether the note names this Sill, by its channel too")
+          "the launch that follows an update, the copy the watcher kept and a quit: each asks whether the note names this Palmdesk, by its channel too")
     check(updater.contains("Policy.isNewer(failed, build: failedBuild, than: running, runningBuild: runningBuild, byBuild: nightly, overNightly: runningIsNightly) {")
           && updater.contains("Policy.isNewer(failed, build: failedBuild, than: running, runningBuild: runningBuild,\n                              byBuild: p.count > 3 && p[3] == UpdateManifest.nightlyTag, overNightly: runningIsNightly) {")
           && !updater.contains("runningBuild: runningBuild, byBuild: true)"),
           "an update the watcher undid is known as one by its channel: a release over the nightly of its version too")
     check(text("StatusItemController.swift").contains("runningBuild: install.runningBuild)") && updater.contains("runningBuild: runningIsNightly ? runningBuild : nil)"),
-          "the menu and the pane are told when this Sill is a nightly")
+          "the menu and the pane are told when this Palmdesk is a nightly")
 }
 
 print("update-install: \(checks - failures) of \(checks) checks passed")

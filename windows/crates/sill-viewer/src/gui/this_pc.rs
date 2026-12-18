@@ -45,7 +45,7 @@ pub(super) fn status() -> Status {
 }
 /// The host's hidden tray window, when Sill is hosting in this session.
 pub(super) fn tray() -> Option<HWND> {
-    unsafe { FindWindowW(w!("SillTray"), PCWSTR::null()) }
+    unsafe { FindWindowW(w!("PalmdeskTray"), PCWSTR::null()) }
         .ok()
         .filter(|h| !h.is_invalid())
 }
@@ -187,8 +187,8 @@ impl App {
     pub(super) fn page_click(&mut self, target: Target) -> Result<()> {
         match target {
             Target::Pair => unsafe {
-                let tray = tray().context("Sill isn't hosting on this PC")?;
-                let message = RegisterWindowMessageW(w!("SillOpenSettings"));
+                let tray = tray().context("Palmdesk isn't hosting on this PC")?;
+                let message = RegisterWindowMessageW(w!("PalmdeskOpenSettings"));
                 let _ = AllowSetForegroundWindow(ASFW_ANY);
                 PostMessageW(Some(tray), message, WPARAM(crate::design::OPEN_PAIRING), LPARAM(0))?;
             },
@@ -423,7 +423,7 @@ impl App {
         );
         t.text(
             dc,
-            if self.hosting { "Your devices can connect to this PC" } else { "Sill isn't running on this PC, so devices can't connect" },
+            if self.hosting { "Your devices can connect to this PC" } else { "Palmdesk isn't running on this PC, so devices can't connect" },
             ui::rect(tile.right + d(20.), hero.top + d(60.), text_right - tile.right - d(20.), d(22.)),
             13.,
             400,

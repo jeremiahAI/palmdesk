@@ -119,9 +119,9 @@ for reason in [Goodbye.quit, Goodbye.removed, Goodbye.remoteOff, Goodbye.interne
     let bytes = String(decoding: Wire.encode(Goodbye(reason: reason)), as: UTF8.self)
     check(bytes == "{\"reason\":\"\(reason)\"}", "goodbye \(reason): \(bytes)")
 }
-let update = Goodbye(reason: Goodbye.update, message: "Update Sill on your iPad to keep using Mac mini. It needs version 1.2 or later.",
+let update = Goodbye(reason: Goodbye.update, message: "Update Palmdesk on your iPad to keep using Mac mini. It needs version 1.2 or later.",
                      minimumVersion: "1.2", reconnect: false)
-check(json(update) == #"{"message":"Update Sill on your iPad to keep using Mac mini. It needs version 1.2 or later.","minimumVersion":"1.2","reason":"update","reconnect":false}"#,
+check(json(update) == #"{"message":"Update Palmdesk on your iPad to keep using Mac mini. It needs version 1.2 or later.","minimumVersion":"1.2","reason":"update","reconnect":false}"#,
       "the update goodbye: \(json(update))")
 check(Wire.decode(Goodbye.self, from: Data(#"{"reason":"quit"}"#.utf8)) == Goodbye(reason: "quit"), "an old goodbye reads with nil fields")
 check(Wire.decode(Goodbye.self, from: Data(#"{"message":"x"}"#.utf8)) == nil, "no reason: no goodbye")
@@ -449,7 +449,7 @@ check(StreamMessage.parseHeader(nextMessage).map { $0.kind == .nextDisplay && $0
 var virtualStop = named
 virtualStop.desktopDisplays = 3
 virtualStop.desktopDisplay = 3
-virtualStop.desktopDisplayNames = ["Built-in Retina Display", "DELL U2723QE", "Sill Desktop"]
+virtualStop.desktopDisplayNames = ["Built-in Retina Display", "DELL U2723QE", "Palmdesk Desktop"]
 virtualStop.desktopVirtual = 3
 check(json(virtualStop).contains(#""desktopVirtual":3"#), "a list with the Virtual Desktop's stop says which: \(json(virtualStop))")
 check(!json(named).contains("desktopVirtual") && named.desktopVirtual == nil, "a list without it (the initializer's) leaves the key out")
@@ -458,7 +458,7 @@ check(Wire.decode(WindowList.self, from: Wire.encode(virtualStop)).map { $0.desk
       "desktopVirtual round-trips beside the stops")
 struct ListOf062: Decodable { var macName: String; var desktopDisplays: Int?; var desktopDisplay: Int?; var desktopDisplayNames: [String]? }
 check(Wire.decode(ListOf062.self, from: Wire.encode(virtualStop)).map {
-          $0.desktopDisplays == 3 && $0.desktopDisplay == 3 && $0.desktopDisplayNames?.last == "Sill Desktop"
+          $0.desktopDisplays == 3 && $0.desktopDisplay == 3 && $0.desktopDisplayNames?.last == "Palmdesk Desktop"
       } == true, "a 0.6.2 device skips desktopVirtual and reads the stop as Desktop 3, with its name")
 let withVD = StreamSettings(maxFPS: 120, bitrate: 15_000_000, captureScale: 2, prioritizeSpeed: false, virtualDisplay: true,
                             directWireless: false, sendAudio: true, virtualDesktop: true, virtualDesktopApps: nil)

@@ -138,12 +138,12 @@ struct PrivacyPane: View {
                     Text("Only devices you pair can connect.")
                 }
                 if let problem = unavailable {
-                    Warning("Devices can’t connect: Sill couldn’t use its key in your keychain (\(withoutFullStop(problem))). Quit Sill and open it again, and choose Always Allow if the keychain asks.")
+                    Warning("Devices can’t connect: Palmdesk couldn’t use its key in your keychain (\(withoutFullStop(problem))). Quit Palmdesk and open it again, and choose Always Allow if the keychain asks.")
                 } else if let p = requirePairingProblem {
                     let reason = withoutFullStop(p.reason)
                     Warning(p.wanted
-                            ? "Pairing is required until Sill quits: Sill couldn’t update the keychain (\(reason)). Try again."
-                            : "Pairing is still required: Sill couldn’t update the keychain (\(reason)). Try again.")
+                            ? "Pairing is required until Palmdesk quits: Palmdesk couldn’t update the keychain (\(reason)). Try again."
+                            : "Pairing is still required: Palmdesk couldn’t update the keychain (\(reason)). Try again.")
                 }
             } header: {
                 Text("Who can connect")
@@ -191,7 +191,7 @@ struct PrivacyPane: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text("Show this account while another user is on the screen")
-                        InfoButton("For a Mac you reach only through Sill. While another user, or the login window, is on this Mac’s screen, devices see this account’s own desktop and windows instead of nothing: not what the screen shows, and nothing they tap or type reaches this account until it’s back on the screen.")
+                        InfoButton("For a Mac you reach only through Palmdesk. While another user, or the login window, is on this Mac’s screen, devices see this account’s own desktop and windows instead of nothing: not what the screen shows, and nothing they tap or type reaches this account until it’s back on the screen.")
                     }
                 }
             } header: {
@@ -393,7 +393,7 @@ struct PairedDevicesSection: View {
             }
             if unavailable != nil {
                 // The trust list lives with the key: unread, not empty.
-                Text("Your paired devices show here once Sill can use its key again.").foregroundStyle(.secondary)
+                Text("Your paired devices show here once Palmdesk can use its key again.").foregroundStyle(.secondary)
             } else if status.paired.isEmpty {
                 HStack(spacing: 12) {
                     Image(systemName: "iphone.gen3.radiowaves.left.and.right")
@@ -431,7 +431,7 @@ struct PairedDevicesSection: View {
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
             }
             if let removeProblem {
-                Warning("\(removeProblem.name) is still paired: Sill couldn’t update the keychain (\(withoutFullStop(removeProblem.reason))). Try again.")
+                Warning("\(removeProblem.name) is still paired: Palmdesk couldn’t update the keychain (\(withoutFullStop(removeProblem.reason))). Try again.")
                     .transition(.opacity)
             } else if let note, !rows.contains(where: { $0.device.id == disconnectedID && $0.live != nil }) {
                 Text(note).font(.callout).foregroundStyle(.secondary).transition(.opacity)

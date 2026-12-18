@@ -1,9 +1,9 @@
 #!/bin/bash
 # Update Now, the one-click update (docs/one-click-update-plan.md §4): UpdateInstallPolicy's rules (the
-# trust and the endpoints Sill.app uses, every refusal and its words, what GitHub's release must say,
+# trust and the endpoints Palmdesk.app uses, every refusal and its words, what GitHub's release must say,
 # the judgement of a downloaded bundle, the state machine, Settings' and the menu's words),
 # UpdateManifest's format and signature (with a key made here and thrown away), UpdateArchive's reading
-# of zips built here (every hostile kind the plan names), and the app's sources read as text: Sill.app
+# of zips built here (every hostile kind the plan names), and the app's sources read as text: Palmdesk.app
 # makes no Trust or Endpoints but the two constants, and no updater file reads a default, the
 # environment or the arguments.
 # Compiled with StreamProtocol's sources as one module (build.sh strips `import StreamProtocol`).

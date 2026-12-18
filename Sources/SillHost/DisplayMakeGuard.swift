@@ -6,16 +6,16 @@ import Foundation
 /// Mac that stops there every session would end at its first Desktop; this keeps it to two runs (docs/virtual-desktop-
 /// plan.md §9, as revised 2026-11-18):
 /// - Just before making any display of Sill's (the stage's for a picked window, the Desktop's for a Mac with no
-///   working screen), Sill.app writes a marker (`Store.markerName` in ~/Library/Application Support/Sill: what it
+///   working screen), Palmdesk.app writes a marker (`Store.markerName` in ~/Library/Application Support/Palmdesk: what it
 ///   makes and when, synced), and removes it once the display came up or failed (`waitUntilOnline` returned), and at
 ///   a clean quit.
 /// - At launch a marker means the last run ended while making a display, by a crash or a forced quit: one more stop in
-///   a row (`displayMakeStops` in Sill.app's defaults). Two in a row and Sill makes no display by itself (`holds`): the
+///   a row (`displayMakeStops` in Palmdesk.app's defaults). Two in a row and Palmdesk makes no display by itself (`holds`): the
 ///   stage streams windows where they are, and a Mac with no working screen streams what macOS shows, until the person
 ///   chooses Try Again (Settings › Virtual Display). A display that comes up resets the count; so does Try Again.
 /// - The CLI keeps no marker: it makes displays only with --virtual-display, run by a person watching. TEST ONLY:
 ///   `SILL_TEST_MAKE_GUARD=<folder>` gives a test host one there (the count in a file beside it), so a gate trips it
-///   with a marker of its own and never touches Sill.app's.
+///   with a marker of its own and never touches Palmdesk.app's.
 ///
 /// The rule is pure (`atLaunch`, `holds`, `afterMake`, the marker's words, the lines); `Store` keeps the marker and the
 /// count in the folder and the counter it is given, so the check runs it in a folder of its own. Main actor only, as
@@ -61,26 +61,26 @@ enum DisplayMakeGuard {
         guard let marker else { return nil }
         let which = parse(marker).map { "its \($0.role == "stage" ? "window" : "Desktop") display, \(iso.string(from: $0.at))" }
         if holds(stops: stops) {
-            return "Sill stopped while making a display last time (\(stops) runs in a row\(which.map { ": " + $0 } ?? "")); "
+            return "Palmdesk stopped while making a display last time (\(stops) runs in a row\(which.map { ": " + $0 } ?? "")); "
                 + "it makes none by itself until you choose Try Again in Settings › Virtual Display."
         }
-        return "Sill stopped while making a display last time\(which.map { " (" + $0 + ")" } ?? ""); "
+        return "Palmdesk stopped while making a display last time\(which.map { " (" + $0 + ")" } ?? ""); "
             + "after \(tripAt) runs in a row it makes none by itself."
     }
 
     /// While the guard holds and the Desktop would have had Sill's display (no real screen works), once a run.
-    static let headlessHeldLine = "Headless display: no real screen, but Sill stopped while making its displays \(tripAt) runs in a row; it makes none by itself until you choose Try Again in Settings › Virtual Display."
+    static let headlessHeldLine = "Headless display: no real screen, but Palmdesk stopped while making its displays \(tripAt) runs in a row; it makes none by itself until you choose Try Again in Settings › Virtual Display."
 
     /// Try Again chosen.
-    static let tryAgainLine = "Displays: Try Again chosen; Sill makes its displays again."
+    static let tryAgainLine = "Displays: Try Again chosen; Palmdesk makes its displays again."
 
     /// The menu's few words after "real window (virtual display: …)", and VirtualStage.Failure.guarded's.
-    static let stageSummary = "Sill stopped twice while making its display"
+    static let stageSummary = "Palmdesk stopped twice while making its display"
 
 
     // MARK: The marker and the count
 
-    /// The marker and the count (Sill.app: ~/Library/Application Support/Sill and its defaults' `displayMakeStops`; a
+    /// The marker and the count (Palmdesk.app: ~/Library/Application Support/Palmdesk and its defaults' `displayMakeStops`; a
     /// test host: the folder SILL_TEST_MAKE_GUARD names and a file in it). Made once at launch, which takes what the
     /// last run left (`launchLine`). Main actor only.
     final class Store {
@@ -109,10 +109,10 @@ enum DisplayMakeGuard {
             }
         }
 
-        /// Sill.app's: the folder in Application Support, the count in its defaults.
+        /// Palmdesk.app's: the folder in Application Support, the count in its defaults.
         static func app(defaults: UserDefaults = .standard) -> Store? {
             guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-            let folder = support.appendingPathComponent("Sill", isDirectory: true)
+            let folder = support.appendingPathComponent("Palmdesk", isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             return Store(folder: folder, readStops: { defaults.integer(forKey: stopsKey) },
                          writeStops: { defaults.set($0, forKey: stopsKey) })

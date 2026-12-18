@@ -79,7 +79,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: true)
         window.contentViewController = split
-        window.title = "Sill"
+        window.title = "Palmdesk"
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 760, height: 480)

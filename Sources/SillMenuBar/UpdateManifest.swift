@@ -3,14 +3,14 @@ import Foundation
 import StreamProtocol
 
 /// The second factor of Update Now (docs/one-click-update-plan.md §4.3 and T4): a small text, published
-/// beside `Sill.zip` as `Sill.zip.manifest`, that names exactly one release's zip (its tag, version,
+/// beside `Palmdesk.zip` as `Palmdesk.zip.manifest`, that names exactly one release's zip (its tag, version,
 /// build, size, SHA-256) and its code (the cdhash of each architecture's slice), signed with an Ed25519
 /// key that Noah keeps off GitHub. GitHub Actions holds the Developer ID identity (the `nightly`
 /// environment signs and notarizes every night with no reviewer), so a Developer ID signature proves
 /// only "built by Sill's CI"; this signature proves "Noah released this build". Update Now verifies it
 /// before the zip is even downloaded, and then holds the zip and the unpacked app to it.
 ///
-/// Pure: Foundation, CryptoKit and StreamProtocol's SillVersion, and nothing else of Sill, so the signer
+/// Pure: Foundation, CryptoKit and StreamProtocol's SillVersion, and nothing else of Palmdesk, so the signer
 /// (Scripts/update-manifest.swift) compiles from this file, SillVersion's Compatibility.swift and its own
 /// main: the three files Noah reads before he installs it. The app and the signer share this one definition
 /// of the format, the version rules and the architectures. Checked by Tests/checks/update-install.
@@ -21,7 +21,7 @@ import StreamProtocol
 ///     tag v0.6.2
 ///     version 0.6.2
 ///     build 1400
-///     asset Sill.zip
+///     asset Palmdesk.zip
 ///     size 5920002
 ///     sha256 a50c5fd38958db5d3f9aea4ef569705effa3462b2d522b73c12baea0a1fc9926
 ///     cdhash arm64 d5feca97b4d531345aefab17bb8b588358f2975f
@@ -35,24 +35,14 @@ import StreamProtocol
 /// and never installs one signed long ago (UpdateAutoPolicy; review 3, the automatic update's point 1 and F7).
 ///
 /// A release Noah wants no Sill to install (one signed with a key that leaked, a bad build) gets a stop
-/// beside it, `Sill.zip.stop`, signed with an update key too (`Stop`): it names the release's tag and its
+/// beside it, `Palmdesk.zip.stop`, signed with an update key too (`Stop`): it names the release's tag and its
 /// zip's SHA-256, and a Sill that reads it installs that release neither by Update Now nor by itself.
 struct UpdateManifest: Equatable, Sendable {
-    /// The Ed25519 public keys (raw 32 bytes, base64) whose signature Update Now accepts. The one here is
-    /// Noah's update key, key ID dbbd6d58, made on his Mac on 2026-11-15 with Scripts/sign-update.sh --new-key
-    /// after the rehearsal (docs/one-click-update-plan.md §12); its private half is in his login keychain and
-    /// nowhere else but his own copy. With no key here Update Now is not offered at all
-    /// (UpdateInstallPolicy.Trust.release). A second key beside the first is how the key is rotated (plan §4.3).
-    static let releaseKeys: [String] = ["VBi6RT1SKi60dit73HwGK1T3YALXQCPpq/rQX49+ZVE="]
+    /// Palmdesk has no release signing key yet. Update Now requires a trusted release key.
+    static let releaseKeys: [String] = []
 
-    /// The Ed25519 public keys of the nightly key (plan §16.2, Noah's decision of 2026-11-12: "A separate nightly
-    /// key that GitHub holds"), held by GitHub as a secret and used only by nightly.yml, whose signature a
-    /// nightly's manifest ("Sill nightly 1") needs. Trusted only for the nightly channel, only while "Use nightly
-    /// builds" is on; never for a release, whose manifest needs `releaseKeys`. The one here is the nightly key Noah
-    /// made on his Mac on 2026-11-15 with Scripts/sign-nightly.sh --new-key (plan §16.8), key ID 3e6d90f4; its
-    /// private half is the secret SILL_NIGHTLY_UPDATE_KEY of the GitHub environment `nightly`. With no key here
-    /// the switch doesn't show.
-    static let nightlyKeys: [String] = ["LdPr0TWuzpFrPlCivrH1UGypmw65S2fQ76diCh+loRo="]
+    /// Palmdesk has no nightly signing key yet. Nightly updates require a separate trusted key.
+    static let nightlyKeys: [String] = []
 
     static let firstLine = "Sill update 1"
     /// A nightly's manifest: its own first line, so that neither kind can ever be read as the other.
@@ -103,9 +93,9 @@ struct UpdateManifest: Equatable, Sendable {
             case .tooLarge: return "it is larger than 4 KB"
             case .notText: return "it is not plain text"
             case .format(let field): return "its \(field) line is not as the format says"
-            case .noKey: return "this Sill has no key to check it with"
-            case .unknownKey(let id): return "it is signed with a key this Sill doesn’t have (\(id))"
-            case .badKey: return "this Sill’s key is not usable"
+            case .noKey: return "this Palmdesk has no key to check it with"
+            case .unknownKey(let id): return "it is signed with a key this Palmdesk doesn’t have (\(id))"
+            case .badKey: return "this Palmdesk’s key is not usable"
             case .badSignature: return "its signature is not valid"
             }
         }
@@ -329,7 +319,7 @@ extension UpdateManifest {
 // MARK: A stop
 
 extension UpdateManifest {
-    /// Noah's word that one release must not be installed, `Sill.zip.stop` beside it, signed as a manifest
+    /// Noah's word that one release must not be installed, `Palmdesk.zip.stop` beside it, signed as a manifest
     /// is (its own first line, so neither can stand for the other):
     ///
     ///     Sill stop 1
@@ -375,7 +365,7 @@ extension UpdateManifest {
 
     /// What the signer asks in person before it signs a stop.
     static func stoppingReason(tag: String, sha256: String) -> String {
-        "stop every Sill from installing Sill \(tag) (SHA-256 \(grouped(sha256)))"
+        "stop every Palmdesk from installing Palmdesk \(tag) (SHA-256 \(grouped(sha256)))"
     }
 
     /// 64 hex digits in groups of eight.
@@ -398,7 +388,7 @@ extension UpdateManifest {
     /// eight, to compare with what release.sh printed. The whole of it: with 16 digits a zip that looks the
     /// same was a 2^64 search away (review 3, F4).
     static func signingReason(tag: String, asset: String, size: Int64, sha256: String) -> String {
-        "sign Sill \(tag) for Update Now: \(asset), \(size) bytes, SHA-256 \(grouped(sha256))"
+        "sign Palmdesk \(tag) for Update Now: \(asset), \(size) bytes, SHA-256 \(grouped(sha256))"
     }
 }
 

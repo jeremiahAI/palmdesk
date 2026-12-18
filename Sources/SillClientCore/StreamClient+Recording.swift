@@ -79,7 +79,7 @@ import AppKit
 
 extension StreamClient {
     /// Record Sound (#303's key): the Mac's sound in the next recording, while it sends it. On unless turned off.
-    public static let recordSoundKey = "Sill.recordSound"
+    public static let recordSoundKey = "Palmdesk.recordSound"
 
     /// How long a recording's note stays over the stream and in Settings.
     public static let recordingNoteLifetime: TimeInterval = 4

@@ -1,6 +1,10 @@
-# Sill for Windows
+# Palmdesk for Windows
 
-An independent, unofficial Windows host written in Rust, compatible with [Sill's wire protocol](https://github.com/Saffsanity/sill). It is not affiliated with the Sill project. The unmodified [aminehmida/sill-android client](https://github.com/aminehmida/sill-android) can pair over Tailscale or LAN, browse windows with previews, and stream a window or desktop with hardware HEVC, mouse/keyboard input and tablet-driven resizing.
+An unofficial Windows host and viewer that works with [Sill](https://github.com/Saffsanity/sill) over its open protocol.
+
+Palmdesk is an unofficial project built on Sill's open protocol. It is not made, endorsed or reviewed by Sill's author.
+
+[Palmdesk downloads](https://github.com/jeremiahAI/palmdesk/releases). Windows releases use `windows-v*` tags.
 
 ## Status
 
@@ -28,7 +32,7 @@ From the Android tablet, with personal details blurred:
 
 Requires Windows 11, Rust 1.89 or newer with the MSVC toolchain, Visual Studio Build Tools with the Windows SDK, and a hardware HEVC Media Foundation encoder. There is no software encoder fallback.
 
-From the repository root in PowerShell:
+From the `windows/` directory in PowerShell:
 
 ```powershell
 .\scripts\build.ps1
@@ -37,7 +41,7 @@ From the repository root in PowerShell:
 
 Run in the logged-in Windows desktop session. Enter the displayed 12-digit pairing code and host address in the Android or iOS client, or use the printed `sill://pair` link. For example, `100.101.102.103:7455` illustrates a Tailscale endpoint; use your own PC's address. Pairing expires after five minutes or one successful pairing. Allow inbound TCP 7455 in the firewall (the installer does this, and moves the rule when you choose another port in Settings › Remote Access).
 
-For virtual display and secure-desktop support, follow [installation, upgrade and removal instructions](docs/INSTALL.md). Installation requires elevated PowerShell; run the installed host unelevated. Run only one host listener at a time. Identity and settings are stored under `%LOCALAPPDATA%\SillWindows`.
+For virtual display and secure-desktop support, follow [installation, upgrade and removal instructions](docs/INSTALL.md). Installation requires elevated PowerShell; run the installed host unelevated. Run only one host listener at a time. Identity and settings are stored under `%LOCALAPPDATA%\PalmdeskWindows`.
 
 ## Verify and learn more
 
@@ -53,6 +57,6 @@ The Python harness requires cached dependencies and the `x86_64-pc-windows-msvc`
 
 See the [protocol specification](docs/PROTOCOL.md), [design overview](docs/DESIGN.md) and stage documents for implementation details and validation limits.
 
-## License
+## Credits and license
 
-Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Sill is credited for the protocol design and documentation this host follows. The vendored Virtual Display Driver retains its own MIT license and attribution.
+[Sill](https://github.com/Saffsanity/sill) by Noah Saffer provided the protocol design and documentation, under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The vendored Virtual Display Driver retains its own MIT license and attribution.

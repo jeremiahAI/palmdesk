@@ -241,7 +241,7 @@ fn client_config_inner(
 ) -> Result<rustls::ClientConfig> {
     anyhow::ensure!(
         matches!(alpn, "sill/1" | "sill-pair/1"),
-        "unexpected Sill ALPN"
+        "unexpected Palmdesk ALPN"
     );
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier = PinnedServer {

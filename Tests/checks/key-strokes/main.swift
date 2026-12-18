@@ -225,7 +225,7 @@ check(KeyStrokes.flags(fromDevice: 0x1F_0000 | (1 << 21)) == capsLock | modifier
 check(command == 0x10_0000 && shift == 0x02_0000 && control == 0x04_0000 && option == 0x08_0000 && capsLock == 0x01_0000,
       "CGEventFlags' masks")
 check(KeyStrokes.virtualKeys.count == 84 && keysBefore.count == 82,
-      "84 keys a device can send: the 82 every Sill for Mac has and the ISO keyboards' two (got \(KeyStrokes.virtualKeys.count))")
+      "84 keys a device can send: the 82 every Palmdesk for Mac has and the ISO keyboards' two (got \(KeyStrokes.virtualKeys.count))")
 let modifierKeycodes: [(UInt16, UInt16)] = [(uLCtrl, 59), (uLShift, 56), (uLOpt, 58), (uLCmd, 55), (uRCtrl, 62), (uRShift, 60), (uROpt, 61), (uRCmd, 54)]
 check(modifierKeycodes.allSatisfy { KeyStrokes.virtualKeys[$0.0] == $0.1 }, "the eight modifier keys' keycodes")
 check(KeyStrokes.virtualKeys[uSpace] == kSpace && KeyStrokes.virtualKeys[uEsc] == kEsc && KeyStrokes.virtualKeys[0x04] == 0
@@ -1703,7 +1703,7 @@ print("random: \(runs) sessions, \(events) events posted; checks reported in \(r
 // key's flags exactly as the device sent them), which a device must keep working with (the
 // compatibility floor, docs/COMPATIBILITY.md): on both, nothing is left held.
 
-/// A Mac from before this fix (Sill.app 0.3.x, SillHost before 2026-09-27): each key event carries
+/// A Mac from before this fix (Palmdesk.app 0.3.x, SillHost before 2026-09-27): each key event carries
 /// exactly the device's modifiers; text goes out with none; a device leaving lets go of nothing.
 struct OldMac {
     var table: UInt64 = 0
@@ -2286,7 +2286,7 @@ do {
               $0.input.count == 1 && ForwardedKeys.characterUsages.contains($0.usage)
                   && KeyStrokes.virtualKeys[$0.usage] != nil
                   && ForwardedKeys.shortcutUsage(forInput: $0.input) == $0.usage
-          }, "every shortcut command key is a character usage every Sill for Mac answers to (#129)")
+          }, "every shortcut command key is a character usage every Palmdesk for Mac answers to (#129)")
     // Each entry against a US keyboard's own keys, written out another way: the letters from A's usage on,
     // the digits from 1's with 0 last, the punctuation keys one by one. A wrong usage sends another key.
     func usKey(_ c: Character) -> UInt16? {
@@ -2305,7 +2305,7 @@ do {
     check(table.allSatisfy { $0.input == $0.input.lowercased() }, "each character as UIKit names a key command's: lowercase, ⇧ a flag (#129)")
     check(["w", "c", "v", "x", "z", "a"].allSatisfy { ForwardedKeys.shortcutUsage(forInput: $0) != nil },
           "the shortcuts #129 named: ⌘W, ⌘C, ⌘V, ⌘X, ⌘Z and ⌘A")
-    check(ForwardedKeys.shortcutUsage(forInput: "q") == nil, "never ⌘Q: it quits Sill on this Mac (#129)")
+    check(ForwardedKeys.shortcutUsage(forInput: "q") == nil, "never ⌘Q: it quits Palmdesk on this Mac (#129)")
 
     var f = ForwardedKeys()
     let cmdW = f.commanded(0x1A, modifiers: command, at: 3.0)
@@ -2419,7 +2419,7 @@ check(ForwardedKeys.characterUsages == characterKeys,
       "the character keys: the letters, the digits, Return, Delete, Tab, Space, - = [ ] \\ ; ' ` , . / and Shift's two: "
         + "\(ForwardedKeys.characterUsages.sorted().map { String($0, radix: 16) })")
 check(characterKeys.allSatisfy { keysBefore[$0] != nil },
-      "every character key is a key every Sill for Mac answers to (none is dropped by a Mac from before)")
+      "every character key is a key every Palmdesk for Mac answers to (none is dropped by a Mac from before)")
 check(characterKeys.allSatisfy { ForwardedKeys.goesAsKey($0, modifiers: 0, typing: .keys)
                                  && ForwardedKeys.goesAsKey($0, modifiers: shift | capsLock, typing: .keys) },
       "while the Mac types: every character key as a key, with shift or caps lock too")
@@ -3082,7 +3082,7 @@ do {
     check(ModifierLock.used(latched: [], locked: []) == nil, "a use with nothing carried spends nothing")
 
     // Hold to Lock Modifiers turned off: every lock let go whole, a tapped latch kept for its one use.
-    check(ModifierLock.switchKey == "Sill.holdToLockModifiers", "the switch is stored as Sill.holdToLockModifiers: \(ModifierLock.switchKey)")
+    check(ModifierLock.switchKey == "Palmdesk.holdToLockModifiers", "the switch is stored as Palmdesk.holdToLockModifiers: \(ModifierLock.switchKey)")
     check(ModifierLock.defaultOn == false, "Hold to Lock Modifiers is off unless turned on")
     let off = ModifierLock.switchedOff(latched: [cmd, sft, opt], locked: [cmd, opt])
     check(off.latched == sft && off.locked == [], "the switch off: ⌘ and ⌥ let go, the tapped ⇧ kept: \(off)")

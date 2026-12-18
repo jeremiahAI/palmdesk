@@ -22,9 +22,9 @@ import Foundation
     public static let fadedOpacity = 0.3
     public static let shownOpacity = 0.85
     /// Show Controls Handle in Full Screen (Settings, beside Shake to Show Controls): on unless turned off.
-    public static let switchKey = "Sill.controlsHandle"
+    public static let switchKey = "Palmdesk.controlsHandle"
     /// Where this device keeps it.
-    public static let spotKey = "Sill.controlsHandleSpot"
+    public static let spotKey = "Palmdesk.controlsHandleSpot"
 
     /// The edge nearest a handle dropped with its centre at `point` in a room of `size`, and how far along it.
     public static func snap(_ point: CGPoint, in size: CGSize) -> Spot {

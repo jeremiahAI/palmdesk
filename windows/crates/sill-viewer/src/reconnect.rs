@@ -72,7 +72,7 @@ pub fn outcome(ending: &Ending, host: &str) -> Outcome {
         } => {
             let theirs = message.as_deref().and_then(clean_message);
             match reason.as_str() {
-                "quit" => o(true, true, format!("{host} quit Sill.")),
+                "quit" => o(true, true, format!("{host} quit Palmdesk.")),
                 "removed" | "pairing" | "unpaired" => o(
                     false,
                     false,
@@ -99,7 +99,7 @@ pub fn outcome(ending: &Ending, host: &str) -> Outcome {
                     false,
                     false,
                     theirs
-                        .unwrap_or_else(|| format!("Update Sill on this PC to keep using {host}.")),
+                        .unwrap_or_else(|| format!("Update Palmdesk on this PC to keep using {host}.")),
                 ),
                 _ => o(
                     *reconnect,
@@ -259,7 +259,7 @@ mod tests {
         }
         assert_eq!(
             outcome(&goodbye("quit", None, true), "Studio").line,
-            "Studio quit Sill."
+            "Studio quit Palmdesk."
         );
     }
 
@@ -323,8 +323,8 @@ mod tests {
     #[test]
     fn stopped_line_keeps_the_reason() {
         assert_eq!(
-            stopped_line("Studio", "Studio quit Sill."),
-            "Studio quit Sill. Stopped trying to reach Studio."
+            stopped_line("Studio", "Studio quit Palmdesk."),
+            "Studio quit Palmdesk. Stopped trying to reach Studio."
         );
     }
 

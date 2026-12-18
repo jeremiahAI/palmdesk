@@ -1,6 +1,6 @@
 import Foundation
 
-/// Sill.app as a full app (a Dock icon, ⌘-Tab, the Connect window on launch) or, with Settings ›
+/// Palmdesk.app as a full app (a Dock icon, ⌘-Tab, the Connect window on launch) or, with Settings ›
 /// General's "Show in Dock" off, as the menu bar app it was before: what each launch and each closed
 /// window does. Pure, so it is tested (AppPresenceTests); the app delegate and ViewerWindows act on it.
 public enum AppPresence {

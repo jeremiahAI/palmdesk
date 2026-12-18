@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="211" y1="41" x2="381" y2="622"><stop offset="0.0" stop-color="#FF820D" stop-opacity="1"/><stop offset="0.5" stop-color="#FE3306" stop-opacity="1"/><stop offset="1.0" stop-color="#E62403" stop-opacity="1"/></linearGradient>
+<linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="282" y1="190" x2="407" y2="495"><stop offset="0.0" stop-color="#FFBF41" stop-opacity="1"/><stop offset="1.0" stop-color="#FFF697" stop-opacity="1"/></linearGradient>
+</defs>
+<g transform="translate(32 4)">
+<circle cx="356" cy="345" r="322" fill="url(#g0)" opacity="1"/>
+<circle cx="356" cy="345" r="205" fill="url(#g1)" opacity="1"/>
+<g transform="translate(345 311) rotate(-35) scale(1.037)">
+<path d="M-26 43 Q0 -9 26 43 L251 471 Q272 514 221 503 L91 474 V651 Q91 671 70 671 H-70 Q-91 671 -91 651 V474 L-221 503 Q-272 514 -251 471 Z" fill="none" stroke="#401912" stroke-width="124" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-26 43 Q0 -9 26 43 L251 471 Q272 514 221 503 L91 474 V651 Q91 671 70 671 H-70 Q-91 671 -91 651 V474 L-221 503 Q-272 514 -251 471 Z" fill="#FFFFFF" opacity="1"/>
+</g>
+</g>
+</svg>

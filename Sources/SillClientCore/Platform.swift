@@ -75,7 +75,7 @@ import AppKit
         public static let willResignActiveNotification = NSApplication.willResignActiveNotification
         public static let willEnterForegroundNotification = NSApplication.didUnhideNotification
         public static let didEnterBackgroundNotification = NSApplication.didHideNotification
-        public static let protectedDataWillBecomeUnavailableNotification = Notification.Name("Sill.macProtectedDataUnavailable")
+        public static let protectedDataWillBecomeUnavailableNotification = Notification.Name("Palmdesk.macProtectedDataUnavailable")
         public func beginBackgroundTask(withName: String, expirationHandler: (() -> Void)? = nil) -> BackgroundTask { .active }
         public func endBackgroundTask(_ task: BackgroundTask) {}
     }

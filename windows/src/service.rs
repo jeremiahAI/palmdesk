@@ -4,8 +4,8 @@ use crate::vdd::Mode;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
-pub const NAME: &str = "SillWindowsService";
-pub const PIPE: &str = r"\\.\pipe\SillWindowsService";
+pub const NAME: &str = "PalmdeskWindowsService";
+pub const PIPE: &str = r"\\.\pipe\PalmdeskWindowsService";
 pub const MAX_LINE: usize = 1024;
 pub const IDLE: Duration = Duration::from_secs(30);
 /// Called only by the LocalSystem broker after checking its authenticated lease.
@@ -18,7 +18,7 @@ pub(crate) fn send_sas() -> Result<()> {
     };
     ensure!(
         matches!(crate::install::software_sas_policy()?, Some(1 | 3)),
-        "SoftwareSASGeneration policy does not allow services (expected DWORD 1 or 3); rerun Sill install as Administrator"
+        "SoftwareSASGeneration policy does not allow services (expected DWORD 1 or 3); rerun Palmdesk install as Administrator"
     );
     unsafe {
         // System32-only search: never load a DLL from the working directory/PATH.
@@ -306,7 +306,7 @@ mod platform {
                             tokio::time::sleep(Duration::from_millis(25)).await
                         }
                         Err(e) => return Err(e).context(
-                            "Sill service unavailable; run sill-windows install as Administrator",
+                            "Palmdesk service unavailable; run sill-windows install as Administrator",
                         ),
                     }
                 };
@@ -336,7 +336,7 @@ mod platform {
             let response: Response = serde_json::from_slice(&bytes)?;
             ensure!(
                 response.version == 1,
-                "Sill service version mismatch; reinstall Sill"
+                "Palmdesk service version mismatch; reinstall Palmdesk"
             );
             ensure!(
                 response.ok,
@@ -344,12 +344,12 @@ mod platform {
                 response
                     .note
                     .as_deref()
-                    .unwrap_or("Sill display service failed")
+                    .unwrap_or("Palmdesk display service failed")
             );
             Ok(response)
         })
         .await
-        .context("Sill display service timed out")?
+        .context("Palmdesk display service timed out")?
     }
     struct Descriptor(PSECURITY_DESCRIPTOR);
     impl Drop for Descriptor {
@@ -694,7 +694,7 @@ mod platform {
     unsafe extern "system" fn service_main(_: u32, _: *mut PWSTR) {
         let result = std::panic::catch_unwind(|| -> Result<()> {
             let handle =
-                unsafe { RegisterServiceCtrlHandlerW(w!("SillWindowsService"), Some(control))? };
+                unsafe { RegisterServiceCtrlHandlerW(w!("PalmdeskWindowsService"), Some(control))? };
             report(handle, SERVICE_START_PENDING, 0)?;
             let result = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -751,7 +751,7 @@ mod tests {
             Request::SendSas,
             Request::Firewall { port: 7460 },
             Request::Update {
-                path: r"C:\Users\alice\AppData\Local\SillWindows\update\12".into(),
+                path: r"C:\Users\alice\AppData\Local\PalmdeskWindows\update\12".into(),
             },
         ] {
             let line = format!("{}\n", serde_json::to_string(&r).unwrap());

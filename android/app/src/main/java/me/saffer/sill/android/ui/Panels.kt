@@ -214,7 +214,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
             }
             if (state?.softwareEncoder == true) Note("${client.macName}’s hardware encoder is busy or not responding, so for now streams run at up to 60 fps at Standard.")
             if (s == null) {
-                Text(if (client.hasSettings) "Loading settings…" else "Update Sill on ${client.macName} to change these from here.", fontSize = 14.sp, color = SillColors.secondaryText)
+                Text(if (client.hasSettings) "Loading settings…" else "Update Palmdesk or Sill on ${client.macName} to change these from here.", fontSize = 14.sp, color = SillColors.secondaryText)
             } else {
                 SettingsGroup {
                     var expanded by remember { mutableStateOf(false) }
@@ -285,7 +285,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                     }
                 }
                 val word = deviceWord(androidx.compose.ui.platform.LocalContext.current)
-                Note(if (s.sendAudio == null) "Beta. Update Sill on ${client.macName} to hear its sound on this $word."
+                Note(if (s.sendAudio == null) "Beta. Update Palmdesk or Sill on ${client.macName} to hear its sound on this $word."
                     else (if (s.sendAudio) "Beta. Every connected device hears what streams, and ${client.macName} keeps playing it too."
                         else "Beta. Turn this on to hear what streams on every connected device; ${client.macName} keeps playing it too.") +
                         " Mute silences it on this $word alone; ${client.macName} keeps sending and playing it." +
@@ -299,7 +299,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                     Note("Lets devices reach ${client.macName} without a shared Wi‑Fi network, the way AirDrop does. While it’s on, streaming over Wi‑Fi can stutter.")
                     if (!canChange) Note("Only a paired device at home can change this.")
                 }
-                if (state?.persistent == false) Note("SillHost keeps these until it quits.")
+                if (state?.persistent == false) Note("The host keeps these until it quits.")
             }
             val word = deviceWord(androidx.compose.ui.platform.LocalContext.current)
             Group("This $word")
@@ -348,17 +348,17 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                 }
             }
             Note(if (!client.gesturesEnabled) "Three-finger strokes do nothing while this is off."
-                else if (client.hostGestures < 1) "Update Sill on ${client.macName} to use these."
+                else if (client.hostGestures < 1) "Update Palmdesk or Sill on ${client.macName} to use these."
                 else "Three fingers on the trackpad or over the stream. While a window streams, a gesture shows the Desktop first, and the opposite gesture closes what one opened. ${client.macName} does these with its own keyboard shortcuts: one turned off in its Keyboard settings does nothing.")
             Group("Keyboard")
             Toggle("Show Keyboard in Text Fields", client.autoKeyboard) { client.changeAutoKeyboard(it) }
-            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs Sill for Mac with text focus; some apps don’t say where their text fields are.")
+            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs Palmdesk or Sill for Mac with text focus; some apps don’t say where their text fields are.")
             Toggle("Fit Window Above Keyboard", client.fitAboveKeyboard) { client.changeFitAboveKeyboard(it) }
             Note(if (client.fitAboveKeyboard) "Held sideways with the keyboard up, ${client.macName}’s window fits the room above it, so text keeps its size."
                 else "With the keyboard up, the picture slides up just enough to keep the text field you’re typing in above it. Turn this on to resize a window to the room above the keyboard instead.")
             Group("Diagnostics")
             Toggle("Show Stream Stats", client.showHud) { client.setHud(it) }
-            Note("Sill ${me.saffer.sill.android.BuildConfig.VERSION_NAME} (${me.saffer.sill.android.BuildConfig.VERSION_CODE})")
+            Note("Palmdesk ${me.saffer.sill.android.BuildConfig.VERSION_NAME} (${me.saffer.sill.android.BuildConfig.VERSION_CODE})")
         }
         Button(onClick = onDisconnect, modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0x33FF6B5E), contentColor = SillColors.danger)) {
@@ -400,7 +400,7 @@ private fun FullScreenRows(client: SillClient, onFullScreen: () -> Unit) {
     SettingsGroup {
         TextButton(onClick = onFullScreen, enabled = client.active != StreamSource.None && client.lockShade == null, modifier = Modifier.fillMaxWidth()) { Text("Full Screen", modifier = Modifier.fillMaxWidth()) }
     }
-    Note("Hides Sill’s controls, so only the picture shows. Swipe in from the left edge to bring them back.")
+    Note("Hides Palmdesk’s controls, so only the picture shows. Swipe in from the left edge to bring them back.")
     Toggle("Shake to Show Controls", client.shakeShowsControls) { client.changeShakeShowsControls(it) }
     Note("Shaking your ${deviceWord(androidx.compose.ui.platform.LocalContext.current)} brings the controls back too.")
     Toggle("Show Controls Handle in Full Screen", client.controlsHandle) { client.changeControlsHandle(it) }
@@ -442,7 +442,7 @@ fun ScalePanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
             Note(
                 if (offered) "Sizes the Mac window to this screen so its text shows at this scale. Off leaves the window as it is."
-                else "Sizes the window on Sill’s display so its text shows at this scale.",
+                else "Sizes the window on Palmdesk’s display so its text shows at this scale.",
             )
             Text(TextScale.title(shown), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
             androidx.compose.material3.Slider(

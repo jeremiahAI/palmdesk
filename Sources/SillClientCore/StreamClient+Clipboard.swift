@@ -71,7 +71,7 @@ import StreamProtocol
 extension StreamClient {
     /// This device's switch, Share Clipboard (the Settings panel's This iPad group): on unless turned
     /// off. The device's own preference, never sent; read at each decision.
-    public static let clipboardKey = "Sill.shareClipboard"
+    public static let clipboardKey = "Palmdesk.shareClipboard"
     public static var clipboardOn: Bool {
         // `bool(forKey:)`, not `as? Bool`: a launch argument's "0" is a string, which it reads as
         // @AppStorage does, so the switch and the panel always agree.
@@ -83,7 +83,7 @@ extension StreamClient {
     /// Share Clipboard, while it is on): on unless turned off. With it on, a Paste's receipt also
     /// presses ⌘V on the Mac (ClipboardPolicy.pastesOnReceipt), and the chip and the panel say where the
     /// text goes. The device's own preference, never sent; read at each receipt.
-    public static let pasteRightAwayKey = "Sill.pasteRightAway"
+    public static let pasteRightAwayKey = "Palmdesk.pasteRightAway"
     public static var pasteRightAwayOn: Bool {
         // The Mac viewer sends the clipboard by itself, with no Paste to follow: ⌘V there is the person's.
         #if os(macOS)
@@ -100,12 +100,12 @@ extension StreamClient {
     /// this device's link and data). On, the subscription says `{"accepts":2}` (a move of it subscribes
     /// again at once), Paste takes images and the chip lights for one. The device's own preference, never
     /// sent but as what the subscription says; read at each decision.
-    public static let clipboardImagesKey = "Sill.clipboardImages"
+    public static let clipboardImagesKey = "Palmdesk.clipboardImages"
     public static var clipboardImagesOn: Bool { UserDefaults.standard.bool(forKey: clipboardImagesKey) }
 
     /// The Mac's kind 32s are decoded here, one at a time and in order, never on the main thread or the
     /// connection's queue: an image's is up to 11 MB of JSON (#300's D7).
-    public static let clipboardDecoding = DispatchQueue(label: "sill.clipboard.decode", qos: .userInitiated)
+    public static let clipboardDecoding = DispatchQueue(label: "dev.palmdesk.clipboard.decode", qos: .userInitiated)
 
     /// Whether this session counts as away from home, for the cap an image is fitted to
     /// (ClipboardPolicy.imageCap): the Mac's word on this connection (its settings state's `away`), else
@@ -128,7 +128,7 @@ extension StreamClient {
 
     /// The clipboard's change count Sill last handled (sent, written from the Mac, the chip dismissed
     /// or timed out), kept across launches so a relaunch does not offer old text again.
-    public static let clipboardHandledKey = "Sill.clipboardHandled"
+    public static let clipboardHandledKey = "Palmdesk.clipboardHandled"
     public var clipboardHandled: Int? {
         get { UserDefaults.standard.object(forKey: Self.clipboardHandledKey) as? Int }
         set { UserDefaults.standard.set(newValue, forKey: Self.clipboardHandledKey) }
@@ -302,7 +302,7 @@ extension StreamClient {
         if let last = clipboardActivatedAt, uptime - last < 0.5 { return }
         clipboardActivatedAt = uptime
         guard ClipboardPolicy.hostTakes(hostClipboard) else { return }
-        lookAtClipboard(why: "Sill became active")
+        lookAtClipboard(why: "Palmdesk became active")
     }
 
     /// Offers the chip when ClipboardPolicy says; reads only the change count and whether there is text.

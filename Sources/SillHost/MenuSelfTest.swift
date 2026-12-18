@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 import StreamProtocol
 
-/// `--menu-selftest[=APP]` (the CLI's main.swift; Sill.app takes it too, as its other self-tests):
+/// `--menu-selftest[=APP]` (the CLI's main.swift; Palmdesk.app takes it too, as its other self-tests):
 /// the menus a device would be sent for APP, read once each, one level deep, with each read's time
 /// (docs/menu-bar-plan.md §4.8). APP is a pid, or the start of a running app's name (any case);
 /// without it, the frontmost app. The "=" is needed: a bare second argument is the CLI's window

@@ -29,7 +29,7 @@ enum UpdateArchive {
     }
 
     struct Entry: Equatable, Sendable {
-        /// The path's parts, the top folder first ("Sill.app", "Contents", "Info.plist").
+        /// The path's parts, the top folder first ("Palmdesk.app", "Contents", "Info.plist").
         let components: [String]
         let kind: Kind
         /// 0 stored, 8 deflated.
@@ -121,7 +121,7 @@ enum UpdateArchive {
 
     // MARK: Reading
 
-    /// The listing of `zip`, whose one top-level folder must be `top` ("Sill.app"), or why not.
+    /// The listing of `zip`, whose one top-level folder must be `top` ("Palmdesk.app"), or why not.
     static func read(_ zip: Data, top: String, limits: Limits = Limits()) -> Result<Listing, Problem> {
         let b = [UInt8](zip)
         let n = b.count

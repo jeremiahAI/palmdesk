@@ -4,7 +4,7 @@
 // swiftc (run.sh).
 //
 // What it checks:
-//   K1 the switch: `Sill.arrowKeys`, off by default (new behaviour is off unless turned on), offered on an
+//   K1 the switch: `Palmdesk.arrowKeys`, off by default (new behaviour is off unless turned on), offered on an
 //      iPhone (the phone's arrangement, the iPhone Duo's cover among them) and never on an iPad;
 //   K2 the caps: off, the six that name a key, PhonePortraitLayout's six, the row as it was (no scrolling);
 //      on, the four arrows after shift, ten in a row that scrolls;
@@ -56,7 +56,7 @@ struct Rng {
 
 // MARK: K1 the switch
 
-eq(R.arrowKeysKey, "Sill.arrowKeys", "K1 the switch's key, this device's own (-Sill.arrowKeys 1 for one run)")
+eq(R.arrowKeysKey, "Palmdesk.arrowKeys", "K1 the switch's key, this device's own (-Palmdesk.arrowKeys 1 for one run)")
 eq(R.arrowKeysDefault, false, "K1 Arrow Keys is off unless turned on")
 eq(R.offered(phoneArrangement: true), true, "K1 offered on an iPhone (the phone's arrangement upright, the Duo's cover too)")
 eq(R.offered(phoneArrangement: false), false, "K1 never offered on an iPad, whose key rows have the arrows")

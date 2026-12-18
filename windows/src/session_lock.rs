@@ -163,7 +163,7 @@ pub fn start(host: Arc<Host>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let result = (|| -> Result<()> {
             let own = own_session()?;
-            let hwnd = crate::platform_window::message_window("SillSessionLock", Some(wndproc))?;
+            let hwnd = crate::platform_window::message_window("PalmdeskSessionLock", Some(wndproc))?;
             let mut delay = Duration::from_millis(100);
             loop {
                 match unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) } {

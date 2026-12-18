@@ -1,7 +1,7 @@
 // H3 (step 4, device): DiscoveryPolicy's home rules and SavedMacs against StreamProtocol's own
 // values (the wire's strings, a real kind 20, a real TXT tag), then pairing at home walked end to end
 // through the pure rules, as StreamClient chains them: a Mac's row, a tap, the ask and its answer, the
-// record saved, the pinned session, a removal, a new pairing, an older Sill.app, an open door, a
+// record saved, the pinned session, a removal, a new pairing, an older Palmdesk.app, an open door, a
 // look-alike. docs/home-pairing-plan.md §7.2–7.7.
 import Foundation
 import Network
@@ -100,9 +100,9 @@ var again = saved[0]; again.method = PairRequest.code; again.revoked = nil; agai
 saved = SavedMacs.adding(again, to: saved)
 r = row(door: .pairingRequired, method: .wifi, tag: tagM)
 check("4 paired again: pinned, not revoked, homeTLS kept by the new record", r.tap == .pinned && saved[0].revoked == nil && saved[0].homeTLS == true)
-// 5. An older Sill.app on the Mac (no p, same tag): nothing dialed, in DEBUG too; -SillForgetHomeTLS lets DEBUG dial it plain.
+// 5. An older Palmdesk.app on the Mac (no p, same tag): nothing dialed, in DEBUG too; -SillForgetHomeTLS lets DEBUG dial it plain.
 r = row(door: .plain, method: .wifi, tag: tagM, debug: true)
-check("5 an older Sill.app: Update Sill and nothing dialed, in DEBUG too (no downgrade)", r.word == .updateSill && r.tap == .updateSill && r.reconnect == .updateSill)
+check("5 an older Palmdesk.app: Update Palmdesk and nothing dialed, in DEBUG too (no downgrade)", r.word == .updateSill && r.tap == .updateSill && r.reconnect == .updateSill)
 saved = SavedMacs.forgettingHomeTLS(saved)
 r = row(door: .plain, method: .wifi, tag: tagM, debug: true)
 check("5 after -SillForgetHomeTLS 1: DEBUG dials it plain, as before pairing at home", r.tap == .plain && P.sessionTrust(r.tap, savedPin: nil) == .plain)
@@ -171,7 +171,7 @@ for close in closes { for byThisProof in [true, false] {
     quietAll += 1
     let reason = PairingWindow.closedReason(close, stoppedByThisProof: byThisProof)
     let words = cardWords(reason)
-    let menuFirst = words.contains("choose Pair iPhone or iPad\u{2026} in the Sill menu, then tap Mac mini again")
+    let menuFirst = words.contains("choose Pair iPhone or iPad\u{2026} in the Palmdesk menu, then tap Mac mini again")
     if AskLimits.quiets(close) ? menuFirst : (menuFirst || words.hasSuffix("for a new one.")) { quietHonest += 1 }
     else { print("  \(close) (\(byThisProof)): \(reason) → \(words)") }
 } }
@@ -184,7 +184,7 @@ check("the literals homeRefusal reads are the wire's", PairResult.code == "code"
 // MARK: 11. The reconnect meets a door that now asks devices to pair (the security review, 2026-09-27)
 
 // An unsaved Mac on an open door, its session lost without a goodbye (or a DEBUG device's plain
-// session with main's Sill.app, which then became this one): GoodbyePolicy's words promise a
+// session with main's Palmdesk.app, which then became this one): GoodbyePolicy's words promise a
 // reconnect. Require pairing is on when the row comes back (p=1): the reconnect never asks, so it
 // waits for a tap; it ends there with the goodbye's own words, not "…reconnects when it's back".
 let lost = GoodbyePolicy.outcome(nil, mac: "Office", device: "iPad", saved: false)
@@ -322,7 +322,7 @@ check("13 the cable pulled: Wired, Wired, then Wi‑Fi, the row M's by its tag a
       unplugged.map(\.word) == [.method(.wired), .method(.wired), .method(.wifi)] && unplugged.allSatisfy { $0.macID == macM })
 check("13 each tap dials M pinned to its key (sill/1), in DEBUG too",
       unplugged.allSatisfy { $0.tap == .pinned && P.sessionTrust($0.tap, savedPin: unplugSaved[0].fingerprintData) == .saved(pin: fpM) })
-check("13 before the fix, each listing's own record alone: Update Sill, nothing dialed, M by its name alone",
+check("13 before the fix, each listing's own record alone: Update Palmdesk, nothing dialed, M by its name alone",
       unplugRow(rowRecord(.none), [iEn0]).word == .updateSill && unplugRow(rowRecord(.none), [iEn0]).tap == .updateSill
       && unplugRow(rowRecord(.none), [iEn0]).macID == nil)
 shownRecords = P.rowRecords(shownRecords, listed: [(macMini(), rowRecord(.bonjour(txtM)))])
@@ -334,19 +334,19 @@ check("13 Require pairing turned off on the Mac (its record updated in place, p=
       shownRecords[macMini()]?.door == .open && unplugRow(shownRecords[macMini()], [iEn0]) == (.method(.wifi), .pinned, macM))
 shownRecords = P.rowRecords(shownRecords, listed: [(macMini(), rowRecord(.bonjour(NWTXTRecord([RecognitionTag.txtKey: tagM]))))])
 shownRecords = P.rowRecords(shownRecords, listed: [(macMini(), rowRecord(.none))])
-check("13 a record with M's tag and no p, then none: a plain door, Update Sill, nothing dialed",
+check("13 a record with M's tag and no p, then none: a plain door, Update Palmdesk, nothing dialed",
       unplugRow(shownRecords[macMini()], [iEn0]) == (.updateSill, .updateSill, macM))
 // A Mac that really went back to a plain door: its registration goes (the browser removes the name),
 // then an older Sill's comes, with an empty TXT record.
 var downgradedM = P.rowRecords([:], listed: [(macMini(), rowRecord(.bonjour(txtM)))])
 downgradedM = P.rowRecords(downgradedM, listed: [])
 downgradedM = P.rowRecords(downgradedM, listed: [(macMini(), rowRecord(.bonjour(NWTXTRecord(Data([0])))))])
-check("13 the Mac gone back to a plain door, listed afresh with an empty record: Update Sill, nothing dialed (no downgrade)",
+check("13 the Mac gone back to a plain door, listed afresh with an empty record: Update Palmdesk, nothing dialed (no downgrade)",
       downgradedM.isEmpty && unplugRow(downgradedM[macMini()], [iEn0]).word == .updateSill && unplugRow(downgradedM[macMini()], [iEn0]).tap == .updateSill)
 var goneM = P.rowRecords([:], listed: [(macMini(), rowRecord(.bonjour(txtM)))])
 goneM = P.rowRecords(goneM, listed: [(office, nil)])
 goneM = P.rowRecords(goneM, listed: [(office, nil), (macMini(), rowRecord(.none))])
-check("13 the name gone and back with no metadata: no record kept, Update Sill", goneM.isEmpty
+check("13 the name gone and back with no metadata: no record kept, Update Palmdesk", goneM.isEmpty
       && unplugRow(goneM[macMini()], [iEn0]).word == .updateSill)
 
 // The review of #232: a browser made again after the background (or a failure), M's registration gone
@@ -357,7 +357,7 @@ var rebuiltM = P.rowRecords([:], listed: [(macMini(), rowRecord(.bonjour(txtM)))
 rebuiltM = P.rowRecords(rebuiltM, listed: [(macMini(), rowRecord(.bonjour(txtM)))])      // the settle: the old result, kept
 rebuiltM = P.rowRecords(rebuiltM, listed: [(macMini(2), rowRecord(.bonjour(NWTXTRecord(Data([0])))))])
 let strangerRow = unplugRow(rebuiltM[macMini(2)], [iEn0])
-check("13 a browser made again, \"Mac mini\" now another service with an empty record: Update Sill, nothing dialed, M by its name alone",
+check("13 a browser made again, \"Mac mini\" now another service with an empty record: Update Palmdesk, nothing dialed, M by its name alone",
       rebuiltM.isEmpty && strangerRow == (.updateSill, .updateSill, nil))
 check("13 …M's Remote row stays, and the reconnect's refused pinned dial of that row would only skip it, never newKey",
       P.remoteRows(saved: [(macID: macM, name: "Mac mini")], listedIDs: Set([strangerRow.macID].compactMap { $0 }), now: 10, searchingSince: 0,
@@ -407,7 +407,7 @@ if let keyS = RemoteKey.generate(), let idS = RemoteIdentity(privateKey: keyS), 
     check("14 Studio back with Require pairing on: the reconnect waits for a tap and ends with \"now asks devices to pair\"",
           P.reconnectEnd(P.homeDial(door: .pairingRequired, saved: false, revoked: false, homeTLS: false, debug: false, tap: false), saved: false) == .pairingRequired)
     // The review of #255 (2026-10-29): the name taken by a plain door (no p: no TXT record at all, as the CLI's or an
-    // older Sill.app's), which a DEBUG build dials. After Studio's session, no build's reconnect dials it, and the
+    // older Palmdesk.app's), which a DEBUG build dials. After Studio's session, no build's reconnect dials it, and the
     // reconnect goes on looking; a DEBUG build's tap still dials it plain.
     let plainDial = { (debug: Bool, tap: Bool) in P.homeDial(door: mapped(HomeDoorTXT.door([:])), saved: false, revoked: false, homeTLS: false, debug: debug, tap: tap) }
     check("14 a plain door under Studio's name: not dialed by the reconnect, DEBUG or Release; the reconnect looks on; a DEBUG tap dials it plain",

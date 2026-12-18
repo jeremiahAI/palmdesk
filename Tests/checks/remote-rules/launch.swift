@@ -21,7 +21,7 @@ private struct Phone {
     typealias K = DeviceKeyPolicy
     var tags: [Data]
     var keys: [Data: [Data]] = [:]          // the Keychain: fingerprints under each tag, kept across launches
-    var defaults: String?                   // UserDefaults' Sill.savedMacs, kept across launches
+    var defaults: String?                   // UserDefaults' Palmdesk.savedMacs, kept across launches
     var previousDefaults: String?
     // How the Keychain and UserDefaults fail (all truthful by default).
     var launchAnswer: K.Answer?             // what the launch's status query says, when not the truth
@@ -130,7 +130,7 @@ private struct Phone {
 
 func launchModel() {
     typealias K = DeviceKeyPolicy
-    let realTag = Data("me.saffer.sill.device-key".utf8), seTag = Data("me.saffer.sill.device-key.se".utf8)
+    let realTag = Data("dev.palmdesk.device-key".utf8), seTag = Data("dev.palmdesk.device-key.se".utf8)
 
     // MARK: The rules, case by case
 

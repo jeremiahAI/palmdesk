@@ -357,7 +357,7 @@ struct StreamScreen: View {
     /// This screen turned iOS's Shake to Undo off for the app (FullScreenPolicy.shakeToUndoOff), so it is the
     /// one to turn it back on.
     @State private var shakeToUndoTurnedOff = false
-    static let fullScreenHintsKey = "Sill.fullScreenHints"
+    static let fullScreenHintsKey = "Palmdesk.fullScreenHints"
     #if DEBUG
     /// The console says once when a decision starts to wait.
     @State private var tourWaitLogged: Double? = nil
@@ -939,7 +939,7 @@ struct StreamScreen: View {
         // `-SillAXAction '<label>|<action>'`: half a second after the dump, that element's custom action.
         if dump > 0, let spec = defaults.string(forKey: "SillAXAction") { after(dump + 0.5) { Self.accessibilityPerform(spec) } }
         // `-SillLargerPictureToggle <s>[,<s>…]`: Larger Picture switched at those seconds, as the
-        // Settings panel's switch does (saved; without `-Sill.largerPicture`, which would hold it).
+        // Settings panel's switch does (saved; without `-Palmdesk.largerPicture`, which would hold it).
         let toggles = (defaults.string(forKey: "SillLargerPictureToggle") ?? "")
             .split(whereSeparator: { $0 == "," || $0 == " " }).compactMap { Double($0) }.filter { $0 >= 0 }
         for time in toggles {
@@ -1736,7 +1736,6 @@ struct StreamScreen: View {
                             trackpadMode: TouchMode.offered(isiOSAppOnMac: ProcessInfo.processInfo.isiOSAppOnMac)
                                 ? TouchMode.stored(touchModeRaw) == .trackpad : nil,
                             holdToLock: holdToLock,
-                            appIcon: AppIconPicker.offered,
                             virtualDesktopApps: client.settings.displayed?.virtualDesktopApps,
                             files: client.filesOffering == .yes || client.filesOffering == .busy)
     }
@@ -1752,7 +1751,7 @@ struct StreamScreen: View {
                     "\(f.desktopStops) Desktop stop\(f.desktopStops == 1 ? "" : "s")" + (f.virtualDesktopStop ? ", the last the Virtual Desktop" : ""),
                     f.virtualDesktop.map { "Virtual Desktop " + ($0 ? "on" : "off") } ?? "no Virtual Desktop setting",
                     has(f.fullScreen, "Full Screen"), offered(f.arrowKeys, "Arrow Keys"), offered(f.hideThumbnails, "Hide Thumbnails"),
-                    offered(f.trackpadMode, "Trackpad mode"), has(f.holdToLock, "Hold to Lock"), has(f.appIcon, "App Icon"),
+                    offered(f.trackpadMode, "Trackpad mode"), has(f.holdToLock, "Hold to Lock"),
                     f.virtualDesktopApps.map { "Virtual Desktop apps " + ($0 ? "on" : "off") } ?? "no Virtual Desktop apps setting",
                     has(f.files, "files")]
         return "tour: card \(run.at.rawValue) (\(copy.title)): \(copy.rows.count) rows; " + what.joined(separator: ", ")
@@ -2841,9 +2840,9 @@ struct WindowStrip: View {
     /// icon offers its menu. Keep holding and move: the submenu goes, the thumbnail lifts and drags
     /// into a new slot. The arrangement is the device's own, persisted per Mac. A tap selects.
     ///
-    /// `Sill.thumbnailHold`, read for its changes (the panel's stepper writes it, and this redraws the
+    /// `Palmdesk.thumbnailHold`, read for its changes (the panel's stepper writes it, and this redraws the
     /// strip, whose thumbnails take the new length at once); the length itself through
-    /// `ThumbnailHold.seconds(stored:)`, since `-Sill.thumbnailHold 0.3` is a string in UserDefaults.
+    /// `ThumbnailHold.seconds(stored:)`, since `-Palmdesk.thumbnailHold 0.3` is a string in UserDefaults.
     @AppStorage(ThumbnailHold.key) private var storedHold = ThumbnailHold.standard
     private var hold: TimeInterval {
         _ = storedHold

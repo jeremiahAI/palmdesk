@@ -31,7 +31,7 @@ import StreamProtocol
 @_spi(iOSApp) public final class StreamRecorder: @unchecked Sendable {
     /// What a recorder needs from its caller.
     public struct Setup {
-        /// Where its movies go: SillDocuments' Sill Recordings on the device.
+        /// Where its movies go: SillDocuments' Palmdesk Recordings on the device.
         public var folder: URL
         /// The light's moment on this device's clock, for the names.
         public var start: Date
@@ -110,7 +110,7 @@ import StreamProtocol
     /// The host clock in seconds: CACurrentMediaTime's, through CoreMedia.
     public static func hostNow() -> Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
 
-    private let queue = DispatchQueue(label: "sill.recorder", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "dev.palmdesk.recorder", qos: .userInitiated)
 
     // MARK: On `sill.net`
 

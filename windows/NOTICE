@@ -12,3 +12,5 @@ Copyright (c) 2024 Virtual Display. Licensed under the MIT License.
 The signed driver package is distributed unmodified. See
 third_party/virtual-display-driver/LICENSE and
 third_party/virtual-display-driver/SOURCE.md for its license and provenance.
+
+This is a modified version of Sill renamed Palmdesk.

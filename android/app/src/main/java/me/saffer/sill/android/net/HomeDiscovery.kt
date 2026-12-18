@@ -19,7 +19,7 @@ import java.util.ArrayDeque
  * listed afresh, which the automatic reconnect dials at once (DiscoveryPolicy.redialRow).
  */
 data class HomeMac(val serviceName: String, val host: String, val port: Int, val door: Door, val tag: String?, val since: Double = 0.0) {
-    /** HomeDoorTXT: no `p` is a plain door (a Sill from before pairing at home), "0" open, anything else pairing required. */
+    /** HomeDoorTXT: no `p` is a plain door (a Palmdesk from before pairing at home), "0" open, anything else pairing required. */
     enum class Door { PLAIN, PAIRING_REQUIRED, OPEN }
 
     val endpoint get() = Endpoint(host, port)
@@ -253,6 +253,6 @@ class HomeDiscovery(context: Context, private val onChange: (List<HomeMac>) -> U
 
     companion object {
         const val SERVICE_TYPE = "_sill._tcp"
-        private const val TAG = "SillHome"
+        private const val TAG = "PalmdeskHome"
     }
 }

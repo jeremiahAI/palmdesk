@@ -10,9 +10,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
 F = "Sources/SillHost/PrivacyPolicy.swift"
 M = [
-    # Who acts (the review of PR #402, finding 1): Sill.app itself alone.
+    # Who acts (the review of PR #402, finding 1): Palmdesk.app itself alone.
     ("the bare binary and the CLI lock for real", F, "-> Bool { bundled && !synthetic }", "-> Bool { !synthetic }"),
-    ("Sill.app with --synthetic locks for real", F, "-> Bool { bundled && !synthetic }", "-> Bool { bundled }"),
+    ("Palmdesk.app with --synthetic locks for real", F, "-> Bool { bundled && !synthetic }", "-> Bool { bundled }"),
     ("everything locks for real", F, "-> Bool { bundled && !synthetic }", "-> Bool { true }"),
     # The gate's reading.
     ("a gate with no reading yet reads as it says", F, "        guard established else { return .unknown }\n", ""),

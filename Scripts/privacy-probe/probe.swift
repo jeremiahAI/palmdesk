@@ -14,7 +14,7 @@ import ScreenCaptureKit
 // The black windows are the recipe Sill would use (#184's, docs/privacy-mode-plan.md "Files", PrivacyScreen): one
 // borderless black window per screen (never Sill's own displays, vendor 0x5111, nor a zero-size one), no shadow,
 // ignoring the mouse, on every Space, stationary, beside full-screen windows, out of the window cycle; ordered in
-// without activating this process (an accessory app, as Sill.app is). Only the level and the opacity are the
+// without activating this process (an accessory app, as Palmdesk.app is). Only the level and the opacity are the
 // candidates':
 //   S1  opaque, at .screenSaver (1000): #184's
 //   S2  not opaque (isOpaque false, black content), at .screenSaver: may not count as covering what is under it
@@ -295,7 +295,7 @@ func check() -> Never {
         say("MISSING: an unlocked screen with this account on it.")
         ok = false
     }
-    let sill = NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == "me.saffer.sill.mac" }
+    let sill = NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == "dev.palmdesk.mac" }
     if !sill.isEmpty {
         say("NOTE: Sill is running. Make sure no iPhone or iPad is connected to it during the probe (a device watching the Desktop would see the probe's black windows); quitting Sill is simplest.")
     }

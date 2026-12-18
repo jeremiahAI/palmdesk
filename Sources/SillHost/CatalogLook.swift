@@ -3,7 +3,7 @@ import Foundation
 /// Whether a capture may be built from the catalog's last look at the windows and displays, or the
 /// catalog looks again first; and the Desktop's one more try after a start that failed.
 ///
-/// Found 2026-10-28 (sill-handoff's triage, glitch-wired-black-2026-10-28.md): Sill.app had run 36.5
+/// Found 2026-10-28 (sill-handoff's triage, glitch-wired-black-2026-10-28.md): Palmdesk.app had run 36.5
 /// hours with no device connected, and the catalog looks only while one is (WindowCatalog: "idle
 /// means idle"), so its last look was from the session before. Meanwhile the dock's two displays had
 /// turned off and on with the Mac's sleeps and come back under new IDs (21 at that look, 53 and 52

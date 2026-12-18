@@ -295,7 +295,7 @@ extension DuoPosture {
     /// mode's letters keyboard as last read (`letters`, by `keyboardHintKey`: the mode and the screen's width),
     /// and the height of the other keyboard a switch within one mode brings (`other`, by the width: the emoji
     /// keyboard; iOS 27's emoji keyboard is no input mode of its own) as last read. Filled only by readings,
-    /// never by hand, and trusted only until the next reading; kept across launches (`Sill.keyboardHints`,
+    /// never by hand, and trusted only until the next reading; kept across launches (`Palmdesk.keyboardHints`,
     /// never sent).
     public struct KeyboardHints: Equatable, Codable {
         public var letters: [String: Double] = [:]

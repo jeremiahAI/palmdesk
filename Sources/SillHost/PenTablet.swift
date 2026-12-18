@@ -296,7 +296,7 @@ package struct PenClock: Sendable {
     /// The stroke ended: its up was posted, or the pen was let go.
     package mutating func end() { anchor = nil }
 
-    /// TEST ONLY: the variable that turns the stroke clock off for a run, read by every host (Sill.app
+    /// TEST ONLY: the variable that turns the stroke clock off for a run, read by every host (Palmdesk.app
     /// too: it changes only the times of a Pencil's events, so it lets no one in), and the one line it
     /// prints at start; nil when it is not set. The value is never echoed.
     package static let variable = "SILL_TEST_PEN_CLOCK"

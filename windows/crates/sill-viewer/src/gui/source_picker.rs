@@ -358,11 +358,11 @@ pub(super) fn open(owner: HWND, content: Content) -> Result<()> {
         let instance = GetModuleHandleW(None)?;
         for (name, proc) in [
             (
-                w!("SillPickerScrim"),
+                w!("PalmdeskPickerScrim"),
                 Some(scrim_proc as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT),
             ),
             (
-                w!("SillPicker"),
+                w!("PalmdeskPicker"),
                 Some(card_proc as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT),
             ),
         ] {
@@ -383,7 +383,7 @@ pub(super) fn open(owner: HWND, content: Content) -> Result<()> {
         let animate = ui::animations();
         let scrim = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-            w!("SillPickerScrim"),
+            w!("PalmdeskPickerScrim"),
             w!(""),
             WS_POPUP,
             area.left,
@@ -399,7 +399,7 @@ pub(super) fn open(owner: HWND, content: Content) -> Result<()> {
         let made = (|| -> Result<(HWND, HWND)> {
             let card = CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOOLWINDOW,
-                w!("SillPicker"),
+                w!("PalmdeskPicker"),
                 w!("Choose what to show"),
                 WS_POPUP | WS_CLIPCHILDREN,
                 area.left,
@@ -1715,7 +1715,7 @@ fn sample(state: &str) -> (Content, Library) {
         &[]
     } else {
         &[
-            (11, "Release notes — Sill", 0),
+            (11, "Release notes — Palmdesk", 0),
             (12, "Getting started", 0),
             (21, "SourcePicker.rs", 1),
             (31, "Shopping list", 2),

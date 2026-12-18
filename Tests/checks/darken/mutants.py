@@ -41,10 +41,10 @@ import module
 F = "Sources/SillHost/DarkenPolicy.swift"
 P = "Sources/SillHost/PrivacyPolicy.swift"
 M = [
-    # Rule 14: only Sill.app itself darkens, the lock's rule (the review of PR #400, follow-up 1).
+    # Rule 14: only Palmdesk.app itself darkens, the lock's rule (the review of PR #400, follow-up 1).
     ("the bare binary and the CLI darken for real (--synthetic alone decides)", F,
      "PrivacyPolicy.locksForReal(synthetic: synthetic, bundled: bundled)", "!synthetic"),
-    ("Sill.app with --synthetic darkens for real", F, "PrivacyPolicy.locksForReal(synthetic: synthetic, bundled: bundled)", "bundled"),
+    ("Palmdesk.app with --synthetic darkens for real", F, "PrivacyPolicy.locksForReal(synthetic: synthetic, bundled: bundled)", "bundled"),
     ("everything darkens for real", F, "PrivacyPolicy.locksForReal(synthetic: synthetic, bundled: bundled)", "true"),
     ("the dry run's raise says test host", F, '"Privacy (dry run): would darken \\(displays(screens)); nothing is drawn."',
      '"Privacy (test host): would darken \\(displays(screens)); nothing is drawn."'),

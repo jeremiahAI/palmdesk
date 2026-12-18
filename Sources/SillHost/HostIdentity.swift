@@ -99,7 +99,7 @@ package final class HostIdentity: @unchecked Sendable {
 }
 
 /// Where the Mac's identity and its trust list live. Three backends: the login keychain
-/// (Sill.app), memory (SillHost --remote: nothing outlives the process) and, TEST ONLY, a 0700
+/// (Palmdesk.app), memory (SillHost --remote: nothing outlives the process) and, TEST ONLY, a 0700
 /// directory (SILL_TEST_REMOTE_DIR on a host that does not advertise). The trust list never lives
 /// in UserDefaults or a plist: any process of the same user can edit those, add its own key, and
 /// then use Sill's Screen Recording and Accessibility grants.
@@ -195,7 +195,7 @@ package final class FileIdentityStore: IdentityStore {
         guard fd >= 0 else { throw IdentityStoreError("\(path) could not be opened (errno \(errno))") }
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
             close(fd)
-            throw IdentityStoreError("\(directory.path) is in use by another Sill host")
+            throw IdentityStoreError("\(directory.path) is in use by another Palmdesk host")
         }
         lock = fd
     }

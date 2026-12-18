@@ -765,16 +765,10 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   `com.apple.application-identifier`, the team and the keychain group, signed
   in only with `embedded.provisionprofile`, the Developer ID profile, which is
   git-ignored; docs/keychain-plan.md), and `ExportOptions-appstore.plist`, how
-  the iOS app's archive is exported for App Store Connect. `AppIcon.icon`, the
-  original icon as an Icon Composer document (Liquid Glass; both apps' primary
-  icon, make-app.sh's and the iOS project's, A1C0/F1C0), and the iOS app's ten
-  alternates, each `AppIcon<Name>.icon`: the community's, `AppIconCommunity.icon` and
-  `AppIconCommunity2.icon` (grub-basket's two from #386, A1C1/F1C1 and A1C5/F1C5) and
-  `AppIconWindowsill.icon` (joannou's, #430, A1C4/F1C4); Sill's own, `AppIconIPadDesktop`,
-  `AppIconLaptopFold`, `AppIconGlassPhone`, `AppIconRetroBlue`, `AppIconRetroSunshine`,
-  `AppIconHouseplant` and `AppIconPointAndTouch` (A1C6/F1C6 to A1CC/F1CC, in that order);
-  `Scripts/app-icon-previews.sh` renders Settings' pictures of them, each one's Default look
-  (docs/app-icons-plan.md). `Scripts/release-ios.sh`
+  the iOS app's archive is exported for App Store Connect. `AppIcon.icon` is the
+  shared macOS and iOS Icon Composer document for Press. The source masters are
+  in `Packaging/Palmdesk/`. `Tests/checks/app-icon` checks the layers and build
+  wiring. `Scripts/release-ios.sh`
   makes the iOS app's build: the Release archive (automatic signing on team
   9B2KKVM937, or none with `--sign-at-export` and `--unsigned`), the export
   (destination export; `--upload` adds a second one whose destination is
@@ -1367,12 +1361,6 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   them, CFBundleShortVersionString and CFBundleVersion cleaned: "Sill 0.6.2 (1400)", spoken "Sill version 0.6.2,
   build 1400"; pure, `Tests/checks/version-label`; pbxproj AE01/FE01; `VersionLine` in ContentView.swift shows it,
   with Copy on a long press, at the bottom of the connect screen's footer and as the Settings panel's last line),
-  `AppIconChoice` (the Home Screen icon, the person's choice: the original, the primary, or one of ten alternates,
-  the community's three and Sill's own seven; their categories, Sill, Community, Devices, Retro and Playful; which
-  shows for any name iOS keeps, what a tap asks; pure, `Tests/checks/app-icon`, which checks the project's icon
-  wiring and the previews too; pbxproj A1C2/F1C2; docs/app-icons-plan.md) and `AppIconPicker` (Settings' App Icon
-  group beside the version: a row of icons a category, each row scrolling sideways when they do not fit, each icon's
-  Default look as the system draws it, `setAlternateIconName`; A1C3/F1C3),
   `PictureFit` (where the picture is drawn in its pane: aspect-fit in its middle, but one for one from its top-left
   pixel where the picture is the pane's own pixels less at most two a side, so an iPhone's pixel-for-pixel Virtual
   Desktop is never scaled by a hair; the stream view's frame, the pointer sprite and every touch ask it; pure,
@@ -1588,8 +1576,8 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   and the reconnect's, a rotation mid-run, the crease, where the card goes,
   every word, with `TourFeatures`, what this Mac and this device have, the
   switches' names taken from TouchHold, PhoneKeyRow, PhoneKeyboardLift,
-  FullScreenPolicy, TouchMode and AppIconChoice, Trackpad mode's picture card
-  (`trackpadCardTitle`) and What's New's six for 0.7 (tour-pass); pure,
+  FullScreenPolicy and TouchMode, Trackpad mode's picture card
+  (`trackpadCardTitle`) and What's New for 0.7 (tour-pass); pure,
   Foundation and CoreGraphics, `Tests/checks/tour`) and
   `TourOverlay` (the dim with the lit cutout and its ring, the card placed by a
   Layout, What's New's Open Settings where Skip would be, the targets'

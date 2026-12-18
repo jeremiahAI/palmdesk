@@ -206,7 +206,7 @@ mod tests {
                 RegisterClassW(&WNDCLASSW {
                     lpfnWndProc: Some(sized),
                     hInstance: instance.into(),
-                    lpszClassName: w!("SillDeferredSizeTest"),
+                    lpszClassName: w!("PalmdeskDeferredSizeTest"),
                     ..Default::default()
                 }),
                 0
@@ -214,7 +214,7 @@ mod tests {
             let state = Box::new(RefCell::new(()));
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
-                w!("SillDeferredSizeTest"),
+                w!("PalmdeskDeferredSizeTest"),
                 w!("test"),
                 WS_OVERLAPPEDWINDOW,
                 0,

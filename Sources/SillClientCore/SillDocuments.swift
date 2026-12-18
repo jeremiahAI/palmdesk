@@ -27,7 +27,7 @@ import Foundation
     /// The folder's name in Files.
     public static func name(_ folder: Folder) -> String {
         switch folder {
-        case .recordings: return "Sill Recordings"
+        case .recordings: return "Palmdesk Recordings"
         }
     }
 
@@ -83,6 +83,6 @@ import Foundation
     public static var incoming: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).appendingPathComponent("Library/Application Support", isDirectory: true)
-        return support.appendingPathComponent("Sill/Incoming", isDirectory: true)
+        return support.appendingPathComponent("Palmdesk/Incoming", isDirectory: true)
     }
 }

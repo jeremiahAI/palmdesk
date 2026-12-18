@@ -4,7 +4,7 @@ import Security
 /// Where Automatically update Sill keeps its switch and what it remembers (UpdateAutoPolicy.Memory): one
 /// generic-password item in Sill's own keychain group, in the data-protection keychain, readable after the
 /// first unlock, never synchronized and never off this Mac. Only code signed with Sill's team and holding
-/// that group (a release Sill.app with its provisioning profile) can read, add or change it: `defaults
+/// that group (a release Palmdesk.app with its provisioning profile) can read, add or change it: `defaults
 /// write`, a launch argument, the CLI and a device's settings change have no path to it, and no other
 /// process of this user can put an item there for Sill to find (review 3, the automatic update's point 2).
 /// Settings › General's switch is the only code that turns it on (AppUpdater.setAutomaticUpdate).
@@ -19,7 +19,7 @@ import Security
 /// What AppUpdater writes is kept small (UpdateAutoPolicy.bounded), so Sill never makes an item that large.
 @MainActor
 final class AutoUpdateStore {
-    static let service = "me.saffer.sill.update"
+    static let service = "dev.palmdesk.update"
     static let account = "automatic"
 
     let accessGroup: String?
@@ -90,7 +90,7 @@ final class AutoUpdateStore {
         if status == errSecItemNotFound {
             var add = q
             add[kSecValueData as String] = data
-            add[kSecAttrLabel as String] = "Sill Automatic Update"
+            add[kSecAttrLabel as String] = "Palmdesk Automatic Update"
             add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             add[kSecAttrSynchronizable as String] = false
             status = SecItemAdd(add as CFDictionary, nil)

@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use std::fmt;
 
 pub const HEADER: &str = "Sill Windows update 1";
-pub const ASSET_NAME: &str = "Sill-Windows.zip";
-pub const MANIFEST_ASSET_NAME: &str = "Sill-Windows.zip.manifest";
+pub const ASSET_NAME: &str = "Palmdesk-Windows.zip";
+pub const MANIFEST_ASSET_NAME: &str = "Palmdesk-Windows.zip.manifest";
 pub const REQUIRED_EXE: &str = "sill-windows.exe";
 pub const MAX_MANIFEST_BYTES: usize = 16 * 1024;
 pub const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
@@ -246,9 +246,9 @@ impl fmt::Display for Problem {
             Self::TooLarge => f.write_str("it is larger than 16 KB"),
             Self::NotPlainText => f.write_str("it is not plain text"),
             Self::BadField(field) => write!(f, "its {field} line is not as the format says"),
-            Self::NoTrustedKeys => f.write_str("this Sill has no key to check it with"),
+            Self::NoTrustedKeys => f.write_str("this Palmdesk has no key to check it with"),
             Self::UnknownKey(id) => {
-                write!(f, "it is signed with a key this Sill doesn\u{2019}t have ({id})")
+                write!(f, "it is signed with a key this Palmdesk doesn\u{2019}t have ({id})")
             }
             Self::InvalidSignature => f.write_str("its signature is not valid"),
         }
@@ -351,10 +351,7 @@ impl Manifest {
         if tag_val.contains(' ') {
             return Err(Problem::BadField("tag"));
         }
-        let tag_semver_str = tag_val
-            .strip_prefix('v')
-            .ok_or(Problem::BadField("tag"))?;
-        let tag_semver = SemVer::parse(tag_semver_str).ok_or(Problem::BadField("tag"))?;
+        let tag_semver = version_from_tag(tag_val).ok_or(Problem::BadField("tag"))?;
         i += 1;
 
         let version_line = *lines.get(i).ok_or(Problem::BadField("version"))?;
@@ -538,6 +535,12 @@ impl ManifestFile {
     }
 }
 
+pub(crate) fn version_from_tag(tag: &str) -> Option<SemVer> {
+    tag.strip_prefix("windows-v")
+        .or_else(|| tag.strip_prefix('v'))
+        .and_then(SemVer::parse)
+}
+
 /// Format and sign a manifest from its fields and a 32-byte Ed25519 seed.
 pub fn build_and_sign(
     seed: &[u8; 32],
@@ -548,10 +551,8 @@ pub fn build_and_sign(
     files: &[ManifestFile],
     signed_utc: &str,
 ) -> anyhow::Result<Vec<u8>> {
-    let version = tag
-        .strip_prefix('v')
-        .and_then(SemVer::parse)
-        .ok_or_else(|| anyhow::anyhow!("tag must be v<major>.<minor>.<patch>"))?;
+    let version = version_from_tag(tag)
+        .ok_or_else(|| anyhow::anyhow!("tag must be windows-v<major>.<minor>.<patch> or v<major>.<minor>.<patch>"))?;
     anyhow::ensure!(
         parse_build(&build.to_string()).is_some(),
         "build must be 1..=9 digits"
@@ -768,7 +769,7 @@ mod tests {
             base.replace("version 0.2.0", "version 0.2.1"), // version != tag
             base.replace("build 12", "build 012"),
             base.replace("build 12", "build 1234567890"),
-            base.replace("asset Sill-Windows.zip", "asset Other.zip"),
+            base.replace("asset Palmdesk-Windows.zip", "asset Other.zip"),
             base.replace("size 5920002", "size 0"),
             base.replace(&"c".repeat(64), &"C".repeat(64)), // uppercase hex
             base.replace(&"c".repeat(64), &"c".repeat(63)),
@@ -805,14 +806,14 @@ mod tests {
         // No trusted keys
         let err = m.verify(&[]).unwrap_err();
         assert_eq!(err, Problem::NoTrustedKeys);
-        assert_eq!(err.to_string(), "this Sill has no key to check it with");
+        assert_eq!(err.to_string(), "this Palmdesk has no key to check it with");
 
         // Wrong key id
         let err = m.verify(&[other_pk]).unwrap_err();
         assert_eq!(err, Problem::UnknownKey(key_id(&pk)));
         assert_eq!(
             err.to_string(),
-            format!("it is signed with a key this Sill doesn\u{2019}t have ({})", key_id(&pk))
+            format!("it is signed with a key this Palmdesk doesn\u{2019}t have ({})", key_id(&pk))
         );
 
         // Flipped signature byte

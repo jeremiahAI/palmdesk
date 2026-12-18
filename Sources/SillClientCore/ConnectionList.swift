@@ -11,8 +11,8 @@ import CoreGraphics
         public var toggled: Style { self == .list ? .tiles : .list }
     }
 
-    public static let styleKey = "Sill.connectionStyle"
-    public static let groupsKey = "Sill.macGroups"
+    public static let styleKey = "Palmdesk.connectionStyle"
+    public static let groupsKey = "Palmdesk.macGroups"
     public static let presetGroups = ["Home", "Work", "Personal"]
     /// The section of the Macs with no group, once any Mac has one. Never a group's own name: a group
     /// called Other would be a second section of that title.

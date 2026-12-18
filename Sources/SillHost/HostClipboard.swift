@@ -98,13 +98,13 @@ final class HostClipboard {
     }
     /// Copied images are fitted here (ClipboardImage.fitted): never on the pasteboard's queue, where a
     /// device's text waits to be written while the main actor waits for it (#300's D8).
-    private let fitQueue = DispatchQueue(label: "sill.clipboard.fit", qos: .utility)
+    private let fitQueue = DispatchQueue(label: "dev.palmdesk.clipboard.fit", qos: .utility)
     /// Moves at every copy sent or written (a look's decision that sends, a device's text or image): a fit
     /// that finishes after a newer one is dropped, so an older image never lands after newer text.
     private var copies = 0
 
     /// `synthetic`: a host that never touches this Mac's clipboard (as it never reads the real
-    /// pointer): a pasteboard of its own, `me.saffer.sill.test.<pid>`, or the one TEST ONLY
+    /// pointer): a pasteboard of its own, `dev.palmdesk.test.<pid>`, or the one TEST ONLY
     /// `SILL_TEST_PASTEBOARD` names, so a test can write and read it. macOS asks about no pasteboard
     /// but the general one, so a synthetic host's reads are always allowed, unless TEST ONLY
     /// `SILL_TEST_CLIPBOARD_ACCESS` says otherwise: `allowed`, `notAsked`, `asks` or `denied`, or the
@@ -117,7 +117,7 @@ final class HostClipboard {
         var lines: [String] = []
         if synthetic {
             let named = env["SILL_TEST_PASTEBOARD"].flatMap { $0.isEmpty ? nil : $0 }
-            let name = named ?? "me.saffer.sill.test.\(getpid())"
+            let name = named ?? "dev.palmdesk.test.\(getpid())"
             var access: @Sendable () -> ClipboardPolicy.MacAccess = { .allowed }
             switch env["SILL_TEST_CLIPBOARD_ACCESS"] {
             case nil, "":
@@ -379,7 +379,7 @@ final class HostClipboard {
     /// done before any later look, so the look always finds it as this host's own (its change count
     /// taken as seen, and its marker naming this launch besides).
     private final class Board: @unchecked Sendable {
-        private let queue = DispatchQueue(label: "sill.clipboard", qos: .userInitiated)
+        private let queue = DispatchQueue(label: "dev.palmdesk.clipboard", qos: .userInitiated)
         private let board: NSPasteboard
         private let launchID: String
         /// macOS's answer for this pasteboard (MacClipboard.access, or a synthetic host's own).
@@ -522,7 +522,7 @@ final class HostClipboard {
 }
 
 /// macOS's paste privacy for this Mac's clipboard (ClipboardPolicy.MacAccess; macOS 15.4 and later),
-/// for HostClipboard's looks and Sill.app's Settings › General. `access` reads NSPasteboard.general's
+/// for HostClipboard's looks and Palmdesk.app's Settings › General. `access` reads NSPasteboard.general's
 /// `accessBehavior` alone, which never brings macOS's alert and reads nothing of the clipboard.
 package enum MacClipboard {
     package static func access() -> ClipboardPolicy.MacAccess {

@@ -18,7 +18,7 @@ import IOKit.pwr_mgt
 /// `DisplayWake.secondLook` later on the same queue, and the lines DisplayWake.Report allows (a wake once,
 /// else a line a minute at most).
 final class DisplayActivity: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "sill.display-wake", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "dev.palmdesk.display-wake", qos: .userInitiated)
     private let userType: IOPMUserActiveType
     // On `queue`.
     private var assertionID = IOPMAssertionID(kIOPMNullAssertionID)

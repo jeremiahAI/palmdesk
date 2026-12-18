@@ -21,7 +21,7 @@ import CoreGraphics
 @_spi(iOSApp) public enum PhoneKeyRow {
     /// Arrow Keys, this device's switch (Settings › This iPhone › Keys): off unless turned on, read by the
     /// key row and the Settings panel. The device's own preference, never sent.
-    public static let arrowKeysKey = "Sill.arrowKeys"
+    public static let arrowKeysKey = "Palmdesk.arrowKeys"
     public static let arrowKeysDefault = false
 
     /// The caps that name a key, esc to shift: the whole row with the switch off.

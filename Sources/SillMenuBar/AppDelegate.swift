@@ -3,7 +3,7 @@ import SwiftUI
 import SillHostCore
 import SillViewerKit
 
-/// Sill.app: the Mac host as a menu bar app. The same StreamCoordinator as the CLI, under the
+/// Palmdesk.app: the Mac host as a menu bar app. The same StreamCoordinator as the CLI, under the
 /// AppKit loop the virtual display needs, with a status item for what it is doing, one main window
 /// (Devices, This Mac, and Activity for what the CLI would have printed) and Settings for the knobs.
 ///
@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugHooks.renderPreviewsIfAsked(model: model)      // exits when asked
         // A menu bar app with no windows open is exactly what automatic termination would end.
-        ProcessInfo.processInfo.disableAutomaticTermination("Sill serves devices from the menu bar")
+        ProcessInfo.processInfo.disableAutomaticTermination("Palmdesk serves devices from the menu bar")
         ProcessInfo.processInfo.disableSuddenTermination()
         // Another Sill of this account is running: after Update Now, the copy that launched this one,
         // which quits once this one has finished launching (docs/one-click-update-plan.md T20). Nothing
@@ -122,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         DebugHooks.schedule(model: model, viewer: { [weak self] in self?.viewerNow })
     }
 
-    /// Opening Sill.app again (its Dock icon, Finder, Spotlight, `open`) shows Connect; with Show in
+    /// Opening Palmdesk.app again (its Dock icon, Finder, Spotlight, `open`) shows Connect; with Show in
     /// Dock off, Settings: the way back when the menu bar has no room for the status item.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         switch AppPresence.reopen(showInDock: model.settings.showInDock) {
@@ -223,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     @objc func toggleDirectWireless(_ sender: Any?) { model.settings.config.directWireless.toggle() }
     @objc func showPrivacySettings(_ sender: Any?) { showSettings(tab: .privacy) }
     @objc func openHelp(_ sender: Any?) {
-        if let url = URL(string: "https://github.com/Saffsanity/sill#readme") { NSWorkspace.shared.open(url) }
+        if let url = URL(string: "https://github.com/jeremiahAI/palmdesk#readme") { NSWorkspace.shared.open(url) }
     }
     @objc func toggleExactKeys(_ sender: Any?) { viewer.toggleExactKeys() }
     @objc func toggleCaptureKeyboard(_ sender: Any?) { viewer.toggleCaptureKeyboard() }
@@ -318,8 +318,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
                               action: UnsafeMutablePointer<Selector?>) -> Bool { false }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard let id = menu.identifier?.rawValue, id.hasPrefix("sill.dynamic."),
-              let raw = Int(id.dropFirst("sill.dynamic.".count)), let kind = MainMenu.Dynamic(rawValue: raw) else { return }
+        guard let id = menu.identifier?.rawValue, id.hasPrefix("dev.palmdesk.dynamic."),
+              let raw = Int(id.dropFirst("dev.palmdesk.dynamic.".count)), let kind = MainMenu.Dynamic(rawValue: raw) else { return }
         menu.removeAllItems()
         switch kind {
         case .source:

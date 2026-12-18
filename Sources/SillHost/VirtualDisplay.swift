@@ -130,7 +130,7 @@ final class VirtualDisplay {
 
     /// The retained CGVirtualDisplay instance. Releasing it removes the display.
     private var object: AnyObject?
-    private let queue = DispatchQueue(label: "sill.virtualdisplay")
+    private let queue = DispatchQueue(label: "dev.palmdesk.virtualdisplay")
 
     /// - Parameters:
     ///   - widthPt, heightPt: the size windows see, in points.
@@ -635,11 +635,11 @@ enum HeadlessDesktopPolicy {
 
     /// No real screen, a device, and only the person's switch keeps Sill's display from being made: once a run until
     /// the switch is turned on again.
-    static let switchedOffLine = "Headless display: no real screen, but Sill's display for a Mac with no screen is turned off; none made."
+    static let switchedOffLine = "Headless display: no real screen, but Palmdesk's display for a Mac with no screen is turned off; none made."
 
-    /// Its switch turned off (Settings › Virtual Display, Sill.app's alone at run time) while Sill's display exists: it
+    /// Its switch turned off (Settings › Virtual Display, Palmdesk.app's alone at run time) while Palmdesk's display exists: it
     /// goes at once, and the Desktop starts again on what macOS shows.
-    static let switchedOffRemovedLine = "Headless display: turned off in Settings; removed Sill's display."
+    static let switchedOffRemovedLine = "Headless display: turned off in Settings; removed Palmdesk's display."
 
     /// Whether the Desktop needs Sill's display: no real display, as `realDisplays` counts them (macOS's stand-in
     /// and Sill's own are none). When it is made, and when it goes, is `Watch`'s.
@@ -797,7 +797,7 @@ enum HeadlessDesktopPolicy {
     }
 
     /// TEST ONLY: the variable whose file a test host reads its displays from instead of this Mac's (and makes and
-    /// removes no display: it says what it would do). Honoured only by a test host (`--synthetic`, and never Sill.app's
+    /// removes no display: it says what it would do). Honoured only by a test host (`--synthetic`, and never Palmdesk.app's
     /// own executable: DoorPolicy.isTestHost). Not SILL_TEST_DISPLAYS, which is the Desktop's stops'
     /// (DesktopDisplaysHook, #355); the local fixes of 2026-11-12 named this one so before #355 landed.
     static let testHeadlessVariable = "SILL_TEST_HEADLESS"
@@ -805,8 +805,8 @@ enum HeadlessDesktopPolicy {
     /// The file the variable names, and the one line it prints at start (nil when it is not set).
     static func testHeadless(environment: [String: String], testHost: Bool) -> (path: String?, line: String?) {
         guard let value = environment[testHeadlessVariable], !value.isEmpty else { return (nil, nil) }
-        guard testHost else { return (nil, "\(testHeadlessVariable) ignored: only a --synthetic test host takes it, never Sill.app.") }
-        return (value, "Test displays: this host's displays are what \(value) lists, read at each look; Sill's display is never made or removed here, only said.")
+        guard testHost else { return (nil, "\(testHeadlessVariable) ignored: only a --synthetic test host takes it, never Palmdesk.app.") }
+        return (value, "Test displays: this host's displays are what \(value) lists, read at each look; Palmdesk's display is never made or removed here, only said.")
     }
 
     /// The file's list: one display a line, `real` (a screen that works), `real asleep` (online, not active), `standin`

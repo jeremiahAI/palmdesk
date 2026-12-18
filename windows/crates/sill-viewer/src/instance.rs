@@ -17,7 +17,7 @@ pub fn decision(owns_mutex: bool, window_exists: bool) -> Decision {
 pub fn viewer_privilege(elevated: bool) -> anyhow::Result<()> {
     anyhow::ensure!(
         !elevated,
-        "Connect cannot run as administrator. Launch Sill normally, without Run as administrator, then choose Connect to a Device…"
+        "Connect cannot run as administrator. Launch Palmdesk normally, without Run as administrator, then choose Connect to a Device…"
     );
     Ok(())
 }
@@ -40,7 +40,7 @@ mod platform {
     }
     pub fn migration_mutex() -> Result<MigrationMutex> {
         unsafe {
-            let h = CreateMutexW(None, false, w!("Local\\SillWindows.ViewerMigration.v1"))?;
+            let h = CreateMutexW(None, false, w!("Local\\PalmdeskWindows.ViewerMigration.v1"))?;
             let wait = WaitForSingleObject(h, 30_000);
             if wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED {
                 let _ = CloseHandle(h);
@@ -127,7 +127,7 @@ mod platform {
     }
     pub fn focus() -> bool {
         unsafe {
-            if let Ok(hwnd) = FindWindowW(w!("SillConnect"), None) {
+            if let Ok(hwnd) = FindWindowW(w!("PalmdeskConnect"), None) {
                 focus_window(hwnd);
                 true
             } else {
@@ -144,12 +144,12 @@ mod platform {
         // is starting/exiting; never open a duplicate window after a timeout.
         for _ in 0..100 {
             unsafe {
-                let handle = CreateMutexW(None, false, w!("Local\\SillWindows.Connect.v1"))?;
+                let handle = CreateMutexW(None, false, w!("Local\\PalmdeskWindows.Connect.v1"))?;
                 let owned = GetLastError() != ERROR_ALREADY_EXISTS;
                 let hwnd = if owned {
                     None
                 } else {
-                    FindWindowW(w!("SillConnect"), None).ok()
+                    FindWindowW(w!("PalmdeskConnect"), None).ok()
                 };
                 match super::decision(owned, hwnd.is_some()) {
                     super::Decision::Open => return Ok(Acquisition::Open(Instance(handle))),
@@ -234,7 +234,7 @@ mod privilege_tests {
         assert!(super::viewer_privilege(false).is_ok());
         let error = super::viewer_privilege(true).unwrap_err().to_string();
         assert!(
-            error.contains("cannot run as administrator") && error.contains("Launch Sill normally")
+            error.contains("cannot run as administrator") && error.contains("Launch Palmdesk normally")
         );
     }
 }

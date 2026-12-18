@@ -23,7 +23,7 @@ fn usage() -> &'static str {
     "Usage:\n  \
      sill-update-sign new-key <path>\n  \
      sill-update-sign pack <payload-dir> <out.zip>\n  \
-     sill-update-sign sign <key-path> <zip> --tag vX.Y.Z --build N [--signed <rfc3339>]\n  \
+     sill-update-sign sign <key-path> <zip> --tag windows-vX.Y.Z --build N [--signed <rfc3339>]\n  \
      sill-update-sign verify <zip> <manifest> <pubkey-b64>"
 }
 
@@ -241,7 +241,7 @@ mod tests {
         let payload_dir = tmp.path().join("payload");
         fs::create_dir(&payload_dir).unwrap();
         // Missing files fail pack
-        let zip_path = tmp.path().join("Sill-Windows.zip");
+        let zip_path = tmp.path().join("Palmdesk-Windows.zip");
         assert!(pack(&payload_dir, &zip_path).is_err());
 
         fs::write(payload_dir.join(REQUIRED_EXE), b"MZ-sill-windows-exe").unwrap();
@@ -259,7 +259,7 @@ mod tests {
             Some("2026-11-12T03:00:00Z"),
         )
         .unwrap();
-        assert_eq!(manifest_path, tmp.path().join("Sill-Windows.zip.manifest"));
+        assert_eq!(manifest_path, tmp.path().join("Palmdesk-Windows.zip.manifest"));
 
         let verified = verify(&zip_path, &manifest_path, &pubkey_b64).unwrap();
         assert_eq!(verified.tag, "v0.2.0");

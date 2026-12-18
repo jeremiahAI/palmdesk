@@ -23,7 +23,7 @@
 # the wrong units could reach the window server; `--quarter-turn` is refused here.
 # Built into .build/display-modes-probe/p2c/probe3 (swiftc -Onone, as Noah's), and built again only when that file is
 # missing: by Noah's first real run if no agent has built it, never by --dry-run. Refused without a terminal (an agent's
-# shell), and while Sill.app, the bare SillMenuBar or a SillHost runs (one could be streaming, and Sill would take the
+# shell), and while Palmdesk.app, the bare SillMenuBar or a SillHost runs (one could be streaming, and Sill would take the
 # probe's display for its own Desktop display). Each case stops itself at its limit (20 s, less when what is left of the
 # run's 44 s is less) and is killed two seconds later (its display goes with its process); a case that no longer fits in
 # the 44 s is skipped. Ctrl-C stops it, and the probe removes its display. It links no VideoToolbox or ScreenCaptureKit.

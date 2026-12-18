@@ -428,13 +428,13 @@ import Foundation
 /// Touch, where the pointer goes where the finger touches (the picture's own input view, the default, as before the
 /// option), or Trackpad, the whole picture as the Mac's trackpad: the portrait trackpad's own surface
 /// (TrackpadView) laid over it, its pointer carried on from wherever it is (PadCursor) and this device's own arrow
-/// shown in every layout. This device's own, stored under `Sill.touchMode` (`-Sill.touchMode trackpad` for one run),
+/// shown in every layout. This device's own, stored under `Palmdesk.touchMode` (`-Palmdesk.touchMode trackpad` for one run),
 /// never sent: nothing goes to the Mac that the on-screen trackpad does not already send.
 @_spi(iOSApp) public enum TouchMode: String, CaseIterable, Equatable, Sendable {
     case direct
     case trackpad
 
-    public static let defaultsKey = "Sill.touchMode"
+    public static let defaultsKey = "Palmdesk.touchMode"
 
     /// The segmented control's words.
     public var title: String {
@@ -444,7 +444,7 @@ import Foundation
         }
     }
 
-    /// What `Sill.touchMode` holds: "trackpad" is Trackpad, and anything else, nothing included, Direct Touch.
+    /// What `Palmdesk.touchMode` holds: "trackpad" is Trackpad, and anything else, nothing included, Direct Touch.
     public static func stored(_ raw: String?) -> TouchMode {
         raw.flatMap(TouchMode.init(rawValue:)) ?? .direct
     }

@@ -97,7 +97,7 @@ struct CaptureRestart {
         case .interrupted: return "its connection to macOS’s screen capture was interrupted"
         case .gone: return "what it captured is gone"
         case .person: return "stopped on this Mac, not by macOS"
-        case .permission: return "Sill may not record the screen"
+        case .permission: return "Palmdesk may not record the screen"
         case .noAnswer: return "macOS’s screen capture didn’t answer"
         case .other: return "it stopped"
         }
@@ -342,7 +342,7 @@ struct CaptureRestart {
         let head = "Capture: gave up on \(what) after \(tries) tries in \(spent)"
         switch gaveUpReason {
         case .noAnswer:
-            return Decision(deselect: deselect, line: head + ": macOS’s screen capture isn’t answering Sill. Quit and reopen Sill to stream again.")
+            return Decision(deselect: deselect, line: head + ": macOS’s screen capture isn’t answering Palmdesk. Quit and reopen Palmdesk to stream again.")
         case .keepsStopping:
             return Decision(deselect: deselect, line: head + ": macOS keeps stopping it. A pick on a device tries again.")
         case .other:
@@ -377,14 +377,14 @@ struct CaptureRestart {
             return "No display is on. The desktop streams again when one is."
         case .gaveUp:
             switch gaveUpReason {
-            case .noAnswer: return "macOS’s screen capture isn’t answering. Quit and reopen Sill to stream again."
+            case .noAnswer: return "macOS’s screen capture isn’t answering. Quit and reopen Palmdesk to stream again."
             case .keepsStopping: return "macOS keeps stopping the capture. Pick a window on the device to try again."
             case .other: return "The capture couldn’t start again. Pick a window on the device to try again."
             }
         case .stoppedHere(let cause):
             return cause == .person
                 ? "Screen sharing was stopped on this Mac. Pick a window on the device to stream again."
-                : "Sill can’t record the screen. Allow it in System Settings › Privacy & Security › Screen & System Audio Recording."
+                : "Palmdesk can’t record the screen. Allow it in System Settings › Privacy & Security › Screen & System Audio Recording."
         }
     }
 
@@ -393,9 +393,9 @@ struct CaptureRestart {
     static func notRetriedLine(_ cause: Cause, code: String?) -> String {
         switch cause {
         case .person:
-            return "Capture: \(words(cause))\(inParens(code)); Sill won’t start it again until a device picks something."
+            return "Capture: \(words(cause))\(inParens(code)); Palmdesk won’t start it again until a device picks something."
         default:
-            return "Capture: \(words(cause))\(inParens(code)); Sill won’t start it again until it may."
+            return "Capture: \(words(cause))\(inParens(code)); Palmdesk won’t start it again until it may."
         }
     }
 

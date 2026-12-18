@@ -198,7 +198,7 @@ final class WindowCatalog {
     /// The MacBook's own screen in points, as the last look that saw it had it, kept in the preferences so a relaunch
     /// with the lid already closed still knows it (#200's). Sill's display for a Mac with no working screen is the
     /// device's size since 2026-11-18 (VirtualDesktopSize); this is kept for phase 3's choice "Same as this Mac's
-    /// screen", and written only by Sill.app (`remembersBuiltIn`), never into the CLI's defaults (the assessment's
+    /// screen", and written only by Palmdesk.app (`remembersBuiltIn`), never into the CLI's defaults (the assessment's
     /// defect 10).
     static var lastBuiltIn: (widthPt: Int, heightPt: Int)? {
         guard let a = UserDefaults.standard.array(forKey: builtInKey) as? [Int], a.count == 2 else { return nil }
@@ -209,9 +209,9 @@ final class WindowCatalog {
         guard widthPt > 0, heightPt > 0, lastBuiltIn.map({ $0 == (widthPt, heightPt) }) != true else { return }
         UserDefaults.standard.set([widthPt, heightPt], forKey: builtInKey)
     }
-    /// Whether a look writes `lastBuiltIn` (Sill.app's coordinator sets it; the CLI never does).
+    /// Whether a look writes `lastBuiltIn` (Palmdesk.app's coordinator sets it; the CLI never does).
     var remembersBuiltIn = false
-    /// The owners whose left-out windows Sill.log has named (CatalogWindows.leftOutLines): once each.
+    /// The owners whose left-out windows Palmdesk.log has named (CatalogWindows.leftOutLines): once each.
     private var leftOutNamed: Set<String> = []
 
     /// Window list and thumbnails, while a client is connected.
@@ -666,7 +666,7 @@ final class WindowCatalog {
     /// cooperative pool: a look at a removable volume can wait for as long as macOS's question whether
     /// Sill may read it goes unanswered (the first look reads no other volume, so the Mac's own apps
     /// never wait for it).
-    nonisolated private static let appsQueue = DispatchQueue(label: "me.saffer.sill.installed-apps", qos: .utility)
+    nonisolated private static let appsQueue = DispatchQueue(label: "dev.palmdesk.installed-apps", qos: .utility)
     /// The bundle IDs whose icons a look has rendered: a later look renders only new ones. On `appsQueue` alone.
     nonisolated(unsafe) private static var iconsRendered: Set<String> = []
     /// Each look's number, and the newest one that landed: a look that lands after a newer one is dropped.
@@ -763,7 +763,7 @@ final class WindowCatalog {
         installedPaths[bundleID].map { URL(fileURLWithPath: $0) }
     }
 
-    /// Under the AppKit loop (Sill.app; the CLI's dispatchMain never delivers these): a volume mounted,
+    /// Under the AppKit loop (Palmdesk.app; the CLI's dispatchMain never delivers these): a volume mounted,
     /// unmounted or renamed brings a look at the volumes again, `volumesSettleTime` after the last of a
     /// burst, when it is due (`lookAtVolumesIfDue`): while a device is connected, and when the volumes of
     /// one's own are not the ones the newest look was asked for with. A disk image, a share or Recovery

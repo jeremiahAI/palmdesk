@@ -66,7 +66,7 @@ MUTANTS = {
                                                  "let laid = layout.picture"),
     # The switch and its words.
     "S1 the switch on by default": ("static let defaultOn = false", "static let defaultOn = true"),
-    "S2 another key": ('static let switchKey = "Sill.hideThumbnailsWhileTyping"', 'static let switchKey = "Sill.hideThumbnails"'),
+    "S2 another key": ('static let switchKey = "Palmdesk.hideThumbnailsWhileTyping"', 'static let switchKey = "Palmdesk.hideThumbnails"'),
     "S3 offered on an iPad": ("static func offered(phoneArrangement: Bool) -> Bool { phoneArrangement }",
                               "static func offered(phoneArrangement: Bool) -> Bool { true }"),
     "S4 the title": ('static let title = "Hide Thumbnails While Typing"', 'static let title = "Hide Thumbnails"'),

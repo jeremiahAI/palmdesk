@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """TEST ONLY (docs/privacy-mode-plan.md, part 2; G4's first cases): Darken this Mac's screen on synthetic test hosts on
-loopback, the darkening a dry run, as on every host but Sill.app itself (DarkenPolicy.darkensForReal: PrivacyScreen's
+loopback, the darkening a dry run, as on every host but Palmdesk.app itself (DarkenPolicy.darkensForReal: PrivacyScreen's
 DryCurtain, lines and never a window; the Mac's own input from the SILL_TEST_PRIVACY_INPUT file, never an event
 monitor; the lock ScreenLocker's dry run). Each host runs on 127.0.0.1 alone with the software encoder, no router and
 no screen (SILL_TEST_LOCK_IGNORE_MAC: the lock's reading is the test's own file, never this Mac's), lives under 30 s
@@ -18,9 +18,9 @@ and is killed at the end. One verdict per rule:
   hold      with --lock-after-session: the dark holds through the lock's wait and its confirmation, lit only after
   quit      SIGTERM while dark: lit before the host exits
   watchdog  SILL_TEST_PRIVACY_STALL=12 while dark: the main thread stops 12 s, the watchdog's dry run says once, 10 s
-            into it, that it would quit Sill, and the host goes on after the stall (rule 12; Sill.app itself would end)
-  switch    Sill.app's own code for the switches and its Quit, in the bare SillMenuBar binary as a synthetic test host
-            (not Sill.app, so the dry run; -requirePairing NO, -virtualDisplay 0, a TLS test client at home): Darken
+            into it, that it would quit Sill, and the host goes on after the stall (rule 12; Palmdesk.app itself would end)
+  switch    Palmdesk.app's own code for the switches and its Quit, in the bare SillMenuBar binary as a synthetic test host
+            (not Palmdesk.app, so the dry run; -requirePairing NO, -virtualDisplay 0, a TLS test client at home): Darken
             this Mac's screen turned on, off (lit at once), on, to only away with the device at home and keys passing
             (lit at once), on again (the ⌃⌘Q hint), the wait to 30 s and the pointer shown while dark (it would show
             it), then Sill's own Quit while dark (lit, then its line); HostSettings saves the five keys in the bare
@@ -81,7 +81,7 @@ LIGHT = "Privacy (dry run): would light this Mac’s screen again; nothing was d
 HINT_LOCK = "Privacy (dry run): would show “This Mac is in use from another device. Press any key or click to lock it.”"
 HINT_PASS = "Privacy (dry run): would show “This Mac is in use from another device. To use it here, press Control-Command-Q, then unlock it.”"
 DRY_CURTAIN = ("Privacy (dry run): would darken", "Privacy (dry run): would light", "Privacy (dry run): would show")
-DRY_START = " A dry run here (only Sill.app itself darkens a Mac’s screen): it says what it would do."
+DRY_START = " A dry run here (only Palmdesk.app itself darkens a Mac’s screen): it says what it would do."
 LOCK_DRY = "Privacy (dry run): would lock this Mac now; nothing is locked."
 POINTER_HIDE = ("Privacy (dry run): would hide this Mac’s pointer (CGSMainConnectionID and CGSSetConnectionProperty found, and CGCursorIsVisible "
                 "to look at it); it stays visible.")
@@ -202,7 +202,7 @@ def case_home(out):
     start = h.find("Privacy: Darken this Mac’s screen is on: while a device away from home is connected and for 5 s after the last one leaves "
                    "(30 s after a dropped connection); a key or click on this Mac locks it, and so does starting VoiceOver; the pointer is hidden on the black.")
     verdict(bool(start), "the start line says the switch")
-    verdict(len(start) == 1 and start[0][2].endswith(DRY_START), "and that it is a dry run here (only Sill.app itself darkens a Mac's screen)")
+    verdict(len(start) == 1 and start[0][2].endswith(DRY_START), "and that it is a dry run here (only Palmdesk.app itself darkens a Mac's screen)")
     dark = [x for p in DRY_CURTAIN for x in h.find(p)]
     verdict(not dark, f"a device at home darkens nothing under only away: {dark[:1]}")
 
@@ -392,7 +392,7 @@ def case_switch(out):
     left = app_defaults()
     if h is None: return
     set_lines = h.find("SillSetAfter ")
-    verdict(len(set_lines) == 6, f"the bare binary took the six changes (not Sill.app, which ignores them): {len(set_lines)}")
+    verdict(len(set_lines) == 6, f"the bare binary took the six changes (not Palmdesk.app, which ignores them): {len(set_lines)}")
     dark = h.find(DARK)
     verdict(len(dark) == 3 and dark[0][0] >= 4.0, f"dark at the connect, and again at each switch back on: {[round(t, 2) for t, _, _ in dark]}")
     off_t, off_i, _ = h.first("Privacy: Darken this Mac’s screen is off; this Mac’s screen is lit again.")
@@ -505,7 +505,7 @@ def case_keyleft(out):
 
 
 def renew_line(cause, showing):
-    """DarkenPolicy.Words.pointerRenewed: the line Sill.app and the dry run say once per cause and read in a raise."""
+    """DarkenPolicy.Words.pointerRenewed: the line Palmdesk.app and the dry run say once per cause and read in a raise."""
     when = {"displays": "after the displays changed", "step": "after a device stepped to another display",
             "warp": "after Sill moved it to another display", "look": "on the black"}[cause]
     return (f"Privacy: this Mac’s pointer was showing again {when}; hidden again." if showing

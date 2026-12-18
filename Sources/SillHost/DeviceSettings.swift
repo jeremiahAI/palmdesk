@@ -62,7 +62,7 @@ extension HostConfig {
 /// and `fromRemote`; the security scan's finding 8, 2026-10-29). Send Audio is a device's to set,
 /// on or off, from either door, as
 /// Quality is (Noah, 2026-10-27: "Sound should be a toggle in the settings menu"; docs/audio-plan.md,
-/// Q8 as revised): it changes what the devices hear of the Mac, not who can reach it, and Sill.app
+/// Q8 as revised): it changes what the devices hear of the Mac, not who can reach it, and Palmdesk.app
 /// saves it like a menu click, so it applies to every device; each device keeps its own mute, which
 /// is never sent. The beta's hosts (2026-10-20 to 27) refused it, and a device's switch went back.
 /// The Virtual Desktop changes the Mac's screens (a display of Sill's own), so only a device the Mac's

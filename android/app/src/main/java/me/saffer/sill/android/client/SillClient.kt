@@ -327,7 +327,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** A tap on an unpaired Mac at home: ask it to show its code (or connect, on an open door). */
     fun tapHome(found: me.saffer.sill.android.net.HomeMac) {
         when (found.door) {
-            me.saffer.sill.android.net.HomeMac.Door.PLAIN -> { status = "${found.serviceName} runs an older Sill. Update Sill on the Mac to connect."; return }
+            me.saffer.sill.android.net.HomeMac.Door.PLAIN -> { status = "${found.serviceName} runs an older host app. Update Palmdesk or Sill on the Mac to connect."; return }
             me.saffer.sill.android.net.HomeMac.Door.OPEN -> { connectOpen(found); return }
             me.saffer.sill.android.net.HomeMac.Door.PAIRING_REQUIRED -> Unit
         }
@@ -399,7 +399,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         }
         prefs.groups = groups
         store.removeAll(retired.keys)
-        Log.i("SillSaved", "retired ${retired.size} saved record(s) of a Mac paired again under a new key")
+        Log.i("PalmdeskSaved", "retired ${retired.size} saved record(s) of a Mac paired again under a new key")
     }
 
     fun forget(mac: SavedMac) {
@@ -738,7 +738,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** GoodbyePolicy: the words, and whether this device reconnects by itself. */
     private fun goodbyePolicy(g: Goodbye?, name: String, atHome: Boolean): Pair<String?, Boolean> = when (g?.reason) {
         null -> null to true
-        "quit" -> "$name quit Sill." to true
+        "quit" -> "$name closed the host app." to true
         "busy" -> "$name is serving as many devices as it can." to true
         "removed" -> "$name removed this device. Pair it again to connect." to false
         "pairingRequired" -> "$name now asks devices to pair. Pair this device again." to false
@@ -1227,7 +1227,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     }
 
     companion object {
-        private const val TAG = "Sill"
+        private const val TAG = "Palmdesk"
         @Volatile private var instance: SillClient? = null
         fun get(context: Context): SillClient = instance ?: synchronized(this) {
             instance ?: SillClient(context.applicationContext).also { instance = it }

@@ -33,8 +33,8 @@ import CoreGraphics
 /// and keyboard height.
 struct PhoneKeyboardLift: Equatable {
     /// The UserDefaults key of Hide Thumbnails While Typing, read by the stream screen (`@AppStorage`) and the
-    /// Settings panel's This iPhone; never sent. `-Sill.hideThumbnailsWhileTyping 1` turns it on for one run.
-    static let switchKey = "Sill.hideThumbnailsWhileTyping"
+    /// Settings panel's This iPhone; never sent. `-Palmdesk.hideThumbnailsWhileTyping 1` turns it on for one run.
+    static let switchKey = "Palmdesk.hideThumbnailsWhileTyping"
     /// New behaviour is off unless turned on (Noah, 2026-11-18).
     static let defaultOn = false
 

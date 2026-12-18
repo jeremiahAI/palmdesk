@@ -19,7 +19,7 @@ MUTANTS = [
      "case .desktop: return DesktopDisplays.stageProduct"),
     (ROLE, "R3 the Desktop's serial the stage's", "case .desktop: return 2", "case .desktop: return 1"),
     (ROLE, "R4 the stage's serial changed (a new display to macOS)", "case .stage: return 1", "case .stage: return 3"),
-    (ROLE, "R5 the Desktop's display named as the stage's", 'case .desktop: return "Sill Desktop"', 'case .desktop: return "Sill"'),
+    (ROLE, "R5 the Desktop's display named as the stage's", 'case .desktop: return "Palmdesk Desktop"', 'case .desktop: return "Palmdesk"'),
     (ROLE, "R6 the Desktop's marker word one the next launch does not read", "    case desktop\n", '    case desktop = "headless"\n'),
     (ROLE, "R7 another vendor", "var vendor: UInt32 { DesktopDisplays.sillVendor }", "var vendor: UInt32 { 0x5112 }"),
     # SillDisplays
@@ -52,7 +52,7 @@ MUTANTS = [
      "let online = await d.waitUntilOnline(timeout: 3)"),
     # The Desktop's display (the coordinator)
     (COORD, "W15 the coordinator makes the Desktop's display itself again", "d = try displays.make(.desktop, widthPt:",
-     "d = try VirtualDisplay(name: \"Sill Desktop\", widthPt:"),
+     "d = try VirtualDisplay(name: \"Palmdesk Desktop\", widthPt:"),
     (COORD, "W16 the Desktop's marker not written", "            displays.willMake(.desktop)\n            if testHeadlessFile != nil {",
      "            if testHeadlessFile != nil {"),
     (COORD, "W17 the Desktop's display waited for without the guard", "_ = await displays.waitUntilOnline(d, timeout: 3)",
@@ -72,7 +72,7 @@ MUTANTS = [
     (MANAGER, "W25 a change's beginning taken for a change", "guard !flags.contains(.beginConfigurationFlag), let context else { return }",
      "guard let context else { return }"),
     (MANAGER, "W26 registered at every call", "        guard onReconfigured == nil else { return }\n", ""),
-    # The darkening (PR #400, rule 13): Sill.app's display watch hears macOS's changes through SillDisplays' callback.
+    # The darkening (PR #400, rule 13): Palmdesk.app's display watch hears macOS's changes through SillDisplays' callback.
     (CURTAIN, "W46 the darkening's display watch registers its own callback again", "        Self.current = self\n        if observer == nil {\n",
      "        Self.current = self\n        _ = CGDisplayRegisterReconfigurationCallback({ _, _, _ in }, nil)\n        if observer == nil {\n"),
     (COORD, "W47 the darkening never hears SillDisplays' changes", "            self.darken.displaysReconfigured()\n", ""),
@@ -88,7 +88,7 @@ MUTANTS = [
      "    func displaysReconfigured() {\n    }\n"),
     # The Virtual Desktop (phase 2b's commit 8): the Desktop's role's display, through SillDisplays
     (COORD, "W27 the coordinator makes the Virtual Desktop itself", "newDisplay = try displays.make(.desktop, widthPt:",
-     "newDisplay = try VirtualDisplay(name: \"Sill Desktop\", widthPt:"),
+     "newDisplay = try VirtualDisplay(name: \"Palmdesk Desktop\", widthPt:"),
     (COORD, "W28 the Virtual Desktop's marker not written", "        displays.willMake(.desktop)\n        let t0 = CFAbsoluteTimeGetCurrent()\n",
      "        let t0 = CFAbsoluteTimeGetCurrent()\n"),
     (COORD, "W29 the Virtual Desktop waited for without the guard", "_ = await displays.waitUntilOnline(newDisplay, timeout: 3)",

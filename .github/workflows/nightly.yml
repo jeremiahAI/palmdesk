@@ -6,18 +6,18 @@
 #   at the end of the pre-release "nightly"'s notes) builds nothing. It writes the night's words once
 #   for both apps (Scripts/nightly-notes.sh: the pull requests merged since the last release tag) and
 #   fixes the night's date, commit and build number (the commit count, never committed).
-# - Sill for Mac: the pure checks, then
+# - Palmdesk for Mac: the pure checks, then
 #   - with the repository variable SILL_SIGN_IN_CI true, from main, not "verify only": the Developer
 #     ID certificate into a temporary keychain, the notary key into a profile in it, the Developer ID
 #     provisioning profile into Packaging/embedded.provisionprofile (so the identity keychain is the
 #     data-protection one, as in a release), and Scripts/release.sh --nightly --publish: built
 #     universal (SILL_UNIVERSAL=1: Apple silicon and Intel), notarized, stapled and checked as a
-#     release is, as Sill-nightly-<yyyymmdd>-<sha7>.dmg and .zip
+#     release is, as Palmdesk-nightly-<yyyymmdd>-<sha7>.dmg and .zip
 #     with their .sha256, on the rolling pre-release "nightly" (never "latest", which the update check
 #     reads; the seven newest nightlies kept). The keychain and the key files are deleted at the end
 #     whatever happened.
 #   - otherwise: signed ad hoc, zipped and in a disk image, kept as two artifacts. No secret is read.
-# - Sill for iPhone and iPad: Scripts/release-ios.sh with the build number given (--build-number),
+# - Palmdesk for iPhone and iPad: Scripts/release-ios.sh with the build number given (--build-number),
 #   - with the App Store Connect key and SILL_TESTFLIGHT_IN_CI true, from main, not "verify only":
 #     uploaded (unless App Store Connect has that build already), then Scripts/asc.swift waits for it
 #     to be processed, gives it What to Test (tonight's notes; a build this run did not upload keeps
@@ -46,7 +46,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_only:
-        description: Verify only, whatever the variables say (Sill for Mac signed ad hoc, Sill for iPhone and iPad exported or unsigned; nothing published or uploaded)
+        description: Verify only, whatever the variables say (Palmdesk for Mac signed ad hoc, Palmdesk for iPhone and iPad exported or unsigned; nothing published or uploaded)
         type: boolean
         default: false
 
@@ -104,7 +104,7 @@ jobs:
           if [ "$GITHUB_REF" != refs/heads/main ]; then
             # Both builds run in the environment nightly, which only main may use.
             run=false
-            words="This run is on $GITHUB_REF, not main: nothing is built. Sill for Mac and Sill for iPhone and iPad build in the environment nightly, which only main may use."
+            words="This run is on $GITHUB_REF, not main: nothing is built. Palmdesk for Mac and Palmdesk for iPhone and iPad build in the environment nightly, which only main may use."
             echo "::notice::$words"
             echo "$words" >> "$GITHUB_STEP_SUMMARY"
           elif [ "$VERIFY_ONLY" = true ]; then
@@ -169,7 +169,7 @@ jobs:
           if-no-files-found: error
 
   mac:
-    name: Sill for Mac
+    name: Palmdesk for Mac
     needs: decide
     if: needs.decide.outputs.run == 'true'
     # The environment nightly (docs/release-checklist.md, "Secrets and variables"): only main may use
@@ -234,18 +234,18 @@ jobs:
       - name: Pure checks (Tests/checks/run-all.sh)
         run: Tests/checks/run-all.sh
 
-      - name: Build Sill.app signed ad hoc, zip it and make the disk image
+      - name: Build Palmdesk.app signed ad hoc, zip it and make the disk image
         id: adhoc
         if: steps.mode.outputs.mode == 'adhoc'
         run: |
           Scripts/make-app.sh
-          app=.build/Sill.app
+          app=.build/Palmdesk.app
           version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
           build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")"
           codesign --verify --strict "$app"
           for file in Assets.car AppIcon.icns; do
             if [ ! -f "$app/Contents/Resources/$file" ]; then
-              echo "::error::Sill.app has no $file: make-app.sh could not make the icon (its warning above says why)."
+              echo "::error::Palmdesk.app has no $file: make-app.sh could not make the icon (its warning above says why)."
               exit 1
             fi
           done
@@ -255,7 +255,7 @@ jobs:
           echo "zip=.build/$stem.zip" >> "$GITHUB_OUTPUT"
           echo "dmg=.build/$stem.dmg" >> "$GITHUB_OUTPUT"
           {
-            echo "Sill for Mac $version ($build), a nightly of $(git rev-parse --short=12 HEAD), signed ad hoc: the checks passed and Sill.app built."
+            echo "Palmdesk for Mac $version ($build), a nightly of $(git rev-parse --short=12 HEAD), signed ad hoc: the checks passed and Palmdesk.app built."
             echo
             echo "The artifacts $stem.zip and $stem.dmg are signed ad hoc, not with Developer ID, and not notarized: for trying out, not for anyone else to download. Nothing was published."
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -371,7 +371,7 @@ jobs:
           {
             echo "Published on the pre-release nightly: https://github.com/$SILL_RELEASE_REPO/releases/tag/nightly"
             echo
-            grep -E '^Sill .* is notarized and stapled|^[0-9a-f]{64}  ' .build/nightly-mac.log || true
+            grep -E '^Palmdesk .* is notarized and stapled|^[0-9a-f]{64}  ' .build/nightly-mac.log || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       # Use nightly builds (docs/one-click-update-plan.md §16): tonight's zip under a fixed name and its manifest,
@@ -386,23 +386,22 @@ jobs:
           SILL_RELEASE_REPO: ${{ github.repository }}
           SILL_NIGHTLY_UPDATE_KEY: ${{ secrets.SILL_NIGHTLY_UPDATE_KEY }}
         run: |
-          if [ -z "$SILL_NIGHTLY_UPDATE_KEY" ]; then
-            echo "::notice::The nightly isn't signed for Update Now: the environment nightly has no SILL_NIGHTLY_UPDATE_KEY (docs/release-checklist.md, Nightlies)."
+          # Leave Update Now disabled until Palmdesk has a trusted nightly key.
+          if ! grep -m1 'static let nightlyKeys' Sources/SillMenuBar/UpdateManifest.swift | grep -q '"'; then
+            echo "::notice::Palmdesk’s update checks are disabled. This commit has no trusted nightly key."
             exit 0
           fi
-          # No nightly key compiled into this commit's Sill: no Sill would take a signed nightly, so nothing is signed
-          # (sign-nightly.sh refuses it too). A key compiled in that isn't the secret's half still stops the step.
-          if ! grep -m1 'static let nightlyKeys' Sources/SillMenuBar/UpdateManifest.swift | grep -q '"'; then
-            echo "::notice::The nightly isn't signed for Update Now: this commit's Sill has no nightly key (UpdateManifest.nightlyKeys is empty; docs/release-checklist.md, Nightlies)."
+          if [ -z "$SILL_NIGHTLY_UPDATE_KEY" ]; then
+            echo "::notice::The nightly isn't signed for Update Now: the environment nightly has no SILL_NIGHTLY_UPDATE_KEY (docs/release-checklist.md, Nightlies)."
             exit 0
           fi
           key="$RUNNER_TEMP/sill-nightly-update.key"
           ( umask 077; printf '%s' "$SILL_NIGHTLY_UPDATE_KEY" > "$key" )
           stem="$(source Scripts/release.sh && nightly_stem)"
           Scripts/sign-nightly.sh --key-file "$key" --zip ".build/$stem.zip" --out "$RUNNER_TEMP/nightly-update"
-          gh release upload nightly "$RUNNER_TEMP/nightly-update/Sill-nightly.zip" --repo "$SILL_RELEASE_REPO" --clobber
-          gh release upload nightly "$RUNNER_TEMP/nightly-update/Sill-nightly.zip.manifest" --repo "$SILL_RELEASE_REPO" --clobber
-          echo "Signed for Update Now: Sill-nightly.zip and its manifest on the pre-release nightly." >> "$GITHUB_STEP_SUMMARY"
+          gh release upload nightly "$RUNNER_TEMP/nightly-update/Palmdesk-nightly.zip" --repo "$SILL_RELEASE_REPO" --clobber
+          gh release upload nightly "$RUNNER_TEMP/nightly-update/Palmdesk-nightly.zip.manifest" --repo "$SILL_RELEASE_REPO" --clobber
+          echo "Signed for Update Now: Palmdesk-nightly.zip and its manifest on the pre-release nightly." >> "$GITHUB_STEP_SUMMARY"
 
       # Both submissions' answers and Apple's logs, and the run's own log. include-hidden-files:
       # upload-artifact skips whatever lies under a folder whose name starts with a dot (.build).
@@ -412,8 +411,8 @@ jobs:
         with:
           name: nightly-mac-logs-${{ needs.decide.outputs.date }}
           path: |
-            .build/Sill-nightly-*-notary.plist
-            .build/Sill-nightly-*-notary-log.json
+            .build/Palmdesk-nightly-*-notary.plist
+            .build/Palmdesk-nightly-*-notary-log.json
             .build/nightly-mac.log
           include-hidden-files: true
           retention-days: 30
@@ -432,7 +431,7 @@ jobs:
           echo "Keychains left: $(security list-keychains -d user | tr -d ' "' | tr '\n' ' ')"
 
   ios:
-    name: Sill for iPhone and iPad
+    name: Palmdesk for iPhone and iPad
     needs: decide
     if: needs.decide.outputs.run == 'true'
     # The environment nightly, as the Mac job: the App Store Connect key below is its own.
@@ -445,6 +444,7 @@ jobs:
       contents: read
     env:
       BUILD_NUMBER: ${{ needs.decide.outputs.build }}
+      PALMDESK_TEAM_ID: ${{ vars.PALMDESK_TEAM_ID }}
     steps:
       - name: Check out tonight's commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -498,7 +498,7 @@ jobs:
             echo "Signed through the API key, exported and checked; nothing is uploaded (SILL_TESTFLIGHT_IN_CI is not true, or the run is verify only)."
           fi
           version="$(Scripts/release-ios.sh --print-version --build-number "$BUILD_NUMBER" | sed 's/ (.*//')"
-          echo "Sill for iPhone and iPad $version ($BUILD_NUMBER)"
+          echo "Palmdesk for iPhone and iPad $version ($BUILD_NUMBER)"
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -648,15 +648,15 @@ jobs:
           version="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' .build/ios/Sill.xcarchive/Info.plist)"
           build="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' .build/ios/Sill.xcarchive/Info.plist)"
           if [ "$MODE" = unsigned ]; then
-            ipa=".build/ios/Sill-$version-$build-unsigned.ipa"
+            ipa=".build/ios/Palmdesk-$version-$build-unsigned.ipa"
             cp .build/ios/export/Sill-unsigned.ipa "$ipa"
           else
-            ipa=".build/ios/Sill-$version-$build.ipa"
+            ipa=".build/ios/Palmdesk-$version-$build.ipa"
             cp .build/ios/export/Sill.ipa "$ipa"
           fi
           echo "path=$ipa" >> "$GITHUB_OUTPUT"
           {
-            echo "Sill for iPhone and iPad $version ($build), a nightly of $(git rev-parse --short=12 HEAD)."
+            echo "Palmdesk for iPhone and iPad $version ($build), a nightly of $(git rev-parse --short=12 HEAD)."
             echo
             if [ "$MODE" = unsigned ]; then
               echo "Built without signing and checked; the artifact $(basename "$ipa") is for looking inside only. No App Store Connect API key is set."

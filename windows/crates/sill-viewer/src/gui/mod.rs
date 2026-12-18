@@ -172,7 +172,7 @@ fn error(hwnd: HWND, s: &str) {
         MessageBoxW(
             Some(hwnd),
             PCWSTR(wide(s).as_ptr()),
-            w!("Sill Viewer"),
+            w!("Palmdesk Viewer"),
             MB_OK | MB_ICONERROR,
         );
     }
@@ -893,7 +893,7 @@ impl App {
             ui::create_surface(
                 surface,
                 WINDOW_EX_STYLE(0),
-                w!("SillSurface"),
+                w!("PalmdeskSurface"),
                 w!("Devices"),
                 WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
                 0,
@@ -1695,7 +1695,7 @@ impl App {
             .host
             .as_ref()
             .map(|h| h.name.as_str())
-            .unwrap_or("Sill");
+            .unwrap_or("Palmdesk");
         let title = if self.show_stats && self.host.is_some() {
             format!(
                 "{} — {:.1} fps — {} — decode {:.2}/{:.2} ms p50/p95 — keyboard {}",
@@ -1770,7 +1770,7 @@ impl App {
             ui::create_surface(
                 surface,
                 WS_EX_NOACTIVATE,
-                w!("SillSurface"),
+                w!("PalmdeskSurface"),
                 w!("Stream controls"),
                 WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
                 0,
@@ -2374,7 +2374,7 @@ impl App {
             ui::create_surface(
                 surface,
                 WS_EX_DLGMODALFRAME,
-                w!("SillViewerDialog"),
+                w!("PalmdeskViewerDialog"),
                 PCWSTR(wide(title).as_ptr()),
                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
                 (owner.left + owner.right - px(420)) / 2,
@@ -2443,7 +2443,7 @@ impl App {
         let address = if adding {
             control(
                 w!("STATIC"),
-                "Enter the address of a computer running Sill.",
+                "Enter the address of a computer running Palmdesk or Sill.",
                 310,
                 WINDOW_STYLE(0),
                 24,
@@ -2543,7 +2543,7 @@ impl App {
         if adding {
             control(
                 w!("STATIC"),
-                "Only needed the first time. Sill on the other computer shows it when you pair a new device.",
+                "Only needed the first time. Palmdesk or Sill on the other computer shows it when you pair a new device.",
                 312,
                 WINDOW_STYLE(0),
                 24,
@@ -5557,11 +5557,11 @@ fn run_window(
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             if initial.is_some() {
-                w!("SillViewer")
+                w!("PalmdeskViewer")
             } else {
-                w!("SillConnect")
+                w!("PalmdeskConnect")
             },
-            w!("Sill"),
+            w!("Palmdesk"),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -5788,7 +5788,7 @@ fn register_classes() -> Result<()> {
         let instance = GetModuleHandleW(None)?;
         let class = WNDCLASSW {
             hInstance: instance.into(),
-            lpszClassName: w!("SillViewer"),
+            lpszClassName: w!("PalmdeskViewer"),
             lpfnWndProc: Some(wndproc),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             // Icon 1 in the host executable's app.rc; the stock icon when absent.
@@ -5799,7 +5799,7 @@ fn register_classes() -> Result<()> {
         };
         ensure!(RegisterClassW(&class) != 0, "register viewer window");
         let dialog = WNDCLASSW {
-            lpszClassName: w!("SillViewerDialog"),
+            lpszClassName: w!("PalmdeskViewerDialog"),
             lpfnWndProc: Some(ui::surface_proc),
             hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as *mut _),
             ..class
@@ -5807,13 +5807,13 @@ fn register_classes() -> Result<()> {
         ensure!(RegisterClassW(&dialog) != 0, "register pairing dialog");
 
         let surface = WNDCLASSW {
-            lpszClassName: w!("SillSurface"),
+            lpszClassName: w!("PalmdeskSurface"),
             lpfnWndProc: Some(ui::surface_proc),
             ..class
         };
         ensure!(RegisterClassW(&surface) != 0, "register viewer surface");
         let connect = WNDCLASSW {
-            lpszClassName: w!("SillConnect"),
+            lpszClassName: w!("PalmdeskConnect"),
             hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as *mut _),
             ..class
         };

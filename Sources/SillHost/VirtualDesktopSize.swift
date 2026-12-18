@@ -236,7 +236,7 @@ package enum VirtualDesktopSize {
     }
 
     /// The refresh rate the Desktop's stream rate is held to (DesktopDisplays.rate): the shown stop's when it reports
-    /// one, else, while the Desktop is on Sill's own display (`onSills`; no stop: a Mac with no working screen), that
+    /// one, else, while the Desktop is on Palmdesk's own display (`onSills`; no stop: a Mac with no working screen), that
     /// display's (`sills`), so a 120 Hz device beside the 60 Hz one it was made for streams at 60, at the 60 fps bitrate,
     /// since its capture gives no more (the assessment of 2026-11-18, defect 4); else none.
     static func refreshHeld(stop: Double?, sills: Double?, onSills: Bool) -> Double? {

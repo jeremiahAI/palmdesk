@@ -1,97 +1,39 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "srgb:0.10196,0.10196,0.10980,1.00000",
-      "srgb:0.00000,0.00000,0.00000,1.00000"
-    ],
-    "orientation" : {
-      "start" : {
-        "x" : 0.5,
-        "y" : 0
-      },
-      "stop" : {
-        "x" : 0.5,
-        "y" : 1
-      }
-    }
+  "fill": {
+    "solid": "srgb:0.95294,0.35294,0.08627,1.00000"
   },
-  "groups" : [
+  "groups": [
     {
-      "layers" : [
+      "layers": [
         {
-          "glass" : false,
-          "image-name" : "window.svg",
-          "name" : "window"
+          "glass": false,
+          "image-name": "Background.svg",
+          "name": "Background"
         },
         {
-          "glass" : false,
-          "image-name" : "ipad-screen.svg",
-          "name" : "ipad-screen"
+          "glass": false,
+          "image-name": "Ring.svg",
+          "name": "Ring"
         },
         {
-          "glass" : true,
-          "image-name" : "ipad.svg",
-          "name" : "ipad"
+          "glass": false,
+          "image-name": "Pointer.svg",
+          "name": "Pointer"
         }
       ],
-      "name" : "iPad",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 1
+      "name": "Press",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
       },
-      "specular" : true,
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0
-      }
-    },
-    {
-      "layers" : [
-        {
-          "glass" : false,
-          "image-name" : "imac-screen.svg",
-          "name" : "imac-screen"
-        },
-        {
-          "fill-specializations" : [
-            {
-              "appearance" : "tinted",
-              "value" : {
-                "linear-gradient" : [
-                  "srgb:0.88000,0.88000,0.90000,1.00000",
-                  "srgb:0.62000,0.62000,0.66000,1.00000"
-                ],
-                "orientation" : {
-                  "start" : {
-                    "x" : 0,
-                    "y" : 0
-                  },
-                  "stop" : {
-                    "x" : 1,
-                    "y" : 1
-                  }
-                }
-              }
-            }
-          ],
-          "glass" : true,
-          "image-name" : "imac.svg",
-          "name" : "imac"
-        }
-      ],
-      "name" : "iMac",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "specular" : true,
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
       }
     }
   ],
-  "supported-platforms" : {
-    "squares" : "shared"
+  "supported-platforms": {
+    "squares": "shared"
   }
 }

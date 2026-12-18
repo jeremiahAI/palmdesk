@@ -5,7 +5,7 @@
 //   Tests/checks/privacy/run.sh             compile and run the check
 //   Tests/checks/privacy/run.sh --mutants   one-line mutants of PrivacyPolicy.swift; each must fail it
 //
-// What it checks: the constants; who acts (`locksForReal`: Sill.app itself alone, never --synthetic; the CLI, the bare
+// What it checks: the constants; who acts (`locksForReal`: Palmdesk.app itself alone, never --synthetic; the CLI, the bare
 // SillMenuBar binary and a test host make the dry run); the gate's reading as the rule reads it (`mac`: one not
 // established is unknown); rule 10's displays (`typesAt`, through DesktopDisplays.role's real identities: the Mac's
 // own panel and a monitor are screens, Sill's stage and Desktop displays and macOS's stand-in for a Mac with no screen
@@ -70,12 +70,12 @@ same(P.lockConfirm, 3, "a lock has 3 s to show in the reading")
 check(P.tick > 0 && P.tick * 2 <= P.lockConfirm, "the tick (\(P.tick) s) looks at least twice within a lock's confirmation")
 check(P.tick < G, "the tick is well inside the wait")
 
-// MARK: - Who acts: Sill.app itself alone (the review of PR #402, finding 1)
+// MARK: - Who acts: Palmdesk.app itself alone (the review of PR #402, finding 1)
 
-check(P.locksForReal(synthetic: false, bundled: true), "Sill.app itself: the real lock")
+check(P.locksForReal(synthetic: false, bundled: true), "Palmdesk.app itself: the real lock")
 check(!P.locksForReal(synthetic: false, bundled: false),
       "the bare SillMenuBar binary and the CLI (not bundled), even advertising as a real host: the dry run")
-check(!P.locksForReal(synthetic: true, bundled: true), "Sill.app with --synthetic: the dry run")
+check(!P.locksForReal(synthetic: true, bundled: true), "Palmdesk.app with --synthetic: the dry run")
 check(!P.locksForReal(synthetic: true, bundled: false), "a test host: the dry run")
 
 // MARK: - The gate's reading as the rule reads it
@@ -93,10 +93,10 @@ for r in R.allCases {
 typealias DD = DesktopDisplays
 check(!P.typesAt([]), "no display at all: none to type at")
 check(P.typesAt([.screen]), "a screen: one to type at")
-check(!P.typesAt([.stage]), "Sill's stage display alone (a picked window's): none")
-check(!P.typesAt([.sillDesktop]), "Sill's Desktop display alone: none (until #200 says otherwise)")
+check(!P.typesAt([.stage]), "Palmdesk's stage display alone (a picked window's): none")
+check(!P.typesAt([.sillDesktop]), "Palmdesk's Desktop display alone: none (until #200 says otherwise)")
 check(!P.typesAt([.standIn]), "macOS's stand-in for a Mac with no screen (#298's Mac): none")
-check(!P.typesAt([.stage, .sillDesktop, .standIn]), "all of Sill's and macOS's stand-in: none")
+check(!P.typesAt([.stage, .sillDesktop, .standIn]), "all of Palmdesk's and macOS's stand-in: none")
 check(P.typesAt([.stage, .screen]) && P.typesAt([.standIn, .screen]), "a screen among them: one")
 let builtIn = DD.role(vendor: 0x610, product: 0xA050, madeByStage: false)
 let dell = DD.role(vendor: 0x10AC, product: 0x4205, madeByStage: false)
@@ -105,8 +105,8 @@ let desktop = DD.role(vendor: DD.sillVendor, product: DD.desktopProduct, madeByS
 let standIn = DD.role(vendor: 0x756e6b6e, product: 0x76697274, madeByStage: false)
 check(P.typesAt([builtIn]) && P.typesAt([dell]), "the Mac's own panel and a DELL monitor, by their identities: screens to type at")
 check(!P.typesAt([stage]) && !P.typesAt([desktop]) && !P.typesAt([standIn]),
-      "Sill's stage (0x5111, 1), Sill's Desktop (0x5111, 2) and macOS's stand-in ('unkn', 'virt'), by their identities: none")
-check(P.typesAt([stage, standIn, dell]), "a Mac mini with a monitor while Sill stages a window: one to type at")
+      "Palmdesk's stage (0x5111, 1), Palmdesk's Desktop (0x5111, 2) and macOS's stand-in ('unkn', 'virt'), by their identities: none")
+check(P.typesAt([stage, standIn, dell]), "a Mac mini with a monitor while Palmdesk stages a window: one to type at")
 
 // MARK: - Off: nothing, ever
 
@@ -627,7 +627,7 @@ do {
     var q = P.State(on: true)
     _ = q.sessions(1, at: 0)
     same(q.quit(), [], "a quit with a device connected: nothing to say")
-    same(q.sessions(0, at: 1), [], "its devices leaving as Sill quits start no wait")
+    same(q.sessions(0, at: 1), [], "its devices leaving as Palmdesk quits start no wait")
     var c = P.State(on: true)
     _ = c.sessions(1, at: 0)
     _ = c.sessions(0, at: 10)
@@ -759,10 +759,10 @@ do {
     check(W.footnoteOn(S).contains("5 seconds") && !W.footnoteOn(S).contains("30 seconds"), "no drop given: no drop's wait said")
     same(W.startLine(G, drop: G), W.startLine(G), "30 s chosen: the start line as it was")
     same(W.startLine(S, drop: G),
-         "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves (30 s after a dropped connection), Sill locks this Mac and puts its display to sleep.",
+         "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves (30 s after a dropped connection), Palmdesk locks this Mac and puts its display to sleep.",
          "5 s chosen: the start line says both")
     same(W.startLine(S, drop: G, sleeps: false, onlyAway: true, dry: true),
-         "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves (30 s after a dropped connection), when one connected from away from home, Sill locks this Mac. A dry run here (only Sill.app itself locks a Mac): it says what it would do.",
+         "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves (30 s after a dropped connection), when one connected from away from home, Palmdesk locks this Mac. A dry run here (only Palmdesk.app itself locks a Mac): it says what it would do.",
          "and with the other switches")
 }
 
@@ -818,13 +818,13 @@ check(logLines.allSatisfy { $0.hasPrefix("Privacy: ") && $0.hasSuffix(".") && !$
 check(Set(logLines).count == logLines.count, "no two log lines alike")
 check([W.dryLock, W.drySleep].allSatisfy { $0.hasPrefix("Privacy (dry run): would ") && $0.contains("nothing") },
       "the dry run's lines say it would, and that nothing happens")
-same(W.startLine(G), "Privacy: Lock this Mac when the last device leaves is on: 30 s after the last device leaves, Sill locks this Mac and puts its display to sleep.",
-     "the start line, Sill.app's, as it was")
+same(W.startLine(G), "Privacy: Lock this Mac when the last device leaves is on: 30 s after the last device leaves, Palmdesk locks this Mac and puts its display to sleep.",
+     "the start line, Palmdesk.app's, as it was")
 same(W.startLine(5, sleeps: false, onlyAway: true, dry: true),
-     "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves, when one connected from away from home, Sill locks this Mac. A dry run here (only Sill.app itself locks a Mac): it says what it would do.",
+     "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves, when one connected from away from home, Palmdesk locks this Mac. A dry run here (only Palmdesk.app itself locks a Mac): it says what it would do.",
      "the start line with the display left on, only after a device away, in a dry run")
 check(W.startLine(G, dry: true).hasPrefix(W.startLine(G).dropLast()) && W.startLine(G, dry: true).contains("dry run"),
-      "a dry run's start line is Sill.app's with the dry run said after it")
+      "a dry run's start line is Palmdesk.app's with the dry run said after it")
 same(W.locked, "Privacy: this Mac is locked.", "locked with its display left on")
 same(W.notAway, "Privacy: the last device left; none connected from away from home, so this Mac won’t be locked.", "a visit at home alone")
 check(W.nowOnlyAway.contains("only after a device away from home") && W.nowOnlyAway.contains("won’t be locked"), "the switch's line says what ended the wait")
@@ -850,9 +850,9 @@ same(W.toggle, "Lock this Mac when the last device leaves", "the switch's words 
 check(W.footnoteOn(G).contains("30 seconds") && W.footnoteOn(G).contains("drops and comes back") && W.footnoteOn(G).contains("sleep")
       && W.footnoteOn(G).contains("paired device"), "the footnote with it on: the wait and why, the sleep, the way back")
 check(!W.footnoteOff.isEmpty && W.footnoteOff.contains("locks itself"), "the footnote with it off says what it does")
-same(W.failedWarning(W.unavailableReason), "Sill couldn’t lock this Mac the last time: this version of macOS doesn’t let Sill lock it.",
+same(W.failedWarning(W.unavailableReason), "Palmdesk couldn’t lock this Mac the last time: this version of macOS doesn’t let Palmdesk lock it.",
      "the warning after a missing call")
-same(W.stillUnlockedReason, "it was still unlocked 3 seconds after Sill asked", "the unconfirmed lock in Settings' words")
+same(W.stillUnlockedReason, "it was still unlocked 3 seconds after Palmdesk asked", "the unconfirmed lock in Settings' words")
 check(W.noDisplayWarning.contains("no display") && W.noDisplayWarning.contains("password"), "the no-display warning says why")
 same(W.seconds(1), "1 second", "one second, singular")
 same(W.seconds(30), "30 seconds", "thirty seconds")

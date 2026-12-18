@@ -89,7 +89,7 @@ MUTANTS = [
     (WAIT, "A5 a late answer never said", "                case .late(let behind): late?(result, behind)\n", "                case .late: break\n"),
     (WAIT, "A6 the lateness from the wrong moment", LATE, LATE.replace("return .late(max(0, t - g))", "return .late(t)")),
     (WAIT, "A7 the wait's end not kept", "            settled = true\n            gaveUpAt = t\n            return true\n", "            settled = true\n            return true\n"),
-    (WAIT, "A8 another domain", "        static let domain = \"Sill.NoAnswer\"\n", "        static let domain = \"Sill.Timeout\"\n"),
+    (WAIT, "A8 another domain", "        static let domain = \"Palmdesk.NoAnswer\"\n", "        static let domain = \"Palmdesk.Timeout\"\n"),
     (WAIT, "A9 words to the tenth", "        return \"\\((s * 100).rounded() / 100) s\"\n", "        return \"\\((s * 10).rounded() / 10) s\"\n"),
     (WAIT, "A10 words below 0", "        let s = max(0, seconds)\n", "        let s = seconds\n"),
 ]

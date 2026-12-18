@@ -21,7 +21,7 @@ unsafe extern "system" fn enumerate(hwnd: HWND, l: LPARAM) -> windows::core::BOO
         let title = super::text(hwnd);
         let mut class = [0u16; 64];
         let n = unsafe { GetClassNameW(hwnd, &mut class) };
-        let stream = String::from_utf16_lossy(&class[..n as usize]) == "SillViewer";
+        let stream = String::from_utf16_lossy(&class[..n as usize]) == "PalmdeskViewer";
         if stream
             && unsafe { IsWindowVisible(hwnd) }.as_bool()
             && title.starts_with(&find.title)
@@ -210,7 +210,7 @@ fn focus_cycle(hwnd: HWND, ms: u64) -> Result<()> {
         let helper = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             windows::core::w!("STATIC"),
-            windows::core::w!("Sill Viewer focus regression check"),
+            windows::core::w!("Palmdesk Viewer focus regression check"),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             0,
             0,

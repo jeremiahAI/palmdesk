@@ -83,7 +83,7 @@ pub fn initialize() -> anyhow::Result<()> {
                 None => exe.parent().unwrap(),
             };
             for name in FILES.iter().filter(|n| n.ends_with(".dll")) {
-                anyhow::ensure!(regular_nonempty(&directory.join(name)), "Missing or invalid adjacent FFmpeg runtime file {name}. Reinstall Sill with its FFmpeg DLLs.");
+                anyhow::ensure!(regular_nonempty(&directory.join(name)), "Missing or invalid adjacent FFmpeg runtime file {name}. Reinstall Palmdesk with its FFmpeg DLLs.");
             }
             // Dependencies first; explicit absolute paths avoid CWD/PATH lookup.
             for name in [
@@ -107,7 +107,7 @@ pub fn initialize() -> anyhow::Result<()> {
                 }
                 .map_err(|e| {
                     anyhow::anyhow!(
-                        "Could not load adjacent FFmpeg runtime {name}: {e}. Reinstall Sill."
+                        "Could not load adjacent FFmpeg runtime {name}: {e}. Reinstall Palmdesk."
                     )
                 })?;
             }
@@ -141,7 +141,7 @@ fn install_with(
     use anyhow::{Context, ensure};
     use std::fs;
     let context =
-        "Could not replace Sill viewer runtime; close Connect and all stream windows and retry";
+        "Could not replace Palmdesk viewer runtime; close Connect and all stream windows and retry";
     let stage = tempfile::Builder::new()
         .prefix(".runtime-")
         .tempdir_in(destination)?;

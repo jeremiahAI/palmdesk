@@ -133,7 +133,7 @@ for c in [R.Cause.gone, .other(SCK, -3811)] {
 
 r = R()
 d = r.stopped(.person, code: "SCStreamErrorDomain -3817", wanted: .desktop, what: "the whole desktop", context: ctx(), at: 5)
-eq(d, D(deselect: true, line: "Capture: stopped on this Mac, not by macOS (SCStreamErrorDomain -3817); Sill won’t start it again until a device picks something."),
+eq(d, D(deselect: true, line: "Capture: stopped on this Mac, not by macOS (SCStreamErrorDomain -3817); Palmdesk won’t start it again until a device picks something."),
    "−3817: nothing selected, no try, said")
 eq(r.phase, .stoppedHere(.person), "a person's stop")
 eq(r.note, "Screen sharing was stopped on this Mac. Pick a window on the device to stream again.", "the menu: a person's stop")
@@ -144,8 +144,8 @@ eq(r.phase, .idle, "a pick after a person's stop ends its wait")
 eq(r.note, nil, "and its words")
 r = R()
 d = r.stopped(.permission, code: "SCStreamErrorDomain -3801", wanted: .window(3), what: "Notes", context: ctx(), at: 5)
-eq(d, D(deselect: true, line: "Capture: Sill may not record the screen (SCStreamErrorDomain -3801); Sill won’t start it again until it may."), "−3801: not started again")
-eq(r.note, "Sill can’t record the screen. Allow it in System Settings › Privacy & Security › Screen & System Audio Recording.", "the menu: the permission")
+eq(d, D(deselect: true, line: "Capture: Palmdesk may not record the screen (SCStreamErrorDomain -3801); Palmdesk won’t start it again until it may."), "−3801: not started again")
+eq(r.note, "Palmdesk can’t record the screen. Allow it in System Settings › Privacy & Security › Screen & System Audio Recording.", "the menu: the permission")
 r = R()
 eq(r.stopped(.system, code: nil, wanted: .desktop, what: "the whole desktop", context: ctx(0), at: 1), D(deselect: true), "no device: nothing selected, as before")
 eq(r.phase, .idle, "no device: idle")
@@ -194,15 +194,15 @@ eq(fr.phase, .gaveUp, "then it gives up")
 eq(last.deselect, true, "giving up selects nothing")
 eq(last.tryIn, nil, "and plans no try")
 eq(lines[2], "Capture: the whole desktop didn’t start again (macOS’s screen capture didn’t answer); trying again in 2 s (try 3 of 6).", "a try that did not answer, said")
-eq(lines.last, "Capture: gave up on the whole desktop after 6 tries in 33.3 s: macOS’s screen capture isn’t answering Sill. Quit and reopen Sill to stream again.",
-   "giving up on a capture service that does not answer: quit and reopen Sill")
-eq(fr.note, "macOS’s screen capture isn’t answering. Quit and reopen Sill to stream again.", "the menu: quit and reopen Sill")
+eq(lines.last, "Capture: gave up on the whole desktop after 6 tries in 33.3 s: macOS’s screen capture isn’t answering Palmdesk. Quit and reopen Palmdesk to stream again.",
+   "giving up on a capture service that does not answer: quit and reopen Palmdesk")
+eq(fr.note, "macOS’s screen capture isn’t answering. Quit and reopen Palmdesk to stream again.", "the menu: quit and reopen Palmdesk")
 check(fr.watchesDisplays, "given up: the displays are looked at")
 eq(fr.due(plan: fr.plan, context: ctx(), at: 2000).tryNumber, nil, "given up: no try is made")
 (fr, waits, lines, last) = failing(.interrupted, code: "SCStreamErrorDomain -3805")
 eq(lines[1], "Capture: the whole desktop didn’t start again (its connection to macOS’s screen capture was interrupted, SCStreamErrorDomain -3805); trying again in 1 s (try 2 of 6).",
    "a try whose connection was interrupted, said with its code")
-check(lines.last?.hasSuffix("Quit and reopen Sill to stream again.") == true, "giving up after −3805: quit and reopen Sill")
+check(lines.last?.hasSuffix("Quit and reopen Palmdesk to stream again.") == true, "giving up after −3805: quit and reopen Palmdesk")
 (fr, waits, lines, last) = failing(.other(SCK, -3811), code: "SCStreamErrorDomain -3811")
 eq(lines.last, "Capture: gave up on the whole desktop after 6 tries in 33.3 s (it stopped). A pick on a device tries again.", "giving up after an unknown code")
 eq(fr.note, "The capture couldn’t start again. Pick a window on the device to try again.", "the menu: it couldn't start again")
@@ -435,7 +435,7 @@ eq(AnswerWithin.words(0), "0 s", "words: 0")
 eq(AnswerWithin.words(-2), "0 s", "words: never below 0")
 let na = AnswerWithin.NoAnswer(what: "a start", seconds: 5)
 eq(na.description, "macOS’s screen capture didn’t answer a start in 5 s", "NoAnswer's words")
-eq((na as NSError).domain, "Sill.NoAnswer", "NoAnswer as an NSError: its domain")
+eq((na as NSError).domain, "Palmdesk.NoAnswer", "NoAnswer as an NSError: its domain")
 eq((na as NSError).code, 1, "its code")
 eq((na as NSError).localizedDescription, na.description, "its description")
 eq(R.cause(domain: (na as NSError).domain, code: (na as NSError).code), .noAnswer, "the rule reads it as no answer")
@@ -604,7 +604,7 @@ for run in 0..<20_000 {
             // R7
             if d.line == nil { fail("run \(run): R7 gave up without a line") }
             // R9
-            let quit = d.line?.contains("Quit and reopen Sill") == true
+            let quit = d.line?.contains("Quit and reopen Palmdesk") == true
             if quit { stats.quitReopen += 1 }
             if quit != (r.lastCause == .noAnswer || r.lastCause == .interrupted) { fail("run \(run): R9 quit-and-reopen words after \(String(describing: r.lastCause))") }
         }

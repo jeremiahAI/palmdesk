@@ -1,6 +1,6 @@
 import Foundation
 
-// Every display Sill makes goes through one manager, SillDisplays (docs/virtual-desktop-plan.md §9 as revised
+// Every display Palmdesk makes goes through one manager, SillDisplays (docs/virtual-desktop-plan.md §9 as revised
 // 2026-11-18, phase 2b): the roles' identities, which macOS remembers a display by and DesktopDisplays.role tells Sill's
 // two displays apart by (pure: Sources/SillHost/SillDisplayRole.swift, compiled with StreamProtocol's
 // DesktopDisplays.swift and DisplayMakeGuard.swift), and the wiring, read as text in the repository given as the first
@@ -21,16 +21,16 @@ func check(_ ok: Bool, _ what: @autoclosure () -> String) {
 
 let stage = SillDisplayRole.stage, desktop = SillDisplayRole.desktop
 check(SillDisplayRole.allCases == [.stage, .desktop], "two roles, the stage's and the Desktop's: \(SillDisplayRole.allCases)")
-check(stage.name == "Sill" && stage.vendor == 0x5111 && stage.product == 0x0001 && stage.serial == 1,
-      "the stage's display is milestone 3's \"Sill\", vendor 0x5111, product 0x0001, serial 1: \(stage.name) \(stage.vendor) \(stage.product) \(stage.serial)")
-check(desktop.name == "Sill Desktop" && desktop.vendor == 0x5111 && desktop.product == 0x0002 && desktop.serial == 2,
-      "the Desktop's is #200's \"Sill Desktop\", vendor 0x5111, product 0x0002, serial 2: \(desktop.name) \(desktop.vendor) \(desktop.product) \(desktop.serial)")
+check(stage.name == "Palmdesk" && stage.vendor == 0x5111 && stage.product == 0x0001 && stage.serial == 1,
+      "the stage's display is milestone 3's \"Palmdesk\", vendor 0x5111, product 0x0001, serial 1: \(stage.name) \(stage.vendor) \(stage.product) \(stage.serial)")
+check(desktop.name == "Palmdesk Desktop" && desktop.vendor == 0x5111 && desktop.product == 0x0002 && desktop.serial == 2,
+      "the Desktop's is #200's \"Palmdesk Desktop\", vendor 0x5111, product 0x0002, serial 2: \(desktop.name) \(desktop.vendor) \(desktop.product) \(desktop.serial)")
 check(stage.vendor == DesktopDisplays.sillVendor && stage.product == DesktopDisplays.stageProduct
       && desktop.product == DesktopDisplays.desktopProduct, "the roles take DesktopDisplays' numbers")
 // What the Desktop's stops make of each (DesktopDisplays.role): the stage's display is never a stop, the Desktop's is Sill's.
 check(DesktopDisplays.role(vendor: stage.vendor, product: stage.product, madeByStage: false) == .stage, "the stage's display reads as the stage's")
 check(DesktopDisplays.role(vendor: desktop.vendor, product: desktop.product, madeByStage: false) == .sillDesktop,
-      "the Desktop's display reads as Sill's Desktop display")
+      "the Desktop's display reads as Palmdesk's Desktop display")
 check(DesktopDisplays.role(vendor: desktop.vendor, product: desktop.product, madeByStage: true) == .sillDesktop,
       "the Desktop's display is never taken for the stage's, even at an ID the stage once had")
 check(Set(SillDisplayRole.allCases.map { "\($0.vendor)/\($0.product)/\($0.serial)" }).count == 2, "no two roles share an identity")
@@ -165,7 +165,7 @@ if let quit = coordinator.range(of: "package func shutdownForExit() {") {
     let release = body.range(of: "stage.release()"), all = body.range(of: "displays.removeAll()")
     let out = body.range(of: "if desktopLife.role == .virtualDesktop { _ = moveVirtualDesktopWindowsOut(waitsForFullScreen: false) }")
     check(release != nil && all != nil && release!.lowerBound < all!.lowerBound,
-          "Quit sends the stage's window home and removes its display, then every display Sill made")
+          "Quit sends the stage's window home and removes its display, then every display Palmdesk made")
     check(out != nil && all != nil && out!.lowerBound < all!.lowerBound,
           "Quit moves the Virtual Desktop's windows to the main display before its display goes, and waits for no full screen")
 } else { check(false, "shutdownForExit not found") }
@@ -180,17 +180,17 @@ check(hostFiles.filter { $0 != "SillDisplays.swift" && source("Sources/SillHost/
 check(manager.contains("guard onReconfigured == nil else { return }"), "and only once")
 check(manager.contains("guard !flags.contains(.beginConfigurationFlag), let context else { return }"), "a change's beginning is no change")
 check(coordinator.contains("displays.watchReconfiguration { [weak self] in"), "the coordinator hears the changes through it")
-// The darkening (PR #400; docs/privacy-mode-plan.md, part 2, rule 13): Sill.app's display watch while darkening is on
+// The darkening (PR #400; docs/privacy-mode-plan.md, part 2, rule 13): Palmdesk.app's display watch while darkening is on
 // (PrivacyCurtain.swift's DisplayChanges) registers no callback of its own (the rule above reads every host file) and
 // hears macOS's changes through this one: the coordinator's handler hands each to PrivacyScreen first, before any look
-// or wait of its own, so the black follows the screens at once, and PrivacyScreen hands it to its watch (Sill.app's
+// or wait of its own, so the black follows the screens at once, and PrivacyScreen hands it to its watch (Palmdesk.app's
 // alone: every other host has none, as before).
 let privacyScreen = source("Sources/SillHost/PrivacyScreen.swift")
 check(coordinator.contains("displays.watchReconfiguration { [weak self] in\n            guard let self else { return }\n"
                            + "            self.darken.displaysReconfigured()\n"),
       "the coordinator hands each change to the darkening first")
 check(privacyScreen.contains("    func displaysReconfigured() {\n        displays?.reconfigured()\n    }\n"),
-      "and the darkening to Sill.app's display watch")
+      "and the darkening to Palmdesk.app's display watch")
 
 print("sill-displays: \(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

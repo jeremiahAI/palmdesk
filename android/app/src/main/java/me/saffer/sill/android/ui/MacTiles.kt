@@ -80,7 +80,7 @@ internal data class MacEntry(val key: String, val name: String, val saved: Saved
             saved != null && home != null -> "Wi‑Fi"
             saved != null -> if (saved.addresses.any { Endpoint.isTailscale(it.host) } ||
                 saved.typedAddresses.any { Endpoint.isTailscale(Endpoint.parse(it, saved.remotePort)?.host ?: it) }) "Remote · Tailscale" else "Remote"
-            home?.door == HomeMac.Door.PLAIN -> "Update Sill"
+            home?.door == HomeMac.Door.PLAIN -> "Update Host App"
             else -> "Not paired"
         }
 }

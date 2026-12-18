@@ -237,7 +237,7 @@ import StreamProtocol
     /// access (updateDiscovery); any other status (a disconnect, a failure) stays as it was set.
     public static let lookingOnNetwork = "Looking for Macs on this network"
     public static let lookingNearby = "Looking for Macs on this network and nearby"
-    public static let allowLocalNetwork = "To find your Mac, allow Local Network for Sill in Settings."
+    public static let allowLocalNetwork = "To find your Mac, allow Local Network for Palmdesk in Settings."
 
     // Switcher catalog, as the host sends it. Published on main.
     @Published public var macName = ""
@@ -506,7 +506,7 @@ import StreamProtocol
 
     // The Mac's sound (kind 43; docs/audio-plan.md §7.5, StreamClient+Audio.swift, AudioOutput).
     /// This device's mute, the Settings panel's Mute switch (right under Send Audio; off by default): local, remembered
-    /// (`Sill.soundMuted`; the switch saves it through `setSoundMuted`), never sent to the Mac. Main thread.
+    /// (`Palmdesk.soundMuted`; the switch saves it through `setSoundMuted`), never sent to the Mac. Main thread.
     @Published public var soundMuted = UserDefaults.standard.bool(forKey: StreamClient.soundMutedKey) {
         didSet { if soundMuted != oldValue { sound.setMuted(soundMuted) } }
     }
@@ -890,9 +890,9 @@ import StreamProtocol
     /// keyed by the Bonjour name the connection was made to, the name both browsers list the Mac
     /// under. A discovery hint only: the panel never reads it, so a Mac's settings are still only ever
     /// the ones it sent on this connection. A launch argument seeds it for one run:
-    /// -Sill.directWirelessMacs '("Mac mini")', or '()' to clear it.
+    /// -Palmdesk.directWirelessMacs '("Mac mini")', or '()' to clear it.
     public var directWirelessMacs = UserDefaults.standard.stringArray(forKey: StreamClient.directWirelessMacsKey) ?? []
-    private static let directWirelessMacsKey = "Sill.directWirelessMacs"
+    private static let directWirelessMacsKey = "Palmdesk.directWirelessMacs"
     /// What the network browser has shown of each saved Mac, by Mac ID (DiscoveryPolicy.sightings,
     /// the rule `sightings` follows by Bonjour name; the ID outlasts a rename to "Mac mini (2)"): a
     /// lost saved Mac gets no remote dial within `networkGrace` of the moment its network row went,
@@ -1271,7 +1271,7 @@ import StreamProtocol
     /// Where every message to the Mac goes, in the order sent, also across a move's hand-over from
     /// the direct connection to the network one (SessionLink).
     private let link = SessionLink()
-    public let queue = DispatchQueue(label: "sill.net", qos: .userInteractive)
+    public let queue = DispatchQueue(label: "dev.palmdesk.net", qos: .userInteractive)
     private var lastParameterSets: ParameterSets?
     /// The last parameter sets as they came (kind 0's payload): the recording compares them. On `queue`.
     private var lastParameterSetsData: Data?
@@ -1339,9 +1339,9 @@ import StreamProtocol
     private var lastMoveAt = 0.0              // CACurrentMediaTime
     private var moveFlushScheduled = false
 
-    /// DEBUG: saved Macs seeded for this run by `-Sill.savedMacs '<JSON>'`; nothing is written back.
+    /// DEBUG: saved Macs seeded for this run by `-Palmdesk.savedMacs '<JSON>'`; nothing is written back.
     public private(set) var savedMacsSeeded = false
-    /// DEBUG: Mac groups seeded for this run by `-Sill.macGroups '<JSON>'`; nothing is written back.
+    /// DEBUG: Mac groups seeded for this run by `-Palmdesk.macGroups '<JSON>'`; nothing is written back.
     public private(set) var macGroupsSeeded = false
 
     public init() {
@@ -1453,7 +1453,7 @@ import StreamProtocol
     /// This device's switch for Picture in Picture (the Settings panel's This iPad group;
     /// docs/picture-in-picture-plan.md): `PictureInPicturePolicy.defaultOn` (off) unless set. The device's
     /// own preference, never sent to the Mac; PictureInPictureHub reads it at each look.
-    public static let pictureInPictureKey = "Sill.pictureInPicture"
+    public static let pictureInPictureKey = "Palmdesk.pictureInPicture"
     public static var pictureInPictureOn: Bool {
         // `bool(forKey:)`, not `as? Bool`: a launch argument's "1" is a string, which it reads as @AppStorage
         // does, so the switch and the rule always agree.
@@ -1506,7 +1506,7 @@ import StreamProtocol
         #if DEBUG
         // Both looks on the console, so a device shows which order iOS used (the return button's stop before
         // or after Sill comes forward) and whether the second look kept a session.
-        print("pip: Picture in Picture ended with Sill in the background: looked at again in \(PictureInPicturePolicy.endSettle) s")
+        print("pip: Picture in Picture ended with Palmdesk in the background: looked at again in \(PictureInPicturePolicy.endSettle) s")
         #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + PictureInPicturePolicy.endSettle) { [weak self] in
             guard let self else { return }
@@ -1515,7 +1515,7 @@ import StreamProtocol
             else {
                 #if DEBUG
                 let why = !self.connected || self.connection !== c ? "the session ended another way, or moved to another connection"
-                    : !self.appInBackground ? "Sill is in front again: the session goes on"
+                    : !self.appInBackground ? "Palmdesk is in front again: the session goes on"
                     : "Picture in Picture is on again: the session goes on"
                 print("pip: Picture in Picture's end, looked at again: \(why)")
                 #endif
@@ -1546,7 +1546,7 @@ import StreamProtocol
 
     /// A viewport the stream screen asked for while the picture showed only in Picture in Picture
     /// (`sendViewport`): a layout iOS makes for its snapshots must not resize the Mac's window or restart its
-    /// stream. Sent once Sill's window is in front again (`pictureBackInSill`); forgotten with the session.
+    /// stream. Sent once Palmdesk's window is in front again (`pictureBackInSill`); forgotten with the session.
     /// Main thread.
     public var viewportHeld: Viewport?
 
@@ -1558,7 +1558,7 @@ import StreamProtocol
         appInForeground = running
         #if DEBUG
         if appInBackground, Self.pictureInPictureOn {
-            print("pip: Sill " + (running ? "runs as in the foreground: Picture in Picture keeps it running" : "is in the background"))
+            print("pip: Palmdesk " + (running ? "runs as in the foreground: Picture in Picture keeps it running" : "is in the background"))
         }
         #endif
     }
@@ -1751,7 +1751,7 @@ import StreamProtocol
                 reconnect = r
                 scheduleReconnectRetry()
                 #if DEBUG
-                print("pip: back in Sill: the reconnect of the session Picture in Picture's end closed starts")
+                print("pip: back in Palmdesk: the reconnect of the session Picture in Picture's end closed starts")
                 #endif
             }
         }
@@ -1939,7 +1939,7 @@ import StreamProtocol
             ($0.name, $0.endpoint, [], [], testKey($0.name), DiscoveryPolicy.RowRecord(tag: nil, door: Self.testHomeDoor), stands)
         }
         // The move home test's row is the remote session's saved Mac at a home door that speaks TLS
-        // (`-SillMoveHomeTest`: its host runs --pairing, as Sill.app's home door does).
+        // (`-SillMoveHomeTest`: its host runs --pairing, as Palmdesk.app's home door does).
         network += testHomeRows.map {
             ($0.name, $0.endpoint, [], [], testKey($0.name), DiscoveryPolicy.RowRecord(tag: nil, door: .pairingRequired), $0.macID)
         }
@@ -1961,7 +1961,7 @@ import StreamProtocol
         let records = rowRecordMemory
         let record = { (row: (name: String, direct: Bool)) in (row.direct ? nearby : network).first { $0.name == row.name }.flatMap { records[$0.key] } }
         // A saved Mac seen with `p` has a door that speaks TLS: remembered first, so a row of it
-        // without `p` (a replayed tag, or an older Sill.app put back) reads "Update Sill" at once.
+        // without `p` (a replayed tag, or an older Palmdesk.app put back) reads "Update Palmdesk" at once.
         let seenTLS = Set(rows.compactMap(record).filter { $0.door != .plain }.compactMap { SavedMacs.recognize(tag: $0.tag, in: savedMacs) })
         if let marked = SavedMacs.seenOverTLS(seenTLS, in: savedMacs) {
             savedMacs = marked
@@ -2568,7 +2568,7 @@ import StreamProtocol
         NWConnectionLink(c).send(message, lane: .control, completion: { _ in })
         #if DEBUG
         if let hello = Wire.decode(Hello.self, from: Self.helloPayload) {
-            print("hello: sent Sill \(hello.appVersion ?? "?") (\(hello.build ?? "?")), protocol \(hello.protocol ?? 0)")
+            print("hello: sent Palmdesk \(hello.appVersion ?? "?") (\(hello.build ?? "?")), protocol \(hello.protocol ?? 0)")
         }
         #endif
     }
@@ -2786,7 +2786,7 @@ import StreamProtocol
             print("remote: move home test: \(mode)? (to:HOST:PORT, refused or other:PORT)")
             return
         }
-        // A name of its own: on this Mac the simulator's browser also lists Sill.app under the Mac's
+        // A name of its own: on this Mac the simulator's browser also lists Palmdesk.app under the Mac's
         // name, and a row of the same name would hide this one.
         let name = hostName + " (home test)"
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -2981,7 +2981,7 @@ import StreamProtocol
         guard let move = moving, move.connection === c else { c.cancel(); return }   // given up meanwhile
         guard c.state == .ready else { c.cancel(); return }                          // its moveEnded follows
         guard DiscoveryPolicy.sameHost(sessionHost, host) else {
-            refuseHomeMove(c, why: "\(hostName) on the network is another launch of Sill, or another Mac")
+            refuseHomeMove(c, why: "\(hostName) on the network is another launch of Palmdesk, or another Mac")
             return
         }
         probeMove(c, kept: kept, untilMacInfo: true, listed: .some(host))
@@ -3010,7 +3010,7 @@ import StreamProtocol
             // and a kind 18 captured before this session are not enough either way.
             let why: String?
             if !DiscoveryPolicy.sameHost(sessionHost, host) {
-                why = "\(hostName) on the network is another launch of Sill, or another Mac"
+                why = "\(hostName) on the network is another launch of Palmdesk, or another Mac"
             } else if !homeInfoChecks(macInfo) {
                 why = "the home door's kind 18 is not this Mac's, or older than this session's"
             } else {
@@ -3034,7 +3034,7 @@ import StreamProtocol
                 // launch that went, and the reconnect joins the new one when that connection ends.
                 // Or another Mac of this name on the cable: a move up does not try that listing of
                 // the cable again (DiscoveryPolicy's `refusedCable`).
-                print("path: move refused: \(hostName) there is another Mac, or another launch of Sill")
+                print("path: move refused: \(hostName) there is another Mac, or another launch of Palmdesk")
                 if move.kind == .toCable, !sessionDead { refusedCable = upListing }
             }
             c.cancel()   // moveEnded, from .cancelled
@@ -4410,7 +4410,7 @@ import StreamProtocol
         windowOrder = saved.map { UInt32(truncatingIfNeeded: $0) }
     }
 
-    private static func orderKey(for mac: String) -> String { "Sill.windowOrder." + mac }
+    private static func orderKey(for mac: String) -> String { "Palmdesk.windowOrder." + mac }
 
     /// Ask the host to launch an installed app; the host selects its first window itself.
     public func launch(bundleID: String) {
@@ -4501,12 +4501,12 @@ import StreamProtocol
 
     /// This device's switch for three-finger gestures (the Settings panel's This iPad group): on
     /// unless turned off. The device's own preference, never sent to the Mac; read at each gesture.
-    public static let gesturesKey = "Sill.trackpadGestures"
+    public static let gesturesKey = "Palmdesk.trackpadGestures"
 
     /// This device's switch for Show Keyboard in Text Fields (the Settings panel's This iPad group): on
     /// unless turned off. While on, the keyboard comes up when the Mac says a text field took focus
     /// (kind 64) and goes when focus leaves, if that focus brought it up. Never sent to the Mac.
-    public static let autoKeyboardKey = "Sill.autoKeyboard"
+    public static let autoKeyboardKey = "Palmdesk.autoKeyboard"
     public static var autoKeyboardOn: Bool {
         let defaults = UserDefaults.standard
         return defaults.object(forKey: autoKeyboardKey) == nil || defaults.bool(forKey: autoKeyboardKey)
@@ -4523,7 +4523,7 @@ import StreamProtocol
     /// trackpad scroll the content the other way, their coast too; a connected trackpad or mouse keeps
     /// iPadOS's own Natural Scrolling (`ScrollDirection`). The device's own preference, never sent to
     /// the Mac; read as each scroll begins (`InputOverlayView`, `TrackpadSurface`).
-    public static let reverseScrollKey = "Sill.reverseScroll"
+    public static let reverseScrollKey = "Palmdesk.reverseScroll"
     public static var reverseScrollOn: Bool { UserDefaults.standard.bool(forKey: reverseScrollKey) }
 
     /// This device's switch for Hold, Then Drag (the Settings panel's This iPad group; issue #178, PR #292):
@@ -4542,7 +4542,7 @@ import StreamProtocol
     /// docs/larger-picture-plan.md): off unless turned on. The device's own preference, never sent to
     /// the Mac; the stream screen reads it with what streams (`active`): it acts only while a window
     /// does (`PhonePortraitLayout.largerPicture(switchOn:streaming:)`).
-    public static let largerPictureKey = "Sill.largerPicture"
+    public static let largerPictureKey = "Palmdesk.largerPicture"
 
     /// A three- or four-finger gesture a surface decided (TrackpadGestures, StrokeObserver), to the
     /// Mac as kind 28, which turns it into its own shortcut (docs/trackpad-gestures-plan.md §6.3):
@@ -5029,7 +5029,7 @@ import StreamProtocol
                     switch (list.hostVersion, list.protocol) {
                     case (nil, nil): print("host: no version (a Mac from before 2026-09-25)")
                     case (nil, let p?): print("host: no version, protocol \(p)")
-                    case (let v?, let p): print("host: Sill \(v), protocol \(p.map(String.init) ?? "?")")
+                    case (let v?, let p): print("host: Palmdesk \(v), protocol \(p.map(String.init) ?? "?")")
                     }
                     #endif
                     self.moveToNetworkIfListed()
@@ -5801,7 +5801,7 @@ extension StreamClient {
     /// Why the harness must not open menus by their path or choose an item in this session
     /// (`-SillMenusOpen 'File/…'`, `-SillMenuPress`), or nil when it may: the mock's menus, or the
     /// test app's (Scripts/menufixture.swift) through a test host, a session dialled to a loopback
-    /// address whose Mac's window list gives no version (SillHost; Sill.app always gives one) and
+    /// address whose Mac's window list gives no version (SillHost; Palmdesk.app always gives one) and
     /// whose top level is menufixture's. Never a real Mac's menus: a choice there is made in whatever
     /// app it streams, and each menu opened is validated by that app.
     public var menuHarnessRefusal: String? {

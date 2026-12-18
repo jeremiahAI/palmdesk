@@ -144,7 +144,7 @@ check(P.offer(FileTransfer.offer(transfer: 5, files: files, asked: true))?.asked
 eq(P.deviceOffers(connected: false, hostFiles: 1, hostVersion: "0.7", locked: false, sessionPaired: true, sending: false), .hidden, "not connected")
 eq(P.deviceOffers(connected: true, hostFiles: 1, hostVersion: "0.7", locked: true, sessionPaired: true, sending: false), .hidden, "a locked Mac")
 eq(P.deviceOffers(connected: true, hostFiles: nil, hostVersion: nil, locked: false, sessionPaired: true, sending: false), .hidden, "the CLI: nothing")
-eq(P.deviceOffers(connected: true, hostFiles: nil, hostVersion: "0.6.2", locked: false, sessionPaired: true, sending: false), .older, "an older Sill")
+eq(P.deviceOffers(connected: true, hostFiles: nil, hostVersion: "0.6.2", locked: false, sessionPaired: true, sending: false), .older, "an older Palmdesk")
 eq(P.deviceOffers(connected: true, hostFiles: 0, hostVersion: "0.7", locked: false, sessionPaired: true, sending: false), .off, "its switch off")
 eq(P.deviceOffers(connected: true, hostFiles: 1, hostVersion: "0.7", locked: false, sessionPaired: false, sending: false), .notPaired, "unpaired")
 eq(P.deviceOffers(connected: true, hostFiles: 1, hostVersion: "0.7", locked: false, sessionPaired: nil, sending: false), .notPaired, "no kind 16 yet")
@@ -354,7 +354,7 @@ func sha(_ d: Data) -> String { Base64URL.encode(Data(SHA256.hash(data: d))) }
 let goodSHA = sha(Data("x".utf8))
 func two() -> R {
     R(offer: P.offer(FileTransfer.offer(transfer: 9, files: [.init(id: 1, name: "../a.pdf", size: 100_000), .init(id: 2, name: "b", size: 0)]))!,
-      place: "Downloads › Sill", now: 0)
+      place: "Downloads › Palmdesk", now: 0)
 }
 var r = two()
 eq(r.files.map(\.name), ["File..-a.pdf", "b"], "names cleaned as offered")
@@ -403,7 +403,7 @@ eq(r.part(id: 2, total: 0, offset: 0, count: 1, now: 4), damagedOut.map { $0 }, 
 r = receiving(); _ = r.part(id: 1, total: 100_000, offset: 65_536, count: 34_464, now: 3); _ = r.end(file: 1, sha256: goodSHA, now: 3)
 _ = r.finished(1, .kept("a.pdf"), now: 4)
 eq(r.end(file: 2, sha256: sha(Data()), now: 5), [.finish(2, sha256: sha(Data()))], "a 0-byte file: its end at once")
-eq(r.finished(2, .kept("b 2"), now: 5), [.send(.done(transfer: 9, kept: ["a.pdf", "b 2"], place: "Downloads › Sill")), .completed(["a.pdf", "b 2"])],
+eq(r.finished(2, .kept("b 2"), now: 5), [.send(.done(transfer: 9, kept: ["a.pdf", "b 2"], place: "Downloads › Palmdesk")), .completed(["a.pdf", "b 2"])],
    "the last kept: done, with the names as kept and the place")
 eq(r.phase, .done, "done")
 eq(r.stop(.locked, tellPeer: true), [], "a stop after done: the files stay")
@@ -528,7 +528,7 @@ for direction in ["device → Mac", "Mac → device"] {
         var sender = S(transfer: transfer, files: offered.map { S.Entry(id: $0.id, size: $0.size) }, now: now)
         let offerMessage = FileTransfer.offer(transfer: transfer, files: offered)
         guard let o = P.offer(offerMessage) else { broke("the model's offer did not read"); continue }
-        var receiver = R(offer: o, place: "Downloads › Sill", now: now)
+        var receiver = R(offer: o, place: "Downloads › Palmdesk", now: now)
         var toReceiver: [Carried] = [.msg(offerMessage)], toSender: [Carried] = []
         var staged: [UInt32: Data] = [:]          // the receiver's staging files
         var kept: [UInt32: Data] = [:]            // kept files, by id
@@ -724,8 +724,8 @@ eq(C.reasonLine("damaged", mac: "M", device: "D", name: "a.pdf"), "“a.pdf” d
 eq(C.reasonLine("damaged", mac: "M", device: "D"), "The file didn’t arrive whole. Send it again.", "damaged without a name")
 eq(C.reasonLine("lost", mac: "Mac mini", device: "D"), "The connection to Mac mini ended. Send it again.", "lost")
 eq(C.reasonLine("cantSave", mac: "Mac mini", device: "D", name: "a.pdf"), "Mac mini couldn’t save “a.pdf”.", "cantSave")
-eq(C.reasonLine("cantRead", mac: "M", device: "iPad", name: "a.pdf"), "Sill couldn’t read “a.pdf” on this iPad.", "cantRead")
-eq(C.reasonLine("background", mac: "M", device: "D"), "Sending stopped when Sill left the screen. Send it again.", "background")
+eq(C.reasonLine("cantRead", mac: "M", device: "iPad", name: "a.pdf"), "Palmdesk couldn’t read “a.pdf” on this iPad.", "cantRead")
+eq(C.reasonLine("background", mac: "M", device: "D"), "Sending stopped when Palmdesk left the screen. Send it again.", "background")
 eq(C.reasonLine("cancelled", mac: "M", device: "D"), "The transfer was stopped.", "cancelled")
 eq(C.stoppedLine("cancelled", device: "iPad", byPeer: true), "Files: iPad cancelled (its person stopped it).", "a person's cancel in the log")
 eq(C.reasonLine("quota", mac: "Mac mini", device: "D", message: "Over\nthe \u{202E}quota."), "Over the quota.", "a reason not known: its words, cleaned")
@@ -733,15 +733,15 @@ eq(C.reasonLine("quota", mac: "Mac mini", device: "D"), "Mac mini couldn’t tak
 eq(C.size(0), "0 bytes", "0 bytes"); eq(C.size(1), "1 byte", "1 byte"); eq(C.size(999), "999 bytes", "999 bytes")
 eq(C.size(1_000), "1.0 KB", "1.0 KB"); eq(C.size(12_345_678), "12 MB", "12 MB"); eq(C.size(1_234_567), "1.2 MB", "1.2 MB")
 eq(C.size(100_000_000_000), "100 GB", "100 GB")
-eq(C.savedLine(files: 2, bytes: 12_300_000, device: "iPad", folder: "Downloads/Sill", seconds: 4.06),
-   "Files: saved 2 files (12 MB) from iPad in Downloads/Sill in 4.1 s.", "the saved line")
+eq(C.savedLine(files: 2, bytes: 12_300_000, device: "iPad", folder: "Downloads/Palmdesk", seconds: 4.06),
+   "Files: saved 2 files (12 MB) from iPad in Downloads/Palmdesk in 4.1 s.", "the saved line")
 eq(C.offeredLine(files: 1, bytes: 1, device: "iPad"), "Files: iPad offers 1 file (1 byte).", "the offered line")
 eq(C.stoppedLine("lost", device: "iPad", byPeer: false), "Files: the transfer from iPad stopped (the connection ended).", "a stop's line")
-eq(C.stoppedLine("background", device: "iPad", byPeer: true), "Files: iPad cancelled (Sill left the screen).", "a cancel's line")
+eq(C.stoppedLine("background", device: "iPad", byPeer: true), "Files: iPad cancelled (Palmdesk left the screen).", "a cancel's line")
 eq(C.refusedLine(["notPaired": 2, "locked": 1, "off": 0]), "Files: refused 3 offers from devices: not paired (2), locked (1).", "the refusals' line")
 eq(C.refusedLine(["rate": 1]), "Files: refused 1 offer from devices: too many offers (1).", "one refusal")
 eq(C.refusedLine(["quota": 2, "busy": 1]), "Files: refused 3 offers from devices: busy (1), other (2).", "a category not known")
-eq(C.defaultPlace, "Downloads › Sill", "the place")
+eq(C.defaultPlace, "Downloads › Palmdesk", "the place")
 // The Mac's files to a device, in the log: counts and sizes, never a name.
 eq(C.offeringLine(files: 2, bytes: 12_300_000, device: "iPad"), "Files: offering 2 files (12 MB) to iPad.", "the offering line")
 eq(C.sentLine(files: 1, bytes: 2_000_000, device: "iPad", seconds: 0.44), "Files: sent 1 file (2.0 MB) to iPad in 0.4 s.", "the sent line")
@@ -753,7 +753,7 @@ for line in [C.offeringLine(files: 1, bytes: 1, device: "iPad"), C.sentLine(file
              C.notOfferedLine("busy", device: "iPad"), C.pickLine(device: "iPad")] {
     check(line.hasPrefix("Files: ") && !line.contains("\n"), "a log line begins with the feature: \(line)")
 }
-for line in [C.savedLine(files: 1, bytes: 1, device: "iPad", folder: "Downloads/Sill", seconds: 1), C.offeredLine(files: 1, bytes: 1, device: "iPad"),
+for line in [C.savedLine(files: 1, bytes: 1, device: "iPad", folder: "Downloads/Palmdesk", seconds: 1), C.offeredLine(files: 1, bytes: 1, device: "iPad"),
              C.stoppedLine("damaged", device: "iPad", byPeer: false)] {
     check(line.hasPrefix("Files: ") && !line.contains("\n"), "a log line begins with the feature: \(line)")
 }
@@ -766,9 +766,9 @@ eq(DC.rows(.yes), DC.Rows(shown: true, enabled: true), "yes: the rows, enabled")
 for o in [P.Offering.older, .off, .notPaired, .busy] { eq(DC.rows(o), DC.Rows(shown: true, enabled: false), "\(o): shown, disabled") }
 eq(DC.footnote(.hidden, mac: "Mac mini", device: "iPad"), nil, "hidden: no footnote")
 eq(DC.footnote(.notPaired, mac: "Mac mini", device: "iPad"), "Files go only between paired devices. Pair this iPad with Mac mini to send files.", "unpaired")
-eq(DC.footnote(.off, mac: "Mac mini", device: "iPad"), "Mac mini doesn’t take files now. Turn on Share files with devices in Sill’s Settings on Mac mini.", "off")
-eq(DC.footnote(.older, mac: "Mac mini", device: "iPad"), "To send files, update Sill on Mac mini.", "older")
-check(DC.footnote(.yes, mac: "Mac mini", device: "iPad")?.contains("Downloads › Sill on Mac mini") == true
+eq(DC.footnote(.off, mac: "Mac mini", device: "iPad"), "Mac mini doesn’t take files now. Turn on Share files with devices in Palmdesk’s Settings on Mac mini.", "off")
+eq(DC.footnote(.older, mac: "Mac mini", device: "iPad"), "To send files, update Palmdesk on Mac mini.", "older")
+check(DC.footnote(.yes, mac: "Mac mini", device: "iPad")?.contains("Downloads › Palmdesk on Mac mini") == true
       && DC.footnote(.busy, mac: "Mac mini", device: "iPad") == DC.footnote(.yes, mac: "Mac mini", device: "iPad"), "yes and busy: where they go")
 eq(DC.sendFiles(mac: "Mac mini"), "Send Files to Mac mini…", "the files row"); eq(DC.sendPhotos(mac: "Mac mini"), "Send Photos to Mac mini…", "the photos row")
 func shot(_ phase: OutgoingFiles.Phase, names: [String] = ["IMG_1204.heic"], total: UInt64 = 1_000, acked: UInt64 = 0) -> OutgoingFiles {
@@ -784,17 +784,17 @@ eq(DC.detail(shot(.finishing, acked: 999), mac: "Mac mini"), "99%", "never 100% 
 eq(DC.detail(shot(.done(.done(transfer: 1, kept: ["a"], place: "x"))), mac: "M"), nil, "no detail once over")
 eq(DC.percent(1), "100%", "100%"); eq(DC.percent(.nan), "0%", "not a number: 0%"); eq(DC.percent(-1), "0%", "below 0: 0%")
 eq(shot(.sending, total: 0).fraction, 0, "no bytes: 0 while it runs"); eq(shot(.done(.done(transfer: 1, kept: [], place: "x")), total: 0).fraction, 1, "and 1 once done")
-eq(DC.title(shot(.done(.done(transfer: 1, kept: ["IMG_1204.heic"], place: "Downloads › Sill"))), mac: "Mac mini", device: "iPad"),
-   "Saved in Downloads › Sill on Mac mini.", "saved")
+eq(DC.title(shot(.done(.done(transfer: 1, kept: ["IMG_1204.heic"], place: "Downloads › Palmdesk"))), mac: "Mac mini", device: "iPad"),
+   "Saved in Downloads › Palmdesk on Mac mini.", "saved")
 eq(DC.title(shot(.done(.done(transfer: 1, kept: ["a", "b"], place: "Desktop\n\u{202E}")), names: ["a", "b"]), mac: "Mac mini", device: "iPad"),
    "Saved 2 files in Desktop on Mac mini.", "saved two, the Mac's place cleaned")
 eq(DC.title(shot(.done(FileTransfer(op: "done", transfer: 1, kept: ["a"]))), mac: "Mac mini", device: "iPad"),
-   "Saved in Downloads › Sill on Mac mini.", "no place from the Mac: the default")
+   "Saved in Downloads › Palmdesk on Mac mini.", "no place from the Mac: the default")
 eq(DC.title(shot(.stopped(reason: "cancelled", message: nil, byPeer: false, name: nil)), mac: "Mac mini", device: "iPad"), "Sending stopped.", "own Cancel")
 eq(DC.title(shot(.stopped(reason: "cancelled", message: nil, byPeer: true, name: nil)), mac: "Mac mini", device: "iPad"),
    "Mac mini stopped the transfer.", "the Mac's person stopped it")
 eq(DC.title(shot(.stopped(reason: DC.folderReason, message: nil, byPeer: false, name: "Holiday")), mac: "M", device: "iPad"),
-   "“Holiday” is a folder. Sill sends files, not folders.", "a folder")
+   "“Holiday” is a folder. Palmdesk sends files, not folders.", "a folder")
 eq(DC.title(shot(.stopped(reason: "locked", message: nil, byPeer: true, name: nil)), mac: "Mac mini", device: "iPad"),
    "Mac mini is locked. Unlock it to send files.", "the shared reasons")
 eq(DC.title(shot(.stopped(reason: "quota", message: "Over quota.", byPeer: true, name: nil)), mac: "Mac mini", device: "iPad"), "Over quota.",
@@ -814,14 +814,14 @@ check(!OutgoingFiles.holdsMoves(nil) && OutgoingFiles.holdsMoves(shot(.preparing
 eq(DC.getFiles(mac: "Mac mini"), "Get Files from Mac mini…", "the Get Files row")
 eq(DC.askBeforeTitle, "Ask Before Receiving Files", "the ask switch"); eq(DC.photosTitle, "Save Photos and Videos to Photos", "the photos switch")
 eq(DC.receiveFootnote(askBefore: true, photos: false, mac: "Mac mini", device: "iPad"),
-   "Files from Mac mini are in the Files app, in On My iPad › Sill. Sill asks before saving files Mac mini sends you; files you get with Get Files come at once.",
+   "Files from Mac mini are in the Files app, in On My iPad › Palmdesk. Palmdesk asks before saving files Mac mini sends you; files you get with Get Files come at once.",
    "the footnote, asking")
 eq(DC.receiveFootnote(askBefore: false, photos: true, mac: "Mac mini", device: "iPhone"),
-   "Files from Mac mini are in the Files app, in On My iPhone › Sill. Files Mac mini sends you are saved without asking. Photos and videos from Mac mini go to your Photos library.",
+   "Files from Mac mini are in the Files app, in On My iPhone › Palmdesk. Files Mac mini sends you are saved without asking. Photos and videos from Mac mini go to your Photos library.",
    "the footnote, not asking, photos to Photos")
 eq(DC.folderName(mac: "Mac mini"), "From Mac mini", "the folder"); eq(DC.folderName(mac: ""), "From Mac", "no name: From Mac")
 eq(DC.folderName(mac: "../Noah's\n:Mac."), "From File..-Noah's-Mac", "a Mac's name cleaned as a file's: one component, never hidden")
-eq(DC.place(mac: "Mac mini"), "Files › Sill › From Mac mini", "the place the Mac is told")
+eq(DC.place(mac: "Mac mini"), "Files › Palmdesk › From Mac mini", "the place the Mac is told")
 for (name, photo) in [("IMG_1204.HEIC", true), ("a.heic", true), ("clip.mov", true), ("v.mp4", true), ("p.png", true), ("x.jpg", true),
                       ("doc.pdf", false), ("a.zip", false), ("noext", false), ("heic", false), (".heic", false)] {
     eq(DC.isPhotoOrVideo(name), photo, "a photo or a video by its extension: \(name)")
@@ -841,18 +841,18 @@ eq(DC.incomingTitle(inc(.asking, names: ["a", "b", "c"], total: 3), mac: "Mac mi
 eq(DC.incomingTitle(inc(.receiving), mac: "Mac mini", device: "iPad"), "Receiving “IMG_1204.heic” from Mac mini", "receiving")
 eq(DC.incomingDetail(inc(.receiving, written: 1_019_999)), "42%", "its percentage, rounded down")
 eq(DC.incomingDetail(inc(.asking)), nil, "no percentage while asked"); eq(DC.incomingDetail(inc(.done(["a"]))), nil, "nor once over")
-eq(DC.incomingTitle(inc(.done(["IMG_1204 2.heic"])), mac: "Mac mini", device: "iPad"), "“IMG_1204 2.heic” from Mac mini is in Files › Sill.", "kept, by its name as kept")
-eq(DC.incomingTitle(inc(.done(["a", "b"]), names: ["a", "b"]), mac: "Mac mini", device: "iPad"), "2 files from Mac mini are in Files › Sill.", "two kept")
+eq(DC.incomingTitle(inc(.done(["IMG_1204 2.heic"])), mac: "Mac mini", device: "iPad"), "“IMG_1204 2.heic” from Mac mini is in Files › Palmdesk.", "kept, by its name as kept")
+eq(DC.incomingTitle(inc(.done(["a", "b"]), names: ["a", "b"]), mac: "Mac mini", device: "iPad"), "2 files from Mac mini are in Files › Palmdesk.", "two kept")
 func stop(_ r: String, byPeer: Bool = false, name: String? = nil) -> IncomingFiles.Phase { .stopped(reason: r, message: nil, byPeer: byPeer, name: name) }
 eq(DC.incomingTitle(inc(stop("cancelled")), mac: "Mac mini", device: "iPad"), "Receiving stopped.", "own Cancel")
 eq(DC.incomingTitle(inc(stop("cancelled", byPeer: true)), mac: "Mac mini", device: "iPad"), "Mac mini stopped the transfer.", "the Mac's person stopped it")
 eq(DC.incomingTitle(inc(stop("noRoom", name: "big.mov")), mac: "Mac mini", device: "iPad"), "There isn’t enough room on this iPad for “big.mov”.", "this device full")
 eq(DC.incomingTitle(inc(stop("noRoom", byPeer: true)), mac: "Mac mini", device: "iPad"), "There isn’t enough room on Mac mini for these files.", "the Mac's noRoom: its words")
-eq(DC.incomingTitle(inc(stop("cantSave")), mac: "Mac mini", device: "iPad"), "Sill couldn’t save “IMG_1204.heic” on this iPad.", "could not save here")
+eq(DC.incomingTitle(inc(stop("cantSave")), mac: "Mac mini", device: "iPad"), "Palmdesk couldn’t save “IMG_1204.heic” on this iPad.", "could not save here")
 eq(DC.incomingTitle(inc(stop("lost")), mac: "Mac mini", device: "iPad"), "The connection to Mac mini ended before “IMG_1204.heic” came.", "lost")
 eq(DC.incomingTitle(inc(stop("damaged", byPeer: false, name: "a.pdf")), mac: "M", device: "iPad"), "“a.pdf” didn’t arrive whole.", "damaged")
 eq(DC.incomingTitle(inc(stop("locked", byPeer: true)), mac: "Mac mini", device: "iPad"), "Mac mini locked, so the transfer stopped.", "the Mac locked")
-eq(DC.incomingTitle(inc(stop("background")), mac: "Mac mini", device: "iPad"), "Receiving stopped when Sill left the screen.", "Sill left the screen")
+eq(DC.incomingTitle(inc(stop("background")), mac: "Mac mini", device: "iPad"), "Receiving stopped when Palmdesk left the screen.", "Palmdesk left the screen")
 eq(DC.incomingTitle(inc(.stopped(reason: "quota", message: "Over\nquota.", byPeer: true, name: nil)), mac: "Mac mini", device: "iPad"), "Over quota.",
    "a reason not known: the Mac's words, cleaned")
 check(!DC.incomingEndShown(inc(stop("declined"))) && !DC.incomingEndShown(inc(stop("noAnswer"))) && DC.incomingEndShown(inc(stop("declined", byPeer: true)))
@@ -865,7 +865,7 @@ eq(DC.incomingAnnouncement(inc(stop("declined")), mac: "Mac mini", device: "iPad
 check(DC.incomingAnnouncement(inc(.done(["a"])), mac: "Mac mini", device: "iPad") != nil, "the end announced")
 eq(DC.saveToPhotos(count: 1), "Save to Photos", "Save to Photos"); eq(DC.saveToPhotos(count: 3), "Save 3 to Photos", "Save 3 to Photos")
 eq(DC.photosLine(.saved(1)), "Saved to Photos.", "saved"); eq(DC.photosLine(.saved(2)), "Saved 2 to Photos.", "saved two")
-eq(DC.photosLine(.denied), "Sill can’t add to Photos. Allow it in Settings › Privacy & Security › Photos.", "denied")
+eq(DC.photosLine(.denied), "Palmdesk can’t add to Photos. Allow it in Settings › Privacy & Security › Photos.", "denied")
 eq(DC.photosLine(.failed("a.heic")), "Photos couldn’t take “a.heic”.", "refused by Photos")
 eq(inc(.done(["a.heic", "b.pdf", "c.mov"]), names: ["a.heic", "b.pdf", "c.mov"]).photos, ["a.heic", "c.mov"], "Save to Photos takes the photos and videos")
 eq(inc(.receiving, names: ["a.heic"]).photos, [], "nothing to save before it is kept")

@@ -261,7 +261,7 @@ pub fn shade_detail(shade: Shade, paired: Option<bool>) -> Option<&'static str> 
         } else {
             "Its windows come back once it is unlocked."
         }),
-        Shade::Locked(Why::OtherUser) => Some("Log in to your account to reactivate screen sharing with Sill."),
+        Shade::Locked(Why::OtherUser) => Some("Log in to your account to reactivate screen sharing with Palmdesk."),
         Shade::Unlocking => None,
     }
 }
@@ -417,6 +417,6 @@ mod tests {
         assert_eq!(shade_title(Shade::Locked(Why::OtherUser), "Desk", Host::Pc), "Another user started controlling this PC.");
         assert_eq!(shade_title(Shade::Locked(Why::OtherUser), "Mini", Host::Mac), "Another user started controlling this Mac.");
         assert_eq!(shade_title(Shade::Unlocking, "Mini", Host::Mac), "Unlocking…");
-        assert_eq!(shade_detail(Shade::Locked(Why::OtherUser), None), Some("Log in to your account to reactivate screen sharing with Sill."));
+        assert_eq!(shade_detail(Shade::Locked(Why::OtherUser), None), Some("Log in to your account to reactivate screen sharing with Palmdesk."));
     }
 }

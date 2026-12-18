@@ -42,7 +42,7 @@ func makeTap() -> (AudioObjectID, AudioObjectID, AudioDeviceIOProcID?)? {
     var tap = AudioObjectID(kAudioObjectUnknown), dev = AudioObjectID(kAudioObjectUnknown)
     var st = AudioHardwareCreateProcessTap(d, &tap)
     guard st == noErr else { print("tap: error \(st)"); return nil }
-    let agg: [String: Any] = [kAudioAggregateDeviceNameKey: "Sill probe", kAudioAggregateDeviceUIDKey: "me.saffer.sill.probe.\(UUID().uuidString)",
+    let agg: [String: Any] = [kAudioAggregateDeviceNameKey: "Sill probe", kAudioAggregateDeviceUIDKey: "dev.palmdesk.probe.\(UUID().uuidString)",
                               kAudioAggregateDeviceIsPrivateKey: true, kAudioAggregateDeviceIsStackedKey: false,
                               kAudioAggregateDeviceTapAutoStartKey: true,
                               kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: d.uuid.uuidString, kAudioSubTapDriftCompensationKey: true]]]

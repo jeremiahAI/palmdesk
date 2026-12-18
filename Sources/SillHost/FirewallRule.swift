@@ -1,14 +1,14 @@
 import Foundation
 
 /// The macOS Application Firewall and Sill (a user's report, 2026-10-29). The firewall keeps a rule
-/// per path, and a Mac held "/Applications/Sill.app" allowed and "/Applications/Sill.app/Contents/
+/// per path, and a Mac held "/Applications/Palmdesk.app" allowed and "/Applications/Palmdesk.app/Contents/
 /// MacOS/Sill" blocked at once (`socketfilterfw --listapps`): Sill's port took nothing from the
 /// network while the Mac itself connected fine, System Settings showed Sill allowed, and
 /// `--getappblocked` on the bundle said "permitted". `sudo socketfilterfw --unblockapp` on the
 /// executable's path fixed it.
 ///
 /// This turns what `socketfilterfw` answers, asked read-only and without privileges (FirewallCheck),
-/// into a verdict and its words: the line in Sill.app's Settings › General with the Terminal command
+/// into a verdict and its words: the line in Palmdesk.app's Settings › General with the Terminal command
 /// that unblocks Sill, the status menu's "Devices Can’t Connect", the log's lines. A rule that blocks
 /// the running executable or its bundle counts while the firewall is on, and so does Block all
 /// incoming connections, which leaves no app's own rule any say. Pure: Foundation alone, checked by
@@ -102,7 +102,7 @@ package enum FirewallRule {
     // MARK: Paths
 
     /// The paths for the executable at `executable`: itself, and the bundle when it is an app
-    /// bundle's main executable ("…/Sill.app/Contents/MacOS/Sill" → "…/Sill.app"); the bare
+    /// bundle's main executable ("…/Palmdesk.app/Contents/MacOS/Palmdesk" → "…/Palmdesk.app"); the bare
     /// SillMenuBar binary and the CLI have none.
     package static func paths(executable: String) -> Paths {
         let parts = executable.split(separator: "/", omittingEmptySubsequences: false)
@@ -179,7 +179,7 @@ package enum FirewallRule {
         return .unknown
     }
 
-    /// `--listapps`: "Total number of apps = 46 " then each rule as "19 : /Applications/Sill.app " over
+    /// `--listapps`: "Total number of apps = 46 " then each rule as "19 : /Applications/Palmdesk.app " over
     /// "             (Allow incoming connections)" or "(Block incoming connections)" (macOS 27.0.1,
     /// measured: 46 rules on this Mac, every one Allow); the legacy state is "( Block incoming
     /// connections )". A state line belongs to the rule right above it. Nil when the text is no list.
@@ -208,7 +208,7 @@ package enum FirewallRule {
         }
     }
 
-    /// "12 : /Applications/Sill.app" → "/Applications/Sill.app": what a numbered line names.
+    /// "12 : /Applications/Palmdesk.app" → "/Applications/Palmdesk.app": what a numbered line names.
     private static func ruleName(_ line: String) -> String? {
         guard let colon = line.firstIndex(of: ":") else { return nil }
         let number = line[..<colon].trimmingCharacters(in: .whitespaces)
@@ -318,14 +318,14 @@ package enum FirewallRule {
             return lines.enumerated().map { i, line in i < lines.count - 1 ? line + " \\" : line }
         }
 
-        /// What the rules block: "Sill’s executable", the bundle by its name ("Sill.app"), or
-        /// "Sill.app and its executable".
+        /// What the rules block: "Palmdesk’s executable", the bundle by its name ("Palmdesk.app"), or
+        /// "Palmdesk.app and its executable".
         static func what(executable: String?, bundle: String?) -> String {
             let name = bundle.map { ($0 as NSString).lastPathComponent }
             switch (executable, name) {
             case (.some, .some(let name)): return "\(name) and its executable"
             case (nil, .some(let name)): return name
-            default: return "Sill’s executable"
+            default: return "Palmdesk’s executable"
             }
         }
 
@@ -365,9 +365,9 @@ package enum FirewallRule {
                 return paneLine(new).map { "Firewall: " + lowercasedFirst($0) }
             case .off, .allows:
                 guard old?.blocksDevices == true else { return nil }
-                return "Firewall: the macOS firewall no longer blocks devices from connecting to Sill."
+                return "Firewall: the macOS firewall no longer blocks devices from connecting to Palmdesk."
             case .unknown(let why):
-                return "Firewall: couldn’t read the macOS firewall’s settings (\(why)), so Sill can’t tell whether it blocks devices."
+                return "Firewall: couldn’t read the macOS firewall’s settings (\(why)), so Palmdesk can’t tell whether it blocks devices."
             }
         }
 
@@ -441,12 +441,12 @@ package enum FirewallRule {
 
     /// SILL_TEST_FIREWALL (`value`) as a host takes it, with the line `start` prints about it (nil when
     /// the variable is not set): only a test host (DoorPolicy.isTestHost: one that does not advertise
-    /// and is not Sill.app itself) takes it, and only a word `canned` knows or an absolute path; the
+    /// and is not Palmdesk.app itself) takes it, and only a word `canned` knows or an absolute path; the
     /// firewall is then never asked.
     package static func testSource(_ value: String?, testHost: Bool) -> (source: TestSource?, line: String?) {
         guard let value, !value.isEmpty else { return (nil, nil) }
         guard testHost else {
-            return (nil, "SILL_TEST_FIREWALL ignored: only a test host takes it (one that does not advertise and is not Sill.app itself).")
+            return (nil, "SILL_TEST_FIREWALL ignored: only a test host takes it (one that does not advertise and is not Palmdesk.app itself).")
         }
         if value.hasPrefix("/") {
             return (.file(value), "Test firewall: the macOS firewall is never asked; its answers are canned (the word in \(value), read at each check).")

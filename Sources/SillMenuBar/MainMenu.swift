@@ -14,15 +14,17 @@ enum MainMenu {
     enum Dynamic: Int { case source = 1, copyAddress, connectTo, hostMenus, gestures }
     /// The host's menus, after Stream: titled with the host app's name, shown only while a stream window is key and its
     /// host sent menus (AppDelegate.refreshHostMenu, HostMenus).
-    static let hostMenusItem = NSUserInterfaceItemIdentifier("sill.hostMenus")
+    static let hostMenusItem = NSUserInterfaceItemIdentifier("dev.palmdesk.hostMenus")
 
     @MainActor
     static func make(delegate: NSMenuDelegate) -> NSMenu {
         let main = NSMenu()
 
-        let sill = submenu(in: main, title: "Sill")
-        sill.addItem(withTitle: "About Sill", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        sill.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
+        let sill = submenu(in: main, title: "Palmdesk")
+        sill.addItem(withTitle: "About Palmdesk", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        if UpdatePolicy.palmdeskUpdateChecksEnabled {
+            sill.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
+        }
         sill.addItem(.separator())
         sill.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
         sill.addItem(.separator())
@@ -30,12 +32,12 @@ enum MainMenu {
         services.submenu = NSMenu(title: "Services")
         NSApp.servicesMenu = services.submenu
         sill.addItem(.separator())
-        sill.addItem(withTitle: "Hide Sill", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        sill.addItem(withTitle: "Hide Palmdesk", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         sill.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
             .keyEquivalentModifierMask = [.command, .option]
         sill.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         sill.addItem(.separator())
-        sill.addItem(withTitle: "Quit Sill", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        sill.addItem(withTitle: "Quit Palmdesk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let file = submenu(in: main, title: "File")
         file.addItem(withTitle: "New Connection…", action: #selector(AppDelegate.newConnection(_:)), keyEquivalent: "n")
@@ -133,7 +135,7 @@ enum MainMenu {
         hostItem.isHidden = true
         let hostMenus = NSMenu(title: "Menus")
         hostMenus.delegate = delegate
-        hostMenus.identifier = NSUserInterfaceItemIdentifier("sill.dynamic.\(Dynamic.hostMenus.rawValue)")
+        hostMenus.identifier = NSUserInterfaceItemIdentifier("dev.palmdesk.dynamic.\(Dynamic.hostMenus.rawValue)")
         hostItem.submenu = hostMenus
 
         let hosting = submenu(in: main, title: "Hosting")
@@ -148,13 +150,13 @@ enum MainMenu {
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         window.addItem(.separator())
-        window.addItem(withTitle: "Sill", action: #selector(AppDelegate.showMainWindow(_:)), keyEquivalent: "0")
+        window.addItem(withTitle: "Palmdesk", action: #selector(AppDelegate.showMainWindow(_:)), keyEquivalent: "0")
         window.addItem(.separator())
         window.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         NSApp.windowsMenu = window
 
         let help = submenu(in: main, title: "Help")
-        help.addItem(withTitle: "Sill Help", action: #selector(AppDelegate.openHelp(_:)), keyEquivalent: "?")
+        help.addItem(withTitle: "Palmdesk Help", action: #selector(AppDelegate.openHelp(_:)), keyEquivalent: "?")
         NSApp.helpMenu = help
 
         return main
@@ -173,7 +175,7 @@ enum MainMenu {
         let item = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
         let sub = NSMenu(title: title)
         sub.delegate = delegate
-        sub.identifier = NSUserInterfaceItemIdentifier("sill.dynamic.\(tag.rawValue)")
+        sub.identifier = NSUserInterfaceItemIdentifier("dev.palmdesk.dynamic.\(tag.rawValue)")
         item.submenu = sub
     }
 }

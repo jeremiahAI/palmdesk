@@ -399,7 +399,7 @@ import Foundation
     // MARK: The shake
 
     /// Shake to Show Controls (Settings › This iPad), a Bool on this device, on unless turned off.
-    public static let shakeKey = "Sill.shakeToShowControls"
+    public static let shakeKey = "Palmdesk.shakeToShowControls"
 
     /// Whether a shake brings the interface back: while it is hidden and the switch is on. Off, a shake does
     /// nothing of Sill's.
@@ -421,7 +421,7 @@ import Foundation
     // MARK: The hint
 
     /// The hint as the interface hides ("Swipe in from the left edge…"): the first `hintTimes` times on this
-    /// device (`Sill.fullScreenHints`, a count), and every time with DEBUG `-SillFullScreenHint 1`. VoiceOver
+    /// device (`Palmdesk.fullScreenHints`, a count), and every time with DEBUG `-SillFullScreenHint 1`. VoiceOver
     /// hears it every time, as an announcement.
     public static let hintTimes = 3
     public static let hintSeconds: Double = 2.5
@@ -510,22 +510,22 @@ import Foundation
         public static let hintTitle = "Controls hidden"
         public static let hintLine = "Swipe in from the left edge to bring them back."
         /// VoiceOver, every time it hides.
-        public static let announcement = "Sill’s controls are hidden. Use the Show Controls action, or the escape gesture, to bring them back."
+        public static let announcement = "Palmdesk’s controls are hidden. Use the Show Controls action, or the escape gesture, to bring them back."
         /// VoiceOver, when they come back.
-        public static let shownAnnouncement = "Sill’s controls are back."
+        public static let shownAnnouncement = "Palmdesk’s controls are back."
         /// The hidden picture as one element, for VoiceOver, Switch Control and Voice Control.
-        public static func pictureLabel(mac: String) -> String { "\(mac)’s picture. Sill’s controls are hidden." }
+        public static func pictureLabel(mac: String) -> String { "\(mac)’s picture. Palmdesk’s controls are hidden." }
         public static let action = "Show Controls"
         /// Voice Control's names for it.
-        public static let inputLabels = ["Show Controls", "Show Sill"]
+        public static let inputLabels = ["Show Controls", "Show Palmdesk"]
         /// Settings › This iPad › Full Screen.
         public static let rowTitle = "Full Screen"
-        public static let rowHint = "Hides Sill’s controls."
-        public static let footnote = "Hides Sill’s controls, so only the picture shows. Swipe in from the left edge to bring them back."
+        public static let rowHint = "Hides Palmdesk’s controls."
+        public static let footnote = "Hides Palmdesk’s controls, so only the picture shows. Swipe in from the left edge to bring them back."
         /// Settings › This iPad › Shake to Show Controls, and the line under it.
         public static let shakeTitle = "Shake to Show Controls"
         public static func shakeFootnote(device: String) -> String { "Shaking your \(device) brings the controls back too." }
         /// Under the row while Sill's window does not fill the screen.
-        public static let notOffered = "Full Screen works while Sill fills the screen."
+        public static let notOffered = "Full Screen works while Palmdesk fills the screen."
     }
 }

@@ -105,9 +105,9 @@ pub fn unavailable(offering: Offering, host: &str) -> Option<String> {
     match offering {
         Offering::Yes => None,
         Offering::Hidden | Offering::Off => Some(format!(
-            "{host} doesn\u{2019}t take files now. Turn on Share files with devices in Sill\u{2019}s Settings there."
+            "{host} doesn\u{2019}t take files now. Turn on Share files with devices in Palmdesk\u{2019}s Settings there."
         )),
-        Offering::Older => Some(format!("To send files, update Sill on {host}.")),
+        Offering::Older => Some(format!("To send files, update Palmdesk on {host}.")),
         Offering::NotPaired => Some(format!(
             "Files go only between paired devices. Pair this {DEVICE} with {host} to send files."
         )),
@@ -229,12 +229,12 @@ pub fn reason_line(reason: &str, host: &str, name: Option<&str>, message: Option
             name.map_or("the files".into(), quoted)
         ),
         Some(Reason::CantRead) => format!(
-            "Sill couldn\u{2019}t read {} on this {DEVICE}.",
+            "Palmdesk couldn\u{2019}t read {} on this {DEVICE}.",
             name.map_or("the file".into(), quoted)
         ),
         Some(Reason::NothingChosen) => format!("No files were chosen on {host}."),
         Some(Reason::Background) => {
-            "Sending stopped when Sill left the screen. Send it again.".into()
+            "Sending stopped when Palmdesk left the screen. Send it again.".into()
         }
         Some(Reason::Cancelled) => "The transfer was stopped.".into(),
         None => {
@@ -258,7 +258,7 @@ fn sent_stopped(
 ) -> String {
     if reason == FOLDER {
         let what = name.map_or("That".into(), |n| format!("\u{201c}{n}\u{201d}"));
-        return format!("{what} is a folder. Sill sends files, not folders.");
+        return format!("{what} is a folder. Palmdesk sends files, not folders.");
     }
     if reason == Reason::Cancelled.wire() {
         return if by_peer {
@@ -293,7 +293,7 @@ fn received_stopped(
             format!("There isn\u{2019}t enough room on this {DEVICE} for {file}.")
         }
         Some(Reason::CantSave) if !by_peer => {
-            format!("Sill couldn\u{2019}t save {file} on this {DEVICE}.")
+            format!("Palmdesk couldn\u{2019}t save {file} on this {DEVICE}.")
         }
         Some(Reason::Lost) => format!("The connection to {host} ended before {file} came."),
         Some(Reason::Stalled) => format!("The transfer from {host} stopped moving."),
@@ -1393,7 +1393,7 @@ mod tests {
         let chip = t.state().chip.unwrap();
         assert!(
             chip.title
-                .ends_with("is a folder. Sill sends files, not folders."),
+                .ends_with("is a folder. Palmdesk sends files, not folders."),
             "{}",
             chip.title
         );

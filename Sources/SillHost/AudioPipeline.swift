@@ -48,7 +48,7 @@ enum HostClock {
 /// the packets' seq counts from 0 in each.
 final class AudioPipeline: @unchecked Sendable {   // main-actor state, and state confined to `queue`, as marked
     /// Where the sound is made: the source's buffers, the tone's timer, the packetizer, the encoder.
-    let queue = DispatchQueue(label: "sill.audio", qos: .userInteractive)
+    let queue = DispatchQueue(label: "dev.palmdesk.audio", qos: .userInteractive)
 
     /// A whole kind 43 message: the format of an epoch (type 1), on `queue`, before that epoch's first
     /// packet; the server keeps it for the devices that join the epoch later.
@@ -164,9 +164,9 @@ final class AudioPipeline: @unchecked Sendable {   // main-actor state, and stat
         retryTask = nil
         if !stopSaid, current != .none, phase == .starting || phase == .running {
             stopSaid = true
-            print("Audio stopped: Sill is quitting.")
+            print("Audio stopped: Palmdesk is quitting.")
         }
-        requested = Request(key: .none, reason: "Sill is quitting", make: { _ in .failed("quitting") })
+        requested = Request(key: .none, reason: "Palmdesk is quitting", make: { _ in .failed("quitting") })
         wanted = .none
         status = nil
         if worker == nil { worker = Task { @MainActor in await self.run() } }
@@ -389,7 +389,7 @@ final class AudioPipeline: @unchecked Sendable {   // main-actor state, and stat
         guard chunk.sampleRate == AudioEncoder.sampleRate, chunk.channels == AudioEncoder.channels else {
             if !formatRefused {
                 formatRefused = true
-                let why = "the capture delivered \(Int(chunk.sampleRate)) Hz with \(chunk.channels) channel\(chunk.channels == 1 ? "" : "s"), and Sill encodes 48 kHz stereo only"
+                let why = "the capture delivered \(Int(chunk.sampleRate)) Hz with \(chunk.channels) channel\(chunk.channels == 1 ? "" : "s"), and Palmdesk encodes 48 kHz stereo only"
                 print("Audio: \(why).")
                 Task { @MainActor in self.formatProblem(why) }
             }

@@ -94,7 +94,7 @@ final class PictureInPicture: NSObject {
         controller?.canStartPictureInPictureAutomaticallyFromInline = on
         holdSession(on || state.active)
         #if DEBUG
-        print("pip: " + (on ? "offered: iOS may take this window's picture into Picture in Picture as Sill leaves"
+        print("pip: " + (on ? "offered: iOS may take this window's picture into Picture in Picture as Palmdesk leaves"
                             : "not offered") + (controller.map { " (possible \($0.isPictureInPicturePossible))" } ?? ""))
         if on { scheduleDebugStart() }
         #endif
@@ -200,7 +200,7 @@ final class PictureInPicture: NSObject {
     }
 
     /// The audio session's calls for Picture in Picture, in order, off the main thread.
-    private static let sessionQueue = DispatchQueue(label: "sill.pip.session", qos: .userInitiated)
+    private static let sessionQueue = DispatchQueue(label: "dev.palmdesk.pip.session", qos: .userInitiated)
     private let sessionHold = SessionHold()
 
     /// Whether this window's hold is taken, on `sessionQueue`: a take that failed (another app's call)
@@ -307,7 +307,7 @@ extension PictureInPicture: AVPictureInPictureControllerDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle) { [weak self] in
             guard let self, self.state.active, self.windowInFront else { return }
             #if DEBUG
-            if self.startedInFront { return }      // -SillPiPStartAt starts it with Sill in front, on purpose
+            if self.startedInFront { return }      // -SillPiPStartAt starts it with Palmdesk in front, on purpose
             #endif
             self.end(.backInFront, why: "its window was in front as it started")
         }
@@ -344,7 +344,7 @@ extension PictureInPicture: AVPictureInPictureControllerDelegate {
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
                                     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
         #if DEBUG
-        print("pip: the window's return button: Sill's interface restored")
+        print("pip: the window's return button: Palmdesk's interface restored")
         #endif
         completionHandler(true)
     }

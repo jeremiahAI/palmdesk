@@ -42,7 +42,7 @@ const DRIFT_LIMIT: f64 = 0.05;
 const FLOOR_WINDOW: f64 = 10.;
 
 /// Where the movies go, in the note's words.
-pub const PLACE: &str = "Videos \u{203a} Sill Recordings";
+pub const PLACE: &str = "Videos \u{203a} Palmdesk Recordings";
 const DEVICE: &str = "PC";
 
 /// Videos\Sill Recordings, or a test's own folder (`SILL_TEST_RECORDINGS`).
@@ -52,14 +52,14 @@ pub fn folder() -> PathBuf {
     }
     #[cfg(windows)]
     if let Some(p) = known_videos() {
-        return p.join("Sill Recordings");
+        return p.join("Palmdesk Recordings");
     }
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
         .unwrap_or_default()
         .join("Videos")
-        .join("Sill Recordings")
+        .join("Palmdesk Recordings")
 }
 #[cfg(windows)]
 fn known_videos() -> Option<PathBuf> {
@@ -301,7 +301,7 @@ impl Civil {
 /// "Sill 2026-12-14 at 23.04.05.mp4", its later parts " (2)" and on; a name `taken` gets the next number.
 pub fn file_name(start: Civil, part: u32, taken: impl Fn(&str) -> bool) -> String {
     let stem = format!(
-        "Sill {}-{:02}-{:02} at {:02}.{:02}.{:02}",
+        "Palmdesk {}-{:02}-{:02} at {:02}.{:02}.{:02}",
         start.year, start.month, start.day, start.hour, start.minute, start.second
     );
     let mut n = part.max(1);
@@ -1048,14 +1048,14 @@ mod tests {
         assert_eq!(light(Some(42.7), 126_400_000, None), "0:42 \u{b7} 126 MB");
         assert_eq!(light(Some(3723.), 1_490_000_000, Some(4)), "1:02:03 \u{b7} 1.4 GB \u{b7} 4 min left");
         assert_eq!(light(None, 0, None), "Starting\u{2026}");
-        assert_eq!(note(&Ending::Stop, 1, "Studio").unwrap(), "Saved to Videos \u{203a} Sill Recordings.");
+        assert_eq!(note(&Ending::Stop, 1, "Studio").unwrap(), "Saved to Videos \u{203a} Palmdesk Recordings.");
         assert_eq!(
             note(&Ending::Stop, 2, "Studio").unwrap(),
-            "Saved 2 movies to Videos \u{203a} Sill Recordings, one for each picture size."
+            "Saved 2 movies to Videos \u{203a} Palmdesk Recordings, one for each picture size."
         );
         assert_eq!(
             note(&Ending::Sleep, 1, "Studio").unwrap(),
-            "Your recording was saved when this PC went to sleep. It\u{2019}s in Videos \u{203a} Sill Recordings."
+            "Your recording was saved when this PC went to sleep. It\u{2019}s in Videos \u{203a} Palmdesk Recordings."
         );
         assert_eq!(note(&Ending::Stop, 0, "Studio").unwrap(), "Nothing was recorded.");
         assert_eq!(note(&Ending::Cancel, 0, "Studio"), None);
@@ -1081,8 +1081,8 @@ mod tests {
         assert_eq!(rate(&samples, 10.), 1e6);
         let at = Civil::from_unix(1_797_289_445); // 2026-12-14 23:04:05 UTC
         assert_eq!((at.year, at.month, at.day, at.hour, at.minute, at.second), (2026, 12, 14, 23, 4, 5));
-        assert_eq!(file_name(at, 1, |_| false), "Sill 2026-12-14 at 23.04.05.mp4");
-        assert_eq!(file_name(at, 2, |n| n.ends_with("(2).mp4")), "Sill 2026-12-14 at 23.04.05 (3).mp4");
+        assert_eq!(file_name(at, 1, |_| false), "Palmdesk 2026-12-14 at 23.04.05.mp4");
+        assert_eq!(file_name(at, 2, |n| n.ends_with("(2).mp4")), "Palmdesk 2026-12-14 at 23.04.05 (3).mp4");
     }
 
     fn hevc(size: &str) -> Option<(Parameters, Vec<crate::mp4::tests::AccessUnit>)> {
@@ -1196,7 +1196,7 @@ mod tests {
         assert!(shown.iter().any(|s| s.phase == Phase::Counting(1)));
         assert_eq!(last.phase, Phase::Recording);
         assert!(last.seconds.unwrap() > 8.5, "{last:?}");
-        assert_eq!(outcome.note.as_deref(), Some("Saved 2 movies to Videos \u{203a} Sill Recordings, one for each picture size."));
+        assert_eq!(outcome.note.as_deref(), Some("Saved 2 movies to Videos \u{203a} Palmdesk Recordings, one for each picture size."));
         assert_eq!(outcome.movies.len(), 2);
         assert!(outcome.movies[1].file_name().unwrap().to_string_lossy().ends_with(" (2).mp4"));
         for (movie, (w, h), seconds) in [(&outcome.movies[0], (320, 240), 4.0), (&outcome.movies[1], (480, 360), 5.0)] {

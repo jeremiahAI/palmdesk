@@ -42,11 +42,11 @@ final class AppModel {
     /// What this process is, read once at launch: its signing identifier as the kernel holds it, how
     /// it is signed, its bundle's identifier and folder (AppIdentity).
     nonisolated static let launchIdentity = AppIdentity.Facts.current()
-    /// Sill.app itself, not the bare SillMenuBar binary: Sill's own code, which runs with Sill's
+    /// Palmdesk.app itself, not the bare SillMenuBar binary: Palmdesk's own code, which runs with Palmdesk's
     /// Screen Recording and Accessibility grants wherever it runs from, decided by what the code is
-    /// (signed as Sill or with any certificate, or a bundle that says it is Sill, or a `.app`), never
+    /// (signed as Palmdesk or with any certificate, or a bundle that says it is Palmdesk, or a `.app`), never
     /// by its folder's name alone (the security scan of 2026-10-18, finding 1, fixed 2026-10-29: a
-    /// copy renamed Sill.bin, or a link to Sill.app's executable, read as the bare binary). It
+    /// copy renamed Palmdesk.bin, or a link to Palmdesk.app's executable, read as the bare binary). It
     /// honours no TEST ONLY variable or `-Sill…After` hook that bears on who gets in or what pairing
     /// needs (docs/home-pairing-plan.md §4.3, §6.6): any process of this user can start it with an
     /// environment and arguments.
@@ -135,8 +135,8 @@ final class AppModel {
     /// Starts the host: the same coordinator as the CLI, under the AppKit loop that is already
     /// running, asking for no permission at launch. Never exits on an error.
     func start() {
-        // Sill.app's code in a folder that is not a .app (a renamed copy, a link to its executable):
-        // one line on why it takes no test hook. Nothing for Sill.app where it belongs, or the bare binary.
+        // Palmdesk.app's code in a folder that is not a .app (a renamed copy, a link to its executable):
+        // one line on why it takes no test hook. Nothing for Palmdesk.app where it belongs, or the bare binary.
         if let note = AppIdentity.note(Self.launchIdentity) { print(note) }
         observePresentation()
         // The lock notifications: the ask rule's second witness that this Mac is locked
@@ -152,7 +152,7 @@ final class AppModel {
                 settings.config.requirePairing = launchRequirePairing(remote)
                 // The window lists carry this Sill's version, when it has one (the bare binary's
                 // "dev" does not parse): later devices can tell which Mac to update.
-                // Sill.app keeps the guard for #380 (DisplayMakeGuard: Application Support and its defaults); the bare
+                // Palmdesk.app keeps the guard for #380 (DisplayMakeGuard: Application Support and its defaults); the bare
                 // binary, a test host, only under SILL_TEST_MAKE_GUARD.
                 let c = try StreamCoordinator(config: settings.config, synthetic: synthetic, appKitLoop: true, remote: remote,
                                               homePairing: true, testHooks: !Self.bundled,
@@ -179,7 +179,7 @@ final class AppModel {
                 settings.onAddressNameChange = { [settings, weak remote] in remote?.setAddressName(settings.remoteAddressName) }
                 await c.start(preselect: nil, promptForPermissions: false)
                 Stats.shared.startPrinting()
-                print("Sill \(Self.version) (\(Self.build)) running from \(Bundle.main.bundlePath); log file \(HostLog.shared.fileURL?.path ?? "none")")
+                print("Palmdesk \(Self.version) (\(Self.build)) running from \(Bundle.main.bundlePath); log file \(HostLog.shared.fileURL?.path ?? "none")")
                 // Off by default, and worth seeing in a log someone sends (issue #108).
                 if settings.showPairingWindowToScreenSharing { print(PairingWindowSharing.line(on: true)) }
                 onboardIfNeeded()
@@ -189,7 +189,7 @@ final class AppModel {
                 updater.afterHostUp()
             } catch {
                 startupError = "\(error)"
-                print("Sill couldn’t start: \(error)")
+                print("Palmdesk couldn’t start: \(error)")
                 updater.hostDidNotStart()
             }
             // Never before the host is up, and also when it could not start: a newer Sill may be the fix.
@@ -213,15 +213,15 @@ final class AppModel {
 
     // MARK: Pairing and remote access
 
-    /// The Mac's identity and trust list, and Require pairing beside them: a keychain in Sill.app,
+    /// The Mac's identity and trust list, and Require pairing beside them: a keychain in Palmdesk.app,
     /// picked by IdentityStorePlan (docs/keychain-plan.md). An entitled Developer ID build (a
     /// provisioning profile embedded, so it holds a `keychain-access-groups` entitlement) uses the
     /// data-protection keychain, which no other process can pre-create or read; any other real
-    /// Sill.app — a development build, or a release with no profile — uses the legacy login keychain.
+    /// Palmdesk.app — a development build, or a release with no profile — uses the legacy login keychain.
     /// A test never touches a keychain: `--synthetic` keeps them in memory, and so does the bare
     /// SillMenuBar binary, whose ad hoc signature changes with every build. TEST ONLY: the bare
     /// binary with `--synthetic` (a test host) keeps them in SILL_TEST_REMOTE_DIR (a 0700 directory)
-    /// instead; a real Sill.app ignores it with a line (a caller could hand it a trust list of its
+    /// instead; a real Palmdesk.app ignores it with a line (a caller could hand it a trust list of its
     /// own).
     private func makeRemoteAccess() -> RemoteAccess {
         let store = makeIdentityStore()
@@ -246,7 +246,7 @@ final class AppModel {
         let choice = IdentityStorePlan.choose(bundled: Self.bundled, synthetic: synthetic,
                                               entitledAccessGroup: Self.entitledKeychainAccessGroup(), testRemoteDir: dir)
         if dir != nil, case .testDirectory = choice {} else if dir != nil {
-            print("SILL_TEST_REMOTE_DIR ignored: only a test host takes it (one that does not advertise and is not Sill.app itself).")
+            print("SILL_TEST_REMOTE_DIR ignored: only a test host takes it (one that does not advertise and is not Palmdesk.app itself).")
         }
         switch choice {
         case .dataProtection(let group):
@@ -277,7 +277,7 @@ final class AppModel {
         guard let task = SecTaskCreateFromSelf(nil),
               let value = SecTaskCopyValueForEntitlement(task, "keychain-access-groups" as CFString, nil) else { return nil }
         if let groups = value as? [String], !groups.isEmpty {
-            return groups.first { $0.hasSuffix(".me.saffer.sill.mac") } ?? groups.first
+            return groups.first { $0.hasSuffix(".dev.palmdesk.mac") }
         }
         if let group = value as? String, !group.isEmpty { return group }
         return nil
@@ -287,13 +287,13 @@ final class AppModel {
     /// never saved (an existing install comes up on), and never from UserDefaults, where any process
     /// of this user could turn it off (docs/home-pairing-plan.md §6.5). The bare binary also takes
     /// `-requirePairing YES|NO` and saves it in its own store (memory, or the test directory);
-    /// Sill.app ignores the argument with a line.
+    /// Palmdesk.app ignores the argument with a line.
     private func launchRequirePairing(_ remote: RemoteAccess) -> Bool {
         let stored = remote.storedRequirePairing()
         let defaults = UserDefaults.standard
         guard defaults.object(forKey: "requirePairing") != nil else { return stored }
         if Self.bundled {
-            print("requirePairing ignored: Sill.app keeps Require pairing with its paired devices, never in its defaults or arguments; change it in Settings › Privacy & Security.")
+            print("requirePairing ignored: Palmdesk.app keeps Require pairing with its paired devices, never in its defaults or arguments; change it in Settings › Privacy & Security.")
             return stored
         }
         let wanted = defaults.bool(forKey: "requirePairing")
@@ -372,7 +372,7 @@ final class AppModel {
 
     /// An offer from the host: the window shows it. TEST ONLY: with the file store (--synthetic
     /// and SILL_TEST_REMOTE_DIR) the link and the code are also left in its directory, mode 0600,
-    /// for a test client to read. Never printed: the print shadow copies stdout into Sill.log.
+    /// for a test client to read. Never printed: the print shadow copies stdout into Palmdesk.log.
     private func pairingOffered(_ offer: RemoteAccess.PairingOffer) {
         if let dir = remote?.testDirectory {
             try? FileIdentityStore.writePrivate(Data(offer.url.utf8), to: dir.appendingPathComponent("pairing.url"))
@@ -477,16 +477,16 @@ final class AppModel {
         switch want {
         case .remote:
             napActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical],
-                                                                reason: "Sill is serving a device connected from away")
+                                                                reason: "Palmdesk is serving a device connected from away")
         case .files:
             napActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical],
-                                                                reason: "Sill is taking a device's files")
+                                                                reason: "Palmdesk is taking a device's files")
         case .connected:
             napActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
-                                                                reason: "Sill is serving a connected device")
+                                                                reason: "Palmdesk is serving a connected device")
         case .lockWait:
             napActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
-                                                                reason: "Sill locks this Mac, or lights its screen, shortly after the last device left")
+                                                                reason: "Palmdesk locks this Mac, or lights its screen, shortly after the last device left")
         case .none:
             break
         }

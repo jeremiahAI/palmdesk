@@ -3,7 +3,7 @@ import Foundation
 /// Every sentence that names the Virtual Desktop to a person (docs/virtual-desktop-plan.md, "Every sentence shown to a
 /// person", as revised 2026-11-18; phase 2b), for both apps and for kind 16's note, so a rename is one edit here (Noah,
 /// 2026-11-12: "We can workshop the name but for now its a good placeholder"; "Virtual Display" stays the name of the
-/// windows' setting). Sill.log's lines are the host's own (VirtualDesktopLife, VirtualDesktopSize).
+/// windows' setting). Palmdesk.log's lines are the host's own (VirtualDesktopLife, VirtualDesktopSize).
 ///
 /// Pure (Foundation); checked by Tests/checks/virtual-desktop.
 public enum VirtualDesktopWords {
@@ -21,7 +21,7 @@ public enum VirtualDesktopWords {
     /// No Screen Recording: Sill makes no display without it (VirtualStage.prepare's rule).
     public static let needsScreenRecording = "Needs Screen Recording."
     /// The guard for #380 holds (DisplayMakeGuard): Sill stopped while making a display two runs in a row.
-    public static let guardHolds = "Off for now: Sill stopped while making a display, twice in a row."
+    public static let guardHolds = "Off for now: Palmdesk stopped while making a display, twice in a row."
     /// Another user, or the login window, has this Mac's screen: a display made now would be theirs.
     public static let offConsole = "Not while another user is on this Mac’s screen."
     /// A make failed this run (`why`: the error, or that it never came up): no more tries until the switch is turned off
@@ -79,9 +79,9 @@ public enum VirtualDesktopWords {
     /// Its choices: "5 seconds", "30 seconds".
     public static func waitChoice(seconds: Int) -> String { "\(seconds) second\(seconds == 1 ? "" : "s")" }
     /// Under the Resolution and Refresh Rate pickers.
-    public static let pickersFootnote = "A new size or rate applies the next time the Virtual Desktop is made. Larger sizes and 120 Hz may not keep their full frame rate on every Mac: Sill drops frames rather than letting the picture fall behind. 120 Hz needs a ProMotion iPhone or iPad."
+    public static let pickersFootnote = "A new size or rate applies the next time the Virtual Desktop is made. Larger sizes and 120 Hz may not keep their full frame rate on every Mac: Palmdesk drops frames rather than letting the picture fall behind. 120 Hz needs a ProMotion iPhone or iPad."
     /// Beside a size more than 4096 pixels wide.
-    public static let wideFootnote = "Some Macs’ video encoders take no picture wider than 4096 pixels; on those Sill streams it scaled down, or more slowly."
+    public static let wideFootnote = "Some Macs’ video encoders take no picture wider than 4096 pixels; on those Palmdesk streams it scaled down, or more slowly."
     /// Its status while it can be made and nothing shows it.
     public static let available = "Available"
     /// Without Accessibility: it works, but Sill moves no window off it or back.

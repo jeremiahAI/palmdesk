@@ -6,7 +6,7 @@ import StreamProtocol
 
 /// `--virtual-display`: the one owner of the window moved onto Sill's display for it, and of what
 /// that display is for (its size, its menu bar, when it is made again); the display itself is made,
-/// listed and removed by SillDisplays, as every display of Sill's.
+/// listed and removed by SillDisplays, as every display of Palmdesk's.
 ///
 /// Why: ScreenCaptureKit only delivers frames when a window repaints, and macOS stops repainting
 /// a window that is fully covered, so a streamed window buried on the Mac froze on the device. A
@@ -99,7 +99,7 @@ final class VirtualStage {
 
     // MARK: State
 
-    /// Every display Sill makes (SillDisplays): the stage's own is its `.stage` role's, made, listed, lost and removed
+    /// Every display Palmdesk makes (SillDisplays): the stage's own is its `.stage` role's, made, listed, lost and removed
     /// there; what goes on it, and when it is made again, stay here.
     let displays: SillDisplays
     /// The stage's display (SillDisplays' `.stage`), and ScreenCaptureKit's listing of it once it has one.
@@ -586,7 +586,7 @@ final class VirtualStage {
         let t0 = Date()
         let d: VirtualDisplay
         do {
-            // Made where every display of Sill's is (SillDisplays): the stage's identity, its lost callback (`displayLost`),
+            // Made where every display of Palmdesk's is (SillDisplays): the stage's identity, its lost callback (`displayLost`),
             // its ID among the catalog's stage displays, never one of the Desktop's stops even once gone.
             d = try displays.make(.stage, widthPt: Int(env.width), heightPt: Int(env.height + menuInset), scale: 2,
                                   refreshHz: Double(refreshHz))
@@ -819,7 +819,7 @@ final class VirtualStage {
                 let ok = sizer.restore(p)
                 print((ok ? "Put \(p.appName) — \(p.title) back at \(Self.fmt(p.originalFrame))"
                           : "Could not put \(p.appName) — \(p.title) back at \(Self.fmt(p.originalFrame))")
-                      + ": macOS had moved it to \(listed.map(Self.fmt) ?? "?") as Sill's display went.")
+                      + ": macOS had moved it to \(listed.map(Self.fmt) ?? "?") as Palmdesk's display went.")
                 Stats.shared.bump("vd.putBack")
                 return
             }

@@ -56,11 +56,11 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> TlsLink<T> {
             .and_then(|c| c.first())
             .context("missing peer certificate")?;
         let peer_key = identity::fingerprint(cert.as_ref())?;
-        let alpn = std::str::from_utf8(connection.alpn_protocol().context("missing Sill ALPN")?)?
+        let alpn = std::str::from_utf8(connection.alpn_protocol().context("missing Palmdesk ALPN")?)?
             .to_owned();
         ensure!(
             matches!(alpn.as_str(), "sill/1" | "sill-pair/1"),
-            "unexpected Sill ALPN"
+            "unexpected Palmdesk ALPN"
         );
         Ok(Self {
             stream,

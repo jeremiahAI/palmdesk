@@ -68,7 +68,7 @@ fn map_win_err(context: &str, e: windows::core::Error) -> HttpError {
 }
 
 fn open_session() -> Result<WinHttpHandle, HttpError> {
-    let agent = wide(format!("Sill-Windows/{}", env!("CARGO_PKG_VERSION")));
+    let agent = wide(format!("Palmdesk-Windows/{}", env!("CARGO_PKG_VERSION")));
     unsafe {
         let mut h = WinHttpOpen(
             PCWSTR(agent.as_ptr()),

@@ -214,7 +214,7 @@ enum VirtualDesktopApps {
         }
     }
 
-    // MARK: The lines (Sill.log: an app's name, never a window's title)
+    // MARK: The lines (Palmdesk.log: an app's name, never a window's title)
 
     /// "Virtual Desktop: opening Notes there for iPad mini; its first window goes onto it when it appears."
     static func openingLine(app: String, device: String) -> String {
@@ -244,7 +244,7 @@ enum VirtualDesktopApps {
         var words: String {
             switch self {
             case .refused: return "Accessibility did not move it there"
-            case .noAccessibility: return "Sill needs Accessibility to move windows"
+            case .noAccessibility: return "Palmdesk needs Accessibility to move windows"
             case .fullScreen: return "its window is in full screen"
             }
         }
@@ -314,7 +314,7 @@ enum VirtualDesktopApps {
             "Test apps: \(app) picked as before: its first window would stream alone (TEST ONLY: nothing opened or picked)."
         }
 
-        /// The hook as `environment` has it on a host that may take it (`testHost`: --synthetic, never Sill.app's own; `on`:
+        /// The hook as `environment` has it on a host that may take it (`testHost`: --synthetic, never Palmdesk.app's own; `on`:
         /// its Virtual Desktop said, SILL_TEST_VIRTUAL_DESKTOP), and its line at start; nil and no line without the variable,
         /// nil and a line where it is not taken or does not parse (whole, as every TEST ONLY spec here).
         static func read(environment: [String: String], testHost: Bool, on: Bool) -> (apps: TestApps?, line: String?) {

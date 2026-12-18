@@ -421,12 +421,12 @@ for (s, reason) in reasons { check(!FullScreenPolicy.hideAllowed(s), "no hide wh
 // MARK: - The shake and the Settings rows
 
 check(FullScreenPolicy.shakeShows(.hidden, switchOn: true), "hidden, the switch on: a shake brings the controls back")
-check(!FullScreenPolicy.shakeShows(.hidden, switchOn: false), "the switch off: a shake does nothing of Sill's")
-check(!FullScreenPolicy.shakeShows(.shown, switchOn: true), "shown: a shake does nothing of Sill's")
+check(!FullScreenPolicy.shakeShows(.hidden, switchOn: false), "the switch off: a shake does nothing of Palmdesk's")
+check(!FullScreenPolicy.shakeShows(.shown, switchOn: true), "shown: a shake does nothing of Palmdesk's")
 check(FullScreenPolicy.shakeToUndoOff(.hidden, switchOn: true), "hidden, the switch on: Shake to Undo off for the app")
 check(!FullScreenPolicy.shakeToUndoOff(.hidden, switchOn: false) && !FullScreenPolicy.shakeToUndoOff(.shown, switchOn: true),
       "otherwise Shake to Undo stays as it is")
-check(FullScreenPolicy.shakeKey == "Sill.shakeToShowControls", "the switch's key")
+check(FullScreenPolicy.shakeKey == "Palmdesk.shakeToShowControls", "the switch's key")
 check(FullScreenPolicy.rowsPlace(macSettingsShown: true) == .afterFrameRate, "the Mac's settings show: after Frame Rate")
 check(FullScreenPolicy.rowsPlace(macSettingsShown: false) == .thisDevice, "they do not: in This iPad's group")
 
@@ -489,12 +489,12 @@ check(FullScreenPolicy.hiddenRoom(reader: CGSize(width: 1133, height: 724), read
 check(ChromeLevel.shown.afterHide == .hidden && ChromeLevel.hidden.afterReveal == .shown, "one level: Full Screen hides it all, a swipe brings it all")
 check(ChromeLevel.shown < ChromeLevel.hidden && ChromeLevel.allCases.count == 2, "two levels in this build, ordered")
 check(ChromeLevel.hidden.rawValue - ChromeLevel.shown.rawValue == 2, "room for a level between (#279's second step)")
-check(FullScreenPolicy.Copy.footnote == "Hides Sill’s controls, so only the picture shows. Swipe in from the left edge to bring them back.",
+check(FullScreenPolicy.Copy.footnote == "Hides Palmdesk’s controls, so only the picture shows. Swipe in from the left edge to bring them back.",
       "Full Screen's words")
 check(FullScreenPolicy.Copy.shakeTitle == "Shake to Show Controls", "the switch's title")
 check(FullScreenPolicy.Copy.shakeFootnote(device: "iPad") == "Shaking your iPad brings the controls back too.", "the switch's words name the device")
-check(FullScreenPolicy.Copy.notOffered == "Full Screen works while Sill fills the screen.", "while Sill does not fill the screen")
-check(FullScreenPolicy.Copy.pictureLabel(mac: "Mac mini") == "Mac mini’s picture. Sill’s controls are hidden.", "the picture's label")
+check(FullScreenPolicy.Copy.notOffered == "Full Screen works while Palmdesk fills the screen.", "while Palmdesk does not fill the screen")
+check(FullScreenPolicy.Copy.pictureLabel(mac: "Mac mini") == "Mac mini’s picture. Palmdesk’s controls are hidden.", "the picture's label")
 check(FullScreenPolicy.Copy.inputLabels.first == FullScreenPolicy.Copy.action, "Voice Control's first name is the action's")
 
 print("full-screen: \(checks) checks, \(failures) failed (\(swiped) of 30,000 random strokes swiped in, \(outside) let go at their landing)")

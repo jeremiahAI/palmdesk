@@ -35,7 +35,7 @@ enum Stroke: String, CaseIterable {
 
     var says: String {
         switch self {
-        case .control: return "control: a plain mouse drag, what Sill posts today (an even line)"
+        case .control: return "control: a plain mouse drag, what Palmdesk posts today (an even line)"
         case .pressure: return "pressure: light → full → light (a line that swells in the middle)"
         case .tilt: return "tilt: half pressure, leaning left → right (a tilt brush changes along it)"
         }

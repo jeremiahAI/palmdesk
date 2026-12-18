@@ -11,7 +11,7 @@ import SillViewerKit
 ///     --synthetic                              the Desktop is a test pattern and nothing is
 ///                                              advertised, as with the CLI (test clients connect
 ///                                              to the port in the "Status: Test Pattern Mode" line)
-///     -SillLogFile <path>                      log file instead of ~/Library/Logs/Sill/Sill.log
+///     -SillLogFile <path>                      log file instead of ~/Library/Logs/Palmdesk/Palmdesk.log
 ///     -SillSetAfter '<s> key=value[,key=value][; <s> …]'
 ///                                              change settings s seconds after launch, exactly as
 ///                                              a control would (maxFPS, captureScale, bitrate,
@@ -98,13 +98,13 @@ import SillViewerKit
 ///                                              exit (no Screen Recording needed: views render
 ///                                              offscreen; no identity is loaded, no listener)
 ///
-/// These are the bare SillMenuBar binary's (defaults domain "SillMenuBar"; delete it after). Sill.app
+/// These are the bare SillMenuBar binary's (defaults domain "SillMenuBar"; delete it after). Palmdesk.app
 /// itself (`AppModel.bundled`: Sill's own code wherever it runs from, AppIdentity) ignores every
 /// `-Sill…After` hook and `-requirePairing`, each with one line (docs/home-pairing-plan.md §6.6):
 /// they open, answer or remove pairings, or change what the doors admit, and any process of this
-/// user can start Sill.app, or a copy of it, with arguments, which then runs with Sill's Screen
+/// user can start Palmdesk.app, or a copy of it, with arguments, which then runs with Palmdesk's Screen
 /// Recording and Accessibility grants. `-SillTestScreenHeight` and
-/// `-SillSettingsShot` go with `-SillSettingsAfter` and are ignored the same way: Sill.app has no
+/// `-SillSettingsShot` go with `-SillSettingsAfter` and are ignored the same way: Palmdesk.app has no
 /// use for them. `--synthetic`, `-SillLogFile`,
 /// `-SillRenderPreviews` and the update check's `-SillUpdateFeed`, `-SillUpdateNow`,
 /// `-SillUpdateVersion` and `-SillUpdateInterval` stay: they bear on no door and no pairing (a feed
@@ -124,19 +124,19 @@ enum DebugHooks {
         }
         let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
-        return library.appendingPathComponent("Logs/Sill/Sill.log")
+        return library.appendingPathComponent("Logs/Palmdesk/Palmdesk.log")
     }
 
-    /// The timed hooks, which Sill.app itself ignores.
+    /// The timed hooks, which Palmdesk.app itself ignores.
     static let timedHooks = ["SillSetAfter", "SillPairAfter", "SillCancelPairingAfter", "SillUnpairAfter", "SillDisconnectAfter",
                              "SillCableNoticeAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter", "SillShowMainAfter", "SillAppearance",
                              "SillViewerAfter"]
-    /// The Settings window's test arguments (issue #59), which Sill.app itself ignores too.
+    /// The Settings window's test arguments (issue #59), which Palmdesk.app itself ignores too.
     static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot"]
 
     /// TEST ONLY (-SillTestScreenHeight <points>, and -SillSettingsAfter's height=): the Settings
     /// window fits the top <points> of its screen's visible frame (SettingsWindowFit.visible). Nil in
-    /// Sill.app itself, and without it.
+    /// Palmdesk.app itself, and without it.
     static var testScreenHeight: CGFloat? = {
         guard !AppModel.bundled else { return nil }
         let h = UserDefaults.standard.double(forKey: "SillTestScreenHeight")
@@ -171,12 +171,12 @@ enum DebugHooks {
         return c
     }
 
-    /// The timed hooks, counted from now (launch). In Sill.app, one line for each that was given.
+    /// The timed hooks, counted from now (launch). In Palmdesk.app, one line for each that was given.
     static func schedule(model: AppModel, viewer: @escaping @MainActor () -> ViewerWindows? = { nil }) {
         let defaults = UserDefaults.standard
         if AppModel.bundled {
             for name in timedHooks + windowHooks where defaults.object(forKey: name) != nil {
-                print("-\(name) ignored: Sill.app itself takes no test hook (use the bare SillMenuBar binary).")
+                print("-\(name) ignored: Palmdesk.app itself takes no test hook (use the bare SillMenuBar binary).")
             }
             return
         }
@@ -841,7 +841,7 @@ enum DebugHooks {
 
     private static func samples() -> [Sample] {
         var list = localSamples()
-        // Sill.app always has remote access: every menu shows its two items (off here).
+        // Palmdesk.app always has remote access: every menu shows its two items (off here).
         for i in list.indices { list[i].snapshot.remote = RemoteStatus() }
         // One device from away: its card names the remote route, never a link word.
         var remote = list.first { $0.name == "streaming" }?.snapshot ?? HostStatusSnapshot()
@@ -888,7 +888,7 @@ enum DebugHooks {
         list.append(Sample(name: "older-device", snapshot: home { $0.olderDeviceAt = previewNow.addingTimeInterval(-90) }))
         var closed = HostStatusSnapshot()
         closed.remote = RemoteStatus(identityProblem: keychainProblem,
-                                     homeDoor: .unavailable("Sill couldn’t use its key in the keychain (\(keychainProblem))"))
+                                     homeDoor: .unavailable("Palmdesk couldn’t use its key in the keychain (\(keychainProblem))"))
         list.append(Sample(name: "devices-cant-connect", snapshot: closed))
         // The macOS firewall blocks Sill's executable (the report's Mac), and blocks every incoming
         // connection: "Devices Can’t Connect", which opens Settings › General.
@@ -904,11 +904,11 @@ enum DebugHooks {
 
     /// The macOS firewall's verdicts that Settings › General shows a line for (pane-firewall-<name>),
     /// each FirewallRule's own verdict on the answers SILL_TEST_FIREWALL's word gives (as macOS 27
-    /// prints them) for Sill.app in Applications: the report's Mac first (its executable blocked), its
+    /// prints them) for Palmdesk.app in Applications: the report's Mac first (its executable blocked), its
     /// bundle, both, every incoming connection, and a copy whose path a shell needs quoted.
     static let firewallSamples: [(name: String, verdict: FirewallRule.Verdict)] = {
-        let installed = FirewallRule.paths(executable: "/Applications/Sill.app/Contents/MacOS/Sill")
-        let spaced = FirewallRule.paths(executable: "/Applications/Sill Beta.app/Contents/MacOS/Sill")
+        let installed = FirewallRule.paths(executable: "/Applications/Palmdesk.app/Contents/MacOS/Palmdesk")
+        let spaced = FirewallRule.paths(executable: "/Applications/Palmdesk Beta.app/Contents/MacOS/Palmdesk")
         func judged(_ word: String, _ paths: FirewallRule.Paths) -> FirewallRule.Verdict {
             FirewallRule.verdict(FirewallRule.testAnswers(.word(word), fileText: nil, paths: paths), paths: paths)
         }
@@ -984,7 +984,7 @@ enum DebugHooks {
         var held = HostStatusSnapshot()
         held.virtualDisplayOn = true
         held.displayMakeHeld = true
-        held.lastStageFailure = "Sill stopped twice while making its display"
+        held.lastStageFailure = "Palmdesk stopped twice while making its display"
         return [("noscreen", showing), ("noscreen-kept", kept), ("guard", held)]
     }
 
@@ -1144,7 +1144,7 @@ enum DebugHooks {
 extension DebugHooks {
     /// Sill 0.4, found by a check, against a running 0.3.
     static let previewOffer = UpdatePolicy.Offer(version: SillVersion("0.4.0")!, tag: "v0.4.0",
-                                                 url: URL(string: "https://github.com/Saffsanity/sill/releases/tag/v0.4.0")!)
+                                                 url: URL(string: "https://github.com/jeremiahAI/palmdesk/releases/tag/v0.4.0")!)
 
     struct UpdatePaneSample {
         var name: String
@@ -1245,7 +1245,7 @@ extension DebugHooks {
             UpdateNowSample(name: "failed-stopunreadable", install: pane(.failed(.stopUnreadable(.badSignature)))),
             UpdateNowSample(name: "failed-didnotstart", install: pane(.failed(.didNotStart("it quit as it started", putBack: true)))),
             UpdateNowSample(name: "failed-lost", install: pane(.failed(.didNotStart("it quit as it started", putBack: false)),
-                                                               keptAt: "/private/var/folders/xy/T/TemporaryItems/Sill previous copy ab12Cd/Sill.app")),
+                                                               keptAt: "/private/var/folders/xy/T/TemporaryItems/Palmdesk previous copy ab12Cd/Palmdesk.app")),
             UpdateNowSample(name: "failed-gone", install: pane(.failed(.checkAfterSwap(.invalidSignature(-67054), putBack: false)))),
             // Automatically update Sill (§15): the switch and every state it adds.
             UpdateNowSample(name: "auto-off", install: pane(.idle)),
@@ -1408,7 +1408,7 @@ extension DebugHooks {
         } + darkenSamples() + [
             DevicesPaneSample(name: "unavailable",
                               status: RemoteStatus(identityProblem: keychainProblem,
-                                                   homeDoor: .unavailable("Sill couldn’t use its key in the keychain (\(keychainProblem))"))),
+                                                   homeDoor: .unavailable("Palmdesk couldn’t use its key in the keychain (\(keychainProblem))"))),
         ]
     }
 

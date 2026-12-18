@@ -3,7 +3,7 @@
 seconds. run.sh runs the cases; this is one of them.
 usage: run.py NAME BUILD SECONDS [host args...] -- [relay args...] [-- relay B args...] -- [device args...]
 BUILD is base or new (build.sh's), or any other package made the same way under .build/pacing.
-Writes NAME.host.log (the host's lines with Sill.log's timestamps), NAME.host.out (its stdout),
+Writes NAME.host.log (the host's lines with Palmdesk.log's timestamps), NAME.host.out (its stdout),
 NAME.relay.txt and NAME.device.txt into $PACING_RUNS (default .build/pacing/runs). DOOR=Home waits
 for the host's home door (give the host --home and the device --plain) instead of its remote door;
 RELAY=sillrelay puts Scripts/sillrelay.py on the path instead of bottleneck.py. DEVICES=N runs N

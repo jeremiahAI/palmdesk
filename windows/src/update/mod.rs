@@ -12,7 +12,7 @@ pub mod http;
 pub mod service_side;
 
 pub use manifest::{
-    ReleaseVersion, SemVer, running_build, running_label, running_release, running_version,
+    running_build, running_label, running_release, running_version, ReleaseVersion, SemVer,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,9 +98,9 @@ impl State {
                 };
                 (format!("Downloading, {pct}%"), true)
             }
-            Self::Verifying(o) => (format!("Checking Sill {}\u{2026}", o.label()), true),
-            Self::Installing(o) => (format!("Installing Sill {}\u{2026}", o.label()), true),
-            Self::Restarting(_) => ("Restarting Sill\u{2026}".to_owned(), true),
+            Self::Verifying(o) => (format!("Checking Palmdesk {}\u{2026}", o.label()), true),
+            Self::Installing(o) => (format!("Installing Palmdesk {}\u{2026}", o.label()), true),
+            Self::Restarting(_) => ("Restarting Palmdesk\u{2026}".to_owned(), true),
             Self::Failed { line, .. } => (line.clone(), false),
             Self::Installed(line) => (line.clone(), true),
         }
@@ -110,7 +110,7 @@ impl State {
 /// `running` is named the way the offer was: with its build when the versions match.
 pub fn update_failed_line(why: &str, running: ReleaseVersion, offer: SemVer) -> String {
     let running = feed::release_label(running.version, running.build, offer);
-    format!("Couldn\u{2019}t update: {why}. Sill {running} is unchanged.")
+    format!("Couldn\u{2019}t update: {why}. Palmdesk {running} is unchanged.")
 }
 
 #[cfg(windows)]
@@ -119,21 +119,21 @@ mod host_worker {
     use crate::service::Request;
     use crate::session::Host;
     use crate::update::feed::{
-        ApplyResult, CHECK_ERR_BAD_ANSWER, CHECK_ERR_NO_CONNECTION, MAX_FEED_BYTES, RequestKind,
-        SavedState, UrlPolicy, check_error_for_status, initial_wait, next_check_after_failure,
-        next_check_after_success, now_unix, parse_release_json,
+        check_error_for_status, initial_wait, next_check_after_failure, next_check_after_success,
+        now_unix, parse_release_json, ApplyResult, RequestKind, SavedState, UrlPolicy,
+        CHECK_ERR_BAD_ANSWER, CHECK_ERR_NO_CONNECTION, MAX_FEED_BYTES,
     };
     use crate::update::http::{self, HttpError};
     use crate::update::manifest::{
-        ASSET_NAME, MANIFEST_ASSET_NAME, MAX_MANIFEST_BYTES, Manifest, trusted_keys,
+        trusted_keys, Manifest, ASSET_NAME, MANIFEST_ASSET_NAME, MAX_MANIFEST_BYTES,
     };
     use std::{
         fs,
         path::{Path, PathBuf},
         sync::{
-            Arc, Mutex,
             atomic::Ordering,
             mpsc::{self, RecvTimeoutError, Sender},
+            Arc, Mutex,
         },
         time::{Duration, Instant},
     };
@@ -178,7 +178,10 @@ mod host_worker {
     const RESULT_WATCH: Duration = Duration::from_secs(180);
 
     fn read_apply_result_once(data_dir: &Path, saved: &mut SavedState) -> Option<State> {
-        let result_path = crate::install::root().ok()?.join("update").join("result.json");
+        let result_path = crate::install::root()
+            .ok()?
+            .join("update")
+            .join("result.json");
         let bytes = fs::read(&result_path).ok()?;
         let res: ApplyResult = serde_json::from_slice(&bytes).ok()?;
         if saved.seen_result_token.as_deref() == Some(res.token.as_str()) {
@@ -201,6 +204,32 @@ mod host_worker {
         }
     }
 
+    fn fetch_release(policy: &UrlPolicy) -> Result<feed::FeedRelease, String> {
+        let page_limit = if policy.test_host.is_some() {
+            1
+        } else {
+            feed::MAX_FEED_PAGES
+        };
+        for page in 1..=page_limit {
+            let bytes = http::get_bytes(
+                &policy.feed_url_for_page(page),
+                policy,
+                RequestKind::Feed,
+                MAX_FEED_BYTES,
+                policy.test_host.is_none(),
+            )
+            .map_err(|error| match error {
+                HttpError::Status(code) => check_error_for_status(code),
+                _ => CHECK_ERR_NO_CONNECTION.to_owned(),
+            })?;
+            match parse_release_json(&bytes, policy) {
+                Err(feed::CHECK_ERR_NO_RELEASE) => continue,
+                result => return result.map_err(str::to_owned),
+            }
+        }
+        Err(feed::CHECK_ERR_NO_RELEASE.to_owned())
+    }
+
     fn run_check(
         updater: &Updater,
         data_dir: &Path,
@@ -210,47 +239,14 @@ mod host_worker {
     ) -> bool {
         updater.set_state(State::Checking);
         let now = now_unix();
-        let feed_bytes = match http::get_bytes(
-            &policy.feed_url,
-            policy,
-            RequestKind::Feed,
-            MAX_FEED_BYTES,
-            policy.test_host.is_none(),
-        ) {
-            Ok(b) => b,
-            Err(HttpError::Status(code)) => {
-                let line = check_error_for_status(code);
-                saved.last_check_at = Some(now);
-                saved.last_check_ok = false;
-                saved.next_check_at = Some(next_check_after_failure(now));
-                let _ = saved.save(data_dir);
-                updater.set_state(State::Failed { line, offer: None });
-                return false;
-            }
-            Err(_) => {
-                saved.last_check_at = Some(now);
-                saved.last_check_ok = false;
-                saved.next_check_at = Some(next_check_after_failure(now));
-                let _ = saved.save(data_dir);
-                updater.set_state(State::Failed {
-                    line: CHECK_ERR_NO_CONNECTION.to_owned(),
-                    offer: None,
-                });
-                return false;
-            }
-        };
-
-        let release = match parse_release_json(&feed_bytes, policy) {
-            Ok(r) => r,
+        let release = match fetch_release(policy) {
+            Ok(release) => release,
             Err(line) => {
                 saved.last_check_at = Some(now);
                 saved.last_check_ok = false;
                 saved.next_check_at = Some(next_check_after_failure(now));
                 let _ = saved.save(data_dir);
-                updater.set_state(State::Failed {
-                    line: line.to_owned(),
-                    offer: None,
-                });
+                updater.set_state(State::Failed { line, offer: None });
                 return false;
             }
         };
@@ -359,7 +355,7 @@ mod host_worker {
         };
 
         if trusted_keys().is_empty() {
-            fail("this Sill has no key to check it with");
+            fail("this Palmdesk has no key to check it with");
             return;
         }
 
@@ -394,11 +390,11 @@ mod host_worker {
             return;
         }
         if !manifest.release_version().is_newer_than(running) {
-            fail("it is not newer than this Sill");
+            fail("it is not newer than this Palmdesk");
             return;
         }
 
-        // 2. Prepare %LOCALAPPDATA%\SillWindows\update\<build>\
+        // 2. Prepare %LOCALAPPDATA%\PalmdeskWindows\update\<build>\
         let download_dir: PathBuf = data_dir.join("update").join(manifest.build.to_string());
         if download_dir.exists() {
             let _ = fs::remove_dir_all(&download_dir);
@@ -470,7 +466,9 @@ mod host_worker {
                 return;
             }
         };
-        if let Err(e) = rt.block_on(crate::service::exchange(&Request::Update { path: path_str })) {
+        if let Err(e) = rt.block_on(crate::service::exchange(&Request::Update {
+            path: path_str,
+        })) {
             let _ = fs::remove_dir_all(&download_dir);
             fail(&format!("{e:#}"));
             return;
@@ -486,8 +484,9 @@ mod host_worker {
         let initial_result = read_apply_result_once(&data_dir, &mut saved);
         // update-apply starts this host, then writes result.json once its health check passes
         // (20 s or more later), so keep looking for a while after startup.
-        let mut result_watch_until =
-            initial_result.is_none().then(|| Instant::now() + RESULT_WATCH);
+        let mut result_watch_until = initial_result
+            .is_none()
+            .then(|| Instant::now() + RESULT_WATCH);
         let initial_state = initial_result.unwrap_or_else(|| {
             if saved.last_check_ok {
                 State::UpToDate
@@ -504,9 +503,8 @@ mod host_worker {
         let handle = std::thread::spawn(move || {
             let policy = UrlPolicy::for_compile_env();
             let running = running_release();
-            let mut next_auto: Option<Instant> = running.map(|_| {
-                Instant::now() + initial_wait(now_unix(), &saved)
-            });
+            let mut next_auto: Option<Instant> =
+                running.map(|_| Instant::now() + initial_wait(now_unix(), &saved));
 
             while !host.shutdown.load(Ordering::Acquire) {
                 if let Some(until) = result_watch_until {
@@ -519,8 +517,8 @@ mod host_worker {
                         result_watch_until = None;
                     }
                 }
-                let auto_enabled = running.is_some()
-                    && crate::launch::AppSettings::load(&data_dir).check_updates;
+                let auto_enabled =
+                    running.is_some() && crate::launch::AppSettings::load(&data_dir).check_updates;
                 let now_inst = Instant::now();
 
                 if auto_enabled
@@ -586,7 +584,7 @@ mod host_worker {
 }
 
 #[cfg(windows)]
-pub use host_worker::{Updater, start};
+pub use host_worker::{start, Updater};
 
 #[cfg(test)]
 mod tests {
@@ -598,54 +596,84 @@ mod tests {
             tag: "v0.2.0".into(),
             version: SemVer { major: 0, minor: 2, patch: 0 },
             build: 12,
-            html_url: "https://github.com/jeremiahAI/sill-windows/releases/tag/v0.2.0".into(),
-            zip_url: "https://github.com/jeremiahAI/sill-windows/releases/download/v0.2.0/Sill-Windows.zip".into(),
-            manifest_url: "https://github.com/jeremiahAI/sill-windows/releases/download/v0.2.0/Sill-Windows.zip.manifest".into(),
+            html_url: "https://github.com/jeremiahAI/palmdesk/releases/tag/v0.2.0".into(),
+            zip_url: "https://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip".into(),
+            manifest_url: "https://github.com/jeremiahAI/palmdesk/releases/download/v0.2.0/Palmdesk-Windows.zip.manifest".into(),
             zip_size: 1000,
         };
         assert_eq!(
             State::Idle.status_display(true),
-            ("This build of Sill doesn't check for updates.".into(), true)
+            (
+                "This build of Palmdesk doesn't check for updates.".into(),
+                true
+            )
         );
         assert_eq!(
             State::UpToDate.status_display(false),
-            ("Sill is up to date.".into(), true)
+            ("Palmdesk is up to date.".into(), true)
         );
         assert_eq!(
             State::Available(offer.clone()).status_display(false),
-            ("Sill 0.2.0 is available.".into(), true)
+            ("Palmdesk 0.2.0 is available.".into(), true)
         );
         assert_eq!(
-            State::Downloading { offer: offer.clone(), received: 420, total: 1000 }.status_display(false),
+            State::Downloading {
+                offer: offer.clone(),
+                received: 420,
+                total: 1000
+            }
+            .status_display(false),
             ("Downloading, 42%".into(), true)
         );
         assert_eq!(
             State::Verifying(offer.clone()).status_display(false),
-            ("Checking Sill 0.2.0\u{2026}".into(), true)
+            ("Checking Palmdesk 0.2.0\u{2026}".into(), true)
         );
         assert_eq!(
             State::Installing(offer.clone()).status_display(false),
-            ("Installing Sill 0.2.0\u{2026}".into(), true)
+            ("Installing Palmdesk 0.2.0\u{2026}".into(), true)
         );
         assert_eq!(
             State::Restarting(offer.clone()).status_display(false),
-            ("Restarting Sill\u{2026}".into(), true)
+            ("Restarting Palmdesk\u{2026}".into(), true)
         );
         assert_eq!(
             update_failed_line(
                 "its signature is not valid",
-                ReleaseVersion { version: SemVer { major: 0, minor: 1, patch: 0 }, build: 1 },
-                SemVer { major: 0, minor: 2, patch: 0 },
+                ReleaseVersion {
+                    version: SemVer {
+                        major: 0,
+                        minor: 1,
+                        patch: 0
+                    },
+                    build: 1
+                },
+                SemVer {
+                    major: 0,
+                    minor: 2,
+                    patch: 0
+                },
             ),
-            "Couldn\u{2019}t update: its signature is not valid. Sill 0.1.0 is unchanged."
+            "Couldn\u{2019}t update: its signature is not valid. Palmdesk 0.1.0 is unchanged."
         );
         assert_eq!(
             update_failed_line(
                 "its signature is not valid",
-                ReleaseVersion { version: SemVer { major: 0, minor: 1, patch: 0 }, build: 1 },
-                SemVer { major: 0, minor: 1, patch: 0 },
+                ReleaseVersion {
+                    version: SemVer {
+                        major: 0,
+                        minor: 1,
+                        patch: 0
+                    },
+                    build: 1
+                },
+                SemVer {
+                    major: 0,
+                    minor: 1,
+                    patch: 0
+                },
             ),
-            "Couldn\u{2019}t update: its signature is not valid. Sill 0.1.0 (1) is unchanged."
+            "Couldn\u{2019}t update: its signature is not valid. Palmdesk 0.1.0 (1) is unchanged."
         );
     }
 }

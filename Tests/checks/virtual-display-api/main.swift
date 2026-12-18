@@ -207,8 +207,8 @@ check(HDP.needsVirtualDesktop(hasDisplay: false, clientCount: 1, appKitLoop: tru
 check(HDP.needsVirtualDesktop(hasDisplay: false, clientCount: 1, appKitLoop: true, synthetic: false, apiAvailable: true, screenRecording: true, onConsole: true, guardHolds: false, switchOn: false) == false,
       "with its switch off no headless display is made")
 check(HDP.switchedOffLine.hasPrefix("Headless display: ") && HDP.switchedOffLine.contains("turned off")
-      && HDP.switchedOffRemovedLine.hasPrefix("Headless display: ") && HDP.switchedOffRemovedLine.contains("removed Sill's display"),
-      "the switch's two lines are Headless display lines (Sill.log's grep), each saying what it did")
+      && HDP.switchedOffRemovedLine.hasPrefix("Headless display: ") && HDP.switchedOffRemovedLine.contains("removed Palmdesk's display"),
+      "the switch's two lines are Headless display lines (Palmdesk.log's grep), each saying what it did")
 
 // The lid opened (or a monitor plugged in) while the fallback display exists: macOS moved every window
 // onto it when the last real display went, so it goes at once and they come back, not when the last
@@ -228,43 +228,43 @@ func kindOf(vendor: UInt32, product: UInt32, madeByStage: Bool = false, online: 
 check(kindOf(vendor: 0x756e6b6e, product: 0x76697274) == .standIn, "macOS's stand-in ('unkn', 'virt') is no real display")
 check(kindOf(vendor: 0x756e6b6e, product: 0x1234) == .real, "an unknown vendor alone is not the stand-in")
 check(kindOf(vendor: 0x610, product: 0xa050) == .real, "Apple's built-in panel is a real display")
-check(kindOf(vendor: 0x5111, product: 0x0002) == .sills, "Sill's Desktop display (product 2) is Sill's")
-check(kindOf(vendor: 0x5111, product: 0x0001) == .stage, "the stage's display (product 1) is the stage's, not Sill's Desktop display")
+check(kindOf(vendor: 0x5111, product: 0x0002) == .sills, "Palmdesk's Desktop display (product 2) is Palmdesk's")
+check(kindOf(vendor: 0x5111, product: 0x0001) == .stage, "the stage's display (product 1) is the stage's, not Palmdesk's Desktop display")
 check(kindOf(vendor: 0x5111, product: 0x0001, madeByStage: true) == .stage, "…made by this run's stage too")
 check(kindOf(vendor: 0xFFFF_FFFF, product: 0xFFFF_FFFF, madeByStage: true) == .stage,
       "a stage display that has gone and still reads in a look: the stage's (no real screen)")
 check(kindOf(vendor: 0xFFFF_FFFF, product: 0xFFFF_FFFF, madeByStage: true, online: false) == .gone, "…and gone, once offline")
 check(kindOf(vendor: 0x610, product: 0xa050, online: false) == .gone, "a monitor unplugged that an old look lists: gone, no real screen")
-check(kindOf(vendor: 0x5111, product: 0x0002, online: false) == .gone, "Sill's own display gone: gone")
+check(kindOf(vendor: 0x5111, product: 0x0002, online: false) == .gone, "Palmdesk's own display gone: gone")
 check(kindOf(vendor: 0x756e6b6e, product: 0x76697274, online: false) == .gone, "the stand-in gone: gone")
 check(kindOf(vendor: 0, product: 0) == .real && kindOf(vendor: 0, product: 0, madeByStage: true) == .stage,
       "vendor 0: a display of its own, unless the stage made that ID (DesktopDisplays.role)")
 // Which displays the Desktop may stream: a real one, else Sill's, else the stand-in; never the stage's display or one gone.
 check(HDP.pool([HDP.Kind.standIn, .sills, .real], kind: { $0 }) == [.real], "a real display online: it alone")
-check(HDP.pool([HDP.Kind.standIn, .sills], kind: { $0 }) == [.sills], "the lid closed, Sill's Retina display made: it, not macOS's stand-in")
-check(HDP.pool([HDP.Kind.standIn], kind: { $0 }) == [.standIn], "only macOS's stand-in (before Sill's is made): the stand-in")
+check(HDP.pool([HDP.Kind.standIn, .sills], kind: { $0 }) == [.sills], "the lid closed, Palmdesk's Retina display made: it, not macOS's stand-in")
+check(HDP.pool([HDP.Kind.standIn], kind: { $0 }) == [.standIn], "only macOS's stand-in (before Palmdesk's is made): the stand-in")
 check(HDP.pool([HDP.Kind](), kind: { $0 }) == [], "no display: none")
 check(HDP.pool([HDP.Kind.stage, .standIn], kind: { $0 }) == [.standIn], "the stage's display and the stand-in: the stand-in, never the stage's")
-check(HDP.pool([HDP.Kind.stage, .sills], kind: { $0 }) == [.sills], "the stage's display beside Sill's Desktop display: Sill's")
+check(HDP.pool([HDP.Kind.stage, .sills], kind: { $0 }) == [.sills], "the stage's display beside Palmdesk's Desktop display: Palmdesk's")
 check(HDP.pool([HDP.Kind.stage, .sills], kind: { $0 }, sillsFirst: true) == [.sills], "…kept, the same")
 check(HDP.pool([HDP.Kind.stage], kind: { $0 }) == [], "the stage's display alone: no display for the Desktop (it holds a window alone)")
-check(HDP.pool([HDP.Kind.gone, .sills], kind: { $0 }) == [.sills], "a gone display listed beside Sill's: Sill's, the gone one no real screen")
+check(HDP.pool([HDP.Kind.gone, .sills], kind: { $0 }) == [.sills], "a gone display listed beside Palmdesk's: Palmdesk's, the gone one no real screen")
 check(HDP.pool([HDP.Kind.gone, .standIn], kind: { $0 }) == [.standIn], "a gone display beside the stand-in: the stand-in")
 check(HDP.pool([HDP.Kind.gone], kind: { $0 }) == [], "only a gone display: none")
 check(HDP.pool([HDP.Kind.real, .stage, .gone, .real], kind: { $0 }) == [.real, .real], "two screens among the rest: both, in order")
-// While Sill's display exists and is not being released (the coordinator's keepsSills), the Desktop stays on it through
+// While Palmdesk's display exists and is not being released (the coordinator's keepsSills), the Desktop stays on it through
 // a real screen's two seconds and moves once, when it goes (Watch).
-check(HDP.pool([HDP.Kind.standIn, .sills, .real], kind: { $0 }, sillsFirst: true) == [.sills], "kept: Sill's display before a real one")
+check(HDP.pool([HDP.Kind.standIn, .sills, .real], kind: { $0 }, sillsFirst: true) == [.sills], "kept: Palmdesk's display before a real one")
 check(HDP.pool([HDP.Kind.real, .standIn], kind: { $0 }, sillsFirst: true) == [.real], "kept but not listed yet: the real one")
 check(HDP.pool([HDP.Kind.standIn, .sills, .real], kind: { $0 }, sillsFirst: false) == [.real], "not kept: the real one first, as before")
 // Sill's display as the Virtual Desktop (phase 2b, VirtualDesktopLife's role): one more screen after the real ones, so the
 // Desktop may stream it beside them (its stop the last); with no real one, or kept as the headless display, as before.
 check(HDP.pool([HDP.Kind.sills, .standIn, .real, .stage, .gone, .real], kind: { $0 }, virtualDesktop: true) == [.real, .real, .sills],
-      "the Virtual Desktop: the real screens, then Sill's display, never the stand-in, the stage's or a gone one")
-check(HDP.pool([HDP.Kind.sills, .standIn], kind: { $0 }, virtualDesktop: true) == [.sills], "…no real screen: Sill's alone, as before")
-check(HDP.pool([HDP.Kind.real, .standIn], kind: { $0 }, virtualDesktop: true) == [.real], "…Sill's not listed yet: the real one")
+      "the Virtual Desktop: the real screens, then Palmdesk's display, never the stand-in, the stage's or a gone one")
+check(HDP.pool([HDP.Kind.sills, .standIn], kind: { $0 }, virtualDesktop: true) == [.sills], "…no real screen: Palmdesk's alone, as before")
+check(HDP.pool([HDP.Kind.real, .standIn], kind: { $0 }, virtualDesktop: true) == [.real], "…Palmdesk's not listed yet: the real one")
 check(HDP.pool([HDP.Kind.sills, .real], kind: { $0 }, sillsFirst: true, virtualDesktop: true) == [.sills],
-      "…kept as the headless display (sillsFirst): Sill's alone, as before")
+      "…kept as the headless display (sillsFirst): Palmdesk's alone, as before")
 check(HDP.pool([HDP.Kind.standIn], kind: { $0 }, virtualDesktop: true) == [.standIn], "…only the stand-in: the stand-in")
 check(HDP.pool([HDP.Kind.sills, .real], kind: { $0 }, virtualDesktop: false) == [.real], "not the Virtual Desktop: the real one alone, as before")
 
@@ -407,7 +407,7 @@ func replay(screens: [Screens], cameBack: [Double], onConsole: (Double) -> Bool,
     return (made, released, makes)
 }
 
-// Tonight's sequence, from Sill.log (seconds after 01:10:00, 2026-11-12): the lid closed, two monitors; off console at
+// Tonight's sequence, from Palmdesk.log (seconds after 01:10:00, 2026-11-12): the lid closed, two monitors; off console at
 // 48.598 (the off-console view on); the stand-in alone from 53.743 (the Desktop followed it to 1920×1080); back on the
 // console, unlocked, at 54.688; locked at 55.040, when the Desktop asked for the display (made at 55.203 before this);
 // the monitors back a second after the return. Nothing may be made.
@@ -490,10 +490,10 @@ do {
     check(sleeping.realGoneAt == nil && sleeping.realBackAt == nil, "two monitors falling asleep: no real screen's going")
     sleeping.saw(real: 2, list: two, asleep: false, at: 90)
     check(sleeping.realBackAt == nil && near(sleeping.cameBackAt, 90), "…waking: no real screen's return, but this session's")
-    check(sleeping.release(now: 200) == .release, "a real screen counted asleep or awake: a Sill's display there would go")
+    check(sleeping.release(now: 200) == .release, "a real screen counted asleep or awake: a Palmdesk's display there would go")
 }
 
-// Tonight at 03:56 (seconds after 03:55:00, from Sill.log and macOS's log): the lid closed, two monitors, this session
+// Tonight at 03:56 (seconds after 03:55:00, from Palmdesk.log and macOS's log): the lid closed, two monitors, this session
 // back on the console and locked at 42.241, the iPad connected at 50.759; the lock screen's idle timer put the screens
 // to sleep at 80.843 (both monitors online, asleep); the capture stopped and the iPad asked for the Desktop again at
 // 80.889; 1414 made Sill's display at 83.369, which got no frame until a key at the Mac woke the screens at 154.418 (the
@@ -542,7 +542,7 @@ let keptAsleep = replay(screens: [.mac(at: 0, active: 0, online: 0, lidClosed: t
                                   .mac(at: 150, active: 0, online: 0, lidClosed: true, said: false, list: standIn)],
                         cameBack: [], onConsole: { _ in true }, wanted: 100.3, until: 170)
 check(near(keptAsleep.made, 101.3) && keptAsleep.released == nil && keptAsleep.makes == 1,
-      "a screenless Mac asleep and awake after Sill's display was made: kept, made once (\(keptAsleep.makes))")
+      "a screenless Mac asleep and awake after Palmdesk's display was made: kept, made once (\(keptAsleep.makes))")
 // No device (or off console): the screens sleep and wake, a monitor unplugged meanwhile: nothing made.
 let nobody = replay(screens: [.mac(at: 0, active: 1, online: 1, lidClosed: true, said: false, list: ["m:real:active"]),
                               .mac(at: 50, active: 0, online: 1, lidClosed: true, said: true, list: ["m:real:asleep"]),
@@ -571,7 +571,7 @@ check(!HDP.testHeadlessList("real\n# screens asleep\n").screensAsleep, "the scre
 check(HDP.testHeadless(environment: ["SILL_TEST_HEADLESS": "/tmp/d"], testHost: true).path == "/tmp/d", "a test host takes the file")
 check(HDP.testHeadless(environment: ["SILL_TEST_DISPLAYS": "/tmp/d"], testHost: true) == (nil, nil), "the Desktop stops' variable is not this one")
 let refused = HDP.testHeadless(environment: ["SILL_TEST_HEADLESS": "/tmp/d"], testHost: false)
-check(refused.path == nil && refused.line == "SILL_TEST_HEADLESS ignored: only a --synthetic test host takes it, never Sill.app.", "any other host ignores it, with one line")
+check(refused.path == nil && refused.line == "SILL_TEST_HEADLESS ignored: only a --synthetic test host takes it, never Palmdesk.app.", "any other host ignores it, with one line")
 check(HDP.testHeadless(environment: [:], testHost: true) == (nil, nil), "unset: nothing")
 // Which real displays keep Sill's display from being made (the review of 2026-11-09; Noah's test of 2026-11-12, 03:56):
 // a display only asleep is online and keeps its windows, and it is asleep because macOS's display sleep took every
@@ -589,7 +589,7 @@ check(!HDP.stillNeeded(physicalDisplays: HDP.realDisplays(active: 0, online: 1, 
 check(!HDP.stillNeeded(physicalDisplays: HDP.realDisplays(active: 0, online: 1, lidClosed: true)),
       "a monitor asleep with the lid closed: no display made either (tonight's 73 s without a frame)")
 check(HDP.stillNeeded(physicalDisplays: HDP.realDisplays(active: 0, online: 0, lidClosed: true)),
-      "the lid closed, nothing online but the stand-in: Sill's display wanted")
+      "the lid closed, nothing online but the stand-in: Palmdesk's display wanted")
 
 // The screens' sleep (macOS's display sleep), as the coordinator reads it: what macOS said, unless a display works (a real
 // one, or macOS's stand-in).
@@ -602,7 +602,7 @@ check(HDP.asleepNotGone(lidClosed: true, online: 2, active: 0) == 2, "the lid cl
 check(HDP.asleepNotGone(lidClosed: true, online: 1, active: 0) == 1, "…one monitor asleep: for one")
 check(HDP.asleepNotGone(lidClosed: false, online: 1, active: 0) == nil, "the lid open, its screen asleep: no line (0.6.1 made none there)")
 check(HDP.asleepNotGone(lidClosed: true, online: 2, active: 1) == nil, "a monitor working: no line")
-check(HDP.asleepNotGone(lidClosed: true, online: 0, active: 0) == nil, "nothing online: no line (Sill's display is wanted)")
+check(HDP.asleepNotGone(lidClosed: true, online: 0, active: 0) == nil, "nothing online: no line (Palmdesk's display is wanted)")
 check(HDP.asleepNotGoneLine(asleep: 2) == "Headless display: the 2 screens are asleep, not gone; none made (a tap on a device wakes them).",
       "the line for two screens: \(HDP.asleepNotGoneLine(asleep: 2))")
 check(HDP.asleepNotGoneLine(asleep: 1) == "Headless display: the screen is asleep, not gone; none made (a tap on a device wakes it).",
@@ -611,7 +611,7 @@ check(HDP.waitsForWakeLine == "Headless display: no real screen, and the screens
       "the line while the screens sleep with none: \(HDP.waitsForWakeLine)")
 // At the wake, a Desktop that streams without a real screen and without Sill's display asks again.
 check(HDP.desktopAgainAtWake(streamsDesktop: true, sills: false, gate: true) == true, "the Desktop on the stand-in at the wake: again")
-check(HDP.desktopAgainAtWake(streamsDesktop: true, sills: true, gate: true) == false, "Sill's display there already: nothing")
+check(HDP.desktopAgainAtWake(streamsDesktop: true, sills: true, gate: true) == false, "Palmdesk's display there already: nothing")
 check(HDP.desktopAgainAtWake(streamsDesktop: false, sills: false, gate: true) == false, "a window, or nothing, streams: nothing (the device asks)")
 check(HDP.desktopAgainAtWake(streamsDesktop: true, sills: false, gate: false) == false,
       "a real screen came back, no device, off console, no Screen Recording: nothing")
@@ -626,7 +626,7 @@ check(pad13.turned == Mode(width: 1032, height: 1376), "a room turned a quarter 
 check(pad13.turned.turned == pad13, "turned twice is the room again")
 check(pad13.description == "1376×1032", "a mode reads W×H: \(pad13.description)")
 // The list: the one asked for first, each other in its order, a size given twice listed once.
-check(VirtualDisplay.modeList(asked: pad13, others: []) == [pad13], "one mode by default, as every display Sill made before")
+check(VirtualDisplay.modeList(asked: pad13, others: []) == [pad13], "one mode by default, as every display Palmdesk made before")
 check(VirtualDisplay.modeList(asked: pad13, others: [pad13.turned]) == [pad13, pad13.turned], "the room both ways, the asked one first")
 check(VirtualDisplay.modeList(asked: pad13, others: [pad13, pad13.turned, pad13]) == [pad13, pad13.turned],
       "the asked size given again is listed once, first")

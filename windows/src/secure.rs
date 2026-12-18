@@ -185,7 +185,7 @@ async fn launch(session: u32, token: &[u8; 32]) -> Result<Child> {
             4,
         )?;
         let control_name = format!(
-            r"\\.\pipe\SillSecureControl-{:032x}",
+            r"\\.\pipe\PalmdeskSecureControl-{:032x}",
             rand::random::<u128>()
         );
         let updates = control_pipe(&control_name)?;
@@ -356,7 +356,7 @@ impl Keeper {
     }
 }
 pub fn pipe_name(session: u32) -> String {
-    format!(r"\\.\pipe\SillWindowsSecure-{session}")
+    format!(r"\\.\pipe\PalmdeskWindowsSecure-{session}")
 }
 struct Descriptor(PSECURITY_DESCRIPTOR);
 impl Drop for Descriptor {
@@ -662,7 +662,7 @@ fn service_pid() -> Result<u32> {
         let manager = Sc(OpenSCManagerW(None, None, SC_MANAGER_CONNECT)?);
         let service = Sc(OpenServiceW(
             manager.0,
-            windows::core::w!("SillWindowsService"),
+            windows::core::w!("PalmdeskWindowsService"),
             SERVICE_QUERY_STATUS,
         )?);
         let mut status = SERVICE_STATUS_PROCESS::default();
@@ -685,7 +685,7 @@ pub fn verify_broker_server(pipe: HANDLE) -> Result<()> {
         GetNamedPipeServerSessionId(pipe, &mut session)?;
         ensure!(
             session == 0 && pid != 0 && service_pid()? == pid,
-            "secure broker is not SillWindowsService"
+            "secure broker is not PalmdeskWindowsService"
         );
     }
     Ok(())
@@ -1078,7 +1078,7 @@ pub fn start(host: Arc<crate::session::Host>) -> std::thread::JoinHandle<()> {
                         Ok::<_, anyhow::Error>(())
                     }.await;
                     match result {
-                        Ok(()) => tracing::info!("Ctrl+Alt+Del requested through Sill service"),
+                        Ok(()) => tracing::info!("Ctrl+Alt+Del requested through Palmdesk service"),
                         Err(e) => tracing::warn!("Ctrl+Alt+Del skipped: {e:#}"),
                     }
                 }

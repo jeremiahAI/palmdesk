@@ -423,7 +423,7 @@ impl HostSettings {
             settings,
             persistent: true,
             virtual_display_available: false,
-            virtual_display_note: Some("Virtual Display requires the Sill Windows service and driver. Run sill-windows install as Administrator.".into()),
+            virtual_display_note: Some("Virtual Display requires the Palmdesk for Windows service and driver. Run sill-windows install as Administrator.".into()),
             stream: None,
             software_encoder: false,
             session_paired: true,

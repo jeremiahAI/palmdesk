@@ -3,8 +3,8 @@
 
 Serves:
   GET /releases/latest                -> GitHub-shaped release JSON
-  GET /assets/Sill-Windows.zip        -> release zip from --dir
-  GET /assets/Sill-Windows.zip.manifest -> manifest from --dir (optionally with one flipped signature byte)
+  GET /assets/Palmdesk-Windows.zip        -> release zip from --dir
+  GET /assets/Palmdesk-Windows.zip.manifest -> manifest from --dir (optionally with one flipped signature byte)
 """
 
 import argparse
@@ -41,7 +41,7 @@ def main() -> int:
         "--dir",
         required=True,
         type=Path,
-        help="Directory containing Sill-Windows.zip and Sill-Windows.zip.manifest",
+        help="Directory containing Palmdesk-Windows.zip and Palmdesk-Windows.zip.manifest",
     )
     parser.add_argument(
         "--bind",
@@ -60,8 +60,8 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    zip_path = args.dir / "Sill-Windows.zip"
-    manifest_path = args.dir / "Sill-Windows.zip.manifest"
+    zip_path = args.dir / "Palmdesk-Windows.zip"
+    manifest_path = args.dir / "Palmdesk-Windows.zip.manifest"
     if not zip_path.is_file() or not manifest_path.is_file():
         print(
             f"error: expected {zip_path} and {manifest_path}",
@@ -90,13 +90,13 @@ def main() -> int:
             "html_url": f"{base_url}/releases/tag/{tag}",
             "assets": [
                 {
-                    "name": "Sill-Windows.zip",
-                    "browser_download_url": f"{base_url}/assets/Sill-Windows.zip",
+                    "name": "Palmdesk-Windows.zip",
+                    "browser_download_url": f"{base_url}/assets/Palmdesk-Windows.zip",
                     "size": zip_size,
                 },
                 {
-                    "name": "Sill-Windows.zip.manifest",
-                    "browser_download_url": f"{base_url}/assets/Sill-Windows.zip.manifest",
+                    "name": "Palmdesk-Windows.zip.manifest",
+                    "browser_download_url": f"{base_url}/assets/Palmdesk-Windows.zip.manifest",
                     "size": len(served_manifest),
                 },
             ],
@@ -112,13 +112,13 @@ def main() -> int:
                 self.send_header("Content-Length", str(len(release_json)))
                 self.end_headers()
                 self.wfile.write(release_json)
-            elif self.path == "/assets/Sill-Windows.zip.manifest":
+            elif self.path == "/assets/Palmdesk-Windows.zip.manifest":
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain; charset=ascii")
                 self.send_header("Content-Length", str(len(served_manifest)))
                 self.end_headers()
                 self.wfile.write(served_manifest)
-            elif self.path == "/assets/Sill-Windows.zip":
+            elif self.path == "/assets/Palmdesk-Windows.zip":
                 self.send_response(200)
                 self.send_header("Content-Type", "application/zip")
                 self.send_header("Content-Length", str(zip_size))

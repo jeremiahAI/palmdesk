@@ -13,7 +13,7 @@
 #                prints the modes, their backing and the steps. Nothing is made, shown, moved or posted.
 #   --make       Noah's, on a Mac at rest: makes the display "Sill Probe" for about ten seconds (Sill's Desktop
 #                identity with a serial of its own, so macOS remembers nothing for Sill's own display) and a window of
-#                its own on it, then removes both. Refused while Sill.app, the bare SillMenuBar or a SillHost runs
+#                its own on it, then removes both. Refused while Palmdesk.app, the bare SillMenuBar or a SillHost runs
 #                (one could be streaming, and Sill would take the probe's display for its own Desktop display).
 #   WxH          the device's room in points (default 1376x1032, an iPad Pro 13-inch sideways); HZ the rate (60).
 # Builds under .build/display-modes-probe/: Sources/SillHost/VirtualDisplay.swift with probe.swift, nothing else (no

@@ -8,7 +8,7 @@
 import Foundation
 
 typealias R = PinchRouting
-// A launch argument in a child run of this check, as `-Sill.pinchZoomsMac 1` gives it (a string in the argument
+// A launch argument in a child run of this check, as `-Palmdesk.pinchZoomsMac 1` gives it (a string in the argument
 // domain): it says what it read, and nothing else.
 if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--child" {
     print(R.zoomOnMacStored ? "zoom on mac" : "zoom picture", R.rotateStored ? "rotate on" : "rotate off")
@@ -86,7 +86,7 @@ check("generation 1 takes it, and a later one", R.macTakes(1) && R.macTakes(2))
 
 check("Pinch: Zoom Picture unless chosen", R.zoomOnMacDefault == false && R.on(stored: nil, standard: R.zoomOnMacDefault) == false)
 check("Rotate on Mac: off unless turned on", R.rotateDefault == false && R.on(stored: nil, standard: R.rotateDefault) == false)
-check("the keys: the PR's own for Pinch, and Rotate's", R.zoomOnMacKey == "Sill.pinchZoomsMac" && R.rotateKey == "Sill.rotateOnMac")
+check("the keys: the PR's own for Pinch, and Rotate's", R.zoomOnMacKey == "Palmdesk.pinchZoomsMac" && R.rotateKey == "Palmdesk.rotateOnMac")
 check("the panel's Bool", R.on(stored: true, standard: false) && !R.on(stored: false, standard: true))
 check("a number", R.on(stored: NSNumber(value: 1), standard: false) && !R.on(stored: NSNumber(value: 0), standard: true)
       && R.on(stored: NSNumber(value: 2), standard: false))
@@ -101,8 +101,8 @@ func child(_ args: [String]) -> String {
     try? p.run(); p.waitUntilExit()
     return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
 }
-check("-Sill.pinchZoomsMac 1 -Sill.rotateOnMac 1 in a run: both on", child(["-Sill.pinchZoomsMac", "1", "-Sill.rotateOnMac", "1"]) == "zoom on mac rotate on")
-check("-Sill.pinchZoomsMac YES alone: Zoom on Mac, Rotate off", child(["-Sill.pinchZoomsMac", "YES"]) == "zoom on mac rotate off")
+check("-Palmdesk.pinchZoomsMac 1 -Palmdesk.rotateOnMac 1 in a run: both on", child(["-Palmdesk.pinchZoomsMac", "1", "-Palmdesk.rotateOnMac", "1"]) == "zoom on mac rotate on")
+check("-Palmdesk.pinchZoomsMac YES alone: Zoom on Mac, Rotate off", child(["-Palmdesk.pinchZoomsMac", "YES"]) == "zoom on mac rotate off")
 check("nothing: Zoom Picture, Rotate off", child([]) == "zoom picture rotate off")
 
 // MARK: - The Settings panel's rows
@@ -127,8 +127,8 @@ check("the footnote, the review's words: \(footnote)", footnote ==
       "Zoom Picture magnifies the picture on this iPad, up to 5×, and sends nothing. Zoom on Studio sends the pinch to the app under your fingers, as Studio’s trackpad would, so Maps, Safari or Preview zoom their own content. On a trackpad, it goes where the pointer is.")
 check("the footnote on an iPhone and for an unnamed Mac", R.footnote(mac: "the Mac", device: "iPhone", macTakesPinch: true).hasPrefix("Zoom Picture magnifies the picture on this iPhone")
       && R.footnote(mac: "the Mac", device: "iPhone", macTakesPinch: true).contains("as the Mac’s trackpad would"))
-check("the footnote for a Mac that cannot take the pinch: update Sill there",
-      R.footnote(mac: "Studio", device: "iPad", macTakesPinch: false) == "Update Sill on Studio to send pinches to its apps.")
+check("the footnote for a Mac that cannot take the pinch: update Palmdesk or Sill there",
+      R.footnote(mac: "Studio", device: "iPad", macTakesPinch: false) == "Update Palmdesk or Sill on Studio to send pinches to its apps.")
 check("Rotate's footnote, the review's words",
       R.rotateFootnote == "Turn two fingers to rotate what’s under them in apps that rotate, such as Preview, Photos and Maps.")
 

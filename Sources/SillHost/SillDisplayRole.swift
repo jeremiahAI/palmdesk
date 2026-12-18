@@ -1,7 +1,7 @@
 import StreamProtocol
 
 /// What a display Sill makes is for, and who it is to macOS (docs/virtual-desktop-plan.md §1 and §9 as revised
-/// 2026-11-18). Every display Sill makes has one of these roles, and SillDisplays holds at most one of each:
+/// 2026-11-18). Every display Palmdesk makes has one of these roles, and SillDisplays holds at most one of each:
 /// - `stage`: a picked window's own display (VirtualStage, Virtual Display). It holds that window alone, and is never one
 ///   of the Desktop's stops.
 /// - `desktop`: the Desktop's own display. Today a Mac with no working screen's (PR #200, the "Headless display" lines);
@@ -18,8 +18,8 @@ enum SillDisplayRole: String, CaseIterable {
     /// The name System Settings › Displays shows for it.
     var name: String {
         switch self {
-        case .stage: return "Sill"
-        case .desktop: return "Sill Desktop"
+        case .stage: return "Palmdesk"
+        case .desktop: return "Palmdesk Desktop"
         }
     }
 

@@ -94,7 +94,7 @@ object DiscoveryPolicy {
      */
     fun reconnectLine(mac: String, failed: Int): String = when {
         failed >= RECONNECT_DIALS -> stoppedLine(mac)
-        failed >= RECONNECT_QUIET_AFTER -> "$mac isn’t answering. It may be asleep. Sill keeps trying, or tap it to try now."
+        failed >= RECONNECT_QUIET_AFTER -> "$mac isn’t answering. It may be asleep. Palmdesk keeps trying, or tap it to try now."
         else -> "Reconnecting to $mac…"
     }
 

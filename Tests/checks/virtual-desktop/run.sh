@@ -3,7 +3,7 @@
 # default the device's (VirtualDesktopSize: the plan's table both ways, 20,000 random panels against the invariants,
 # the rate, whose viewport, the rate the Desktop is held to, the creation line) and the guard for #380
 # (DisplayMakeGuard: the count, the trip at two, the reset, the lines; its Store in a folder of its own under
-# .build/checks/virtual-desktop, never Sill.app's; 2,000 random lives against a model). Phase 2b: following the device
+# .build/checks/virtual-desktop, never Palmdesk.app's; 2,000 random lives against a model). Phase 2b: following the device
 # (VirtualDesktopSize.Follow and followStep, the backing, InPlace against the display as probes P2b and P2c measured it,
 # 2,000 random follows), when the Virtual Desktop exists (VirtualDesktopLife,
 # 5,000 random sessions against the plan's invariants) and its windows out and back (DesktopWindowLedger, over a

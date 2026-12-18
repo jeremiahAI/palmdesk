@@ -152,7 +152,7 @@ scenario expired-ok "expired ok" missing upload
 check "an upload refused as expired, then sent: done on the second try" eval 'status_is expired-ok 0 && calls_are expired-ok 2'
 check "  App Store Connect asked first, for this build through the key" eval 'asks_are expired-ok 1 && grep -q -- "build-state --key-file /keys/AuthKey_TESTKEY123.p8 --key-id TESTKEY123 --issuer 69a6de70-1111-2222-3333-444455556666 --version 0.7.0 --build 2298" "$work/expired-ok/asc-calls"'
 check "  why it is tried again, in xcodebuild's words" has expired-ok "The upload failed (App Store Connect's service failed: Account credentials have expired.). Trying once more"
-check "  not listed, so sent again; worked" eval 'has expired-ok "App Store Connect doesn'"'"'t list Sill 0.7.0 (2298), so it is sent again" && has expired-ok "The upload worked on its second try"'
+check "  not listed, so sent again; worked" eval 'has expired-ok "App Store Connect doesn'"'"'t list Palmdesk 0.7.0 (2298), so it is sent again" && has expired-ok "The upload worked on its second try"'
 scenario export-expired-ok "expired ok" - export_ipa
 check "an export refused as expired, then done: two tries, App Store Connect not asked" eval 'status_is export-expired-ok 0 && calls_are export-expired-ok 2 && asks_are export-expired-ok 0'
 scenario lost-ok "lost ok" missing upload
@@ -166,11 +166,11 @@ check "  its errors and the explanation" eval 'has expired-expired "error: The u
 # 7. An upload retried when App Store Connect lists the build already: not sent again.
 scenario listed "expired ok" PROCESSING upload
 check "an upload whose first try arrived (listed, PROCESSING): done, sent once" eval 'status_is listed 0 && calls_are listed 1 && asks_are listed 1'
-check "  in words" has listed "App Store Connect lists Sill 0.7.0 (2298) already (PROCESSING): the first try reached it, so it is not sent again"
+check "  in words" has listed "App Store Connect lists Palmdesk 0.7.0 (2298) already (PROCESSING): the first try reached it, so it is not sent again"
 scenario hang-listed "hang ok" VALID upload
 check "an upload that hung but arrived (listed, VALID): done, sent once, nothing left" eval 'status_is hang-listed 0 && calls_are hang-listed 1 && none_left hang-listed'
 scenario redundant-second "expired redundant" missing upload
-check "a second try refused as a build App Store Connect has: the first arrived, done" eval 'status_is redundant-second 0 && calls_are redundant-second 2 && has redundant-second "App Store Connect refused the second try as a build it has already: the first try reached it, so Sill 0.7.0 (2298) is uploaded"'
+check "a second try refused as a build App Store Connect has: the first arrived, done" eval 'status_is redundant-second 0 && calls_are redundant-second 2 && has redundant-second "App Store Connect refused the second try as a build it has already: the first try reached it, so Palmdesk 0.7.0 (2298) is uploaded"'
 nokey=1 scenario nokey "expired ok" PROCESSING upload
 check "without the API key: App Store Connect not asked, sent again, said why" eval 'status_is nokey 0 && calls_are nokey 2 && asks_are nokey 0 && has nokey "Couldn'"'"'t ask App Store Connect whether the first try arrived"'
 scenario no-answer "expired ok" - upload

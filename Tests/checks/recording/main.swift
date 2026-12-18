@@ -152,18 +152,18 @@ var gregorian = Calendar(identifier: .gregorian); gregorian.timeZone = utc
 let moment = gregorian.date(from: DateComponents(year: 2026, month: 11, day: 18, hour: 14, minute: 3, second: 12))!
 let early = gregorian.date(from: DateComponents(year: 2026, month: 1, day: 2, hour: 0, minute: 4, second: 5))!
 func none(_ name: String) -> Bool { false }
-check(P.fileName(start: moment, part: 1, timeZone: utc, taken: none) == "Sill 2026-11-18 at 14.03.12.mov", "the first part's name")
-check(P.fileName(start: moment, part: 2, timeZone: utc, taken: none) == "Sill 2026-11-18 at 14.03.12 (2).mov", "the second's")
-check(P.fileName(start: early, part: 1, timeZone: utc, taken: none) == "Sill 2026-01-02 at 00.04.05.mov", "two digits, 24 hours")
-check(P.fileName(start: moment, part: 1, timeZone: TimeZone(identifier: "Asia/Tokyo")!, taken: none) == "Sill 2026-11-18 at 23.03.12.mov",
+check(P.fileName(start: moment, part: 1, timeZone: utc, taken: none) == "Palmdesk 2026-11-18 at 14.03.12.mov", "the first part's name")
+check(P.fileName(start: moment, part: 2, timeZone: utc, taken: none) == "Palmdesk 2026-11-18 at 14.03.12 (2).mov", "the second's")
+check(P.fileName(start: early, part: 1, timeZone: utc, taken: none) == "Palmdesk 2026-01-02 at 00.04.05.mov", "two digits, 24 hours")
+check(P.fileName(start: moment, part: 1, timeZone: TimeZone(identifier: "Asia/Tokyo")!, taken: none) == "Palmdesk 2026-11-18 at 23.03.12.mov",
       "the device's own time zone")
-check(P.fileName(start: moment, part: 1, timeZone: TimeZone(identifier: "America/Los_Angeles")!, taken: none) == "Sill 2026-11-18 at 06.03.12.mov",
+check(P.fileName(start: moment, part: 1, timeZone: TimeZone(identifier: "America/Los_Angeles")!, taken: none) == "Palmdesk 2026-11-18 at 06.03.12.mov",
       "in the morning: 06, not 6 AM")
-check(P.fileName(start: moment, part: 1, timeZone: utc, taken: { $0 == "Sill 2026-11-18 at 14.03.12.mov" })
-      == "Sill 2026-11-18 at 14.03.12 (2).mov", "a name taken: the next number")
+check(P.fileName(start: moment, part: 1, timeZone: utc, taken: { $0 == "Palmdesk 2026-11-18 at 14.03.12.mov" })
+      == "Palmdesk 2026-11-18 at 14.03.12 (2).mov", "a name taken: the next number")
 check(P.fileName(start: moment, part: 2, timeZone: utc,
-                 taken: { ["Sill 2026-11-18 at 14.03.12 (2).mov", "Sill 2026-11-18 at 14.03.12 (3).mov"].contains($0) })
-      == "Sill 2026-11-18 at 14.03.12 (4).mov", "two taken: the next free one")
+                 taken: { ["Palmdesk 2026-11-18 at 14.03.12 (2).mov", "Palmdesk 2026-11-18 at 14.03.12 (3).mov"].contains($0) })
+      == "Palmdesk 2026-11-18 at 14.03.12 (4).mov", "two taken: the next free one")
 // Whatever this process's calendar and locale: the Gregorian year, POSIX digits.
 let buddhist = DateFormatter(); buddhist.calendar = Calendar(identifier: .buddhist); buddhist.dateFormat = "yyyy"; buddhist.timeZone = utc
 check(buddhist.string(from: moment) == "2569" && P.fileName(start: moment, part: 1, timeZone: utc, taken: none).contains("2026"),
@@ -239,13 +239,13 @@ for (v, want) in versions { check(P.macTakesKeyframeAsks(hostVersion: v) == want
 check(C.macShowsIt(recordings: 1) && C.macShowsIt(recordings: 2) && !C.macShowsIt(recordings: nil) && !C.macShowsIt(recordings: 0),
       "the Mac shows it from generation 1")
 check(C.footnote(mac: "Studio", device: "iPad", macShowsIt: true, soundRow: .shown)
-      == "Saves what Studio shows as a movie in Files › On My iPad › Sill › Sill Recordings, without Sill’s controls or Studio’s pointer, "
-      + "until you delete it or Sill. Everything on the screen is recorded, its lock screen and what you type included. While it records, "
-      + "Sill’s menu on Studio says so.", "the footnote: \(C.footnote(mac: "Studio", device: "iPad", macShowsIt: true, soundRow: .shown))")
+      == "Saves what Studio shows as a movie in Files › On My iPad › Palmdesk › Palmdesk Recordings, without Palmdesk’s controls or Studio’s pointer, "
+      + "until you delete it or Palmdesk. Everything on the screen is recorded, its lock screen and what you type included. While it records, "
+      + "Palmdesk’s menu on Studio says so.", "the footnote: \(C.footnote(mac: "Studio", device: "iPad", macShowsIt: true, soundRow: .shown))")
 check(C.footnote(mac: nil, device: "iPhone", macShowsIt: false, soundRow: .dimmed)
-      == "Saves what the Mac shows as a movie in Files › On My iPhone › Sill › Sill Recordings, without Sill’s controls or the Mac’s "
-      + "pointer, until you delete it or Sill. Everything on the screen is recorded, its lock screen and what you type included. The Mac "
-      + "runs an older Sill, so its menu won’t say that this iPhone is recording. Turn on Send Audio above to record the Mac’s sound.",
+      == "Saves what the Mac shows as a movie in Files › On My iPhone › Palmdesk › Palmdesk Recordings, without Palmdesk’s controls or the Mac’s "
+      + "pointer, until you delete it or Palmdesk. Everything on the screen is recorded, its lock screen and what you type included. The Mac "
+      + "runs an older version of Palmdesk or Sill, so its menu won’t say that this iPhone is recording. Turn on Send Audio above to record the Mac’s sound.",
       "an older Mac, Send Audio off")
 check(!C.footnote(mac: "M", device: "iPad", macShowsIt: true, soundRow: .hidden).contains("Send Audio"), "no Send Audio sentence without sound")
 check(C.noSpace(device: "iPad") == "There isn’t enough space on this iPad to record. Free up some space first.", "no space")
@@ -258,29 +258,29 @@ check(C.writerReason(domain: "X", code: 1, description: " ", device: "iPad") == 
 func note(_ e: P.Ending, _ movies: Int = 1, failure: String? = nil, asks: Bool = true) -> String? {
     C.note(e, movies: movies, failure: failure, device: "iPad", mac: "Studio", macTakesAsks: asks)
 }
-check(note(.stop) == "Saved to Files › Sill Recordings.", "saved")
-check(note(.stop, 3) == "Saved 3 movies to Files › Sill Recordings, one for each picture size.", "saved, three parts")
+check(note(.stop) == "Saved to Files › Palmdesk Recordings.", "saved")
+check(note(.stop, 3) == "Saved 3 movies to Files › Palmdesk Recordings, one for each picture size.", "saved, three parts")
 check(note(.stop, 0) == "Nothing was recorded.", "stopped while Starting…")
 check(note(.cancel, 0) == nil, "cancelled: nothing to say")
-check(note(.leftScreen) == "Your recording was saved when Sill left the screen. It’s in Files › Sill Recordings."
+check(note(.leftScreen) == "Your recording was saved when Palmdesk left the screen. It’s in Files › Palmdesk Recordings."
       && note(.deviceLocked) == note(.leftScreen), "left the screen, the device's lock")
-check(note(.sessionEnded, 2) == "Your recording was saved when the session ended. It’s in Files › Sill Recordings.", "the session ended")
-check(note(.space) == "Recording stopped: this iPad is almost out of space. What was recorded is in Files › Sill Recordings.", "space")
-check(note(.writerFailed("this iPad ran out of space")) == "Recording stopped: this iPad ran out of space. What was recorded is in Files › Sill Recordings.",
+check(note(.sessionEnded, 2) == "Your recording was saved when the session ended. It’s in Files › Palmdesk Recordings.", "the session ended")
+check(note(.space) == "Recording stopped: this iPad is almost out of space. What was recorded is in Files › Palmdesk Recordings.", "space")
+check(note(.writerFailed("this iPad ran out of space")) == "Recording stopped: this iPad ran out of space. What was recorded is in Files › Palmdesk Recordings.",
       "the writer failed with something kept")
 check(note(.writerFailed("x"), 0) == "Couldn’t save the recording: x.", "the writer failed with nothing")
-check(note(.stop, failure: "y") == "Recording stopped: y. What was recorded is in Files › Sill Recordings.", "a finish that failed")
+check(note(.stop, failure: "y") == "Recording stopped: y. What was recorded is in Files › Palmdesk Recordings.", "a finish that failed")
 check(note(.gaveUp, 0) == "Couldn’t start recording: Studio didn’t send a full picture.", "gave up")
-check(note(.gaveUp, 0, asks: false) == "Couldn’t start recording: Studio didn’t send a full picture. Update Sill on Studio, then try again.",
+check(note(.gaveUp, 0, asks: false) == "Couldn’t start recording: Studio didn’t send a full picture. Update Palmdesk or Sill on Studio, then try again.",
       "gave up, an older Mac")
 check(C.mac(nil) == "the Mac" && C.mac("") == "the Mac" && C.macFirst(nil) == "The Mac" && C.macs("Studio") == "Studio’s", "the Mac's names")
 
 // MARK: - SillDocuments
 
-check(SillDocuments.name(.recordings) == "Sill Recordings", "the folder's name")
+check(SillDocuments.name(.recordings) == "Palmdesk Recordings", "the folder's name")
 check(SillDocuments.protection(.recordings) == .completeUnlessOpen, "readable only while unlocked, an open movie finished at the lock")
 let docs = SillDocuments.url(.recordings)
-check(docs.lastPathComponent == "Sill Recordings" && docs.deletingLastPathComponent().lastPathComponent == "Documents", "Documents/Sill Recordings")
+check(docs.lastPathComponent == "Palmdesk Recordings" && docs.deletingLastPathComponent().lastPathComponent == "Documents", "Documents/Palmdesk Recordings")
 
 // MARK: - The clock
 

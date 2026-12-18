@@ -37,7 +37,7 @@ Phase 2a (virtual-desktop-2a, 2026-11-18; Noah: "should default to resolution an
   their displays); back on the console with no screen: made again after the return's two seconds.
 - kept: Sill's display made, then the device leaves: kept with no device connected (Watch.release keeps it while no real
   screen works, which Settings' words say); a monitor back with nobody connected: gone two seconds after.
-- switchoff: its switch off (--no-headless-display; Sill.app's Settings › Virtual Display): a screenless, locked Mac's
+- switchoff: its switch off (--no-headless-display; Palmdesk.app's Settings › Virtual Display): a screenless, locked Mac's
   Desktop, asked twice, makes nothing, waits for nothing and says why once; the Desktop streams as before.
 Each host lives under 40 s and is killed at the end.
 

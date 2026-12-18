@@ -339,7 +339,7 @@ public enum SourcePickerPreviews {
             FileManager.default.fileExists(atPath: path) ? NSWorkspace.shared.icon(forFile: path) : nil
         }
         let windows = [
-            WindowInfo(id: 1, title: "Sill \u{2014} Pull request: Source picker with thumbnails", appName: "Safari", bundleID: "com.apple.Safari", width: 1400, height: 900),
+            WindowInfo(id: 1, title: "Palmdesk \u{2014} Pull request: Source picker with thumbnails", appName: "Safari", bundleID: "com.apple.Safari", width: 1400, height: 900),
             WindowInfo(id: 2, title: "Release notes", appName: "Safari", bundleID: "com.apple.Safari", width: 1400, height: 900),
             WindowInfo(id: 3, title: "Weekend plan", appName: "Safari", bundleID: "com.apple.Safari", width: 1400, height: 900),
             WindowInfo(id: 4, title: "Inbox \u{2014} 3 unread", appName: "Mail", bundleID: "com.apple.mail", width: 1200, height: 800),

@@ -99,7 +99,7 @@ pub fn show(owner: HWND, anchor: RECT, view: View, dpi: u32) -> Result<()> {
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
-            lpszClassName: w!("SillStreamSettings"),
+            lpszClassName: w!("PalmdeskStreamSettings"),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             ..Default::default()
         });
@@ -113,7 +113,7 @@ pub fn show(owner: HWND, anchor: RECT, view: View, dpi: u32) -> Result<()> {
         let animate = ui::animations();
         let hwnd = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_LAYERED,
-            w!("SillStreamSettings"),
+            w!("PalmdeskStreamSettings"),
             w!("Stream settings"),
             WS_POPUP,
             x,

@@ -728,7 +728,7 @@ try:
     if hello_delay < 0: raise ValueError("--hello-delay must be 0 or more")
     # Input reaches only a host that never posts it: a --synthetic host on this Mac (every one is a
     # dry run). A variable in this client's environment would say nothing about the host it reaches;
-    # the listener's own arguments do (neither Sill.app nor a real SillHost carries --synthetic).
+    # the listener's own arguments do (neither Palmdesk.app nor a real SillHost carries --synthetic).
     if any(e[2] in INPUT for e in events):
         if host not in ("127.0.0.1", "::1", "localhost") or not synthetic_listener(port):
             raise ValueError(f"--move, --tap, --key and --input only go to a --synthetic host on this Mac, which never posts input; nothing on port {port} is one.")

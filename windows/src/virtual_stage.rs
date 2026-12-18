@@ -187,7 +187,7 @@ impl Stage {
                         {
                             if !before.can_extend() {
                                 return Err(vdd::DisplayUnavailable::other(anyhow::anyhow!(
-                                    "Windows duplicated the virtual display; with more than one monitor Sill leaves the layout to you: press Win+P > Extend"
+                                    "Windows duplicated the virtual display; with more than one monitor Palmdesk leaves the layout to you: press Win+P > Extend"
                                 )));
                             }
                             check()?;
@@ -491,7 +491,7 @@ impl Stage {
     }
     pub fn stop(&mut self, sizer: &mut Sizer) {
         self.off(sizer);
-        self.status(false, false, Some("Sill host stopped".into()));
+        self.status(false, false, Some("Palmdesk host stopped".into()));
     }
 }
 

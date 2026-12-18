@@ -258,8 +258,8 @@ enum MockCatalog {
         case blender    // only Blender and Window, as Blender's menu bar reads over Accessibility
         case long       // a Window menu of 300 windows, and a History of 600 (500 sent, and "100 more on the Mac")
         case stale      // Code not answering on the Mac: every menu disabled under the note
-        case noaccess   // no Accessibility for Sill on the Mac: the note, no menus
-        case none       // no menus (nothing streams, Sill itself frontmost): no Menus button
+        case noaccess   // no Accessibility for Palmdesk on the Mac: the note, no menus
+        case none       // no menus (nothing streams, Palmdesk itself frontmost): no Menus button
         case slow       // code's menus, each answered after 1.5 s (UIKit's placeholder meanwhile)
         case timeout    // code's menus, never answered: "Mac mini didn’t answer. Open the menu again." after 4 s
         case refuse     // code's menus, every choice refused: "The menus changed. Open the menu again."
@@ -302,7 +302,7 @@ enum MockCatalog {
                             fetchDelay: 0.2, refusesChoices: false)
         case .noaccess:
             return MacMenus(topLevel: MacMenu(version: 3, app: "Code", bundleID: vscode, menus: [],
-                                              note: "Allow Accessibility for Sill on the Mac (System Settings › Privacy & Security › Accessibility)."),
+                                              note: "Allow Accessibility for Palmdesk on the Mac (System Settings › Privacy & Security › Accessibility)."),
                             tree: [:], fetchDelay: 0.2, refusesChoices: false)
         case .none:
             return MacMenus(topLevel: MacMenu(version: 3, menus: []), tree: [:], fetchDelay: 0.2, refusesChoices: false)
@@ -375,14 +375,14 @@ enum MockCatalog {
     /// `-SillSettingsCase`: the states the Settings panel has to look right in. The mock streams
     /// 2880×1800 · 60 fps · 15 Mbps over Wi-Fi unless a case says otherwise.
     enum SettingsCase: String {
-        case `default`   // Sill.app: saved, the virtual display available and off, Send Audio off (Mute under it shows)
+        case `default`   // Palmdesk.app: saved, the virtual display available and off, Send Audio off (Mute under it shows)
         case cli         // SillHost without --virtual-display: kept until it quits, the switch off and disabled; its
                          // plain door is no paired session, so Direct Wireless is disabled too (2026-10-29)
         case software    // the hardware encoder is down: the callout, a 1440×900 stream under Retina / 120 fps targets
         case custom      // a bitrate set by hand on the Mac: "Custom — 12 Mbps"
         case vdproblem   // the virtual display on, but off for this session after repeated losses
         case vdstream    // a window streaming from the virtual display, 120 fps at Extreme, 300 Mbps: the longest readout
-        case legacy      // an older Sill on the Mac: no state ever arrives (connected 10 s ago)
+        case legacy      // an older Palmdesk on the Mac: no state ever arrives (connected 10 s ago)
         case pending     // a Quality pick sent 1 s ago that is never answered and never expires: its spinner
         case timeout     // the Mac did not answer a pick: the inline problem
         case direct      // Direct Wireless Connection on (every other case has it off, so its row shows)
@@ -397,7 +397,7 @@ enum MockCatalog {
         case remoteoff       // at home over a plain door, Remote Access off: the footnote only
         case noremote        // at home, an older Mac without kind 18: no Away from home group
         // Pairing at home (docs/home-pairing-plan.md §7.6, §7.9): a session at home over TLS.
-        case paired          // a saved Mac, Remote Access on: Paired, and how Sill reaches it from afar
+        case paired          // a saved Mac, Remote Access on: Paired, and how Palmdesk reaches it from afar
         case pairedoff       // a saved Mac, Remote Access off: Paired, and how to turn it on
         case openpair        // not saved, on a Mac that lets any device in (Require pairing off), Remote Access off: Pair This iPad…,
                              // and Direct Wireless disabled, the session not paired (2026-10-29)
@@ -421,7 +421,7 @@ enum MockCatalog {
         // Open Apps on the Virtual Desktop (2026-11-29): its row under the Virtual Desktop's, on in each case above (the
         // Mac's default), disabled while the Virtual Desktop is off; and turned off with the Virtual Desktop on.
         case vdeskappsoff    // the Virtual Desktop on and shown, Open Apps on the Virtual Desktop off
-        case nosound         // a Mac without sound (Sill for Mac 0.5.1): the row off and disabled, "Update Sill…", no Mute
+        case nosound         // a Mac without sound (Palmdesk for Mac 0.5.1): the row off and disabled, "Update Palmdesk…", no Mute
     }
 
     /// The away and link cases: the Mac's two qualities (home Pro · Retina, away Low · Standard unless
@@ -663,16 +663,16 @@ enum MockCatalog {
         case camera        // Add a Mac with the camera refused
         case externalpair  // an outside sill://pair link waiting for its confirmation
         // Pairing at home (docs/home-pairing-plan.md §7.3–7.9). Each row's word is DiscoveryPolicy.rowWord's.
-        case homerows        // a saved Wi-Fi row, Not paired, an unpaired Wired (the cable), a Wired row through a USB Ethernet adapter (Not paired), an open door's (Not paired), Update Sill, long names
+        case homerows        // a saved Wi-Fi row, Not paired, an unpaired Wired (the cable), a Wired row through a USB Ethernet adapter (Not paired), an open door's (Not paired), Update Palmdesk, long names
         case homeasking      // a tap on a Not paired row: "Pairing with Mac mini…", the row lit
         case homecard        // the Mac shows its code: the home card, scanning (a drawn viewfinder)
         case homecode        // the home card's typed path, empty
         case homecodeerror   // the typed path after a wrong code: "That code didn’t work… 4 tries left."
         case homelocked      // the Mac is locked (a Wired row over the cable): "Unlock Mac mini, then tap it again."
-        case homeopenonmac   // the Mac showed no code by itself: "…choose Pair iPhone or iPad… in the Sill menu…"
+        case homeopenonmac   // the Mac showed no code by itself: "…choose Pair iPhone or iPad… in the Palmdesk menu…"
         case homerevoked     // the Mac removed this device: its row reads Not paired
         case homecabledone   // paired over the cable, the session on its way: "Paired with Mac mini over the cable."
-        case homeolder       // a tap on an Update Sill row: "Mac mini runs an older Sill…"
+        case homeolder       // a tap on an Update Palmdesk row: "Mac mini runs an older Palmdesk…"
         case pairingrequired // Require pairing turned on while this device was connected without pairing
         case asleep          // the automatic reconnect's dials of a listed row not answered: "Mac mini isn’t answering. It may be asleep…" (issue #69)
         case tiles           // tiles with stored preview pictures and Home / Work / Other groups
@@ -764,7 +764,7 @@ enum MockCatalog {
             // the notice beside them. The message is the host's (DeviceGate's), for this device.
             client.macs = [mac("Mac mini", .wifi)]
             let goodbye = c == .update
-                ? Goodbye(reason: Goodbye.update, message: "Update Sill on your \(StreamClient.deviceWord) to keep using Mac mini. It needs version 1.2 or later.",
+                ? Goodbye(reason: Goodbye.update, message: "Update Palmdesk on your \(StreamClient.deviceWord) to keep using Mac mini. It needs version 1.2 or later.",
                           minimumVersion: "1.2", reconnect: false)
                 // A reason this build does not know ("pairingRequired" is pairing at home's own now).
                 : Goodbye(reason: "pairAgain",

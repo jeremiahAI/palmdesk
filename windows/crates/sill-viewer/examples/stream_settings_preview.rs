@@ -14,7 +14,7 @@ fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(&folder)?;
     let windows = json!({"os":"windows","settings":{"maxFPS":60,"bitrate":15000000,"captureScale":1.0,"prioritizeSpeed":false,
         "virtualDisplay":false,"sendAudio":true},"persistent":true,"virtualDisplayAvailable":false,
-        "virtualDisplayNote":"Install the Sill display driver to use it.","softwareEncoder":false,
+        "virtualDisplayNote":"Install the Palmdesk display driver to use it.","softwareEncoder":false,
         "stream":{"width":2560,"height":1440,"fps":60,"mbps":15}});
     let mac = json!({"os":"macos","settings":{"maxFPS":120,"bitrate":40000000,"captureScale":2,"prioritizeSpeed":true,
         "virtualDisplay":true,"sendAudio":false},"persistent":false,"virtualDisplayAvailable":true,"softwareEncoder":true,

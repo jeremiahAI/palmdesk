@@ -129,7 +129,7 @@ struct FullScreenEdges: UIViewRepresentable {
             #if DEBUG
             // Each change, with the frames that made it: on the first build Noah's iPad brought the controls back
             // by itself three times, a narrower window each time (docs/full-screen-plan.md, "The window").
-            print(String(format: "full screen: Sill's window %@ the screen: the window %.0f×%.0f at %.0f,%.0f on a screen %.0f×%.0f",
+            print(String(format: "full screen: Palmdesk's window %@ the screen: the window %.0f×%.0f at %.0f,%.0f on a screen %.0f×%.0f",
                          now ? "fills" : "does not fill", frame.width, frame.height, frame.minX, frame.minY,
                          screen.bounds.width, screen.bounds.height))
             #endif
@@ -364,7 +364,7 @@ struct ControlsHandle: View {
                         touched()
                     })
                 .accessibilityElement()
-                .accessibilityLabel("Sill’s controls")
+                .accessibilityLabel("Palmdesk’s controls")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { setOpen(!open) }
             if open && drag == nil {

@@ -241,7 +241,7 @@ check(VA.movedLine(app: "Mail", from: r(1, 2, 3, 4), to: r(5, 6, 7, 8), fitted: 
 check(VA.thereLine(app: "Mail", device: "iPad mini") == "Virtual Desktop: Mail's window is on it already; brought forward for iPad mini.", "the line for one there")
 check(VA.pickedLine(app: "Keynote", why: .refused) == "Virtual Desktop: Keynote's window stays where it is (Accessibility did not move it there); picked it as before.",
       "the picked line, refused")
-check(VA.pickedLine(app: "Pages", why: .noAccessibility) == "Virtual Desktop: Pages's window stays where it is (Sill needs Accessibility to move windows); picked it as before.",
+check(VA.pickedLine(app: "Pages", why: .noAccessibility) == "Virtual Desktop: Pages's window stays where it is (Palmdesk needs Accessibility to move windows); picked it as before.",
       "the picked line, no Accessibility")
 check(VA.pickedLine(app: "Numbers", why: .fullScreen) == "Virtual Desktop: Numbers's window stays where it is (its window is in full screen); picked it as before.",
       "the picked line, full screen")

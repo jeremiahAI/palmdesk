@@ -41,7 +41,7 @@ import StreamProtocol
 //   the same sizes (a window picked, a rotation: the quality kept, so the links keep their
 //   judgement), so its first keyframe goes out while that keyframe may still be crossing the link.
 //   It prints "Restart: …".
-// --log: the host's lines with Sill.log's timestamps (HostLog), which summarize.py reads.
+// --log: the host's lines with Palmdesk.log's timestamps (HostLog), which summarize.py reads.
 // --audio: Send Audio on (docs/audio-plan.md H6): while a device plays the sound (device.py --audio), the
 //   test tone goes through the real AudioPipeline and StreamServer's send path, as SillHost --synthetic
 //   --audio sends it. Only in a build with the sound's files (build.sh defines SILL_AUDIO); another

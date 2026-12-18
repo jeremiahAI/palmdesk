@@ -3,7 +3,7 @@ import Foundation
 /// Who a two-finger pinch belongs to, and the Settings panel's two rows that decide it: Pinch, Zoom Picture or
 /// Zoom on ‹Mac›, and under Zoom on ‹Mac› the switch Rotate on ‹Mac› (issue #260; PR #261 by mrandika, which
 /// sent the pinch to the Mac; the review of 2026-11-18, which added the turn and the rows' words). Both this
-/// device's own, stored in UserDefaults and never sent; `-Sill.pinchZoomsMac 1` and `-Sill.rotateOnMac 1`
+/// device's own, stored in UserDefaults and never sent; `-Palmdesk.pinchZoomsMac 1` and `-Palmdesk.rotateOnMac 1`
 /// set them for one run.
 ///
 /// - Zoom Picture, the default, is as before: two fingers on the picture zoom it on this device, up to 5×
@@ -49,11 +49,11 @@ import Foundation
     }
 
     /// UserDefaults' key for Pinch: true is Zoom on ‹Mac›. The pull request's own key, kept.
-    public static let zoomOnMacKey = "Sill.pinchZoomsMac"
+    public static let zoomOnMacKey = "Palmdesk.pinchZoomsMac"
     /// Zoom Picture unless Zoom on ‹Mac› is chosen: new behaviour is off unless turned on (Noah, 2026-11-18).
     public static let zoomOnMacDefault = false
     /// UserDefaults' key for Rotate on ‹Mac›.
-    public static let rotateKey = "Sill.rotateOnMac"
+    public static let rotateKey = "Palmdesk.rotateOnMac"
     /// Off unless turned on, as the Mac keeps Rotate a checkbox of its own in its Trackpad settings.
     public static let rotateDefault = false
 
@@ -84,11 +84,11 @@ import Foundation
         }
     }
 
-    /// Pinch as stored now (`-Sill.pinchZoomsMac 1` too).
+    /// Pinch as stored now (`-Palmdesk.pinchZoomsMac 1` too).
     public static var zoomOnMacStored: Bool {
         on(stored: UserDefaults.standard.object(forKey: zoomOnMacKey), standard: zoomOnMacDefault)
     }
-    /// Rotate on ‹Mac› as stored now (`-Sill.rotateOnMac 1` too).
+    /// Rotate on ‹Mac› as stored now (`-Palmdesk.rotateOnMac 1` too).
     public static var rotateStored: Bool {
         on(stored: UserDefaults.standard.object(forKey: rotateKey), standard: rotateDefault)
     }
@@ -115,7 +115,7 @@ import Foundation
     /// Under Pinch, for ‹Mac› (its name, or "the Mac") and this ‹device› ("iPad" or "iPhone"): what each choice
     /// does (the review's words, 2026-11-18); for a Mac that cannot take the pinch, what to update.
     public static func footnote(mac: String, device: String, macTakesPinch: Bool) -> String {
-        guard macTakesPinch else { return "Update Sill on \(mac) to send pinches to its apps." }
+        guard macTakesPinch else { return "Update Palmdesk or Sill on \(mac) to send pinches to its apps." }
         return "Zoom Picture magnifies the picture on this \(device), up to 5×, and sends nothing. Zoom on \(mac) sends the pinch to the app under your fingers, as \(mac)’s trackpad would, so Maps, Safari or Preview zoom their own content. On a trackpad, it goes where the pointer is."
     }
 

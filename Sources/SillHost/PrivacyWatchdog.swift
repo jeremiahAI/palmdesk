@@ -7,15 +7,15 @@ import os
 /// within 16 ms: only the end of the process lifts a hung Sill's black. So while the black is up (`arm` … `disarm`)
 /// the main actor beats once a second (PrivacyScreen), and a timer on this watchdog's own queue
 /// (`sill.privacy.watchdog`) looks once a second. Beats stopped for DarkenPolicy.hangLimit (10 s, on a clock that stops
-/// while the Mac sleeps, so a sleep is no hang) end Sill.app at once: its line, the log flushed, Sill opened again
+/// while the Mac sleeps, so a sleep is no hang) end Palmdesk.app at once: its line, the log flushed, Palmdesk opened again
 /// (DarkenPolicy.reopenCommand: `open -n -g` on its bundle, at most once in DarkenPolicy.relaunchSpacing, remembered in
 /// a file written before the end, which the next launch reads for its line), then `_exit(70)`, with no atexit handler
 /// that could wait on the stuck thread, and a second `_exit` 2 s later in case the line or the log are what is stuck.
-/// The black windows go with the process. Everywhere but Sill.app itself (`dry`) it only says so (`priv.watchdogDry`),
+/// The black windows go with the process. Everywhere but Palmdesk.app itself (`dry`) it only says so (`priv.watchdogDry`),
 /// nothing quits, and the count starts again.
 final class PrivacyWatchdog: @unchecked Sendable {
     enum Mode: Equatable, Sendable {
-        /// Sill.app itself, and where its bundle is.
+        /// Palmdesk.app itself, and where its bundle is.
         case real(bundlePath: String)
         case dry
     }
@@ -26,7 +26,7 @@ final class PrivacyWatchdog: @unchecked Sendable {
     }
 
     let mode: Mode
-    private let queue = DispatchQueue(label: "sill.privacy.watchdog", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "dev.palmdesk.privacy.watchdog", qos: .userInteractive)
     private let beats = OSAllocatedUnfairLock(initialState: Beats())
     /// Touched on `queue` only.
     private var timer: DispatchSourceTimer?
@@ -79,7 +79,7 @@ final class PrivacyWatchdog: @unchecked Sendable {
         }
     }
 
-    /// Sill.app only: says why, opens Sill again unless it did within `relaunchSpacing`, and ends this process now.
+    /// Palmdesk.app only: says why, opens Palmdesk again unless it did within `relaunchSpacing`, and ends this process now.
     private func end(bundlePath: String) -> Never {
         DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 2) { _exit(70) }
         let wall = Date().timeIntervalSince1970
@@ -102,10 +102,10 @@ final class PrivacyWatchdog: @unchecked Sendable {
     /// Where the last reopening is remembered (seconds since 1970): ~/Library/Application Support/Sill/privacy-watchdog.
     private static var recordURL: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Sill", isDirectory: true).appendingPathComponent("privacy-watchdog")
+            .appendingPathComponent("Palmdesk", isDirectory: true).appendingPathComponent("privacy-watchdog")
     }
 
-    /// When the watchdog last opened Sill again; nil for never. Sill.app only (PrivacyScreen reads it at launch).
+    /// When the watchdog last opened Palmdesk again; nil for never. Palmdesk.app only (PrivacyScreen reads it at launch).
     static func lastReopen() -> Double? {
         guard let url = recordURL, let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         return Double(text.trimmingCharacters(in: .whitespacesAndNewlines))

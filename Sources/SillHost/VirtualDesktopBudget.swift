@@ -165,7 +165,7 @@ package enum VirtualDesktopBudget {
                                                           ceiling: ceiling(known: [])) {
                 return sentence(r)
             }
-            return "--virtual-desktop=… takes device, main, a size of Sill for Mac's list (" + VirtualDesktopSize.offered.map(VirtualDesktopSize.id)
+            return "--virtual-desktop=… takes device, main, a size of Palmdesk for Mac's list (" + VirtualDesktopSize.offered.map(VirtualDesktopSize.id)
                 .joined(separator: ", ") + ") or one of your own as WxH@1 or WxH@2 in points (each side \(minSide) to \(maxSide) pixels), "
                 + "then :\(rates.lowerBound) to :\(rates.upperBound) for its rate."
         }
@@ -190,7 +190,7 @@ package enum VirtualDesktopBudget {
         case .rate: return "The refresh rate can be \(rates.lowerBound) to \(rates.upperBound) Hz."
         case .ceiling(let d):
             let long = 2 * max(d.pixelWidth, d.pixelHeight), short = 2 * min(d.pixelWidth, d.pixelHeight)
-            return "That’s more than Sill sends to \(shownName(d, among: known)): up to \(long) × \(short) at 120 Hz, or as many pixels a second at a lower rate."
+            return "That’s more than Palmdesk sends to \(shownName(d, among: known)): up to \(long) × \(short) at 120 Hz, or as many pixels a second at a lower rate."
         }
     }
 
@@ -260,7 +260,7 @@ package enum VirtualDesktopBudget {
         }
     }
 
-    /// TEST ONLY: `SILL_TEST_ENCODER=widest=4096,fps=31` on a test host (`--synthetic`, never Sill.app): what its encoder
+    /// TEST ONLY: `SILL_TEST_ENCODER=widest=4096,fps=31` on a test host (`--synthetic`, never Palmdesk.app): what its encoder
     /// is said to carry (the widest picture its hardware takes, the frames a second it encodes the chosen size at), so
     /// the gates see the encoder's hold (EncoderLimit, #295) and its note on the software encoder a test host streams
     /// with, never this Mac's hardware. Its line at start; anywhere else, or a word it does not know, a line and nothing.
@@ -268,7 +268,7 @@ package enum VirtualDesktopBudget {
 
     package static func testEncoder(environment: [String: String], testHost: Bool) -> (encoder: Encoder?, line: String?) {
         guard let raw = environment[testEncoderVariable], !raw.isEmpty else { return (nil, nil) }
-        guard testHost else { return (nil, "\(testEncoderVariable) ignored: only a --synthetic test host takes it, never Sill.app.") }
+        guard testHost else { return (nil, "\(testEncoderVariable) ignored: only a --synthetic test host takes it, never Palmdesk.app.") }
         var e = Encoder()
         for part in raw.split(separator: ",") {
             let kv = part.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -291,8 +291,8 @@ package enum VirtualDesktopBudget {
             return shown < min(hz == 0 ? 120 : hz, 120) - 2 ? shown : nil
         }
         switch (held, slow) {
-        case let (h?, s?): return "This Mac’s video encoder takes at most \(e.widest ?? EncoderLimit.side) pixels a side: Sill streams this scaled down to \(h.width) × \(h.height), at about \(s) frames a second."
-        case let (h?, nil): return "This Mac’s video encoder takes at most \(e.widest ?? EncoderLimit.side) pixels a side: Sill streams this scaled down to \(h.width) × \(h.height)."
+        case let (h?, s?): return "This Mac’s video encoder takes at most \(e.widest ?? EncoderLimit.side) pixels a side: Palmdesk streams this scaled down to \(h.width) × \(h.height), at about \(s) frames a second."
+        case let (h?, nil): return "This Mac’s video encoder takes at most \(e.widest ?? EncoderLimit.side) pixels a side: Palmdesk streams this scaled down to \(h.width) × \(h.height)."
         case let (nil, s?): return "This Mac streams this at about \(s) frames a second."
         default: return nil
         }

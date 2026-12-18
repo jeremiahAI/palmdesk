@@ -9,7 +9,7 @@ import CoreGraphics
 // (VirtualDesktopLife, 5,000 random sessions against the plan's invariants) and its windows out and back
 // (DesktopWindowLedger, over a stand-in Mac). Compiled with Sources/SillHost/VirtualDesktopSize.swift,
 // DisplayMakeGuard.swift, VirtualDesktopLife.swift, DesktopWindowLedger.swift and WindowRestore.swift; the guard's Store
-// runs in a folder of its own under .build, never Sill.app's.
+// runs in a folder of its own under .build, never Palmdesk.app's.
 
 var checks = 0
 var failures = 0
@@ -330,9 +330,9 @@ check(VDS.matched(asker: "gone", newest: "gone", sent: ["ipad"]) == nil, "both g
 
 check(VDS.refreshHeld(stop: 75, sills: 60, onSills: false) == 75, "a stop's rate first")
 check(VDS.refreshHeld(stop: 75, sills: 60, onSills: true) == 75, "a stop's rate first, always")
-check(VDS.refreshHeld(stop: nil, sills: 60, onSills: true) == 60, "on Sill's own display: its rate (a 120 Hz device beside the 60 Hz one it was made for)")
-check(VDS.refreshHeld(stop: nil, sills: 60, onSills: false) == nil, "no stop and not on Sill's display (the stand-in): none")
-check(VDS.refreshHeld(stop: nil, sills: nil, onSills: true) == nil, "Sill's display with no rate read: none")
+check(VDS.refreshHeld(stop: nil, sills: 60, onSills: true) == 60, "on Palmdesk's own display: its rate (a 120 Hz device beside the 60 Hz one it was made for)")
+check(VDS.refreshHeld(stop: nil, sills: 60, onSills: false) == nil, "no stop and not on Palmdesk's display (the stand-in): none")
+check(VDS.refreshHeld(stop: nil, sills: nil, onSills: true) == nil, "Palmdesk's display with no rate read: none")
 
 // MARK: The creation line: the mode it came up at, what was asked when it differs, whose screen
 
@@ -367,13 +367,13 @@ check(G.parse("") == nil && G.parse("stage") == nil && G.parse("window 2026-11-1
       "anything else is no marker's words")
 check(G.launchLine(marker: nil, stops: 1) == nil, "no marker: no line")
 check(G.launchLine(marker: G.marker(role: "stage", at: when), stops: 1)
-      == "Sill stopped while making a display last time (its window display, 2026-11-18T11:06:40Z); after 2 runs in a row it makes none by itself.",
+      == "Palmdesk stopped while making a display last time (its window display, 2026-11-18T11:06:40Z); after 2 runs in a row it makes none by itself.",
       "one stop: its line (\(G.launchLine(marker: G.marker(role: "stage", at: when), stops: 1) ?? "nil"))")
 check(G.launchLine(marker: G.marker(role: "desktop", at: when), stops: 2)
-      == "Sill stopped while making a display last time (2 runs in a row: its Desktop display, 2026-11-18T11:06:40Z); it makes none by itself until you choose Try Again in Settings › Virtual Display.",
+      == "Palmdesk stopped while making a display last time (2 runs in a row: its Desktop display, 2026-11-18T11:06:40Z); it makes none by itself until you choose Try Again in Settings › Virtual Display.",
       "two in a row: it holds, and where Try Again is")
 check(G.launchLine(marker: "", stops: 2)
-      == "Sill stopped while making a display last time (2 runs in a row); it makes none by itself until you choose Try Again in Settings › Virtual Display.",
+      == "Palmdesk stopped while making a display last time (2 runs in a row); it makes none by itself until you choose Try Again in Settings › Virtual Display.",
       "a marker half written still counts, without its words")
 
 // The Store, in a folder of its own: a run that ends while making (a crash), the next one, Try Again, a clean quit.
@@ -395,7 +395,7 @@ s.made(cameUp: true)
 check(!s.markerPresent && s.stops == 0, "came up: the marker gone, nothing counted")
 s.willMake("stage", at: when)                    // and the run ends here: a crash
 s = store("a")
-check(s.stops == 1 && kept == 1 && !s.holds && s.launchLine?.hasPrefix("Sill stopped while making a display last time (its window display") == true,
+check(s.stops == 1 && kept == 1 && !s.holds && s.launchLine?.hasPrefix("Palmdesk stopped while making a display last time (its window display") == true,
       "the next launch: one stop, its line, still making displays")
 check(!s.markerPresent, "…and the marker taken")
 s.willMake("desktop", at: when)                  // ends again
@@ -440,7 +440,7 @@ check(t.stops == 2 && t.holds && (try? String(contentsOf: testFolder.appendingPa
 t.tryAgain()
 check(G.Store.test(folder: testFolder).stops == 0, "Try Again written to it")
 
-// 2,000 random lives of Sill.app against a model: each run makes displays that come up, fail, or end the run mid-way
+// 2,000 random lives of Palmdesk.app against a model: each run makes displays that come up, fail, or end the run mid-way
 // (a crash), quits cleanly or not, and the person may choose Try Again; never a display by itself while it holds.
 for life in 0..<2_000 {
     let folder = "life\(life % 4)"
@@ -489,7 +489,7 @@ check(VDS.backing(made: mini, follows: true) == bk(4096, 4096), "an iPad mini's:
 check(VDS.backing(made: size(1376, 1032), follows: true) == bk(4096, 4096), "an iPad Pro 13-inch's: the cap's square")
 check(VDS.backing(made: size(2600, 800), follows: true) == bk(5200, 4096),
       "a display made past the cap: its own pixels that way, the cap the other (\(VDS.backing(made: size(2600, 800), follows: true)))")
-check(VDS.backing(made: size(1920, 1080), follows: false) == bk(3840, 2160), "a chosen size never follows: its own pixels, as every display Sill made")
+check(VDS.backing(made: size(1920, 1080), follows: false) == bk(3840, 2160), "a chosen size never follows: its own pixels, as every display Palmdesk made")
 check(VDS.backing(made: VDS.Size(widthPt: 1920, heightPt: 1080, scale: 1), follows: false) == bk(1920, 1080), "at 1x: its points")
 check(VDS.fits(miniUp, bk(3072, 3072)) && VDS.fits(size(1536, 800), bk(3072, 3072)) && !VDS.fits(size(1537, 800), bk(3072, 3072))
       && !VDS.fits(size(800, 1537), bk(3072, 3072)) && VDS.fits(size(1536, 1536), bk(3072, 3072)),
@@ -937,7 +937,7 @@ check(Set(VS.choiceIDs).count == VS.choiceIDs.count, "no id twice")
 for s in VS.offered {
     check(VS.choice(VS.id(s)) == .fixed(s), "\(VS.id(s)) chosen by its id")
     check([1, 2].contains(s.scale) && (s.scale == 1 || min(s.widthPt, s.heightPt) >= VS.minSide) && max(s.widthPt, s.heightPt) <= VS.maxSide
-          && s.widthPt * s.scale <= 8192 && s.heightPt * s.scale <= 8192, "\(VS.id(s)) within Sill's own bounds")
+          && s.widthPt * s.scale <= 8192 && s.heightPt * s.scale <= 8192, "\(VS.id(s)) within Palmdesk's own bounds")
 }
 check(VS.offered.contains(VS.Size(widthPt: 1920, heightPt: 1080, scale: 2)) && VS.offered.contains(VS.Size(widthPt: 3440, heightPt: 1440, scale: 1)),
       "4K at Retina and the 34-inch ultrawide at 1x among them")
@@ -1034,7 +1034,7 @@ func olderChoice(_ id: String) -> VS.Choice? {
     return VS.offered.first { VS.id($0) == id }.map { .fixed($0) }
 }
 check(olderChoice("2752x2064@2") == nil && olderChoice("1920x1080@2") != nil && VS.choice("2752x2064@2") != nil,
-      "an older Sill for Mac reads a typed size as none of its choices: Match the device, never a crash (HostConfig.validated)")
+      "an older Palmdesk for Mac reads a typed size as none of its choices: Match the device, never a crash (HostConfig.validated)")
 check(VS.rateAllowed(90) && ![0, 30, 60, 120].contains(90), "…and a typed rate as none of its rates: the device's")
 
 // The budget: twice each way at 120 Hz, for every current iPhone's and iPad's screen (Xcode 27.1's simulator profiles).
@@ -1069,13 +1069,13 @@ func typed(_ w: Int?, _ h: Int?, _ retina: Bool = false, _ hz: Int? = 0, _ ceili
 }
 check(typed(5504, 4128, true, 120) == "2752x2064@2:120", "Noah's 5504 × 4128 at 120 Hz, Retina: taken (at the ceiling, which it includes)")
 check(typed(5504, 4128, false, 120) == "5504x4128@1:120" && typed(4128, 5504, false, 120) == "4128x5504@1:120", "…at 1x, and upright")
-check(typed(5504, 4130, false, 120).hasPrefix("That’s more than Sill sends to iPad Pro 13-inch: up to 5504 × 4128 at 120 Hz"),
+check(typed(5504, 4130, false, 120).hasPrefix("That’s more than Palmdesk sends to iPad Pro 13-inch: up to 5504 × 4128 at 120 Hz"),
       "two pixels past the ceiling at 120 Hz: refused, the ceiling named in its device's terms")
 check(typed(3840, 2160, true, 120) == "1920x1080@2:120" && typed(7680, 2160, false, 120) == "7680x2160@1:120" && typed(7680, 4320, false, 60) == "7680x4320@1:60",
       "4K at 120, a 32:9 ultrawide at 120, 8K at 60: within (Noah's examples)")
-check(typed(7680, 4320, false, 120).hasPrefix("That’s more than Sill sends to iPad Pro 13-inch"), "8K at 120: over")
+check(typed(7680, 4320, false, 120).hasPrefix("That’s more than Palmdesk sends to iPad Pro 13-inch"), "8K at 120: over")
 check(typed(7680, 4320, false, 0).hasPrefix("That’s more"), "the device's rate counts as 120 Hz, the most it may be")
-check(typed(3840, 2160, false, 120, iPhone15) == "3840x2160@1:120" && typed(5504, 4128, true, 120, iPhone15).hasPrefix("That’s more than Sill sends to iPhone 15 Pro: up to 5112 × 2358 at 120 Hz"),
+check(typed(3840, 2160, false, 120, iPhone15) == "3840x2160@1:120" && typed(5504, 4128, true, 120, iPhone15).hasPrefix("That’s more than Palmdesk sends to iPhone 15 Pro: up to 5112 × 2358 at 120 Hz"),
       "known an iPhone 15 Pro alone: its budget the ceiling (5112 × 2358 at 120 Hz)")
 check(typed(nil, 1080) == "Type a width and a height in pixels." && typed(1920, nil) == "Type a width and a height in pixels.", "a side not typed")
 check(typed(639, 1080) == "Each side needs at least 640 pixels." && typed(8193, 1080) == "Each side can be at most 8192 pixels."
@@ -1129,7 +1129,7 @@ let ownPro = VB.Device(name: "iPad (iPad16,6)", pixelWidth: 2064, pixelHeight: 2
 let ownMini = VB.Device(name: "iPad (iPad14,1)", pixelWidth: 1488, pixelHeight: 2266, phone: false, fps: 60)
 let ownPhone = VB.Device(name: "iPhone (iPhone16,1)", pixelWidth: 1179, pixelHeight: 2556, phone: true, fps: 120)
 check(VB.shownName(ownPro, among: [ownPro, ownPhone]) == "your iPad" && VB.shownName(ownPhone, among: [ownPro, ownPhone], start: true) == "Your iPhone"
-      && VB.shownName(ownPro, among: []) == "your iPad", "a device of Sill's: \"your iPad\", \"Your iPhone\" at a line's start")
+      && VB.shownName(ownPro, among: []) == "your iPad", "a device of Palmdesk's: \"your iPad\", \"Your iPhone\" at a line's start")
 check(VB.shownName(ownPro, among: [ownPro, ownMini, ownPhone]) == "your iPad (iPad16,6)" && VB.shownName(ownMini, among: [ownPro, ownMini], start: true) == "Your iPad (iPad14,1)"
       && VB.shownName(ownPhone, among: [ownPro, ownMini, ownPhone]) == "your iPhone", "two iPads known: each whole, so they read apart; the iPhone alone of its kind")
 check(VB.shownName(VB.largestIPad, among: [ownPro]) == "iPad Pro 13-inch" && VB.shownName(VB.largestIPad, among: [], start: true) == "iPad Pro 13-inch"
@@ -1138,13 +1138,13 @@ check(VB.shownName(VB.largestIPad, among: [ownPro]) == "iPad Pro 13-inch" && VB.
       && VB.shownName(VB.Device(name: "iPad (mine", pixelWidth: 1, pixelHeight: 1, phone: false, fps: 60), among: []) == "iPad (mine",
       "a name with no identifier as it is: the table's, one with nothing before it, one never closed")
 check(VB.upTo(ownPro, known: [ownPro, ownPhone]) == "Up to 5504 × 4128 at 120 Hz for your iPad, or as many pixels a second at a lower rate."
-      && VB.sentence(.ceiling(ownPro), known: [ownPro, ownMini]) == "That’s more than Sill sends to your iPad (iPad16,6): up to 5504 × 4128 at 120 Hz, or as many pixels a second at a lower rate."
-      && VB.sentence(.ceiling(ownPro)) == "That’s more than Sill sends to your iPad: up to 5504 × 4128 at 120 Hz, or as many pixels a second at a lower rate.",
+      && VB.sentence(.ceiling(ownPro), known: [ownPro, ownMini]) == "That’s more than Palmdesk sends to your iPad (iPad16,6): up to 5504 × 4128 at 120 Hz, or as many pixels a second at a lower rate."
+      && VB.sentence(.ceiling(ownPro)) == "That’s more than Palmdesk sends to your iPad: up to 5504 × 4128 at 120 Hz, or as many pixels a second at a lower rate.",
       "what may be typed and the ceiling's sentence, of a device this Mac knows")
 // The CLI: no device known, so the largest current iPad's ceiling.
 check(VB.flagRefusal("2752x2064@2:120") == nil && VB.flagRefusal("device") == nil && VB.flagRefusal("1920x1080@2:60") == nil, "the CLI takes them")
-check(VB.flagRefusal("3840x2160@2:120")?.hasPrefix("That’s more than Sill sends to iPad Pro 13-inch") == true, "…refuses 7680 × 4320 at 120 Hz with the ceiling's sentence")
-check(VB.flagRefusal("8K")?.hasPrefix("--virtual-desktop=… takes device, main, a size of Sill for Mac's list (") == true
+check(VB.flagRefusal("3840x2160@2:120")?.hasPrefix("That’s more than Palmdesk sends to iPad Pro 13-inch") == true, "…refuses 7680 × 4320 at 120 Hz with the ceiling's sentence")
+check(VB.flagRefusal("8K")?.hasPrefix("--virtual-desktop=… takes device, main, a size of Palmdesk for Mac's list (") == true
       && VB.flagRefusal("device:150")?.hasPrefix("--virtual-desktop=… takes") == true, "…and says its forms for anything else")
 check(VB.flagRefusal("1920x1080@2:150") == "The refresh rate can be 24 to 120 Hz."
       && VB.flagRefusal("700x700@2") == "A Retina desktop needs at least 1600 pixels on one side and 1080 on the other: macOS shows a smaller one at standard resolution."
@@ -1165,7 +1165,7 @@ check(VB.deviceLine(width: 5504, height: 4128, hz: 120, device: VB.largestIPad) 
 check(VB.deviceLine(width: 5504, height: 4128, hz: 120, device: ownPro, among: [ownPro, ownPhone]) == "Your iPad shows it at full size, 120 Hz."
       && VB.deviceLine(width: 5504, height: 4128, hz: 120, device: ownPhone, among: [ownPro, ownPhone]) == "Your iPhone shows it scaled down to \(phoneView.width) × \(phoneView.height), 120 Hz."
       && VB.deviceLine(width: 1920, height: 1080, hz: 0, device: ownMini, among: [ownPro, ownMini]) == "Your iPad (iPad14,1) shows it at full size, 60 Hz.",
-      "…named as a device of Sill's names itself")
+      "…named as a device of Palmdesk's names itself")
 var fitWrong = 0
 for _ in 0..<20_000 {
     let w = Int.random(in: 640...8192, using: &rng), h = Int.random(in: 640...8192, using: &rng), fps = [24, 30, 60, 90, 120][Int.random(in: 0...4, using: &rng)]
@@ -1184,12 +1184,12 @@ check(VB.encoderNote(width: 5504, height: 4128, hz: 120, encoder: VB.Encoder()) 
 check(VB.encoderNote(width: 3840, height: 2160, hz: 60, encoder: VB.Encoder(fps: 90)) == nil, "it carries it: no note")
 check(VB.encoderNote(width: 3840, height: 2160, hz: 120, encoder: VB.Encoder(fps: 61.7)) == "This Mac streams this at about 61 frames a second.",
       "slower than asked: about how fast")
-check(VB.encoderNote(width: 5120, height: 2880, hz: 60, encoder: VB.Encoder(widest: 4096)) == "This Mac’s video encoder takes at most 4096 pixels a side: Sill streams this scaled down to 4096 × 2304.",
+check(VB.encoderNote(width: 5120, height: 2880, hz: 60, encoder: VB.Encoder(widest: 4096)) == "This Mac’s video encoder takes at most 4096 pixels a side: Palmdesk streams this scaled down to 4096 × 2304.",
       "wider than its hardware takes: scaled down (#295's 5K)")
 check(VB.encoderNote(width: 7680, height: 4320, hz: 60, encoder: VB.Encoder(widest: 4096, fps: 38))
-      == "This Mac’s video encoder takes at most 4096 pixels a side: Sill streams this scaled down to 4096 × 2304, at about 38 frames a second.", "both")
+      == "This Mac’s video encoder takes at most 4096 pixels a side: Palmdesk streams this scaled down to 4096 × 2304, at about 38 frames a second.", "both")
 check(VB.encoderNote(width: 4000, height: 2000, hz: 60, encoder: VB.Encoder(widest: 4096)) == nil, "within its widest: no note")
-check(VB.encoderNote(width: 2880, height: 5120, hz: 60, encoder: VB.Encoder(widest: 4096)) == "This Mac’s video encoder takes at most 4096 pixels a side: Sill streams this scaled down to 2304 × 4096.",
+check(VB.encoderNote(width: 2880, height: 5120, hz: 60, encoder: VB.Encoder(widest: 4096)) == "This Mac’s video encoder takes at most 4096 pixels a side: Palmdesk streams this scaled down to 2304 × 4096.",
       "upright too: its longer side held")
 check(VB.encoderNote(width: 1920, height: 1080, hz: 60, encoder: VB.Encoder(software: true))?.hasPrefix("This Mac streams on its software encoder") == true,
       "on the software encoder: that")
@@ -1200,7 +1200,7 @@ check(VB.testEncoder(environment: ["SILL_TEST_ENCODER": "widest=4096,fps=31"], t
       "widest and fps")
 check(VB.testEncoder(environment: ["SILL_TEST_ENCODER": "widest=4096"], testHost: false).encoder == nil
       && VB.testEncoder(environment: ["SILL_TEST_ENCODER": "widest=4096"], testHost: false).line?.contains("ignored: only a --synthetic test host") == true,
-      "never Sill.app's")
+      "never Palmdesk.app's")
 check(VB.testEncoder(environment: ["SILL_TEST_ENCODER": "wide=4096"], testHost: true).encoder == nil
       && VB.testEncoder(environment: ["SILL_TEST_ENCODER": "fps=-1"], testHost: true).encoder == nil, "a word it does not know, or a rate that is none: ignored")
 
@@ -1352,7 +1352,7 @@ check(release.look(hs, at: 7) == .headless, "…locked: the headless release")
 var untold = Life(grace: 30)
 var us = asked
 us.exists = true
-check(untold.look(us, at: 0) == .headless && untold.role == .headless, "a display Sill was not told it made: Watch's, never removed here")
+check(untold.look(us, at: 0) == .headless && untold.role == .headless, "a display Palmdesk was not told it made: Watch's, never removed here")
 check(untold.look(us, at: 1) == .keep(until: nil) && untold.role == .virtualDesktop, "…shown, the switch on, an extra display: the Virtual Desktop")
 // Made and never shown (a takeover's display, a coordinator's make): 30 s from the make.
 var never = Life(grace: 30)
@@ -1500,7 +1500,7 @@ check(hookOn.on && hookOn.grace == 3 && hookOn.lines == ["Test Virtual Desktop: 
 let none = Life.testHook(environment: [:], testHost: true, stops: true, wait: 5)
 check(!none.on && none.grace == nil && none.lines.isEmpty, "no variable: off, no line (the CLI's output as before)")
 let app = Life.testHook(environment: ["SILL_TEST_VIRTUAL_DESKTOP": "1"], testHost: false, stops: true, wait: 5)
-check(!app.on && app.grace == nil && app.lines.count == 1 && app.lines[0].contains("ignored: only a --synthetic test host"), "Sill.app, or a host that advertises: ignored, said once")
+check(!app.on && app.grace == nil && app.lines.count == 1 && app.lines[0].contains("ignored: only a --synthetic test host"), "Palmdesk.app, or a host that advertises: ignored, said once")
 let noStops = Life.testHook(environment: ["SILL_TEST_VIRTUAL_DESKTOP": "1"], testHost: true, stops: false, wait: 5)
 check(!noStops.on && noStops.lines.count == 1 && noStops.lines[0].contains("they need SILL_TEST_DISPLAYS"), "no test stops: ignored, said")
 let graceAlone = Life.testHook(environment: ["SILL_TEST_VD_GRACE": "3"], testHost: true, stops: true, wait: 5)
@@ -1537,7 +1537,7 @@ check(note(api: "private class CGVirtualDisplay not found", sr: false, failure: 
 check(note(sr: false, failure: "y", held: true, off: true) == "Needs Screen Recording.", "then Screen Recording")
 check(note(failure: "it never came up", held: true, off: true) == "Off for this session: it never came up. Turn it off and on to try again.",
       "then a make that failed this run")
-check(note(held: true, off: true) == "Off for now: Sill stopped while making a display, twice in a row.", "then the guard for #380")
+check(note(held: true, off: true) == "Off for now: Palmdesk stopped while making a display, twice in a row.", "then the guard for #380")
 check(note(off: true) == "Not while another user is on this Mac’s screen.", "then the console")
 // A device's Settings panel (the Mac's group, after Virtual Display).
 check(Words.panelFootnote(on: false, mac: "Mac mini", size: (1218, 800), hz: 60)
@@ -1762,7 +1762,7 @@ let entry = DWL.Entry(was: r(1600, 100, 800, 600), area: vdArea, put: r(88, 113,
 check(DWL.back(entry, current: nil, fullScreen: false, area: vdArea) == .gone, "closed: forgotten")
 check(DWL.back(entry, current: r(88, 113, 800, 600), fullScreen: true, area: vdArea) == .fullScreen, "in full screen now: left")
 check(DWL.back(entry, current: r(90, 111, 802, 598), fullScreen: false, area: vdArea) == .put(r(1600, 100, 800, 600)),
-      "within 2 points of where Sill put it: back to its place, exactly")
+      "within 2 points of where Palmdesk put it: back to its place, exactly")
 check(DWL.back(entry, current: r(88, 113, 803, 600), fullScreen: false, area: vdArea) == .resized, "3 points wider: resized on the Mac")
 check(DWL.back(entry, current: r(88, 113, 800, 597), fullScreen: false, area: vdArea) == .resized, "3 points shorter: resized")
 check(DWL.back(entry, current: r(91, 113, 800, 600), fullScreen: false, area: vdArea) == .moved, "3 points along: moved on the Mac")

@@ -38,7 +38,7 @@ import StreamProtocol
 ///   screens as it removes a display. So when the wait ends with no lock to hold for while Sill's own display goes
 ///   (`sillDisplayGoes`: its removal due within `displaysHold`, under way, or done less than `displaysReport` ago; the
 ///   coordinator's, VirtualDesktopLife's rule), the dark holds (`displaysHoldSince`, one line) until it has gone and the
-///   displays have been still `displaysSettle` (`displaysSettling`: Sill.app's DisplayChanges), never longer than
+///   displays have been still `displaysSettle` (`displaysSettling`: Palmdesk.app's DisplayChanges), never longer than
 ///   `displaysHold` past the wait (R0). A key or click lights it at once then too. A display change alone never holds it.
 /// - **A dropped connection** (rule 6, run 9; PR #400's known defect 1: with the 5 s wait, a connection that dropped
 ///   showed the desktop to the room until it came back): a departure is a leave only when the device ended its session
@@ -104,7 +104,7 @@ import StreamProtocol
 ///   state (CGCursorIsVisible) can say hidden while one display shows it. At a look once a `beat` while dark, only when it
 ///   reads as showing (so the show cannot make a hidden pointer flash), at most `lookTries` looks in a row; then once
 ///   that it still shows. Each renewal counted by its cause, and its line said once per cause and read in each raise.
-/// - **Only Sill.app itself darkens** (rule 14, `darkensForReal`: the lock's rule, PrivacyPolicy.locksForReal). The
+/// - **Only Palmdesk.app itself darkens** (rule 14, `darkensForReal`: the lock's rule, PrivacyPolicy.locksForReal). The
 ///   CLI, the bare SillMenuBar binary and every test host decide the same and act on nothing: their glue says what it
 ///   would do (the "(dry run)" lines), draws nothing, watches no input, locks nothing and never quits for the watchdog.
 /// - **Settings › Privacy & Security** (`scope(on:onlyAway:)`): Darken this Mac's screen, and under it Only while a device is away
@@ -237,7 +237,7 @@ package enum DarkenPolicy {
 
     /// Whether this host darkens for real: its black windows, its watch on this Mac's own keys, clicks and pointer, and
     /// the lock a key on the dark Mac asks (ScreenLocker's `.real`). The lock's own rule (PrivacyPolicy.locksForReal):
-    /// Sill.app itself alone (`bundled`: AppModel.bundled, the coordinator's `testHooks` false), and never with
+    /// Palmdesk.app itself alone (`bundled`: AppModel.bundled, the coordinator's `testHooks` false), and never with
     /// `--synthetic`. The CLI, the bare SillMenuBar binary (whose previews and `-SillSetAfter` any agent runs) and every
     /// test host get the dry run whatever the switch says: they say what they would do (`Words.dryRaise`, `.dryLift`,
     /// `.dryHint`, PrivacyPolicy.Words.dryLock) and draw, watch and lock nothing (the review of PR #400, follow-up 1).
@@ -259,7 +259,7 @@ package enum DarkenPolicy {
     /// A person's input on this Mac as the observer tells it: only its kind, never a key code or a character.
     enum Local: Equatable, Sendable { case key, click, move }
 
-    /// A display as the glue lists it (NSScreen in Sill.app; the online displays, or a test host's count).
+    /// A display as the glue lists it (NSScreen in Palmdesk.app; the online displays, or a test host's count).
     struct Display: Equatable, Sendable {
         var id: UInt32
         var vendor: UInt32
@@ -351,7 +351,7 @@ package enum DarkenPolicy {
     /// Rule 15, renewed (run 7): what may have let macOS show the pointer again while Sill has it hidden.
     package enum PointerCause: String, CaseIterable, Hashable, Sendable {
         /// The displays changed (one added, removed or given a new mode: Sill's own Virtual Desktop or stage display, a
-        /// monitor, anything), once they have been still `displaysSettle` (Sill.app's DisplayChanges; the black laid
+        /// monitor, anything), once they have been still `displaysSettle` (Palmdesk.app's DisplayChanges; the black laid
         /// again before).
         case displays
         /// A device stepped the Desktop to another stop (kind 47), and Sill moved the pointer there (never a test host).
@@ -366,7 +366,7 @@ package enum DarkenPolicy {
             switch self {
             case .displays: return "after the displays changed"
             case .step: return "after a device stepped to another display"
-            case .warp: return "after Sill moved it to another display"
+            case .warp: return "after Palmdesk moved it to another display"
             case .look: return "on the black"
             }
         }
@@ -520,7 +520,7 @@ package enum DarkenPolicy {
         /// own display after it, and no lock asked at a key is being confirmed: a key or click lights the screens at once,
         /// and the hint says when they come back.
         var lightsAtKey: Bool { (waitingSince != nil || displaysHoldSince != nil) && !lockFollows && askedAt == nil }
-        /// Something here waits on the clock: the glue ticks (`DarkenPolicy.tick`), and Sill.app holds App Nap off.
+        /// Something here waits on the clock: the glue ticks (`DarkenPolicy.tick`), and Palmdesk.app holds App Nap off.
         var pending: Bool { waitingSince != nil || holdingSince != nil || displaysHoldSince != nil || askedAt != nil }
         /// Rule 6: the wait under way, or the next one: Settings' choice, or after a dropped connection with Stay dark 30
         /// seconds if a connection drops on, at least `dropWait` (run 9).
@@ -766,7 +766,7 @@ package enum DarkenPolicy {
         /// The glue's tick, while `pending`. `lockHolds`: the lock's wait or its confirmation is under way (PrivacyPolicy).
         /// `sillDisplayGoes`: Sill's own display goes within `displaysHold`, is going, or went less than `displaysReport`
         /// ago (the coordinator's); `displaysSettling`: macOS reported a display change less than `displaysSettle` ago
-        /// (Sill.app's DisplayChanges). Rule 6, the Virtual Desktop first: the first starts the hold at the wait's end, and
+        /// (Palmdesk.app's DisplayChanges). Rule 6, the Virtual Desktop first: the first starts the hold at the wait's end, and
         /// either keeps it, at most `displaysHold`.
         mutating func tick(at now: Double, lockHolds: Bool, sillDisplayGoes: Bool = false, displaysSettling: Bool = false) -> [Action] {
             guard !quitting else { return [] }
@@ -804,7 +804,7 @@ package enum DarkenPolicy {
             return out + settle(at: now)
         }
 
-        /// Sill is quitting (Sill.app's Quit, a logout, an update's restart, a signal): lift at once, nothing after.
+        /// Palmdesk is quitting (Palmdesk.app's Quit, a logout, an update's restart, a signal): lift at once, nothing after.
         mutating func quit(at now: Double) -> [Action] {
             guard !quitting else { return [] }
             quitting = true
@@ -900,11 +900,11 @@ package enum DarkenPolicy {
     }
 
     /// How long after the watchdog's end a launch still counts as its reopening (`open` and Sill's own wait for the
-    /// Sill before it to be gone, AppUpdater.waitForOtherSill, take a few seconds).
+    /// Palmdesk before it to be gone, AppUpdater.waitForOtherSill, take a few seconds).
     static let reopenedWithin: Double = 60
 
     /// How the watchdog opens Sill again: a new instance (`-n`, the stuck one is ending), in the background (`-g`), from
-    /// Sill.app's own bundle, never the bare binary; nil for anything that is not an app bundle.
+    /// Palmdesk.app's own bundle, never the bare binary; nil for anything that is not an app bundle.
     static func reopenCommand(bundlePath: String) -> [String]? {
         guard bundlePath.hasSuffix(".app") else { return nil }
         return ["/usr/bin/open", "-n", "-g", bundlePath]
@@ -915,7 +915,7 @@ package enum DarkenPolicy {
     /// What a test host takes (DoorPolicy.isTestHost; TestHooks says elsewhere that each is ignored):
     /// SILL_TEST_PRIVACY_INPUT=<file> (the Mac's own input, in place of the observer: a test host reads `key`, `click`
     /// or `move`, with ` tagged` after it for one Sill posted, once from the file and removes it, only while dark; and
-    /// for rule 15's renewal (run 7) `displays N`, its screens to cover now N as a display change tells Sill.app, and
+    /// for rule 15's renewal (run 7) `displays N`, its screens to cover now N as a display change tells Palmdesk.app, and
     /// `pointer showing` or `pointer hidden`, what its dry run reads of the pointer from then on; for run 9 `secure on` or
     /// `secure off` (a password field has the keyboard), `hidden key` (the window server's key count rises, a key no
     /// observer saw; ` tagged` for one of Sill's own) and `voiceover on` or `voiceover off`: `testWord`),
@@ -972,7 +972,7 @@ package enum DarkenPolicy {
 
     /// A test host's input file's word, all it takes (SILL_TEST_PRIVACY_INPUT): this Mac's own input (`testInput`), or
     /// for rule 15's renewal (run 7) its screens to cover now (`displays N`, 0 to 16, as a display change tells
-    /// Sill.app) or what its dry run reads of the pointer from then on (`pointer showing`, `pointer hidden`).
+    /// Palmdesk.app) or what its dry run reads of the pointer from then on (`pointer showing`, `pointer hidden`).
     enum TestWord: Equatable, Sendable {
         case input(Local, tagged: Bool)
         case displays(Int)
@@ -1038,10 +1038,10 @@ package enum DarkenPolicy {
                     : " While a device is connected, keys and clicks on this Mac still reach its apps, unseen. To use it here, press Control-Command-Q, then unlock it.")
         }
         /// Under the switches while keys lock and Sill lacks Accessibility (a click is still noticed without it).
-        package static let accessibilityWarning = "Sill needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Sill › This Mac."
+        package static let accessibilityWarning = "Palmdesk needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Palmdesk › This Mac."
 
-        // Sill.log
-        /// The start line while the switch is on. `dry`: not Sill.app itself (`darkensForReal`), which only says what it
+        // Palmdesk.log
+        /// The start line while the switch is on. `dry`: not Palmdesk.app itself (`darkensForReal`), which only says what it
         /// would do.
         /// `drops` and `voiceOver` (run 9): Stay dark 30 seconds if a connection drops, Starting VoiceOver on this Mac
         /// locks it; `dropWait` the drop's wait (a test host's shorter one).
@@ -1055,10 +1055,10 @@ package enum DarkenPolicy {
                 + (keysLock ? "; a key or click on this Mac locks it" : "; keys and clicks on this Mac reach its apps")
                 + (voiceOver ? (keysLock ? ", and so does starting VoiceOver" : ", and starting VoiceOver locks it") : "")
                 + (hidesPointer ? "; the pointer is hidden on the black." : "; the pointer stays visible on the black.")
-                + (dry ? " A dry run here (only Sill.app itself darkens a Mac’s screen): it says what it would do." : "")
+                + (dry ? " A dry run here (only Palmdesk.app itself darkens a Mac’s screen): it says what it would do." : "")
         }
-        /// Sill.app itself, as its screen darkens with keys locking, without Accessibility (AXIsProcessTrusted false).
-        package static let noAccessibility = "Privacy: Sill can’t notice a key pressed on this Mac without Accessibility; a click still locks it."
+        /// Palmdesk.app itself, as its screen darkens with keys locking, without Accessibility (AXIsProcessTrusted false).
+        package static let noAccessibility = "Privacy: Palmdesk can’t notice a key pressed on this Mac without Accessibility; a click still locks it."
         package static func dark(_ scope: HostConfig.Darken, screens: Int) -> String {
             let who = scope == .away ? "a device away from home is connected" : "a device is connected"
             return "Privacy: this Mac’s screen is dark while \(who) (\(displays(screens)))."
@@ -1089,7 +1089,7 @@ package enum DarkenPolicy {
         package static let switchedOff = "Privacy: Darken this Mac’s screen is off; this Mac’s screen is lit again."
         package static let noneCounts = "Privacy: Darken this Mac’s screen changed, and no device it darkens for is connected; this Mac’s screen is lit again."
         package static let noScreen = "Privacy: this Mac has no screen to darken now; its screen is lit again."
-        package static let quitting = "Privacy: Sill is quitting; this Mac’s screen is lit again."
+        package static let quitting = "Privacy: Palmdesk is quitting; this Mac’s screen is lit again."
         package static let locking = "Privacy: locking this Mac: someone pressed a key or clicked on it."
         package static func couldNotLock(_ why: String) -> String {
             "Privacy: couldn’t lock this Mac (\(why)); its screen now says to press Control-Command-Q."
@@ -1103,10 +1103,10 @@ package enum DarkenPolicy {
             let n = SafeText.label(name ?? "")
             return "Privacy: unlocked from \(n.isEmpty ? "a device" : n); this Mac’s screen stays dark."
         }
-        package static let watchdog = "Privacy: Sill’s main thread hasn’t answered for \(PrivacyPolicy.Words.number(DarkenPolicy.hangLimit)) s while this Mac’s screen was dark; Sill quits so the screen isn’t left black, and opens again."
-        /// The watchdog's end within `relaunchSpacing` of the last one that reopened Sill (no loop), or outside Sill.app.
-        package static let watchdogNoReopen = "Privacy: Sill’s main thread hasn’t answered for \(PrivacyPolicy.Words.number(DarkenPolicy.hangLimit)) s while this Mac’s screen was dark; Sill quits so the screen isn’t left black, and doesn’t open again (it did less than 10 minutes ago)."
-        package static let reopened = "Privacy: Sill opened again after it quit with this Mac’s screen dark (its main thread had stopped answering)."
+        package static let watchdog = "Privacy: Palmdesk’s main thread hasn’t answered for \(PrivacyPolicy.Words.number(DarkenPolicy.hangLimit)) s while this Mac’s screen was dark; Palmdesk quits so the screen isn’t left black, and opens again."
+        /// The watchdog's end within `relaunchSpacing` of the last one that reopened Palmdesk (no loop), or outside Palmdesk.app.
+        package static let watchdogNoReopen = "Privacy: Palmdesk’s main thread hasn’t answered for \(PrivacyPolicy.Words.number(DarkenPolicy.hangLimit)) s while this Mac’s screen was dark; Palmdesk quits so the screen isn’t left black, and doesn’t open again (it did less than 10 minutes ago)."
+        package static let reopened = "Privacy: Palmdesk opened again after it quit with this Mac’s screen dark (its main thread had stopped answering)."
 
         // The hint on each dark screen (two lines). A click as well as a key: a secure text field (a password) and
         // Terminal's Secure Keyboard Entry withhold keys from every observer, never a click.
@@ -1124,17 +1124,17 @@ package enum DarkenPolicy {
             }
         }
 
-        // Rule 15: the pointer, as Sill.app hides and shows it (PointerHider), once each time.
+        // Rule 15: the pointer, as Palmdesk.app hides and shows it (PointerHider), once each time.
         package static let pointerHidden = "Privacy: this Mac’s pointer is hidden while its screen is dark."
         package static let pointerShown = "Privacy: this Mac’s pointer shows again."
         /// Once per run: the private calls are missing (PointerCalls), so the pointer stays visible; darkening goes on.
-        package static let pointerUnavailable = "Privacy: this Mac’s pointer stays visible on the black: this macOS has no CGSSetConnectionProperty for Sill to hide it with."
+        package static let pointerUnavailable = "Privacy: this Mac’s pointer stays visible on the black: this macOS has no CGSSetConnectionProperty for Palmdesk to hide it with."
         /// Once per run: macOS refused the property or the hide.
         package static func pointerRefused(_ code: Int) -> String {
-            "Privacy: this Mac’s pointer stays visible on the black: macOS didn’t let Sill hide it (error \(code))."
+            "Privacy: this Mac’s pointer stays visible on the black: macOS didn’t let Palmdesk hide it (error \(code))."
         }
         package static func pointerShowFailed(_ code: Int) -> String {
-            "Privacy: couldn’t show this Mac’s pointer again (error \(code)); it comes back when Sill quits."
+            "Privacy: couldn’t show this Mac’s pointer again (error \(code)); it comes back when Palmdesk quits."
         }
         /// Rule 15, renewed (run 7): the pointer's hide made again, once per cause and read in each raise. `showing`: it
         /// read as showing just before (CGCursorIsVisible); otherwise it read as hidden, or nothing reads it.
@@ -1143,11 +1143,11 @@ package enum DarkenPolicy {
                     : "Privacy: this Mac’s pointer hidden again \(cause.when), to be sure."
         }
         /// The look found it showing after `lookTries` renewals in a row: once in a raise.
-        package static let pointerStillShows = "Privacy: this Mac’s pointer still showed after Sill hid it again twice; it may stay visible on the black."
-        /// Once per run, at Sill.app's first hide: this macOS has no CGCursorIsVisible, so nothing looks at the pointer.
-        package static let pointerNoLook = "Privacy: this macOS has no CGCursorIsVisible; Sill hides the pointer again only after a display change or a step."
+        package static let pointerStillShows = "Privacy: this Mac’s pointer still showed after Palmdesk hid it again twice; it may stay visible on the black."
+        /// Once per run, at Palmdesk.app's first hide: this macOS has no CGCursorIsVisible, so nothing looks at the pointer.
+        package static let pointerNoLook = "Privacy: this macOS has no CGCursorIsVisible; Palmdesk hides the pointer again only after a display change or a step."
 
-        // The dry run (PrivacyScreen's DryCurtain) of everything but Sill.app itself: the CLI, the bare binary, a test host
+        // The dry run (PrivacyScreen's DryCurtain) of everything but Palmdesk.app itself: the CLI, the bare binary, a test host
         package static func dryRaise(_ screens: Int) -> String {
             "Privacy (dry run): would darken \(displays(screens)); nothing is drawn."
         }
@@ -1175,8 +1175,8 @@ package enum DarkenPolicy {
         /// Rule 7 (run 9): a key the observer could not see (a password field had the keyboard), from the window
         /// server's count of key downs.
         package static let hiddenKeyLine = "Privacy: a key was pressed on this Mac while a password field had the keyboard (the observer can’t see such keys; the count of keys pressed rose)."
-        /// The watchdog's dry run (PrivacyWatchdog on everything but Sill.app itself): it says, and the host goes on.
-        package static let dryWatchdog = "Privacy (dry run): Sill’s main thread hasn’t answered for \(PrivacyPolicy.Words.number(DarkenPolicy.hangLimit)) s while this Mac’s screen was dark; would quit Sill and open it again; nothing quits."
+        /// The watchdog's dry run (PrivacyWatchdog on everything but Palmdesk.app itself): it says, and the host goes on.
+        package static let dryWatchdog = "Privacy (dry run): Palmdesk’s main thread hasn’t answered for \(PrivacyPolicy.Words.number(DarkenPolicy.hangLimit)) s while this Mac’s screen was dark; would quit Palmdesk and open it again; nothing quits."
 
         /// "1 display", "2 displays".
         package static func displays(_ n: Int) -> String { "\(n) display\(n == 1 ? "" : "s")" }
@@ -1191,7 +1191,7 @@ extension DarkenPolicy {
     /// it (CATapDescription's `mutedWhenTapped`, macOS 14.2 and later: "no audio is sent to the audio hardware"), keeps
     /// the session's sound out of the room. The output device's own volume and mute are never touched, so the sound comes
     /// back by itself when Sill stops reading the tap, quits or crashes. It needs System Audio Recording, asked for when the
-    /// switch is turned on, with its row in Sill › This Mac (AGENT-RULES rule 16). Sill.app's seam is SpeakerTap;
+    /// switch is turned on, with its row in Palmdesk › This Mac (AGENT-RULES rule 16). Palmdesk.app's seam is SpeakerTap;
     /// every other host says what it would do.
     package enum Speakers {
         /// System Audio Recording for Sill as macOS says it (AudioCaptureAccess): `unknown` where macOS gives no answer,
@@ -1213,7 +1213,7 @@ extension DarkenPolicy {
         package static func warning(_ access: Access) -> String? {
             switch access {
             case .denied, .notAsked:
-                return "Sill needs System Audio Recording to silence this Mac’s speakers. Allow it in Sill › This Mac."
+                return "Palmdesk needs System Audio Recording to silence this Mac’s speakers. Allow it in Palmdesk › This Mac."
             case .allowed, .unknown, .unavailable:
                 return nil
             }
@@ -1221,15 +1221,15 @@ extension DarkenPolicy {
 
         // Sill › This Mac, the row in the form of Screen Recording's and Accessibility's
         package static let rowTitle = "System Audio Recording"
-        package static let rowExplanation = "Lets Sill silence this Mac’s speakers while its screen is dark, when Silence this Mac’s speakers too is on. Nothing is recorded or saved."
+        package static let rowExplanation = "Lets Palmdesk silence this Mac’s speakers while its screen is dark, when Silence this Mac’s speakers too is on. Nothing is recorded or saved."
         /// The row's status: "Allowed" with a check, else its button.
         package static func rowAllowed(_ access: Access) -> Bool { access == .allowed }
         package static func rowButton(_ access: Access) -> String { access == .notAsked ? "Allow…" : "Open System Settings…" }
 
-        // Sill.log
+        // Palmdesk.log
         package static let silencing = "Privacy: this Mac’s speakers are silent while its screen is dark."
         package static let playing = "Privacy: this Mac’s speakers play again."
-        package static let notAllowed = "Privacy: Silence this Mac’s speakers too is on, but System Audio Recording is not allowed for Sill (Sill › This Mac); its speakers still play."
+        package static let notAllowed = "Privacy: Silence this Mac’s speakers too is on, but System Audio Recording is not allowed for Palmdesk (Palmdesk › This Mac); its speakers still play."
         package static func couldNotSilence(_ step: String, _ status: Int32) -> String {
             "Privacy: couldn’t silence this Mac’s speakers (\(step), Core Audio error \(status)); its speakers still play."
         }

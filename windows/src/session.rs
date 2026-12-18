@@ -222,7 +222,7 @@ impl Host {
             audio_revision: AtomicUsize::new(0),
             audio_note: Mutex::new(None),
             video_generation: AtomicU64::new(0),
-            virtual_status: Mutex::new((false, false, Some("Virtual Display requires the Sill Windows service and driver. Run sill-windows install as Administrator.".into()))),
+            virtual_status: Mutex::new((false, false, Some("Virtual Display requires the Palmdesk for Windows service and driver. Run sill-windows install as Administrator.".into()))),
             running: Mutex::new(None),
             gate: Mutex::new(Snapshot { reading: if cfg!(windows) { Reading::OffConsole } else { Reading::Unlocked }, epoch: 0 }),
             restore: Mutex::new(lock_policy::Restore::default()),
@@ -1357,7 +1357,7 @@ async fn bind(port: u16) -> std::io::Result<(TcpListener, Option<TcpListener>)> 
     Ok((v4, v6))
 }
 fn busy_note(wanted: u16, port: u16) -> String {
-    format!("Port {wanted} is in use by another app, so Sill still listens on port {port}. Sill tries again every 30 seconds.")
+    format!("Port {wanted} is in use by another app, so Palmdesk still listens on port {port}. Palmdesk tries again every 30 seconds.")
 }
 /// Windows Firewall's Sill rule follows the port: the service (LocalSystem) rewrites it for the installed host.
 /// A note when it couldn't; none when it did, or when the installed rule already allows this port.
@@ -1377,13 +1377,13 @@ async fn follow_firewall(port: u16) -> Option<String> {
                 tracing::info!(port, "firewall rule follows the port");
                 None
             }
-            Ok(Ok(r)) => Some(r.note.unwrap_or_else(|| "the Sill service refused".into())),
+            Ok(Ok(r)) => Some(r.note.unwrap_or_else(|| "the Palmdesk service refused".into())),
             Ok(Err(e)) => Some(format!("{e:#}")),
-            Err(_) => Some("the Sill service didn\u{2019}t answer".into()),
+            Err(_) => Some("the Palmdesk service didn\u{2019}t answer".into()),
         }
         .map(|why| {
             tracing::warn!(port, "firewall rule: {why}");
-            format!("Windows Firewall may block port {port}: Sill couldn\u{2019}t update its rule ({why}).")
+            format!("Windows Firewall may block port {port}: Palmdesk couldn\u{2019}t update its rule ({why}).")
         })
     }
     #[cfg(not(windows))]

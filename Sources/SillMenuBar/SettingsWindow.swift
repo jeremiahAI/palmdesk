@@ -60,7 +60,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.collectionBehavior.insert(.moveToActiveSpace)
         heightCap = tabs.view.heightAnchor.constraint(lessThanOrEqualToConstant: Self.noCap)
         heightCap.priority = .defaultHigh
-        heightCap.identifier = "Sill.settingsScreenCap"
+        heightCap.identifier = "Palmdesk.settingsScreenCap"
         super.init(window: window)
         window.delegate = self
         // Centred the first time; after that where the user left it.

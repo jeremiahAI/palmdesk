@@ -94,9 +94,9 @@ MUTANTS = [
     ("http to the asset host", POL, "redirectOrigins: [\"https://release-assets.githubusercontent.com\",", "redirectOrigins: [\"http://release-assets.githubusercontent.com\","),
     ("github.com as a redirect target", POL, "\"https://objects.githubusercontent.com\"],", "\"https://objects.githubusercontent.com\", \"https://github.com\"],"),
     # The trust.
-    ("no team in the requirement", POL, " and certificate leaf[subject.OU] = \\\"9B2KKVM937\\\"\"", "\""),
+    ("no team in the requirement", POL, " and certificate leaf[subject.OU] = \\\"\\(developerIDTeam)\\\"\"", "\""),
     ("notarization not asked", POL, "signer: UpdateInstallPolicy.pinnedRequirement, notarized: true,", "signer: UpdateInstallPolicy.pinnedRequirement, notarized: false,"),
-    ("no stapled ticket asked", POL, "teamID: \"9B2KKVM937\", stapledTicket: true,", "teamID: \"9B2KKVM937\", stapledTicket: false,"),
+    ("no stapled ticket asked", POL, "teamID: UpdateInstallPolicy.developerIDTeam, stapledTicket: true,", "teamID: UpdateInstallPolicy.developerIDTeam, stapledTicket: false,"),
     ("the running requirement not asked", POL, "        runningRequirement: true,\n", "        runningRequirement: false,\n"),
     ("notarization ignored", POL, "if trust.notarized, !f.notarized { return .failure(.notNotarized) }", ""),
     ("any team", POL, "guard f.identifier == trust.identifier, trust.teamID == nil || f.teamID == trust.teamID else", "guard f.identifier == trust.identifier else"),
@@ -238,7 +238,7 @@ MUTANTS = [
     ("W4: no new cdhash given to the watcher", APP, "newCDHash: newCDHash, requirement: installer.trust.signer,", "newCDHash: \"\", requirement: installer.trust.signer,"),
     ("W4: a check without a cdhash holds", INS, "[ -n \"$have\" ] && [ -n \"$2\" ] && [ \"$have\" = \"$2\" ]", "[ -n \"$have\" ] && [ \"$have\" = \"$2\" ]"),
     ("W3: a new copy the watcher kept unsaid", APP, '            if restored.count > 2, restored[2] == "kept", let p = pending,', '            if false, restored.count > 2, restored[2] == "kept", let p = pending,'),
-    # Sill.app's sources (T21): read by the check, not compiled by it.
+    # Palmdesk.app's sources (T21): read by the check, not compiled by it.
     ("a default read by the installer", INS, "    let userAgent: String\n", "    let userAgent: String\n    let host = UserDefaults.standard.string(forKey: \"SillUpdateHost\")\n"),
     ("the environment read by the updater", APP, "    let available: Bool\n", "    let available: Bool\n    let override = ProcessInfo.processInfo.environment[\"SILL_UPDATE\"]\n"),
     ("endpoints of the app's own", APP, "installer = UpdateInstaller(trust: trust, endpoints: .github,", "installer = UpdateInstaller(trust: trust, endpoints: Policy.Endpoints(local),"),

@@ -6,7 +6,7 @@ import Network
         guard let endpoint, isLoopback(endpoint) else {
             return "the session was not dialled to a loopback address (-SillConnect 127.0.0.1:PORT)"
         }
-        if let hostVersion { return "the host says it is Sill \(hostVersion), which posts input to this Mac" }
+        if let hostVersion { return "the host says it is Palmdesk \(hostVersion), which posts input to this Mac" }
         return nil
     }
 

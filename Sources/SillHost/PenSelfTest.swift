@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 import CoreGraphics
 
-/// `SillHost --pen-selftest`: what AppKit reads from the tablet events Sill would post for an
+/// `SillHost --pen-selftest`: what AppKit reads from the tablet events Palmdesk would post for an
 /// Apple Pencil (docs/pencil-pressure-plan.md §9, H0). Each event is built as the injector would
 /// build it (PenEvents), serialized and read back as the window server would hand it on, then
 /// turned into the NSEvent an app would get. **Nothing is posted**, the pointer never moves, and

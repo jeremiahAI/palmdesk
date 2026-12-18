@@ -882,15 +882,15 @@ pub unsafe extern "system" fn single_click_button(
     unsafe {
         match msg {
             WM_LBUTTONDBLCLK => {
-                let _ = SetPropW(hwnd, w!("SillSkipDoubleUp"), Some(HANDLE(1usize as *mut _)));
+                let _ = SetPropW(hwnd, w!("PalmdeskSkipDoubleUp"), Some(HANDLE(1usize as *mut _)));
                 return LRESULT(0);
             }
-            WM_LBUTTONUP if RemovePropW(hwnd, w!("SillSkipDoubleUp")).is_ok() => return LRESULT(0),
+            WM_LBUTTONUP if RemovePropW(hwnd, w!("PalmdeskSkipDoubleUp")).is_ok() => return LRESULT(0),
             WM_LBUTTONDOWN | WM_CANCELMODE | WM_CAPTURECHANGED => {
-                let _ = RemovePropW(hwnd, w!("SillSkipDoubleUp"));
+                let _ = RemovePropW(hwnd, w!("PalmdeskSkipDoubleUp"));
             }
             WM_NCDESTROY => {
-                let _ = RemovePropW(hwnd, w!("SillSkipDoubleUp"));
+                let _ = RemovePropW(hwnd, w!("PalmdeskSkipDoubleUp"));
                 let _ = windows::Win32::UI::Shell::RemoveWindowSubclass(
                     hwnd,
                     Some(single_click_button),
@@ -917,7 +917,7 @@ pub unsafe extern "system" fn toolbar_button(
             unsafe {
                 let _ = SetPropW(
                     hwnd,
-                    w!("SillToolbarPressed"),
+                    w!("PalmdeskToolbarPressed"),
                     Some(HANDLE(1usize as *mut _)),
                 );
                 SetCapture(hwnd);
@@ -927,16 +927,16 @@ pub unsafe extern "system" fn toolbar_button(
         // A double-click is one activation, including owner-drawn native buttons.
         WM_LBUTTONDBLCLK => return LRESULT(0),
         WM_CANCELMODE | WM_CAPTURECHANGED => unsafe {
-            let _ = RemovePropW(hwnd, w!("SillToolbarPressed"));
+            let _ = RemovePropW(hwnd, w!("PalmdeskToolbarPressed"));
         },
         WM_NCDESTROY => unsafe {
-            let _ = RemovePropW(hwnd, w!("SillToolbarPressed"));
+            let _ = RemovePropW(hwnd, w!("PalmdeskToolbarPressed"));
             let _ =
                 windows::Win32::UI::Shell::RemoveWindowSubclass(hwnd, Some(toolbar_button), _id);
         },
         WM_LBUTTONUP => {
             unsafe {
-                let pressed = RemovePropW(hwnd, w!("SillToolbarPressed")).is_ok();
+                let pressed = RemovePropW(hwnd, w!("PalmdeskToolbarPressed")).is_ok();
                 let mut r = RECT::default();
                 let _ = GetClientRect(hwnd, &mut r);
                 let inside = crate::design::release_inside(
@@ -1021,7 +1021,7 @@ mod tests {
                 RegisterClassW(&WNDCLASSW {
                     lpfnWndProc: Some(surface_proc),
                     hInstance: GetModuleHandleW(None).unwrap().into(),
-                    lpszClassName: w!("SillSurfaceLifetimeTest"),
+                    lpszClassName: w!("PalmdeskSurfaceLifetimeTest"),
                     ..Default::default()
                 }),
                 0
@@ -1051,11 +1051,11 @@ mod tests {
         register();
         let s = surface();
         let dropped = SURFACE_DROPS.with(|n| n.get());
-        assert!(create(s, w!("SillClassThatDoesNotExist")).is_err());
+        assert!(create(s, w!("PalmdeskClassThatDoesNotExist")).is_err());
         assert_eq!(SURFACE_DROPS.with(|n| n.get()), dropped + 1);
         let s = surface();
         let dropped = SURFACE_DROPS.with(|n| n.get());
-        let hwnd = create(s, w!("SillSurfaceLifetimeTest")).unwrap();
+        let hwnd = create(s, w!("PalmdeskSurfaceLifetimeTest")).unwrap();
         unsafe {
             assert_ne!(GetWindowLongPtrW(hwnd, GWLP_USERDATA), 0);
             DestroyWindow(hwnd).unwrap();
@@ -1067,13 +1067,13 @@ mod tests {
         register();
         let s = surface();
         let dropped = SURFACE_DROPS.with(|n| n.get());
-        let hwnd = create(s, w!("SillSurfaceLifetimeTest")).unwrap();
+        let hwnd = create(s, w!("PalmdeskSurfaceLifetimeTest")).unwrap();
         let failed_control = || -> windows::core::Result<()> {
             let _cleanup = UnfinishedWindow(hwnd);
             unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
-                    w!("SillMissingControlClass"),
+                    w!("PalmdeskMissingControlClass"),
                     w!(""),
                     WS_CHILD,
                     0,

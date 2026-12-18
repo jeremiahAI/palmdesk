@@ -125,7 +125,7 @@ object LockedMac {
     /** The Apps drawer's and the Settings panel's line, where the Mac's windows would be. */
     fun line(mac: String, why: Why): String = when (why) {
         Why.SCREEN_LOCKED -> "${name(mac)} is locked. Unlock it to see its windows."
-        Why.OTHER_USER -> "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Sill."
+        Why.OTHER_USER -> "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Palmdesk."
     }
 
     fun title(mac: String, shade: Shade): String = when (shade) {
@@ -140,7 +140,7 @@ object LockedMac {
         Shade.Locked(Why.SCREEN_LOCKED) ->
             if (paired == true) "To unlock it from here, type its password and press Return. Its windows come back once it is unlocked."
             else "Its windows come back once it is unlocked."
-        Shade.Locked(Why.OTHER_USER) -> "Log in to your account to reactivate screen sharing with Sill."
+        Shade.Locked(Why.OTHER_USER) -> "Log in to your account to reactivate screen sharing with Palmdesk."
         else -> null
     }
 

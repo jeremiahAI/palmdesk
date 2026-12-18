@@ -16,7 +16,7 @@ final class WindowCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     /// The start being waited for, and how to fail it (a stop of its stream meanwhile). Under `streamLock`.
     private var starting: (stream: SCStream, fail: (Error) -> Void)?
     private let streamLock = NSLock()
-    private let queue = DispatchQueue(label: "sill.capture", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "dev.palmdesk.capture", qos: .userInteractive)
     var onFrame: ((CVPixelBuffer, CMTime) -> Void)?
     /// The stream ended on its own after it had started (the system stopped it, its window or display went, its
     /// connection to the capture service was lost, a person stopped it at the Mac). Called on an SCK thread.

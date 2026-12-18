@@ -274,7 +274,7 @@ pub fn handle(source_path: &str) -> Result<()> {
     let _busy = BusyGuard;
 
     let running = running_release()
-        .ok_or_else(|| anyhow::anyhow!("this build of Sill does not install updates"))?;
+        .ok_or_else(|| anyhow::anyhow!("this build of Palmdesk does not install updates"))?;
 
     let root = crate::install::root()?;
     vdd::secure_directory(&root)?;
@@ -319,7 +319,7 @@ pub fn handle(source_path: &str) -> Result<()> {
 
     ensure!(
         manifest.release_version().is_newer_than(running),
-        "it is not newer than this Sill"
+        "it is not newer than this Palmdesk"
     );
     ensure!(
         zip_size == manifest.size && zip_sha256 == manifest.sha256,

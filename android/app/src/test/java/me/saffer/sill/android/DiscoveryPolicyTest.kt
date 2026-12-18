@@ -13,7 +13,7 @@ import kotlin.math.roundToLong
 /** iOSClient/DiscoveryPolicy.swift's issue #69 rules, against Tests/checks/policy/sleep.swift's cases. */
 class DiscoveryPolicyTest {
     private val P = DiscoveryPolicy
-    private val quiet = "Mac mini isn’t answering. It may be asleep. Sill keeps trying, or tap it to try now."
+    private val quiet = "Mac mini isn’t answering. It may be asleep. Palmdesk keeps trying, or tap it to try now."
     private val stopped = "Stopped trying to reach Mac mini. Tap it to try again."
     private val reconnecting = "Reconnecting to Mac mini…"
 

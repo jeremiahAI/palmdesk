@@ -282,7 +282,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)
                     .then(if (imeVisible && fits) Modifier.imePadding().padding(bottom = if (keysOnKeyboard) KEY_STRIP else 0.dp) else Modifier)
                     .semantics {
-                        contentDescription = "${client.macName}’s picture. Sill’s controls are hidden."
+                        contentDescription = "${client.macName}’s picture. Palmdesk’s controls are hidden."
                         onClick("Show Controls") { onFullScreen(false); true }
                     },
                 onTouched = closePanel, chipShown = false, zoom = zoom, composing = sink?.composingText, keyboard = keyboardPx)

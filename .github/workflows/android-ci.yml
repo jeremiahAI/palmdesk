@@ -41,7 +41,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: sill-android-debug
+          name: palmdesk-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - uses: actions/upload-artifact@v7

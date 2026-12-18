@@ -9,12 +9,12 @@
 #       Noah, once, on his Mac: makes the nightly key in a new file of mode 0600 (on an encrypted disk image,
 #       never in the repository, ~/Downloads or the handoff folder) and prints its public key and key ID.
 #       Never the keychain, never the update key's file.
-#   Scripts/sign-nightly.sh --key-file PATH --zip .build/Sill-nightly-<yyyymmdd>-<sha7>.zip --out DIR
+#   Scripts/sign-nightly.sh --key-file PATH --zip .build/Palmdesk-nightly-<yyyymmdd>-<sha7>.zip --out DIR
 #       nightly.yml, after `release.sh --nightly --publish`: reads the notarized zip's app (its version, build,
 #       SillChannel, SillCommit and every slice's cdhash), refuses an app that isn't a nightly of this very
 #       commit, signs a "Sill nightly 1" manifest for the zip under its fixed name, reads it back with the
 #       public keys compiled into this commit (`nightlyKeys`: none, or another key, and no Sill would take it),
-#       and leaves DIR/Sill-nightly.zip and DIR/Sill-nightly.zip.manifest for the upload (the zip first).
+#       and leaves DIR/Palmdesk-nightly.zip and DIR/Palmdesk-nightly.zip.manifest for the upload (the zip first).
 #
 # The signer is compiled from the three files the release signer is built from (Compatibility.swift,
 # UpdateManifest.swift, Scripts/update-manifest.swift), into a temporary folder; it reads the key only from the
@@ -53,8 +53,8 @@ if [ "$mode" = new-key ]; then
 fi
 
 [ -f "$keyfile" ] || die "no key in $keyfile"
-[ -n "$zip" ] && [ -f "$zip" ] || die "--zip: tonight's notarized zip (.build/Sill-nightly-<yyyymmdd>-<sha7>.zip)"
-[ -n "$out" ] || die "--out DIR: where Sill-nightly.zip and its manifest go"
+[ -n "$zip" ] && [ -f "$zip" ] || die "--zip: tonight's notarized zip (.build/Palmdesk-nightly-<yyyymmdd>-<sha7>.zip)"
+[ -n "$out" ] || die "--out DIR: where Palmdesk-nightly.zip and its manifest go"
 mkdir -p "$out"
 
 # The public keys this commit's Sill trusts for nightlies: the base64 strings of its nightlyKeys line.
@@ -67,32 +67,32 @@ done
 echo "== the app in $zip"
 mkdir "$work/unpacked"
 ditto -x -k --noqtn --norsrc --noextattr "$zip" "$work/unpacked"
-[ "$(ls -A "$work/unpacked")" = "Sill.app" ] || die "the zip holds more than Sill.app: $(ls -A "$work/unpacked" | tr '\n' ' ')"
-app="$work/unpacked/Sill.app"
+[ "$(ls -A "$work/unpacked")" = "Palmdesk.app" ] || die "the zip holds more than Palmdesk.app: $(ls -A "$work/unpacked" | tr '\n' ' ')"
+app="$work/unpacked/Palmdesk.app"
 plist="$app/Contents/Info.plist"
 value() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2>/dev/null || true; }
-[ "$(value CFBundleIdentifier)" = me.saffer.sill.mac ] || die "not me.saffer.sill.mac"
+[ "$(value CFBundleIdentifier)" = dev.palmdesk.mac ] || die "not dev.palmdesk.mac"
 [ "$(value SillChannel)" = nightly ] || die "the app isn't a nightly (no SillChannel = nightly in its Info.plist): release.sh --nightly makes one"
 commit="$(git -C "$root" rev-parse --verify HEAD)"
 [ "$(value SillCommit)" = "$commit" ] || die "the app was built from $(value SillCommit), not from this commit $commit"
 version="$(value CFBundleShortVersionString)"
 build="$(value CFBundleVersion)"
 cdargs=()
-for arch in $(lipo -archs "$app/Contents/MacOS/Sill"); do
+for arch in $(lipo -archs "$app/Contents/MacOS/Palmdesk"); do
     case "$arch" in arm64|x86_64) ;; *) die "a slice Update Now doesn't know: $arch" ;; esac
     h="$(codesign -dvvv --arch "$arch" "$app" 2>&1 | sed -n 's/^CDHash=//p')"
     [[ "$h" =~ ^[0-9a-f]{40}$ ]] || die "no cdhash for $arch"
     cdargs+=(--cdhash "$arch=$h")
 done
-cp "$zip" "$out/Sill-nightly.zip"
-size="$(stat -f %z "$out/Sill-nightly.zip")"
-sha="$(shasum -a 256 "$out/Sill-nightly.zip" | cut -d' ' -f1)"
-echo "  Sill $version ($build) of $commit, $size bytes, SHA-256 $sha, ${cdargs[*]}"
+cp "$zip" "$out/Palmdesk-nightly.zip"
+size="$(stat -f %z "$out/Palmdesk-nightly.zip")"
+sha="$(shasum -a 256 "$out/Palmdesk-nightly.zip" | cut -d' ' -f1)"
+echo "  Palmdesk $version ($build) of $commit, $size bytes, SHA-256 $sha, ${cdargs[*]}"
 
 echo "== signing with the nightly key"
-"$signer" nightly --version "$version" --build "$build" --commit "$commit" --asset Sill-nightly.zip --size "$size" --sha256 "$sha" \
-    "${cdargs[@]}" --out "$out/Sill-nightly.zip.manifest" --key-file "$keyfile"
+"$signer" nightly --version "$version" --build "$build" --commit "$commit" --asset Palmdesk-nightly.zip --size "$size" --sha256 "$sha" \
+    "${cdargs[@]}" --out "$out/Palmdesk-nightly.zip.manifest" --key-file "$keyfile"
 # Read back as the Sills of this commit will: with the keys compiled in, never the one that signed.
-"$signer" verify-nightly "$out/Sill-nightly.zip.manifest" "${keys[@]}" | sed 's/^/  /' \
+"$signer" verify-nightly "$out/Palmdesk-nightly.zip.manifest" "${keys[@]}" | sed 's/^/  /' \
     || die "the manifest doesn't verify with this commit's nightlyKeys: the secret isn't the key whose public half is compiled in"
-echo "Signed: $out/Sill-nightly.zip and $out/Sill-nightly.zip.manifest (upload the zip first, then the manifest)"
+echo "Signed: $out/Palmdesk-nightly.zip and $out/Palmdesk-nightly.zip.manifest (upload the zip first, then the manifest)"

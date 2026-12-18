@@ -29,7 +29,7 @@ import ScreenCaptureKit
 @MainActor
 final class SillDisplays {
     let catalog: WindowCatalog
-    /// The guard for #380 (Sill.app's, and a test host's under SILL_TEST_MAKE_GUARD; nil in the CLI, which keeps none).
+    /// The guard for #380 (Palmdesk.app's, and a test host's under SILL_TEST_MAKE_GUARD; nil in the CLI, which keeps none).
     var makeGuard: DisplayMakeGuard.Store?
     /// What a role does when macOS removes its display on its own (the window server: a sleep, display arbitration),
     /// called on the main actor once the display is forgotten here. The stage puts its window home and stages it again;

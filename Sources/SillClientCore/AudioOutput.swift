@@ -42,7 +42,7 @@ import AppKit
 /// stamped there) and the main thread (mute, the session, the route); the player's completion handlers
 /// return buffers to the pool under its lock; the once-a-second stats are read under `statsLock`.
 @_spi(iOSApp) public final class AudioOutput {
-    public let queue = DispatchQueue(label: "sill.audio", qos: .userInteractive)
+    public let queue = DispatchQueue(label: "dev.palmdesk.audio", qos: .userInteractive)
 
     /// Headphones taken out (the route's old device unavailable): the client mutes and says so. Main thread.
     public var onRouteMuted: (() -> Void)?

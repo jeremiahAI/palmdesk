@@ -326,7 +326,7 @@ func createDisplay() async throws -> VirtualDisplay {
     let before = Set(onlineDisplays())
     let t0 = Date()
     // Probe identity: its own serial so it doesn't disturb what macOS remembers for Sill.
-    let vd = try VirtualDisplay(name: "Sill Probe", widthPt: options.widthPt, heightPt: options.heightPt,
+    let vd = try VirtualDisplay(name: "Palmdesk Probe", widthPt: options.widthPt, heightPt: options.heightPt,
                                 scale: options.scale, vendorID: 0x5111, productID: 0x0001, serialNum: 0xF00D)
     Cleanup.display = vd
     let created = Date().timeIntervalSince(t0)
@@ -352,7 +352,7 @@ func probeOnly() async -> Int32 {
     let vd: VirtualDisplay
     do { vd = try await createDisplay() } catch {
         bad("\(error)")
-        note("The private API is unavailable here: Sill must fall back to streaming real windows.")
+        note("The private API is unavailable here: Palmdesk must fall back to streaming real windows.")
         return 1
     }
     let id = vd.displayID
@@ -439,7 +439,7 @@ func fullRun(target: String) async -> Int32 {
     let vd: VirtualDisplay
     do { vd = try await createDisplay() } catch {
         bad("\(error)")
-        note("The private API is unavailable here: Sill must fall back to streaming real windows.")
+        note("The private API is unavailable here: Palmdesk must fall back to streaming real windows.")
         return 5
     }
     let vb = vd.bounds

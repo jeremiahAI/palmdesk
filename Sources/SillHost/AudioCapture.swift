@@ -123,7 +123,7 @@ final class AudioCapture: NSObject, AudioSource, SCStreamOutput, SCStreamDelegat
                                           bitsPerChannel: asbd.mBitsPerChannel, channels: asbd.mChannelsPerFrame) else {
             if !layoutWarned {
                 layoutWarned = true
-                print("Audio: a buffer in a layout Sill does not read (format \(asbd.mFormatID), flags \(asbd.mFormatFlags), \(asbd.mBitsPerChannel) bits, \(asbd.mChannelsPerFrame) channels); it is skipped.")
+                print("Audio: a buffer in a layout Palmdesk does not read (format \(asbd.mFormatID), flags \(asbd.mFormatFlags), \(asbd.mBitsPerChannel) bits, \(asbd.mChannelsPerFrame) channels); it is skipped.")
             }
             return
         }

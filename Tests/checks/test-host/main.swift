@@ -1,19 +1,19 @@
 import Foundation
 import Security
 
-// Checks AppIdentity (Sources/SillMenuBar/AppIdentity.swift): which launches are Sill.app itself, and
+// Checks AppIdentity (Sources/SillMenuBar/AppIdentity.swift): which launches are Palmdesk.app itself, and
 // so take no test hook, and which are the bare SillMenuBar binary (the security scan of 2026-10-18,
 // finding 1; fixed 2026-10-29). With IdentityStorePlan, what that means for the finding's own path:
-// the test directory's trust list (SILL_TEST_REMOTE_DIR) read by a renamed copy of Sill.app.
+// the test directory's trust list (SILL_TEST_REMOTE_DIR) read by a renamed copy of Palmdesk.app.
 //
-// 1. The rule: Sill.app as built, released and copied in every way the scan and the fix found
-//    (renamed Sill.bin, flat, through a hard link or a symlink, re-signed), the bare binary as
+// 1. The rule: Palmdesk.app as built, released and copied in every way the scan and the fix found
+//    (renamed Palmdesk.bin, flat, through a hard link or a symlink, re-signed), the bare binary as
 //    `swift build` makes it on Apple silicon and on Intel, near misses, then every combination of the
 //    four facts against an oracle written apart from the rule.
-// 2. The note line Sill.app prints from a folder that is not a .app.
+// 2. The note line Palmdesk.app prints from a folder that is not a .app.
 // 3. The reader, run for real: this check's own binary is what .build/release/SillMenuBar is (linker
 //    signed ad hoc, no Info.plist), and copies of it are made here as the scan's attacker would make
-//    copies of Sill.app: signed again as Sill, in a Sill.bin bundle that says it is Sill, started
+//    copies of Palmdesk.app: signed again as Palmdesk, in a Palmdesk.bin bundle that says it is Palmdesk, started
 //    through a hard link and a symlink to a bundle's executable, and replaced on disk after it started
 //    (the kernel's identifier stands). Each copy is started with --facts under sandbox-exec with the
 //    network denied, reads its own facts and prints them; nothing else runs. The signature reader
@@ -43,7 +43,7 @@ func check(_ desc: String, _ ok: Bool, _ detail: @autoclosure () -> String = "")
 }
 
 typealias F = AppIdentity.Facts
-let sill = "me.saffer.sill.mac"
+let sill = "dev.palmdesk.mac"
 let build = "/Users/x/sill/.build/arm64-apple-macosx/release"
 func facts(_ id: String?, _ sig: AppIdentity.Signature, _ bundle: String?, _ path: String) -> F {
     F(signingIdentifier: id, signature: sig, bundleIdentifier: bundle, bundlePath: path)
@@ -51,9 +51,9 @@ func facts(_ id: String?, _ sig: AppIdentity.Signature, _ bundle: String?, _ pat
 
 // MARK: 1. The rule
 
-// The bundle identifier make-app.sh puts in Sill.app (run.sh and the mutants run from the repository).
+// The bundle identifier make-app.sh puts in Palmdesk.app (run.sh and the mutants run from the repository).
 let packaged = (NSDictionary(contentsOfFile: "Packaging/Info.plist")?["CFBundleIdentifier"] as? String) ?? "unread"
-check("Sill's identifier is Packaging/Info.plist's", AppIdentity.sill == packaged && packaged == sill, packaged)
+check("Palmdesk's identifier is Packaging/Info.plist's", AppIdentity.sill == packaged && packaged == sill, packaged)
 let cases: [(String, F, Bool)] = [
     // The bare binary: the one test host.
     ("the bare binary as swift build makes it (Apple silicon: the linker's ad hoc signature)",
@@ -61,55 +61,55 @@ let cases: [(String, F, Bool)] = [
     ("the bare binary on Intel (x86_64: no signature)",
      facts(nil, .unsigned, nil, "/Users/x/sill/.build/x86_64-apple-macosx/release"), false),
     ("the bare binary built by Xcode (Sign to Run Locally)",
-     facts("SillMenuBar", .adHoc, nil, "/Users/x/Library/Developer/Xcode/DerivedData/Sill-abc/Build/Products/Release"), false),
-    // Sill.app where it belongs.
-    ("Sill.app as make-app.sh builds it (Apple Development)", facts(sill, .certificate, sill, "/Applications/Sill.app"), true),
-    ("Sill.app's Developer ID release", facts(sill, .certificate, sill, "/Applications/Sill.app"), true),
-    ("Sill.app signed ad hoc (no Apple Development identity; CI's verify job)", facts(sill, .adHoc, sill, "/Users/x/sill/.build/Sill.app"), true),
-    // The scan's copy, and the other ways to start Sill.app's code where the folder says nothing.
-    ("the scan's copy: Sill.app renamed Sill.bin", facts(sill, .certificate, sill, "/Users/x/x/Sill.bin"), true),
-    ("Sill.app's executable through a symlink (Foundation finds no bundle around it)", facts(sill, .certificate, nil, "/tmp/x"), true),
-    ("Sill.app's executable through a hard link", facts(sill, .certificate, nil, "/tmp/x"), true),
-    ("a flat copy of Sill.app's executable", facts(sill, .certificate, nil, "/Users/x/x"), true),
-    ("Sill.app copied without its Info.plist", facts(sill, .certificate, nil, "/Users/x/x/Sill.bin"), true),
-    ("Sill.app copied to a folder with no extension", facts(sill, .certificate, sill, "/Users/x/x/Sill"), true),
-    ("an ad hoc Sill.app renamed (its grants are its cdhash, which a copy keeps)", facts(sill, .adHoc, sill, "/tmp/Sill.bin"), true),
-    ("an ad hoc Sill.app's executable through a link", facts(sill, .adHoc, nil, "/tmp"), true),
-    ("Sill's code signed again under another identifier, in its renamed bundle (its bundle still says Sill)",
-     facts("other", .adHoc, sill, "/tmp/Sill.bin"), true),
-    ("Sill's code signed again ad hoc under another identifier, alone (no grant left, nothing says Sill)",
+     facts("SillMenuBar", .adHoc, nil, "/Users/x/Library/Developer/Xcode/DerivedData/Palmdesk-abc/Build/Products/Release"), false),
+    // Palmdesk.app where it belongs.
+    ("Palmdesk.app as make-app.sh builds it (Apple Development)", facts(sill, .certificate, sill, "/Applications/Palmdesk.app"), true),
+    ("Palmdesk.app's Developer ID release", facts(sill, .certificate, sill, "/Applications/Palmdesk.app"), true),
+    ("Palmdesk.app signed ad hoc (no Apple Development identity; CI's verify job)", facts(sill, .adHoc, sill, "/Users/x/sill/.build/Palmdesk.app"), true),
+    // The scan's copy, and the other ways to start Palmdesk.app's code where the folder says nothing.
+    ("the scan's copy: Palmdesk.app renamed Palmdesk.bin", facts(sill, .certificate, sill, "/Users/x/x/Palmdesk.bin"), true),
+    ("Palmdesk.app's executable through a symlink (Foundation finds no bundle around it)", facts(sill, .certificate, nil, "/tmp/x"), true),
+    ("Palmdesk.app's executable through a hard link", facts(sill, .certificate, nil, "/tmp/x"), true),
+    ("a flat copy of Palmdesk.app's executable", facts(sill, .certificate, nil, "/Users/x/x"), true),
+    ("Palmdesk.app copied without its Info.plist", facts(sill, .certificate, nil, "/Users/x/x/Palmdesk.bin"), true),
+    ("Palmdesk.app copied to a folder with no extension", facts(sill, .certificate, sill, "/Users/x/x/Palmdesk"), true),
+    ("an ad hoc Palmdesk.app renamed (its grants are its cdhash, which a copy keeps)", facts(sill, .adHoc, sill, "/tmp/Palmdesk.bin"), true),
+    ("an ad hoc Palmdesk.app's executable through a link", facts(sill, .adHoc, nil, "/tmp"), true),
+    ("Palmdesk's code signed again under another identifier, in its renamed bundle (its bundle still says Palmdesk)",
+     facts("other", .adHoc, sill, "/tmp/Palmdesk.bin"), true),
+    ("Palmdesk's code signed again ad hoc under another identifier, alone (no grant left, nothing says Palmdesk)",
      facts("other", .adHoc, nil, "/tmp"), false),
-    // The bare binary where Sill.app's facts are.
-    ("the bare binary in a bundle that says it is Sill (Sill's Info.plist)", facts("SillMenuBar", .adHoc, sill, "/tmp/Sill.bin"), true),
-    ("the bare binary in a .app of another ID (the rule before 2026-10-29)", facts("SillMenuBar", .adHoc, "me.saffer.sill.test", "/tmp/Test.app"), true),
-    ("the bare binary in a bundle of another ID that is not a .app", facts("SillMenuBar", .adHoc, "me.saffer.sill.test", "/tmp/Test.bin"), false),
+    // The bare binary where Palmdesk.app's facts are.
+    ("the bare binary in a bundle that says it is Palmdesk (Palmdesk's Info.plist)", facts("SillMenuBar", .adHoc, sill, "/tmp/Palmdesk.bin"), true),
+    ("the bare binary in a .app of another ID (the rule before 2026-10-29)", facts("SillMenuBar", .adHoc, "dev.palmdesk.test", "/tmp/Test.app"), true),
+    ("the bare binary in a bundle of another ID that is not a .app", facts("SillMenuBar", .adHoc, "dev.palmdesk.test", "/tmp/Test.bin"), false),
     ("the bare binary signed with a certificate (a developer's own)", facts("SillMenuBar", .certificate, nil, build), true),
-    ("the bare binary on Intel in a .app (the rule before)", facts(nil, .unsigned, "me.saffer.sill.test", "/tmp/Test.app"), true),
+    ("the bare binary on Intel in a .app (the rule before)", facts(nil, .unsigned, "dev.palmdesk.test", "/tmp/Test.app"), true),
     ("a signature that could not be read", facts(nil, .unreadable, nil, build), true),
     ("an identifier that could not be read, ad hoc", facts(nil, .adHoc, nil, build), false),
     // In any case.
-    ("Sill's identifier in capitals", facts("ME.SAFFER.SILL.MAC", .adHoc, nil, "/tmp"), true),
-    ("Sill's bundle identifier in mixed case", facts("SillMenuBar", .adHoc, "Me.Saffer.Sill.Mac", "/tmp/Sill.bin"), true),
-    ("a .APP folder", facts("SillMenuBar", .adHoc, nil, "/tmp/Sill.APP"), true),
+    ("Palmdesk's identifier in capitals", facts("DEV.PALMDESK.MAC", .adHoc, nil, "/tmp"), true),
+    ("Palmdesk's bundle identifier in mixed case", facts("SillMenuBar", .adHoc, "Dev.Palmdesk.Mac", "/tmp/Palmdesk.bin"), true),
+    ("a .APP folder", facts("SillMenuBar", .adHoc, nil, "/tmp/Palmdesk.APP"), true),
     // Near misses.
-    ("an identifier that only starts with Sill's", facts("me.saffer.sill.mac.helper", .adHoc, nil, build), false),
-    ("an identifier Sill's starts with", facts("me.saffer.sill", .adHoc, nil, build), false),
-    ("a bundle identifier that only starts with Sill's", facts("SillMenuBar", .adHoc, "me.saffer.sill.mac2", "/tmp/Sill.bin"), false),
-    ("an empty bundle identifier", facts("SillMenuBar", .adHoc, "", "/tmp/Sill.bin"), false),
+    ("an identifier that only starts with Palmdesk's", facts("dev.palmdesk.mac.helper", .adHoc, nil, build), false),
+    ("an identifier Palmdesk's starts with", facts("dev.palmdesk", .adHoc, nil, build), false),
+    ("a bundle identifier that only starts with Palmdesk's", facts("SillMenuBar", .adHoc, "dev.palmdesk.mac2", "/tmp/Palmdesk.bin"), false),
+    ("an empty bundle identifier", facts("SillMenuBar", .adHoc, "", "/tmp/Palmdesk.bin"), false),
     ("a folder named app", facts("SillMenuBar", .adHoc, nil, "/tmp/app"), false),
     ("a .apps folder", facts("SillMenuBar", .adHoc, nil, "/tmp/x.apps"), false),
     ("a .app folder above the binary's folder", facts("SillMenuBar", .adHoc, nil, "/tmp/x.app/release"), false),
 ]
 for (desc, f, want) in cases {
-    check("rule: \(desc) → \(want ? "Sill.app" : "a test host")", AppIdentity.isSillApp(f) == want, factsLine(f))
+    check("rule: \(desc) → \(want ? "Palmdesk.app" : "a test host")", AppIdentity.isSillApp(f) == want, factsLine(f))
 }
 
 // Every combination of the facts against an oracle written apart from the rule: a test host is
-// unsigned or ad hoc, signed under another identifier, in no bundle that says Sill, not in a .app.
-let identifiers: [String?] = [nil, "", "SillMenuBar", sill, "ME.saffer.SILL.mac", "me.saffer.sill.mac.helper", "other"]
+// unsigned or ad hoc, signed under another identifier, in no bundle that says Palmdesk, not in a .app.
+let identifiers: [String?] = [nil, "", "SillMenuBar", sill, "dev.palmdesk.mac", "dev.palmdesk.mac.helper", "other"]
 let signatures: [AppIdentity.Signature] = [.unsigned, .adHoc, .certificate, .unreadable]
-let bundles: [String?] = [nil, "", sill, "Me.Saffer.Sill.Mac", "me.saffer.sill.test", "me.saffer.sill.mac2"]
-let paths = [build, "/Applications/Sill.app", "/tmp/Sill.APP", "/tmp/Sill.bin", "/tmp/Sill", "/tmp/x.apps", "/tmp/app", "/"]
+let bundles: [String?] = [nil, "", sill, "Dev.Palmdesk.Mac", "dev.palmdesk.test", "dev.palmdesk.mac2"]
+let paths = [build, "/Applications/Palmdesk.app", "/tmp/Palmdesk.APP", "/tmp/Palmdesk.bin", "/tmp/Palmdesk", "/tmp/x.apps", "/tmp/app", "/"]
 func oracleTestHost(_ f: F) -> Bool {
     let signedAsSill = f.signingIdentifier.map { $0.caseInsensitiveCompare(sill) == .orderedSame } ?? false
     let bundleSill = f.bundleIdentifier.map { $0.caseInsensitiveCompare(sill) == .orderedSame } ?? false
@@ -129,7 +129,7 @@ for id in identifiers { for sig in signatures { for b in bundles { for p in path
 check("grid: \(grid) combinations agree with the oracle", gridWrong == 0, "\(gridWrong) disagree")
 
 // The finding's path: a renamed copy started with --synthetic and SILL_TEST_REMOTE_DIR would have
-// trusted a paired.json its caller wrote. Sill.app's code never takes the test directory, whatever
+// trusted a paired.json its caller wrote. Palmdesk.app's code never takes the test directory, whatever
 // it is started with; the bare binary still does.
 let trustDir = "/tmp/attacker/trust"
 for (desc, f, want) in cases where want {
@@ -140,7 +140,7 @@ for (desc, f, want) in cases where want {
     }
 }
 check("store: the scan's copy with --synthetic keeps its identity in memory, pairing required",
-      IdentityStorePlan.choose(bundled: AppIdentity.isSillApp(facts(sill, .certificate, sill, "/Users/x/x/Sill.bin")), synthetic: true,
+      IdentityStorePlan.choose(bundled: AppIdentity.isSillApp(facts(sill, .certificate, sill, "/Users/x/x/Palmdesk.bin")), synthetic: true,
                                entitledAccessGroup: nil, testRemoteDir: trustDir) == .memory)
 check("store: the bare binary with --synthetic still takes the test directory",
       IdentityStorePlan.choose(bundled: AppIdentity.isSillApp(facts("SillMenuBar", .adHoc, nil, build)), synthetic: true,
@@ -149,30 +149,30 @@ check("store: the bare binary with --synthetic still takes the test directory",
 // MARK: 2. The note
 
 func note(_ f: F) -> String? { AppIdentity.note(f) }
-check("note: none for Sill.app in its .app", note(facts(sill, .certificate, sill, "/Applications/Sill.app")) == nil)
+check("note: none for Palmdesk.app in its .app", note(facts(sill, .certificate, sill, "/Applications/Palmdesk.app")) == nil)
 check("note: none for the bare binary", note(facts("SillMenuBar", .adHoc, nil, build)) == nil)
-check("note: none for the bare binary in a .app of another ID (as before)", note(facts("SillMenuBar", .adHoc, "me.saffer.sill.test", "/tmp/Test.app")) == nil)
-check("note: none for a .APP folder", note(facts(sill, .certificate, sill, "/tmp/Sill.APP")) == nil)
+check("note: none for the bare binary in a .app of another ID (as before)", note(facts("SillMenuBar", .adHoc, "dev.palmdesk.test", "/tmp/Test.app")) == nil)
+check("note: none for a .APP folder", note(facts(sill, .certificate, sill, "/tmp/Palmdesk.APP")) == nil)
 check("note: the scan's copy",
-      note(facts(sill, .certificate, sill, "/Users/x/x/Sill.bin"))
-        == "Running from /Users/x/x/Sill.bin, which is not a .app, as Sill.app itself (signed me.saffer.sill.mac): it takes no test hook.",
-      note(facts(sill, .certificate, sill, "/Users/x/x/Sill.bin")) ?? "nil")
-check("note: a link to Sill.app's executable",
+      note(facts(sill, .certificate, sill, "/Users/x/x/Palmdesk.bin"))
+        == "Running from /Users/x/x/Palmdesk.bin, which is not a .app, as Palmdesk.app itself (signed dev.palmdesk.mac): it takes no test hook.",
+      note(facts(sill, .certificate, sill, "/Users/x/x/Palmdesk.bin")) ?? "nil")
+check("note: a link to Palmdesk.app's executable",
       note(facts(sill, .certificate, nil, "/tmp/x"))
-        == "Running from /tmp/x, which is not a .app, as Sill.app itself (signed me.saffer.sill.mac): it takes no test hook.")
+        == "Running from /tmp/x, which is not a .app, as Palmdesk.app itself (signed dev.palmdesk.mac): it takes no test hook.")
 check("note: a certificate alone",
       note(facts("SillMenuBar", .certificate, nil, build))
-        == "Running from \(build), which is not a .app, as Sill.app itself (signed with a certificate): it takes no test hook.")
+        == "Running from \(build), which is not a .app, as Palmdesk.app itself (signed with a certificate): it takes no test hook.")
 check("note: an unreadable signature",
       note(facts(nil, .unreadable, nil, build))
-        == "Running from \(build), which is not a .app, as Sill.app itself (its signature could not be read): it takes no test hook.")
-check("note: a bundle that says Sill alone",
-      note(facts("SillMenuBar", .adHoc, "Me.Saffer.Sill.Mac", "/tmp/Sill.bin"))
-        == "Running from /tmp/Sill.bin, which is not a .app, as Sill.app itself (its bundle says Me.Saffer.Sill.Mac): it takes no test hook.")
+        == "Running from \(build), which is not a .app, as Palmdesk.app itself (its signature could not be read): it takes no test hook.")
+check("note: a bundle that says Palmdesk alone",
+      note(facts("SillMenuBar", .adHoc, "Dev.Palmdesk.Mac", "/tmp/Palmdesk.bin"))
+        == "Running from /tmp/Palmdesk.bin, which is not a .app, as Palmdesk.app itself (its bundle says Dev.Palmdesk.Mac): it takes no test hook.")
 for (desc, f, want) in cases {
     let n = note(f)
     let folderSaysApp = URL(fileURLWithPath: f.bundlePath).pathExtension.lowercased() == "app"
-    check("note: \(desc): a line exactly for Sill.app's code where the folder does not say so", (n != nil) == (want && !folderSaysApp), n ?? "nil")
+    check("note: \(desc): a line exactly for Palmdesk.app's code where the folder does not say so", (n != nil) == (want && !folderSaysApp), n ?? "nil")
 }
 
 // MARK: 3. The reader, for real
@@ -259,36 +259,36 @@ expect("this check as a process: a test host", me, id: selfFacts.signingIdentifi
 // A flat copy signed again as Sill: the signing identifier alone says Sill.
 copy(me, path("flat-sill"))
 if codesign(["-s", "-", "-f", "-i", sill, path("flat-sill")]) {
-    expect("a flat copy signed ad hoc as Sill: Sill.app by its signing identifier", path("flat-sill"),
+    expect("a flat copy signed ad hoc as Palmdesk: Palmdesk.app by its signing identifier", path("flat-sill"),
            id: sill, signature: "adHoc", bundle: "-", pathSuffix: scratch.lastPathComponent, verdict: "sill")
 }
-// The scan's folder: Sill.bin, whose Info.plist says Sill, the executable keeping the linker's signature.
-let sillBin = bundle(path("Sill.bin"), id: sill)
-expect("a Sill.bin bundle that says it is Sill: Sill.app by its bundle identifier, whatever the folder's name", sillBin,
-       signature: "adHoc", bundle: sill, pathSuffix: "/Sill.bin", verdict: "sill")
+// The scan's folder: Palmdesk.bin, whose Info.plist says Palmdesk, the executable keeping the linker's signature.
+let sillBin = bundle(path("Palmdesk.bin"), id: sill)
+expect("a Palmdesk.bin bundle that says it is Palmdesk: Palmdesk.app by its bundle identifier, whatever the folder's name", sillBin,
+       signature: "adHoc", bundle: sill, pathSuffix: "/Palmdesk.bin", verdict: "sill")
 // The same with another bundle identifier: the reader does not say yes to any bundle.
-let otherBin = bundle(path("Other.bin"), id: "me.saffer.sill.test-host")
+let otherBin = bundle(path("Other.bin"), id: "dev.palmdesk.test-host")
 expect("a bundle of another identifier, not a .app: a test host", otherBin,
-       signature: "adHoc", bundle: "me.saffer.sill.test-host", pathSuffix: "/Other.bin", verdict: "test")
-// A bundle signed as a whole, as make-app.sh signs Sill.app (ad hoc here), then its executable started
+       signature: "adHoc", bundle: "dev.palmdesk.test-host", pathSuffix: "/Other.bin", verdict: "test")
+// A bundle signed as a whole, as make-app.sh signs Palmdesk.app (ad hoc here), then its executable started
 // from outside it: through a hard link and a symlink Foundation finds no bundle, the signature stands.
 let signedExe = bundle(path("Signed.bin"), id: sill)
 if codesign(["-s", "-", "-f", path("Signed.bin")]) {
-    expect("a bundle signed as Sill: both say so", signedExe, id: sill, signature: "adHoc", bundle: sill, pathSuffix: "/Signed.bin", verdict: "sill")
+    expect("a bundle signed as Palmdesk: both say so", signedExe, id: sill, signature: "adHoc", bundle: sill, pathSuffix: "/Signed.bin", verdict: "sill")
     do {
         try fm.linkItem(atPath: signedExe, toPath: path("hardlink"))
-        expect("its executable through a hard link: no bundle, Sill.app by its signing identifier", path("hardlink"),
+        expect("its executable through a hard link: no bundle, Palmdesk.app by its signing identifier", path("hardlink"),
                id: sill, signature: "adHoc", bundle: "-", pathSuffix: scratch.lastPathComponent, verdict: "sill")
     } catch { print("FAIL: hard link: \(error)"); failures += 1 }
     do {
         try fm.createSymbolicLink(atPath: path("symlink"), withDestinationPath: signedExe)
-        expect("its executable through a symlink: no bundle, Sill.app by its signing identifier", path("symlink"),
+        expect("its executable through a symlink: no bundle, Palmdesk.app by its signing identifier", path("symlink"),
                id: sill, signature: "adHoc", bundle: "-", pathSuffix: scratch.lastPathComponent, verdict: "sill")
     } catch { print("FAIL: symlink: \(error)"); failures += 1 }
 }
 // Replaced on disk once started: the identifier is the kernel's, read from the running code.
 copy(me, path("swap")); copy(me, path("swap-other"))
-if codesign(["-s", "-", "-f", "-i", sill, path("swap")]), codesign(["-s", "-", "-f", "-i", "me.saffer.sill.test-other", path("swap-other")]) {
+if codesign(["-s", "-", "-f", "-i", sill, path("swap")]), codesign(["-s", "-", "-f", "-i", "dev.palmdesk.test-other", path("swap-other")]) {
     let s = start(path("swap"), ["--facts-wait"])
     let p = Process()
     p.executableURL = URL(fileURLWithPath: s.tool); p.arguments = s.args
@@ -308,10 +308,10 @@ if codesign(["-s", "-", "-f", "-i", sill, path("swap")]), codesign(["-s", "-", "
         p.waitUntilExit()
         let line = String(decoding: got, as: UTF8.self).components(separatedBy: "\n").first { $0.contains("\t") } ?? ""
         let fields = line.components(separatedBy: "\t")
-        check("reader: replaced on disk after it started, it still reads Sill's identifier (the kernel's) and is Sill.app",
+        check("reader: replaced on disk after it started, it still reads Palmdesk's identifier (the kernel's) and is Palmdesk.app",
               fields.count == 5 && fields[0] == sill && fields[4] == "sill", line.isEmpty ? String(decoding: got, as: UTF8.self) : line)
         let now = run("/usr/bin/codesign", ["-dv", path("swap")]).out
-        check("reader: the file on disk is now the other one", now.contains("Identifier=me.saffer.sill.test-other"), now)
+        check("reader: the file on disk is now the other one", now.contains("Identifier=dev.palmdesk.test-other"), now)
     } catch { print("FAIL: swap: \(error)"); failures += 1 }
 }
 
@@ -337,7 +337,7 @@ if linkerSignature == .unsigned || codesign(["--remove-signature", path("unsigne
     check("signature: a copy with no signature (as an x86_64 build) is unsigned, with no identifier", s.signature == .unsigned && s.identifier == nil, "\(s)")
 }
 if let s = signatureOf(path("flat-sill")) {
-    check("signature: the flat copy signed as Sill is ad hoc under Sill's identifier", s.signature == .adHoc && s.identifier == sill, "\(s)")
+    check("signature: the flat copy signed as Palmdesk is ad hoc under Palmdesk's identifier", s.signature == .adHoc && s.identifier == sill, "\(s)")
 }
 
 // The signature's information, pure (`signature(read:)`): every answer, the two that fail closed
@@ -363,9 +363,9 @@ let pure: [(String, [String: Any]?, String)] = [
     ("an identifier with no certificate, only the hardened runtime: unreadable", [idKey: "x", flagsKey: NSNumber(value: 0x10000)], "x unreadable"),
 ]
 for (desc, d, want) in pure { check("signature, pure: \(desc)", pureSig(d) == want, pureSig(d)) }
-check("signature, pure: a read that failed makes Sill.app, never a test host (the bare binary's identifier and path)",
+check("signature, pure: a read that failed makes Palmdesk.app, never a test host (the bare binary's identifier and path)",
       AppIdentity.isSillApp(facts("SillMenuBar", AppIdentity.signature(read: nil).signature, nil, build)))
-check("signature, pure: an identifier with neither a certificate nor the ad hoc flag makes Sill.app",
+check("signature, pure: an identifier with neither a certificate nor the ad hoc flag makes Palmdesk.app",
       AppIdentity.isSillApp(facts("SillMenuBar", AppIdentity.signature(read: [idKey: "SillMenuBar"]).signature, nil, build)))
 
 try? fm.removeItem(at: scratch)

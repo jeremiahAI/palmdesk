@@ -9,13 +9,13 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::{
+    core::{w, PCWSTR},
     Win32::{
         Foundation::*,
         Graphics::Gdi::*,
         System::LibraryLoader::GetModuleHandleW,
         UI::{Controls::WM_MOUSELEAVE, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
     },
-    core::{PCWSTR, w},
 };
 
 pub struct Device {
@@ -39,7 +39,7 @@ pub struct Content {
     pub settings: Box<dyn Fn()>,
 }
 
-const WIDTH: f64 = 360.;
+const WIDTH: f64 = 384.;
 const SHOWN: usize = 4;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Target {
@@ -67,16 +67,26 @@ fn with<T>(f: impl FnOnce(&mut Flyout) -> T) -> Option<T> {
     FLYOUT.with(|w| w.try_borrow_mut().ok().and_then(|mut w| w.as_mut().map(f)))
 }
 fn height(devices: usize) -> f64 {
-    16. + 88. + 16. + 28. + devices.clamp(1, SHOWN) as f64 * 44. + (devices > SHOWN) as u8 as f64 * 24. + 16. + 68.
+    16. + 88.
+        + 16.
+        + 28.
+        + devices.clamp(1, SHOWN) as f64 * 44.
+        + (devices > SHOWN) as u8 as f64 * 24.
+        + 16.
+        + 68.
 }
 
 /// Shows the flyout and returns when it closes. Call it on its own thread.
 pub fn show(content: Content) -> Result<()> {
-    if CLOSED.lock().unwrap().is_some_and(|at| at.elapsed() < Duration::from_millis(300)) {
+    if CLOSED
+        .lock()
+        .unwrap()
+        .is_some_and(|at| at.elapsed() < Duration::from_millis(300))
+    {
         return Ok(());
     }
     unsafe {
-        if let Ok(existing) = FindWindowW(w!("SillFlyout"), PCWSTR::null())
+        if let Ok(existing) = FindWindowW(w!("PalmdeskFlyout"), PCWSTR::null())
             && !existing.is_invalid()
         {
             let _ = SetForegroundWindow(existing);
@@ -86,7 +96,7 @@ pub fn show(content: Content) -> Result<()> {
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
-            lpszClassName: w!("SillFlyout"),
+            lpszClassName: w!("PalmdeskFlyout"),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             ..Default::default()
         });
@@ -109,8 +119,8 @@ pub fn show(content: Content) -> Result<()> {
         let animate = ui::animations();
         let hwnd = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED,
-            w!("SillFlyout"),
-            w!("Sill"),
+            w!("PalmdeskFlyout"),
+            w!("Palmdesk"),
             WS_POPUP,
             x,
             if animate { top + theme.d(12.) } else { top },
@@ -121,7 +131,8 @@ pub fn show(content: Content) -> Result<()> {
             Some(instance.into()),
             None,
         )?;
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), if animate { 0 } else { 255 }, LWA_ALPHA);
+        let _ =
+            SetLayeredWindowAttributes(hwnd, COLORREF(0), if animate { 0 } else { 255 }, LWA_ALPHA);
         ui::chrome(hwnd, theme.dark);
         super::effects::flush();
         FLYOUT.with(|f| {
@@ -162,8 +173,11 @@ impl Flyout {
         let y = h - d(52.);
         [
             (ui::rect(d(16.), y, d(150.), d(36.)), Target::Pair),
-            (ui::rect(d(174.), y, d(118.), d(36.)), Target::Open),
-            (ui::rect(w - d(16.) - d(44.), y, d(44.), d(36.)), Target::Settings),
+            (ui::rect(d(174.), y, d(142.), d(36.)), Target::Open),
+            (
+                ui::rect(w - d(16.) - d(44.), y, d(44.), d(36.)),
+                Target::Settings,
+            ),
         ]
     }
     fn hit(&self, x: i32, y: i32) -> Option<Target> {
@@ -193,7 +207,15 @@ impl Flyout {
             let mut r = RECT::default();
             let _ = GetWindowRect(self.hwnd, &mut r);
             let y = self.top + ((1. - e) * self.d(12.) as f64) as i32;
-            let _ = SetWindowPos(self.hwnd, None, r.left, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            let _ = SetWindowPos(
+                self.hwnd,
+                None,
+                r.left,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
         }
     }
     fn paint(&self, dc: HDC) {
@@ -217,26 +239,87 @@ impl Flyout {
         let tile = ui::rect(card.left + d(16.), card.top + d(20.), d(48.), d(48.));
         let wash = ui::mix(p.card, tone, if t.dark { 0.3 } else { 0.18 });
         ui::rounded(dc, tile, d(12.), 0, wash, wash);
-        t.icon(dc, if c.streaming { "\u{e714}" } else { "\u{e977}" }, tile, 22., tone);
-        t.text(dc, c.title, ui::rect(tile.right + d(14.), card.top + d(22.), card.right - tile.right - d(30.), d(24.)), 16., 700, p.text, DT_SINGLELINE);
-        let line = ui::rect(tile.right + d(14.), card.top + d(48.), card.right - tile.right - d(30.), d(20.));
+        t.icon(
+            dc,
+            if c.streaming { "\u{e714}" } else { "\u{e977}" },
+            tile,
+            22.,
+            tone,
+        );
+        t.text(
+            dc,
+            c.title,
+            ui::rect(
+                tile.right + d(14.),
+                card.top + d(22.),
+                card.right - tile.right - d(30.),
+                d(24.),
+            ),
+            16.,
+            700,
+            p.text,
+            DT_SINGLELINE,
+        );
+        let line = ui::rect(
+            tile.right + d(14.),
+            card.top + d(48.),
+            card.right - tile.right - d(30.),
+            d(20.),
+        );
         if let Some(notice) = &c.notice {
             // A device recording the stream goes first, as in the Mac host's menu: a red dot, then its words.
             let dot = ui::rect(line.left, line.top + d(6.), d(8.), d(8.));
             ui::rounded(dc, dot, d(8.), 0, p.error, p.error);
-            let words = ui::rect(dot.right + d(8.), line.top, line.right - dot.right - d(8.), line.bottom - line.top);
-            t.text(dc, notice, words, 12., 600, p.error, DT_SINGLELINE | DT_END_ELLIPSIS);
+            let words = ui::rect(
+                dot.right + d(8.),
+                line.top,
+                line.right - dot.right - d(8.),
+                line.bottom - line.top,
+            );
+            t.text(
+                dc,
+                notice,
+                words,
+                12.,
+                600,
+                p.error,
+                DT_SINGLELINE | DT_END_ELLIPSIS,
+            );
         } else {
-            t.text(dc, &c.status, line, 12., 400, p.muted, DT_SINGLELINE | DT_END_ELLIPSIS);
+            t.text(
+                dc,
+                &c.status,
+                line,
+                12.,
+                400,
+                p.muted,
+                DT_SINGLELINE | DT_END_ELLIPSIS,
+            );
         }
         // Paired devices, connected ones first with a green dot.
         let mut y = card.bottom + d(16.);
-        t.text(dc, "Paired devices", ui::rect(d(20.), y, w - d(40.), d(20.)), 12., 600, p.muted, DT_SINGLELINE);
+        t.text(
+            dc,
+            "Paired devices",
+            ui::rect(d(20.), y, w - d(40.), d(20.)),
+            12.,
+            600,
+            p.muted,
+            DT_SINGLELINE,
+        );
         y += d(28.);
         let mut devices: Vec<&Device> = c.devices.iter().collect();
         devices.sort_by_key(|d| !d.connected);
         if devices.is_empty() {
-            t.text(dc, "No device can connect yet", ui::rect(d(20.), y, w - d(40.), d(44.)), 13., 400, p.muted, DT_SINGLELINE | DT_VCENTER);
+            t.text(
+                dc,
+                "No device can connect yet",
+                ui::rect(d(20.), y, w - d(40.), d(44.)),
+                13.,
+                400,
+                p.muted,
+                DT_SINGLELINE | DT_VCENTER,
+            );
         }
         for (i, device) in devices.iter().take(SHOWN).enumerate() {
             let row = ui::rect(d(16.), y + i as i32 * d(44.), w - d(32.), d(40.));
@@ -245,7 +328,20 @@ impl Flyout {
             let wash = ui::mix(p.bg, hue, if t.dark { 0.26 } else { 0.16 });
             ui::rounded(dc, mark, d(8.), 0, wash, wash);
             t.icon(dc, "\u{e7f8}", mark, 13., hue);
-            t.text(dc, &device.name, ui::rect(mark.right + d(12.), row.top, row.right - mark.right - d(120.), row.bottom - row.top), 14., 500, p.text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            t.text(
+                dc,
+                &device.name,
+                ui::rect(
+                    mark.right + d(12.),
+                    row.top,
+                    row.right - mark.right - d(120.),
+                    row.bottom - row.top,
+                ),
+                14.,
+                500,
+                p.text,
+                DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
+            );
             let (label, color) = if device.recording {
                 ("Recording", p.error)
             } else if device.connected {
@@ -259,37 +355,92 @@ impl Flyout {
             } else {
                 ui::rounded(dc, dot, d(8.), d(1.), p.bg, color);
             }
-            t.text(dc, label, ui::rect(dot.right + d(8.), row.top, d(80.), row.bottom - row.top), 12., 400, color, DT_SINGLELINE | DT_VCENTER);
+            t.text(
+                dc,
+                label,
+                ui::rect(dot.right + d(8.), row.top, d(80.), row.bottom - row.top),
+                12.,
+                400,
+                color,
+                DT_SINGLELINE | DT_VCENTER,
+            );
         }
         if devices.len() > SHOWN {
             let more = y + SHOWN as i32 * d(44.);
-            t.text(dc, &format!("+{} more in Settings", devices.len() - SHOWN), ui::rect(d(20.), more, w - d(40.), d(20.)), 12., 400, p.muted, DT_SINGLELINE);
+            t.text(
+                dc,
+                &format!("+{} more in Settings", devices.len() - SHOWN),
+                ui::rect(d(20.), more, w - d(40.), d(20.)),
+                12.,
+                400,
+                p.muted,
+                DT_SINGLELINE,
+            );
         }
         // Footer: Pair (the one accent action), Open Sill, Settings.
         let footer = h - d(68.);
-        ui::fill(dc, ui::rect(0, footer, w, h - footer), ui::mix(p.bg, p.card, 0.6));
+        ui::fill(
+            dc,
+            ui::rect(0, footer, w, h - footer),
+            ui::mix(p.bg, p.card, 0.6),
+        );
         ui::fill(dc, ui::rect(0, footer, w, d(1.)), p.stroke);
-        let ink = if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) };
+        let ink = if t.dark {
+            ui::rgb(0x16181c)
+        } else {
+            ui::rgb(0xffffff)
+        };
         for (r, target) in self.targets() {
             let hot = self.hover == Some(target);
             let (fill, stroke, color) = match target {
                 Target::Pair => {
-                    let f = if hot { ui::mix(p.accent, p.text, 0.12) } else { p.accent };
+                    let f = if hot {
+                        ui::mix(p.accent, p.text, 0.12)
+                    } else {
+                        p.accent
+                    };
                     (f, f, ink)
                 }
-                _ => (if hot { ui::mix(p.card, p.text, 0.08) } else { p.card }, p.stroke, p.text),
+                _ => (
+                    if hot {
+                        ui::mix(p.card, p.text, 0.08)
+                    } else {
+                        p.card
+                    },
+                    p.stroke,
+                    p.text,
+                ),
             };
             ui::rounded(dc, r, d(6.), d(1.), fill, stroke);
             let (glyph, label) = match target {
                 Target::Pair => ("\u{e71b}", "Pair a device…"),
-                Target::Open => ("\u{e8a7}", "Open Sill"),
+                Target::Open => ("\u{e8a7}", "Open Palmdesk"),
                 Target::Settings => ("\u{e713}", ""),
             };
             if label.is_empty() {
                 t.icon(dc, glyph, r, 15., color);
             } else {
-                t.icon(dc, glyph, ui::rect(r.left + d(10.), r.top, d(20.), r.bottom - r.top), 13., color);
-                t.text(dc, label, ui::rect(r.left + d(34.), r.top, r.right - r.left - d(38.), r.bottom - r.top), 13., 600, color, DT_SINGLELINE | DT_VCENTER);
+                t.icon(
+                    dc,
+                    glyph,
+                    ui::rect(r.left + d(10.), r.top, d(20.), r.bottom - r.top),
+                    13.,
+                    color,
+                );
+                t.text(
+                    dc,
+                    label,
+                    ui::rect(
+                        r.left + d(34.),
+                        r.top,
+                        r.right - r.left - d(38.),
+                        r.bottom - r.top,
+                    ),
+                    13.,
+                    600,
+                    color,
+                    DT_SINGLELINE | DT_VCENTER,
+                );
             }
         }
     }
@@ -307,7 +458,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             let bitmap = CreateCompatibleBitmap(paint.dc, r.right.max(1), r.bottom.max(1));
             let previous = SelectObject(memory, bitmap.into());
             if with(|f| f.paint(memory)).is_some() {
-                let _ = BitBlt(paint.dc, 0, 0, r.right, r.bottom, Some(memory), 0, 0, SRCCOPY);
+                let _ = BitBlt(
+                    paint.dc,
+                    0,
+                    0,
+                    r.right,
+                    r.bottom,
+                    Some(memory),
+                    0,
+                    0,
+                    SRCCOPY,
+                );
             }
             SelectObject(memory, previous);
             let _ = DeleteObject(bitmap.into());

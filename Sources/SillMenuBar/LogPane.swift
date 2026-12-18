@@ -4,7 +4,7 @@ import SillHostCore
 /// The main window's Activity section: what the host printed, for an app whose stdout goes nowhere (the Log window
 /// until the one-window design, 2026-12-13). The last 5,000 lines from HostLog's ring, then new ones as they come
 /// (HostLog wakes it at most every 100 ms, and only while the section shows). Selectable, ⌘F finds, ⌘C copies. The
-/// same lines are in ~/Library/Logs/Sill/Sill.log for `tail -F`.
+/// same lines are in ~/Library/Logs/Palmdesk/Palmdesk.log for `tail -F`.
 @MainActor
 final class LogPaneView: NSView {
     private static let keepLines = 5_000

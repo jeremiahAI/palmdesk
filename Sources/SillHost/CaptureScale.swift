@@ -3,14 +3,14 @@ import Foundation
 
 /// The pixel scale a capture runs at: the Resolution knob, never more than the display's own.
 ///
-/// Found 2026-10-27 on a Mac whose main display is an external 2560×1440 at 1x (Sill.app from
+/// Found 2026-10-27 on a Mac whose main display is an external 2560×1440 at 1x (Palmdesk.app from
 /// 74d099c2): a window picked there showed in the top-left quarter of the device's picture, black
 /// around it, and Aa changed nothing; the Desktop looked right. The knob (HostConfig's
 /// `captureScale`, or `awayCaptureScale` while the away pair runs: 2 Retina, 1 Standard; 1 at most
 /// on the software encoder) asks for that many pixels a point, and ScreenCaptureKit draws a window
 /// at its display's own pixel scale and never scales it up: asked for 2234×1220 of a 1117×610-point
 /// window on that display, it drew the window's 1117×610 pixels into the top-left of the buffer and
-/// left the rest black (Sill.log: "Capture started: 2234×1220 … filter (1117.0, 610.0) scale 1.0").
+/// left the rest black (Palmdesk.log: "Capture started: 2234×1220 … filter (1117.0, 610.0) scale 1.0").
 /// A display it does scale up to fill the buffer, so the Desktop looked right, at four times the
 /// pixels to encode for nothing (5120×2880 for 2560×1440 points, where the encoder ran at 1–2 fps
 /// that night). So a capture runs at the lesser of the knob and the display's own scale: on a 1x
@@ -32,7 +32,7 @@ import Foundation
 enum CaptureScale {
     /// The scale of Sill's own virtual display, which VirtualStage makes at 2x (HiDPI): what a staged
     /// window's capture is held to, decided before the display exists. macOS kept it at 2x for every
-    /// size but one with both sides under 800 points, five times in Sill.log an 800×832-point display at
+    /// size but one with both sides under 800 points, five times in Palmdesk.log an 800×832-point display at
     /// 1x, where a staged window was captured at the knob, scaled up; VirtualDisplaySize keeps every
     /// side at 800 or more since 2026-10-27. VirtualStage still keeps a display that comes up at
     /// another mode ("online but not at … @2×"), and a window staged there still captures at the knob.
@@ -63,7 +63,7 @@ enum CaptureScale {
     /// 1118×610 and is drawn whole, one black column past its right edge, where 1116×610 (`evenPixels`,
     /// every capture's rule until 2026-10-27) had ScreenCaptureKit shrink its 1117 columns into 1116,
     /// up to half a pixel of blur mid-picture, where a text stem is one pixel wide. Odd sides are
-    /// routine at Aa 1x (Sill.log: 1117×610, 818×565, 728×535, 377×235) and in any window sized by
+    /// routine at Aa 1x (Palmdesk.log: 1117×610, 818×565, 728×535, 377×235) and in any window sized by
     /// hand. A whole number of points at 2x is always even; a window at a half point rounds up the
     /// same way. A device draws the frame aspect-fit on black: the column joins a letterbox beside it,
     /// or is a black hairline at the picture's edge where the frame fills the panel. A device's
@@ -128,7 +128,7 @@ enum CaptureScale {
 /// under 800 points, the least macOS keeps at 2x, the scale a staged window's capture counts on
 /// (`CaptureScale.virtualDisplay`).
 ///
-/// Found in Sill.log (2026-09-26 to 2026-10-15): of every display Sill made, five came up at 1x, each
+/// Found in Palmdesk.log (2026-09-26 to 2026-10-15): of every display Palmdesk made, five came up at 1x, each
 /// asked with both sides under 800 points, 754×784 (four times) or 762×792: the envelope of an iPhone
 /// held upright, its picture 377 or 381 points wide, doubled for Aa's smallest step, with the menu bar.
 /// Each came up at 800×832 points at 1x. macOS listed the mode asked for ("754×784 pt @ 1508×1568 px"),

@@ -15,11 +15,11 @@ public enum ViewerRecordings {
         }
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).appendingPathComponent("Movies", isDirectory: true)
-        return movies.appendingPathComponent("Sill Recordings", isDirectory: true)
+        return movies.appendingPathComponent("Palmdesk Recordings", isDirectory: true)
     }
 
     /// The folder in the note's words.
-    public static let place = "Movies › Sill Recordings"
+    public static let place = "Movies › Palmdesk Recordings"
 
     /// Why a recording that ended without Stop ended, where the phones say "when Sill left the screen".
     public static let sleepWords = "when this Mac went to sleep"

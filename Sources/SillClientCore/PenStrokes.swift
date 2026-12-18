@@ -291,10 +291,10 @@ import StreamProtocol
 ///   hovering Pencil, kind 50). Each acts only on a stroke or a hover that goes as a pen's.
 /// Pure: the panel draws what it says, StreamClient and the overlay read it.
 @_spi(iOSApp) public struct PencilSettings: Equatable {
-    public static let pressureKey = "Sill.pencilPressure"
-    public static let ignoreFingersKey = "Sill.pencilIgnoreFingers"
-    public static let smoothingKey = "Sill.pencilSmoothing"
-    public static let brushOutlineKey = "Sill.pencilBrushOutline"
+    public static let pressureKey = "Palmdesk.pencilPressure"
+    public static let ignoreFingersKey = "Palmdesk.pencilIgnoreFingers"
+    public static let smoothingKey = "Palmdesk.pencilSmoothing"
+    public static let brushOutlineKey = "Palmdesk.pencilBrushOutline"
 
     public var pressure = false
     public var ignoreFingers = true
@@ -335,7 +335,7 @@ import StreamProtocol
     /// The words under Pencil Pressure and Tilt: what it does, or why a Pencil is the mouse.
     public static func pressureFootnote(on: Bool, hostPencil: Int?, mac: String) -> String {
         guard on else { return "Apple Pencil works as a mouse while this is off." }
-        guard macTakes(hostPencil) else { return "Update Sill on \(mac) to use this." }
+        guard macTakes(hostPencil) else { return "Update Palmdesk or Sill on \(mac) to use this." }
         return "Apple Pencil draws with pressure and tilt in Mac apps that support drawing tablets."
     }
     public static let ignoreFingersFootnote =

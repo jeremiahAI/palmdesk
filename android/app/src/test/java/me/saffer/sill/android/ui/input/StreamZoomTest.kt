@@ -384,6 +384,7 @@ class StreamZoomTest {
     @Test fun randomPadPinchesKeepThePointerAnchored() {
         val w = 360.0; val h = 640.0; val margin = 40.0
         val rnd = java.util.Random(7)
+        var checked = 0
         repeat(2000) {
             var z = StreamZoom().padPinched(1 + rnd.nextDouble() * 3, Pt(rnd.nextDouble() * w, rnd.nextDouble() * h), Pt(0.0, 0.0), margin, w, h)
             repeat(20) {
@@ -398,13 +399,17 @@ class StreamZoomTest {
                     val inside = after.x in margin..(w - margin) && after.y in margin..(h - margin)
                     val wanted = Pt(before.x + pan.x, before.y + pan.y)
                     // Unless an edge or the band stopped it, the point under the pointer lands where the fingers took it.
-                    val stopped = !inside || near(next.offsetX.let { kotlin.math.abs(it) }, w * (next.scale - 1) / 2) ||
-                        near(kotlin.math.abs(next.offsetY), h * (next.scale - 1) / 2) ||
+                    val stopped = !inside || near(abs(next.offsetX), w * (next.scale - 1) / 2) ||
+                        near(abs(next.offsetY), h * (next.scale - 1) / 2) ||
                         wanted.x !in margin..(w - margin) || wanted.y !in margin..(h - margin)
-                    if (!stopped) assertTrue("anchored and panned", near(after.x, wanted.x) && near(after.y, wanted.y))
+                    if (!stopped) {
+                        checked++
+                        assertTrue("anchored and panned", near(after.x, wanted.x) && near(after.y, wanted.y))
+                    }
                 }
                 z = next
             }
         }
+        assertTrue("thousands of steps free of the edges and the band are checked ($checked)", checked > 4_000)
     }
 }

@@ -27,8 +27,9 @@ import kotlin.math.hypot
  * scroll and its coast around (ScrollDirection's pad), read as each scroll begins.
  *
  * Two fingers that pinch rather than slide zoom the picture above about the Mac's pointer and, in the
- * same gesture, pan it as their midpoint moves; they send nothing ([PadPinch]). While the picture is zoomed the pad's pointer keeps its speed on screen (its
- * travel is undone by the zoom), and the picture follows it as it nears an edge.
+ * same gesture, pan it as their midpoint moves; they send nothing ([PadPinch]). While the picture is
+ * zoomed the pad's pointer keeps its speed on screen (its travel is undone by the zoom), and the
+ * picture follows it as it nears an edge.
  */
 @SuppressLint("ViewConstructor")
 class TrackpadView(context: Context, private val client: SillClient) : View(context) {

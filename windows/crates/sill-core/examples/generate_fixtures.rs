@@ -139,6 +139,49 @@ async fn main() {
         "Signed inner os=windows; P-256 test scalar is 32 bytes of 01.",
     )
     .await;
+    for (name, prompt, note) in [
+        (
+            "system-prompt-baseline",
+            SystemPrompt::default(),
+            "Kind 65 baseline after a hello with secrets 1: this host takes kind 66.",
+        ),
+        (
+            "system-prompt-touch-id",
+            SystemPrompt {
+                up: true,
+                kind: Some("touchID".into()),
+                display: Some(1),
+                result: None,
+            },
+            "A Touch ID sheet up on display 1.",
+        ),
+        (
+            "system-prompt-result",
+            SystemPrompt {
+                result: Some("notPasswordField".into()),
+                ..Default::default()
+            },
+            "The answer to a kind 66 that nothing took.",
+        ),
+    ] {
+        json_case(name, kind::SYSTEM_PROMPT, &prompt, note).await;
+    }
+    for (name, enter, note) in [
+        (
+            "secret-text",
+            true,
+            "A password sent once; enter absent means press Return.",
+        ),
+        ("secret-text-no-enter", false, "A password sent without Return."),
+    ] {
+        json_case(
+            name,
+            kind::SECRET_TEXT,
+            &SecretText::new("correct horse".into(), enter),
+            note,
+        )
+        .await;
+    }
     json_case(
         "text-focus",
         kind::TEXT_FOCUS,

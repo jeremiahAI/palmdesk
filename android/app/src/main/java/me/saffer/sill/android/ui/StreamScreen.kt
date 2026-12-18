@@ -175,8 +175,20 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
     // The keyboard the Mac's focus brought up (kind 64), which focus leaving the field puts away again;
     // one the person brought up stays until they put it away.
     var keyboardByFocus by remember { mutableStateOf(false) }
+    // The keyboard put away while a Mac field had focus: that field's focus sent again (its frame moved, as
+    // the picture grows once the keyboard is gone) does not bring it back. A press on the Mac, or focus
+    // leaving the field, ends that.
+    var focusDeclined by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
-    LaunchedEffect(imeVisible) { if (!imeVisible) { keyboardWanted = false; keyboardByFocus = false; keysAsked = false } }
+    var imeWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (!imeVisible) {
+            if (imeWasVisible && client.macTextFocus?.editable == true) focusDeclined = true
+            keyboardWanted = false; keyboardByFocus = false; keysAsked = false
+        }
+        imeWasVisible = imeVisible
+    }
+    LaunchedEffect(client.pressCount) { focusDeclined = false }
     // A panel takes the keyboard (HardwareKeyboardPolicy's takers): its keys reach nothing on the Mac, and
     // Esc falls through to Back, which closes it. Once it closes, hardware keys go to the Mac again.
     LaunchedEffect(overlay, sink) {
@@ -211,7 +223,8 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         val s = sink ?: return@LaunchedEffect
         if (!client.autoKeyboard || overlay != Overlay.NONE) return@LaunchedEffect
         val up = keyboardWanted || imeVisible
-        if (focus.editable && !up) { keyboardWanted = true; keyboardByFocus = true; s.show() }
+        if (!focus.editable) focusDeclined = false
+        if (focus.editable && !up && !focusDeclined) { keyboardWanted = true; keyboardByFocus = true; s.show() }
         else if (!focus.editable && up && keyboardByFocus) { keyboardWanted = false; keyboardByFocus = false; s.hide() }
     }
     fun open(o: Overlay) {

@@ -207,6 +207,10 @@ struct StreamScreen: View {
     /// The keyboard came up because a text field on the Mac took focus (kind 64), so it goes down
     /// again when focus leaves one. A keyboard the person brought up stays.
     @State private var keyboardByFocus = false
+    /// The keyboard put away while a Mac field had focus: that field's focus sent again (its frame moved, as
+    /// the picture grows once the keyboard is gone) does not bring it back. A press on the Mac, or focus
+    /// leaving the field, ends that: the press count when it was put away, nil for none.
+    @State private var focusDeclinedAt: Int?
     /// Modifiers held down by the portrait key row until the next key, character or click uses
     /// them. Lives up here so rotating the iPad does not drop a half-typed shortcut: while no key row is on
     /// screen to show it (on its side, full screen) nothing carries it, and upright again the row shows it
@@ -748,7 +752,10 @@ struct StreamScreen: View {
         .onChange(of: settingsOpen) { _, _ in client.noteAction() }
         .onChange(of: keyboardShown) { _, up in
             client.noteAction()
-            if !up { keyboardByFocus = false }
+            if !up {
+                keyboardByFocus = false
+                if client.macTextFocus?.editable == true { focusDeclinedAt = client.pressCount }
+            }
         }
         // A text field on the Mac took focus or lost it (kind 64): the keyboard follows, unless the
         // person turned that off or something is open over the stream.
@@ -1666,7 +1673,9 @@ struct StreamScreen: View {
         guard let focus = client.macTextFocus, StreamClient.autoKeyboardOn else { return }
         let somethingOpen = settingsOpen || drawerOpen || menusOpen || windowMenu != nil || scaleOpen
         guard !somethingOpen, tourCard == nil, !overlayShown else { return }
-        if focus.editable && !keyboardShown {
+        if !focus.editable { focusDeclinedAt = nil }
+        let declined = focusDeclinedAt == client.pressCount
+        if focus.editable && !keyboardShown && !declined {
             overlay.setKeyboard(shown: true)
             keyboardByFocus = true
         } else if !focus.editable && keyboardShown && keyboardByFocus {

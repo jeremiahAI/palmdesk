@@ -195,6 +195,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** The Mac's last kind 64, and a count of them: a click in a field sends the same focus again, which counts. */
     var macTextFocus by mutableStateOf<TextFocus?>(null); private set
     var textFocusCount by mutableIntStateOf(0); private set
+    /** A count of the person's presses (left or right button down) sent to the Mac. */
+    var pressCount by mutableIntStateOf(0); private set
     /** Hold to Show Window Controls, in seconds (0.2 to 2; 0.5 by default). */
     var holdToShowControls by mutableStateOf(prefs.getFloat("holdToShowControls", 0.5f).toDouble()); private set
     fun changeHoldToShowControls(s: Double) { holdToShowControls = s.coerceIn(0.2, 2.0); prefs.edit().putFloat("holdToShowControls", holdToShowControls.toFloat()).apply() }
@@ -1125,7 +1127,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** Positions are frame fractions. `trackpad` says the trackpad drew this device's pointer. */
     fun pointer(action: PointerAction, x: Double, y: Double, trackpad: Boolean = false) {
         val s = session ?: return
-        if (action == PointerAction.LEFT_DOWN || action == PointerAction.RIGHT_DOWN) { onCaretMayMove?.invoke(); lastPress = x to y }
+        if (action == PointerAction.LEFT_DOWN || action == PointerAction.RIGHT_DOWN) { onCaretMayMove?.invoke(); lastPress = x to y; pressCount++ }
         noteInput()
         s.sendInput(Input.pointer(action, x, y), isMove = action == PointerAction.MOVE)
         tookPointer(x, y, trackpad)

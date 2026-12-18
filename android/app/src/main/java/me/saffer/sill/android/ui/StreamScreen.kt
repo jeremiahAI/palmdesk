@@ -183,7 +183,8 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
     var imeWasVisible by remember { mutableStateOf(false) }
     LaunchedEffect(imeVisible) {
         if (!imeVisible) {
-            if (imeWasVisible && client.macTextFocus?.editable == true) focusDeclined = true
+            // Put away by the person, not by a panel opening (open() hides it).
+            if (imeWasVisible && overlay == Overlay.NONE && client.macTextFocus?.editable == true) focusDeclined = true
             keyboardWanted = false; keyboardByFocus = false; keysAsked = false
         }
         imeWasVisible = imeVisible
@@ -302,7 +303,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         val keyboardPx = if (imeVisible && !fits) imePx + (if (keysOnKeyboard) stripPx else 0) else 0
         // The trackpad off: the keyboard and the key row above it cover the picture's foot.
         val padOffCover = if (padOff && imeVisible) PhoneArrangement.coveredPx(pictureBottom,
-            (constraints.maxHeight - imePx).toFloat(), with(density) { 52.dp.toPx() }) else 0
+            (constraints.maxHeight - imePx).toFloat(), with(density) { KEY_ROW.toPx() }) else 0
         when {
             fullScreen -> StreamPicture(client,
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)
@@ -373,7 +374,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // open, a keyboard that leaves no room between it and the fold gets a Keyboard button at the
         // picture's bottom left instead.
         val imeTopPx = constraints.maxHeight - WindowInsets.ime.getBottom(density)
-        val rowPx = with(density) { 52.dp.toPx() }
+        val rowPx = with(density) { KEY_ROW.toPx() }
         if (!fullScreen && portrait && imeVisible && (padOff || keyRowBottom > imeTopPx)) {
             val roomAboveKeyboard = fold == null || imeTopPx - rowPx >= fold.second
             if (roomAboveKeyboard) {
@@ -757,7 +758,7 @@ private fun StreamPicture(
  */
 @Composable
 private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: () -> Unit, keyboardUp: Boolean, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(modifier.fillMaxWidth().height(KEY_ROW).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         // Twelve caps share a phone's width: the words take more of it than the arrows, so "shift" stays on one line.
         val w = if (full) 1.3f else 1f
         Cap("esc", w) { client.press(Keys.ESCAPE, latch.mods); latch.spend() }
@@ -777,6 +778,8 @@ private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: 
     }
 }
 
+/** The key row's height (KeyRow), and the room it takes over the keyboard. */
+private val KEY_ROW = 52.dp
 private val KEY_STRIP = 56.dp
 
 /**

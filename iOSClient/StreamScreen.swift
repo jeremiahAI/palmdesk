@@ -754,7 +754,8 @@ struct StreamScreen: View {
             client.noteAction()
             if !up {
                 keyboardByFocus = false
-                if client.macTextFocus?.editable == true { focusDeclinedAt = client.pressCount }
+                // Put away by the person, not by a panel opening over the stream.
+                if client.macTextFocus?.editable == true && !panelOpen { focusDeclinedAt = client.pressCount }
             }
         }
         // A text field on the Mac took focus or lost it (kind 64): the keyboard follows, unless the
@@ -1669,10 +1670,11 @@ struct StreamScreen: View {
     /// waiting would act on it (a DEBUG stand-in pressed a card's Next after its session ended), and
     /// now write the next session's `client.tourSession`.
     private func sameSession(_ mark: Date?) -> Bool { client.connected && client.connectedAt == mark }
+    /// Something open over the stream that holds the keyboard: Settings, the drawer, Menus, a window's menu or Aa.
+    private var panelOpen: Bool { settingsOpen || drawerOpen || menusOpen || windowMenu != nil || scaleOpen }
     private func macTextFocusChanged() {
         guard let focus = client.macTextFocus, StreamClient.autoKeyboardOn else { return }
-        let somethingOpen = settingsOpen || drawerOpen || menusOpen || windowMenu != nil || scaleOpen
-        guard !somethingOpen, tourCard == nil, !overlayShown else { return }
+        guard !panelOpen, tourCard == nil, !overlayShown else { return }
         if !focus.editable { focusDeclinedAt = nil }
         let declined = focusDeclinedAt == client.pressCount
         if focus.editable && !keyboardShown && !declined {

@@ -1093,7 +1093,7 @@ import StreamProtocol
     /// shows or hides the keyboard on it). Nil from a Mac that does not send it, and after a session.
     @Published public var macTextFocus: TextFocus?
     @Published public var textFocusCount = 0
-    /// A count of the person's presses (left or right button down) sent to the Mac.
+    /// A count of the person's presses (a left or right button down, or the Pencil touching) sent to the Mac.
     @Published public private(set) var pressCount = 0
     /// Where this device last pressed the Mac's left button, as fractions of the picture: the line full
     /// screen's keyboard slide keeps in view when the Mac sends no field or caret frame (KeyboardSlide).
@@ -4604,6 +4604,7 @@ import StreamProtocol
     /// only, and everything else at once, after a move or hover still waiting. Main thread.
     public func sendPen(_ input: PenInput) {
         lastInputAt = ProcessInfo.processInfo.systemUptime
+        if input.phase == PenInput.down { pressCount &+= 1 }
         #if DEBUG
         if inputPaused { print("tour: INPUT SENT WHILE THE TOUR SHOWED: pen \(input.phase)") }
         #endif

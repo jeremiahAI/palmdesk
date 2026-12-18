@@ -664,6 +664,8 @@ struct StreamScreen: View {
             // A fresh connection starts on the Desktop (the client asks for it as soon as the host
             // reports nothing streaming), so the drawer stays closed until the user opens it.
             sendViewport()
+            client.controlsHiddenChanged(chrome == .hidden)
+            restoreFullScreenIfOwed()
             // A link that came in before this connection did waits here now.
             if client.pendingLink != nil { openLinkOverlay() }
             #if DEBUG
@@ -683,7 +685,9 @@ struct StreamScreen: View {
             // The host sizes a window as it selects it, from the last viewport it has; this repeat
             // is for a host that restarted, or a window that was picked from the Mac's side.
             sendViewport()
+            restoreFullScreenIfOwed()
         }
+        .background(screenResumeWatch)
         .onChange(of: client.connected) { _, up in
             if up { sendViewport() }
         }
@@ -711,6 +715,7 @@ struct StreamScreen: View {
         .onChange(of: shakeShowsControls) { _, _ in applyShakeToUndo() }
         .onChange(of: FullScreenPolicy.mustShow(fullScreenSituation)) { _, reason in
             if let reason, chrome != .shown { showChrome(by: reason.rawValue, person: false) }
+            if reason == nil { restoreFullScreenIfOwed() }
         }
         // The stream rate follows the panel (`StreamClient.wantedFPS`): re-send when Low Power Mode
         // toggles or the screen's mode changes. Both notifications can arrive off the main thread.
@@ -1450,6 +1455,28 @@ struct StreamScreen: View {
         #endif
     }
 
+    /// Full screen as the last session left it (ScreenResume): the client says when the controls are owed a
+    /// hide, and hears each hide; a show only when the person brought them (`showChrome`), not FullScreenPolicy's
+    /// own (the Mac's cover, a pairing): those leave full screen as the person last chose it. Its own view, off
+    /// the body's long chain of modifiers.
+    private var screenResumeWatch: some View {
+        Color.clear
+            .onChange(of: client.fullScreenOwed) { _, _ in restoreFullScreenIfOwed() }
+            .onChange(of: chrome) { _, level in if level == .hidden { client.controlsHiddenChanged(true) } }
+    }
+
+    /// The controls hide again for the source the last session to this Mac ended on in full screen
+    /// (ScreenResume, `StreamClient.fullScreenOwed`), once it streams and a hide may start; the debt ends
+    /// with that hide, or when another source streams.
+    private func restoreFullScreenIfOwed() {
+        guard let owed = client.fullScreenOwed, client.active != .none else { return }
+        guard client.active == owed else { client.fullScreenRestored(); return }
+        guard chrome == .shown else { client.fullScreenRestored(); return }
+        guard FullScreenPolicy.hideAllowed(fullScreenSituation) else { return }
+        client.fullScreenRestored()
+        hideChrome(by: "the screen the last session ended on")
+    }
+
     /// Brings the interface back: the swipe in, a shake, an assistive technology, the pointer at the edge, the
     /// harness, or by itself (`person` false: FullScreenPolicy.mustShow).
     private func showChrome(by why: String, person: Bool = true) {
@@ -1464,7 +1491,7 @@ struct StreamScreen: View {
         applyShakeToUndo()
         if keyboardBeforeHide { overlay.setKeyboard(shown: true) }
         keyboardBeforeHide = false
-        if person { client.noteAction() }
+        if person { client.noteAction(); client.controlsHiddenChanged(false) }
         if voiceOverEnabled { UIAccessibility.post(notification: .screenChanged, argument: FullScreenPolicy.Copy.shownAnnouncement) }
         #if DEBUG
         print("full screen: shown by \(why)")

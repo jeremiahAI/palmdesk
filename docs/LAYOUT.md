@@ -258,7 +258,10 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   full-screen window's crop keeps the panel's shape (`windowSize`); and `EncoderLimit` (#295, addhumal's, merged
   2026-11-25: a stream past 4096 pixels on its longer side held to 4096, its shape kept, when this Mac's hardware
   encoder makes no session of its size, `HEVCEncoder.hardwareTakes`; `side` given for a test host's
-  SILL_TEST_ENCODER); pure, `Tests/checks/capture-scale`), `SyntheticCapture` (test pattern for
+  SILL_TEST_ENCODER); pure, `Tests/checks/capture-scale`), `AppZoom` and `AppZoomer` (Aa made up
+  with an Electron app's own View › Zoom In where its window keeps a larger minimum than Aa asks, Claude's 600
+  points on a phone; pressed through Accessibility while the window is focused, taken back with ⌘0 or Zoom Out;
+  the rule pure, `Tests/checks/app-zoom`), `SyntheticCapture` (test pattern for
   `--synthetic`; SILL_TEST_PATTERN=noise adds a square of noise,
   SILL_TEST_PATTERN=picture:<path> shows a still picture instead, under
   SILL_TEST_DISPLAYS the shown stop's number and name drawn on it,
@@ -1447,7 +1450,9 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   home card for a row), `CodeScanner` (VisionKit),
   `PairingOverlay` (Pair This iPad…), `GoodbyePolicy` (the words and the
   reconnect after a session ends, a Mac's notice included; pure, checked with
-  swiftc). The Mac's menus (docs/menu-bar-plan.md §7): `MacMenuState` (one
+  swiftc), `ScreenResume` (what a session that ended by itself
+  streamed and whether the controls were hidden, shown again by the next session
+  to that Mac, with its fallbacks; pure, `Tests/checks/screen-resume`). The Mac's menus (docs/menu-bar-plan.md §7): `MacMenuState` (one
   connection's view: the top level, the menus asked for and the choices sent,
   each opened menu's completion settled exactly once, the rows and sections;
   pure, `Tests/checks/menu-state`), `MacMenuElements` (the one builder of

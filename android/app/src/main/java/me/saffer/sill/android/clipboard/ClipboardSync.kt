@@ -38,8 +38,9 @@ data class ClipboardNote(val text: String, val spoken: String, val warning: Bool
  * - The Mac's text: written as plain text marked as Sill's (an extra naming when it was written) and as
  *   a remote device's (Android 13's EXTRA_IS_REMOTE_DEVICE, for apps that carry clipboards across
  *   devices: iOS writes it `.localOnly`); never offered back to the Mac; cleared at a look 10 minutes
- *   later if still there (iOS's expiration; Android has none of its own). Nothing is marked sensitive,
- *   as iOS marks nothing concealed. Android 13 and later show their own confirmation of each write.
+ *   later if still there (iOS's expiration; Android has none of its own). Marked sensitive (Android 13's
+ *   EXTRA_IS_SENSITIVE) when the Mac's says `sensitive`, and this device's sends `sensitive` when its clip
+ *   is marked so. Android 13 and later show their own confirmation of each write.
  * - This device's text: Sill reads only the clip's description (its time, its types, Sill's marker),
  *   which never brings Android 12's "pasted from your clipboard" toast, to offer the chip; the text is
  *   read only when the person taps Paste (the chip's, or the Settings row's), and counts as sent only
@@ -159,9 +160,14 @@ class ClipboardSync(context: Context) : ClipboardBridge {
         val b = board ?: return
         val writtenAt = System.currentTimeMillis()
         val clip = ClipData.newPlainText(LABEL, text)
+        val sensitive = Clipboard.decode(payload)?.sensitive == true
         clip.description.extras = PersistableBundle().apply {
             putLong(MARKER, writtenAt)
-            if (Build.VERSION.SDK_INT >= 33) putBoolean(ClipDescription.EXTRA_IS_REMOTE_DEVICE, true)
+            if (Build.VERSION.SDK_INT >= 33) {
+                putBoolean(ClipDescription.EXTRA_IS_REMOTE_DEVICE, true)
+                // A password copied on the Mac: Android hides it from the clipboard's preview.
+                if (sensitive) putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
         }
         try {
             b.setPrimaryClip(clip)
@@ -339,7 +345,9 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     fun paste(worstRttMs: Int?, sendPing: (ByteArray) -> Unit, pressKey: (usage: Int, modifiers: Long) -> Unit) {
         val clip = try { board?.primaryClip } catch (e: RuntimeException) { null }
         val strings = clip?.let { c -> (0 until c.itemCount).mapNotNull { i -> textOf(c.getItemAt(i)) } }.orEmpty()
-        when (val step = ClipboardPolicy.deviceSends(strings, connected, hostClipboard, enabled)) {
+        val sensitive = Build.VERSION.SDK_INT >= 33 &&
+            clip?.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true
+        when (val step = ClipboardPolicy.deviceSends(strings, connected, hostClipboard, enabled, sensitive)) {
             is ClipboardPolicy.DeviceSend.Send -> {
                 val out = send ?: return
                 out(step.payload)

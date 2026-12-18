@@ -100,6 +100,8 @@ fun ConnectScreen(client: SillClient) {
             groups = ConnectionList.settingGroup(null, mac.macID, groups); prefs.groups = groups
             MacSnapshots.remove(context, mac.macID)
         },
+        hasSavedPassword = { id -> client.hasSavedPassword(id) },
+        forgetPassword = { id -> client.forgetSavedPassword(id) },
     )
     val entries = remember(client.savedMacs, client.homeMacs) { macEntries(client.savedMacs, client.homeMacs) }
     val connectingID = if (connecting != null) client.currentMac?.macID else null

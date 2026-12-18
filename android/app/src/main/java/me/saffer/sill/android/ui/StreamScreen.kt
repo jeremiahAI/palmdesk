@@ -77,6 +77,8 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Password
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -418,6 +420,10 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             }
         }
 
+        // A password, Touch ID or passkey sheet up on the Mac: what asks, and a tap opens the Password sheet.
+        SystemPromptBanner(client, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp, start = 24.dp, end = 24.dp))
+        if (client.passwordSheet) PasswordSheet(client)
+
         // The Mac's notices, the reconnect, the HUD.
         if (!fullScreen) client.notice?.let { n ->
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp, start = 24.dp, end = 24.dp)
@@ -721,6 +727,7 @@ private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: 
     Row(modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Cap("esc") { client.press(Keys.ESCAPE, latch.mods); latch.spend() }
         Cap("tab") { client.press(Keys.TAB, latch.mods); latch.spend() }
+        if (client.wantsPassword) CapIcon(Icons.Filled.Password, "Password", lit = true) { client.openPasswordSheet() }
         Cap("ctrl", lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
         Cap("opt", lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
         Cap("cmd", lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
@@ -763,6 +770,7 @@ private fun KeyStrip(client: SillClient, latch: Latch, onKeyboard: () -> Unit, o
         val press = { key: Int -> { client.press(key, latch.mods); latch.spend() } }
         StripCap("esc", onClick = press(Keys.ESCAPE))
         StripCap("tab", onClick = press(Keys.TAB))
+        if (client.wantsPassword) StripCap(icon = Icons.Filled.Password, label = "Password", lit = true) { client.openPasswordSheet() }
         Spacer(Modifier.width(6.dp))
         StripCap("ctrl", lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
         StripCap("opt", lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }

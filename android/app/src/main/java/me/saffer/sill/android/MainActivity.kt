@@ -4,7 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.AlertDialog
@@ -24,7 +24,7 @@ import me.saffer.sill.android.ui.ConnectScreen
 import me.saffer.sill.android.ui.SillTheme
 import me.saffer.sill.android.ui.StreamScreen
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private lateinit var client: SillClient
     private var fullScreen by mutableStateOf(false)
     private var streaming = false

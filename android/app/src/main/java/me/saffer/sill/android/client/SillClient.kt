@@ -45,6 +45,8 @@ import me.saffer.sill.android.protocol.Kind
 import me.saffer.sill.android.protocol.LockedMac
 import me.saffer.sill.android.protocol.ScrollDirection
 import me.saffer.sill.android.protocol.TextFocus
+import me.saffer.sill.android.protocol.SystemPrompt
+import me.saffer.sill.android.protocol.SecretText
 import me.saffer.sill.android.protocol.MacInfo
 import me.saffer.sill.android.protocol.MacMenu
 import me.saffer.sill.android.protocol.MacMenuItem
@@ -195,6 +197,50 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** The Mac's last kind 64, and a count of them: a click in a field sends the same focus again, which counts. */
     var macTextFocus by mutableStateOf<TextFocus?>(null); private set
     var textFocusCount by mutableIntStateOf(0); private set
+    /** The Mac's last kind 65 while a sheet is up; nil when none is. */
+    var systemPrompt by mutableStateOf<SystemPrompt?>(null); private set
+    /** This session's Mac sent a kind 65, so it takes kind 66 (Secrets.swift). */
+    var hostTakesSecrets by mutableStateOf(false); private set
+    /** The Password sheet is open. */
+    var passwordSheet by mutableStateOf(false); private set
+    /** Passwords kept on this phone, one per Mac; `savedSecretsRevision` changes with them. */
+    val savedSecrets = SavedSecrets(app)
+    var savedSecretsRevision by mutableIntStateOf(0); private set
+    /** The Password key shows: the Mac takes passwords and its focus is a password field, or a sheet asks for one. */
+    val wantsPassword: Boolean get() = hostTakesSecrets && (macTextFocus?.secure == true || systemPrompt != null)
+    fun openPasswordSheet() { if (hostTakesSecrets) { noteAction(); passwordSheet = true } }
+    fun closePasswordSheet() { passwordSheet = false }
+    fun hasSavedPassword(macID: String?): Boolean { savedSecretsRevision; return macID != null && savedSecrets.has(macID) }
+    fun forgetSavedPassword(macID: String) { savedSecrets.forget(macID); savedSecretsRevision++ }
+    fun savedSecretsChanged() { savedSecretsRevision++ }
+
+    /**
+     * Kind 66: types `secret` once into the Mac's password field or sheet, Return after it unless `enter`
+     * is false. Wipes `secret` and the bytes it went out as. False when this Mac does not take it.
+     */
+    fun sendSecret(secret: CharArray, enter: Boolean): Boolean {
+        val s = session
+        if (s == null || !hostTakesSecrets || secret.isEmpty()) { secret.fill('\u0000'); return false }
+        val bytes = SecretText.encode(secret, enter)
+        secret.fill('\u0000')
+        noteAction()
+        s.send(Kind.SECRET_TEXT, bytes)
+        bytes.fill(0)
+        return true
+    }
+
+    private fun systemPromptArrived(p: SystemPrompt) {
+        hostTakesSecrets = true
+        systemPrompt = p.takeIf { it.up }
+        when (p.result) {
+            null -> Unit
+            SystemPrompt.Result.TYPED -> notice("Typed on $macName.")
+            SystemPrompt.Result.NOT_PASSWORD_FIELD -> notice("Nothing on $macName is asking for a password.")
+            SystemPrompt.Result.INVALID -> notice("That password is empty or too long.")
+            SystemPrompt.Result.TOO_SOON -> notice("Wait a moment, then send it again.")
+            SystemPrompt.Result.LOCKED -> notice("$macName is locked, and this phone can't type there.")
+        }
+    }
     /** Hold to Show Window Controls, in seconds (0.2 to 2; 0.5 by default). */
     var holdToShowControls by mutableStateOf(prefs.getFloat("holdToShowControls", 0.5f).toDouble()); private set
     fun changeHoldToShowControls(s: Double) { holdToShowControls = s.coerceIn(0.2, 2.0); prefs.edit().putFloat("holdToShowControls", holdToShowControls.toFloat()).apply() }
@@ -405,6 +451,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     fun forget(mac: SavedMac) {
         if (currentMac?.macID == mac.macID) disconnect()
         store.remove(mac.macID)
+        forgetSavedPassword(mac.macID)
         savedMacs = store.all()
     }
 
@@ -447,7 +494,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 val hello = Payloads.hello(
                     BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString(), deviceLabel,
                     audio = sound?.codecs?.takeIf { it.isNotEmpty() }, offConsoleView = LockedMac.VIEW_GENERATION,
-                    textFocus = TextFocus.GENERATION,
+                    textFocus = TextFocus.GENERATION, secrets = SystemPrompt.GENERATION,
                 )
                 val s = Session(conn, deviceLabel, hello, this, soundStats = { sound?.takeSecond() })
                 main.post {
@@ -646,6 +693,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         hostClipboard = 0; hostKeyRepeat = 0
         lockWhy = null; offConsoleView = false; setShade(null)
         macTextFocus = null
+        systemPrompt = null; hostTakesSecrets = false; passwordSheet = false
         lastPress = null
         sound?.stop()
         clipboard?.onSessionEnded()
@@ -758,6 +806,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             Kind.GOODBYE -> goodbye = Goodbye.parse(msg.payload) ?: Goodbye("", null, null, null)
             Kind.CLIPBOARD -> clipboard?.onMessage(msg.payload)
             Kind.TEXT_FOCUS -> TextFocus.parse(msg.payload)?.let { macTextFocus = it; textFocusCount++ }
+            Kind.SYSTEM_PROMPT -> SystemPrompt.parse(msg.payload)?.let { systemPromptArrived(it) }
             Kind.PONG -> (clipboard as? me.saffer.sill.android.clipboard.ClipboardSync)?.onReceipt(msg.payload)
             Kind.MAC_MENU -> MacMenu.parse(msg.payload)?.let { m ->
                 when (val o = menuState.receive(m)) {

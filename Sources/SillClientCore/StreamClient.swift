@@ -262,6 +262,41 @@ import StreamProtocol
     #else
     private static let noAutoDesktop = false
     #endif
+    /// What the last session that ended streamed, and whether the controls were hidden (ScreenResume): the
+    /// next session to that Mac shows it again. Kept in UserDefaults, so a relaunch finds it too; a
+    /// Disconnect forgets it. Read each time, not held: the Mac viewer's windows each have a client and
+    /// share it. An expired one is dropped as it is read. Main thread.
+    private var screenMemory: ScreenResume.Memory? {
+        get {
+            guard let m = ScreenResume.decode(UserDefaults.standard.data(forKey: ScreenResume.defaultsKey)) else { return nil }
+            guard !ScreenResume.expired(m, now: Date().timeIntervalSince1970) else {
+                UserDefaults.standard.removeObject(forKey: ScreenResume.defaultsKey)
+                return nil
+            }
+            return m
+        }
+        set {
+            if let data = ScreenResume.encode(newValue) { UserDefaults.standard.set(data, forKey: ScreenResume.defaultsKey) }
+            else { UserDefaults.standard.removeObject(forKey: ScreenResume.defaultsKey) }
+        }
+    }
+    /// The stream screen's controls are hidden (full screen), as it last said (`controlsHiddenChanged`). Main thread.
+    private var controlsHidden = false
+    /// The source whose stream hides the controls again, as they were when the last session ended
+    /// (ScreenResume.Plan.fullScreenFor): the stream screen hides them once it streams, then clears it
+    /// (`fullScreenRestored`). Main thread.
+    @Published public private(set) var fullScreenOwed: StreamSource?
+
+    /// The stream screen's controls were hidden or shown. Only while something streams: the controls that
+    /// come back by themselves because nothing streams (FullScreenPolicy's `nothingStreams`) are not what
+    /// the person chose.
+    public func controlsHiddenChanged(_ hidden: Bool) {
+        if hidden || active != .none { controlsHidden = hidden }
+    }
+
+    /// The stream screen hid the controls for `fullScreenOwed`, or could not: it is owed no more.
+    public func fullScreenRestored() { fullScreenOwed = nil }
+
     /// Picks and launches sent from this device (main thread). The automatic Desktop request that
     /// waits out a closed window stands down if this moved meanwhile: the user chose something,
     /// and the host cannot tell that request from a Desktop tap, so it could replace the choice.
@@ -1313,6 +1348,7 @@ import StreamProtocol
         // The hello is built here, on the main thread: it reads UIDevice (the device's name), which
         // the network queue, where connections become ready and send it, must not be first to touch.
         _ = Self.helloPayload
+        _ = screenMemory        // an expired memory (a window's title) goes at launch, not only at a session
         #if DEBUG
         // Read from the command line itself: the argument domain drops a value that starts like a
         // property list but is not one, and JSON's "[" is such a start.
@@ -3868,7 +3904,10 @@ import StreamProtocol
         let c = connection
         connection = nil
         c?.cancel()
+        let (leftID, leftName) = (session?.macID, macName)
         tearDown(status: Self.lookingOnNetwork)
+        // The person left: the next connection to that Mac starts afresh (ScreenResume).
+        screenMemory = ScreenResume.forget(screenMemory, macID: leftID, macName: leftName)
         updateDiscovery()
     }
 
@@ -4041,6 +4080,18 @@ import StreamProtocol
     /// never delivered its window list: the connect screen never left, and its Remote rows must not
     /// vanish for another 3 s. Main thread.
     public func tearDown(status: String, restartSearch: Bool = true) {
+        // What this session showed, for the next one to the same Mac (ScreenResume); a session that never
+        // listed has nothing of its own, and the memory before it stays.
+        if connected, sessionListed {
+            let ended = ScreenResume.remember(macID: session?.macID, macName: macName, active: active, windows: windows,
+                                              fullScreen: controlsHidden, now: Date().timeIntervalSince1970)
+            screenMemory = ScreenResume.kept(screenMemory, ended: ended, macID: session?.macID, macName: macName)
+            #if DEBUG
+            print("resume: kept \(screenMemory.map { "\($0.source), full screen \($0.fullScreen)" } ?? "nothing")")
+            #endif
+        }
+        fullScreenOwed = nil
+        controlsHidden = false
         // Picture in Picture shows nothing of a session that has ended: it stops (PictureInPicturePolicy.stops;
         // the reconnect runs when Sill comes back, as after any stay in the background).
         ClientUIHooks.endPicture(self, "the session ended (\(status))")
@@ -4265,6 +4316,30 @@ import StreamProtocol
         lastAutoDesktop = Date()
         request(.desktop)
         choicesAtLastAuto = choicesSent
+    }
+
+    /// A session's first list (ScreenResume.plan): the source the last session to this Mac ended on is
+    /// asked for when nothing streams, as the Desktop rule's own request is, so the next list within the
+    /// spacing does not replace it with the Desktop, and the Desktop follows by the rule's re-check if it
+    /// brings nothing. The controls hide again once it streams (`fullScreenOwed`). True when it asked.
+    private func resumeScreen(_ list: WindowList) -> Bool {
+        let plan = ScreenResume.plan(screenMemory, macID: session?.macID, macName: list.macName, windows: list.windows,
+                                     active: list.active, now: Date().timeIntervalSince1970)
+        fullScreenOwed = plan.fullScreenFor
+        #if DEBUG
+        if let m = screenMemory {
+            print("resume: \(m.source) on the first list: " + (plan.pick.map { "picking \($0)" } ?? "nothing to pick")
+                  + (plan.fullScreenFor != nil ? ", full screen once it streams" : ""))
+        }
+        #endif
+        // `-SillNoAutoDesktop 1`: a test that wants the first list left alone gets no pick of this kind either.
+        guard let pick = plan.pick, !Self.noAutoDesktop else { return false }
+        desktopRecheck?.cancel()
+        desktopRecheck = nil
+        lastAutoDesktop = Date()
+        request(pick)
+        choicesAtLastAuto = choicesSent
+        return true
     }
 
     /// One re-check when the spacing ends (DiscoveryPolicy's `askIn`): a list within it still said
@@ -4947,6 +5022,7 @@ import StreamProtocol
                 if self.hostPencil != list.pencil { self.hostPencil = list.pencil }
                 // Files and photos: what the rows and the share sheet's question offer.
                 self.hostFilesChanged(list.files)
+                let firstList = !self.sessionListed
                 if !self.sessionListed {
                     self.sessionListed = true
                     #if DEBUG
@@ -4974,6 +5050,9 @@ import StreamProtocol
                 // Forget thumbnails for windows that are gone.
                 let live = Set(list.windows.map(\.id))
                 self.thumbnails = self.thumbnails.filter { live.contains($0.key) }
+                // The first list of a session: what the last session to this Mac showed comes back, its
+                // controls hidden again if they were (ScreenResume), before the Desktop rule below.
+                if firstList, self.resumeScreen(list) { return }
                 // The first list after a move without a fence: if the Mac stopped the stream meanwhile,
                 // what this device was watching is picked again (`resumeSource`).
                 if let resume = self.resumeSource {

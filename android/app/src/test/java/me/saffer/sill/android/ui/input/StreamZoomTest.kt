@@ -338,12 +338,78 @@ class StreamZoomTest {
         assertEquals(PadPinch.Kind.UNDECIDED, p.kind)
         val f = p.moved(Pt(90.0, 100.0), Pt(210.0, 100.0))
         assertEquals("spreading pinches, caught up from where they landed", PadPinch.Kind.PINCH, p.kind)
-        assertEquals(1.2, f!!, 0.001)
-        assertEquals("and keeps pinching", 0.5, p.moved(Pt(120.0, 100.0), Pt(180.0, 100.0))!!, 0.001)
+        assertEquals(1.2, f!!.factor, 0.001)
+        assertTrue("a spread about a still midpoint pans nothing", near(f.pan.x, 0.0) && near(f.pan.y, 0.0))
+        val g = p.moved(Pt(120.0, 130.0), Pt(180.0, 130.0))!!
+        assertEquals("and keeps pinching", 0.5, g.factor, 0.001)
+        assertTrue("its midpoint's travel since the last step", near(g.pan.x, 0.0) && near(g.pan.y, 30.0))
+        val k = p.moved(Pt(140.0, 120.0), Pt(200.0, 120.0))!!
+        assertTrue("a pinch that slides pans as it goes", near(k.factor, 1.0) && near(k.pan.x, 20.0) && near(k.pan.y, -10.0))
         p.end()
         p.begin(Pt(100.0, 100.0), Pt(200.0, 100.0))
         assertEquals(null, p.moved(Pt(100.0, 115.0), Pt(200.0, 115.0)))
         assertEquals("sliding together scrolls", PadPinch.Kind.SCROLL, p.kind)
         assertEquals("a scroll never turns into a pinch", null, p.moved(Pt(50.0, 115.0), Pt(250.0, 115.0)))
+    }
+
+    @Test fun padPinchZoomsAndPansInOneGesture() {
+        val w = 400.0; val h = 300.0; val margin = 40.0
+        val pointer = Pt(150.0, 120.0)
+        // A spread about a still midpoint zooms about the pointer: the point under it stays under it.
+        val z = StreamZoom().padPinched(2.0, pointer, Pt(0.0, 0.0), margin, w, h)
+        assertEquals(2.0, z.scale, 1e-9)
+        assertTrue("the pointer's point stays put", near(z.zoomed(pointer, w, h).x, 150.0) && near(z.zoomed(pointer, w, h).y, 120.0))
+        // The same step with the midpoint moving: the picture, and the point under the pointer, move with it.
+        val moved = StreamZoom().padPinched(2.0, pointer, Pt(30.0, -20.0), margin, w, h)
+        val at = moved.zoomed(pointer, w, h)
+        assertTrue("zoomed and panned in one step", near(moved.scale, 2.0) && near(at.x, 180.0) && near(at.y, 100.0))
+        // Held at 5×, the pinch still pans.
+        var top = StreamZoom()
+        repeat(10) { top = top.padPinched(2.0, pointer, Pt(0.0, 0.0), margin, w, h) }
+        assertEquals(StreamZoom.MAX_SCALE, top.scale, 1e-9)
+        val before = top.zoomed(pointer, w, h)
+        val panned = top.padPinched(1.3, pointer, Pt(-25.0, 15.0), margin, w, h)
+        val after = panned.zoomed(pointer, w, h)
+        assertTrue("at the top a pinch pans", near(panned.scale, StreamZoom.MAX_SCALE) && near(after.x - before.x, -25.0) && near(after.y - before.y, 15.0))
+        // A pan toward an edge stops at it: the picture always covers its pane, and the pointer stays in.
+        val far = top.padPinched(1.0, pointer, Pt(1e6, 1e6), margin, w, h)
+        assertTrue("the edges stop it", covers(far, w, h))
+        val shown = far.zoomed(pointer, w, h)
+        assertTrue("the pointer stays inside the band", shown.x in margin..(w - margin) && shown.y in margin..(h - margin))
+        // Back to 1×: the whole picture, centred, whatever the pan.
+        val whole = z.padPinched(0.1, pointer, Pt(50.0, 50.0), margin, w, h)
+        assertTrue("1× is the whole picture", !whole.isZoomed && whole.offsetX == 0.0 && whole.offsetY == 0.0)
+    }
+
+    @Test fun randomPadPinchesKeepThePointerAnchored() {
+        val w = 360.0; val h = 640.0; val margin = 40.0
+        val rnd = java.util.Random(7)
+        var checked = 0
+        repeat(2000) {
+            var z = StreamZoom().padPinched(1 + rnd.nextDouble() * 3, Pt(rnd.nextDouble() * w, rnd.nextDouble() * h), Pt(0.0, 0.0), margin, w, h)
+            repeat(20) {
+                val p = Pt(margin + rnd.nextDouble() * (w - 2 * margin), margin + rnd.nextDouble() * (h - 2 * margin))
+                val f = 0.8 + rnd.nextDouble() * 0.5
+                val pan = Pt((rnd.nextDouble() - 0.5) * 20, (rnd.nextDouble() - 0.5) * 20)
+                val before = z.zoomed(p, w, h)
+                val next = z.padPinched(f, p, pan, margin, w, h)
+                assertTrue("covers", covers(next, w, h))
+                if (next.isZoomed) {
+                    val after = next.zoomed(p, w, h)
+                    val inside = after.x in margin..(w - margin) && after.y in margin..(h - margin)
+                    val wanted = Pt(before.x + pan.x, before.y + pan.y)
+                    // Unless an edge or the band stopped it, the point under the pointer lands where the fingers took it.
+                    val stopped = !inside || near(abs(next.offsetX), w * (next.scale - 1) / 2) ||
+                        near(abs(next.offsetY), h * (next.scale - 1) / 2) ||
+                        wanted.x !in margin..(w - margin) || wanted.y !in margin..(h - margin)
+                    if (!stopped) {
+                        checked++
+                        assertTrue("anchored and panned", near(after.x, wanted.x) && near(after.y, wanted.y))
+                    }
+                }
+                z = next
+            }
+        }
+        assertTrue("thousands of steps free of the edges and the band are checked ($checked)", checked > 4_000)
     }
 }

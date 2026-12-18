@@ -89,6 +89,18 @@ data class StreamZoom(
         )
     }
 
+    /**
+     * One step of a pinch on the trackpad, which stands apart from the picture, so the pointer stands for the
+     * fingers: the scale times `factor` about the pointer (`pointer`, a point of the picture at 1×), and the
+     * picture moved by `pan` (the fingers' midpoint's travel this step, in the pane's pixels) with it, so the
+     * point under the pointer stays under it as the pinch zooms and pans in one, as Maps and Photos do. The
+     * edges stop it as they stop any pinch, and the pointer stays `margin` inside them.
+     */
+    fun padPinched(factor: Double, pointer: Pt, pan: Pt, margin: Double, w: Double, h: Double): StreamZoom {
+        val at = zoomed(pointer, w, h)
+        return pinch(factor, at, Pt(at.x + pan.x, at.y + pan.y), w, h).keepingInView(pointer, margin, w, h)
+    }
+
     /** A point of the pane on screen, back to where it is in the picture at 1×. */
     fun unzoomed(p: Pt, w: Double, h: Double): Pt {
         if (!isZoomed || w <= 0 || h <= 0) return p
@@ -342,8 +354,11 @@ class PadPinch(private val pinchTravel: Double, private val scrollTravel: Double
     /** The stroke is over, or is no longer two fingers'. */
     fun end() { kind = Kind.NONE; from = listOf(); last = listOf() }
 
-    /** The two fingers moved: the zoom factor of this step while they pinch, else null. */
-    fun moved(a: Pt, b: Pt): Double? {
+    /** One step of a pinch: the spacing now over the spacing at the last step, and how far the midpoint moved. */
+    data class Step(val factor: Double, val pan: Pt)
+
+    /** The two fingers moved: this step of the pinch while they pinch, else null. */
+    fun moved(a: Pt, b: Pt): Step? {
         if (kind == Kind.UNDECIDED) {
             val (spacing, travel) = ZoomStroke.change(from, listOf(a, b))
             kind = when {
@@ -354,8 +369,9 @@ class PadPinch(private val pinchTravel: Double, private val scrollTravel: Double
         }
         if (kind != Kind.PINCH) return null
         val was = ZoomStroke.distance(last[0], last[1]); val now = ZoomStroke.distance(a, b)
+        val m0 = ZoomStroke.midpoint(last[0], last[1]); val m1 = ZoomStroke.midpoint(a, b)
         last = listOf(a, b)
         if (was < minSpacing || now < minSpacing) return null
-        return now / was
+        return Step(now / was, Pt(m1.x - m0.x, m1.y - m0.y))
     }
 }

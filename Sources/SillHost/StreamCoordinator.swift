@@ -2628,17 +2628,21 @@ package final class StreamCoordinator {
     /// Aa's scale made up with the app's own zoom where the streamed window kept a larger minimum than the
     /// size Aa asked (AppZoom; Claude at 600 pt on a phone, 2026-12-18), and taken back from every other
     /// window: after each stream starts, each viewport and each catalog poll. The window's size is the
-    /// window server's now; a window the catalog has lost for a poll keeps what it has.
+    /// window server's now; a window the catalog has lost for a poll keeps what it has. Only a window
+    /// the host sized (a fit on record) or staged counts, and not one in full screen on the virtual
+    /// display: a window it could not size, or that fills the display, is no app's minimum.
     private func zoomForTextScale() {
         guard !shuttingDown else { return }
-        guard case .window(let id) = active else { appZoom.want(nil, presses: 0); return }
+        guard case .window(let id) = active else { appZoom.want(nil, asked: nil, took: .zero); return }
         guard let w = catalog.window(id: id), let pid = w.owningApplication?.processID, let took = Self.liveBounds(of: id)?.size
         else { appZoom.settle(); return }
-        let asked = viewport.flatMap {
-            AppZoom.asked(panel: CGSize(width: $0.width, height: $0.height), scale: $0.scale, onVirtualDisplay: virtualDisplay && stage.isStaged)
-        }
-        appZoom.want(.init(windowID: id, pid: pid, appName: w.owningApplication?.applicationName ?? "?"),
-                     presses: asked.map { AppZoom.presses(asked: $0, took: took) } ?? 0)
+        let staged = virtualDisplay && stage.isStaged
+        let sized = staged ? !stage.windowStillFullScreen : fits.entries[id] != nil
+        let asked = sized ? viewport.flatMap {
+            AppZoom.asked(panel: CGSize(width: $0.width, height: $0.height), scale: $0.scale, onVirtualDisplay: staged)
+        } : nil
+        appZoom.want(.init(windowID: id, pid: pid, appName: w.owningApplication?.applicationName ?? "?", title: w.title ?? ""),
+                     asked: asked, took: took)
     }
 
     /// `--virtual-display`: how big the window should be on the virtual display and how big the
@@ -5625,6 +5629,7 @@ package final class StreamCoordinator {
         darken.quit()        // and its screen is lit at once
         files.quit()
         injector.releaseAll()
+        appZoom.quit()     // the zoom Aa made up, taken back from a window still in front
         restoreFits(keeping: nil)
     }
 

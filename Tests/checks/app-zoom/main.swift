@@ -89,6 +89,11 @@ check(AppZoom.direction(cmdChar: "0", modifiers: 0) == nil, "⌘0 (Actual Size) 
 check(AppZoom.direction(cmdChar: "+", modifiers: 1) == nil, "⇧⌘+ is not Zoom In")
 check(AppZoom.direction(cmdChar: "-", modifiers: 8) == nil, "⌃- (no ⌘) is not Zoom Out")
 check(AppZoom.direction(cmdChar: "+", modifiers: nil) == nil, "a key with no modifiers read: not pressed")
+// Actual Size (⌘0): only to take the presses back from an app that was at its own size.
+check(AppZoom.isActualSize(cmdChar: "0", modifiers: 0), "⌘0 is Actual Size")
+check(!AppZoom.isActualSize(cmdChar: "0", modifiers: 1), "⇧⌘0 is not Actual Size")
+check(!AppZoom.isActualSize(cmdChar: "0", modifiers: nil), "⌘0 with no modifiers read: not Actual Size")
+check(!AppZoom.isActualSize(cmdChar: "-", modifiers: 0), "⌘- is not Actual Size")
 check(AppZoom.direction(cmdChar: nil, modifiers: 0) == nil, "an item with no key: not pressed")
 
 // Random panels, minimums and scales: the text seen is within half a press of Aa's scale wherever the zoom

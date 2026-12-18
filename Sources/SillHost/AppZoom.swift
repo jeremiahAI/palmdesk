@@ -44,6 +44,10 @@ enum AppZoom {
         return CGSize(width: (panel.width / s).rounded(), height: (panel.height / s).rounded())
     }
 
+    /// Actual Size's command key, ⌘0: pressed only to take the presses back from an app that was at its own
+    /// size before them (AppZoomer), never to zoom.
+    static func isActualSize(cmdChar: String?, modifiers: Int?) -> Bool { modifiers == 0 && cmdChar == "0" }
+
     /// The presses to make now: Zoom In for a positive count, Zoom Out for a negative one.
     static func change(applied: Int, wanted: Int) -> Int { wanted - applied }
 

@@ -33,6 +33,10 @@ MUTANTS = [
     ("Z13 Actual Size pressed", '        case "+", "=": return 1\n', '        case "+", "=", "0": return 1\n'),
     ("Z14 any modifiers", "        guard modifiers == 0, let cmdChar else { return nil }\n", "        guard let cmdChar else { return nil }\n"),
     ("Z15 Electron's = not Zoom In", '        case "+", "=": return 1\n', '        case "+": return 1\n'),
+    ("Z16 Actual Size whatever the modifiers", '    static func isActualSize(cmdChar: String?, modifiers: Int?) -> Bool { modifiers == 0 && cmdChar == "0" }\n',
+     '    static func isActualSize(cmdChar: String?, modifiers: Int?) -> Bool { cmdChar == "0" }\n'),
+    ("Z17 Actual Size never found", '    static func isActualSize(cmdChar: String?, modifiers: Int?) -> Bool { modifiers == 0 && cmdChar == "0" }\n',
+     '    static func isActualSize(cmdChar: String?, modifiers: Int?) -> Bool { false }\n'),
 ]
 caught = 0
 for name, old, new in MUTANTS:

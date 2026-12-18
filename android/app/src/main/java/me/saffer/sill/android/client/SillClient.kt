@@ -226,7 +226,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
 
     // MARK: session bookkeeping (main thread)
     @Volatile private var session: Session? = null
-    private var sessionReady = false
+    @Volatile private var sessionReady = false
     private var generation = 0
     private var goodbye: Goodbye? = null
     /** The automatic reconnect (DiscoveryPolicy, issue #69), the look it asked for, and whether its own dial is under way. */

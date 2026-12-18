@@ -51,7 +51,8 @@ enum AppZoom {
     /// fallback for the frame AppKit reports mid-transition). Covering the display alone is not full
     /// screen: a window that keeps a minimum as wide as the display the host built around it covers 98 %
     /// of it, and Aa did nothing for Claude kept at 1987 pt (Sill.log, 2026-12-18: "Claude keeps
-    /// 1987×400 pt (asked 294×184)", the display 1987×1274).
+    /// 1987×400 pt (asked 294×184)", the display 1987×1274). A window tiled to fill the virtual display
+    /// counts as sized too: the host resizes a staged window at every select, and nobody tiles on that display.
     static func makesUp(staged: Bool, fitted: Bool, axFullScreen: Bool, stageFullScreen: Bool, coverage: Double) -> Bool {
         guard staged else { return fitted }
         if axFullScreen { return false }

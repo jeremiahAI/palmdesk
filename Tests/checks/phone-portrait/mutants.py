@@ -38,8 +38,8 @@ MUTANTS = {
     "M25 row 1 without its band above": ("y: picture.maxY + Self.margin + Self.underPicture + Self.band,",
                                          "y: picture.maxY + Self.margin + Self.underPicture,"),
     "M26 the strip without row 1's band under it": ("y: row1.maxY + Self.band + Self.rowGap,", "y: row1.maxY + Self.rowGap,"),
-    "M27 the fixed height without the band": ("margin + margin + underPicture + band + buttonHeight + band + rowGap",
-                                              "margin + margin + underPicture + buttonHeight + rowGap"),
+    "M27 the fixed height without the band": ("margin + margin + underPicture + band + buttonHeight + band + rowGap + stripHeight + rowGap + capHeight",
+                                              "margin + margin + underPicture + buttonHeight + rowGap + stripHeight + rowGap + capHeight"),
     "M28 the band 4 pt": ("static let band: CGFloat = 6", "static let band: CGFloat = 4"),
     "M29 the Menus button under Aa": ("let settingsButton = buttons[Button.settings.rawValue]", "let settingsButton = buttons[Button.textSize.rawValue]"),
     "M30 the strip running under the Menus button": ("width: max(0, menus.minX - Self.gap - strip.minX)", "width: strip.width"),
@@ -47,7 +47,7 @@ MUTANTS = {
     # Larger Picture (docs/larger-picture-plan.md).
     "L1 no clearance above the keyboard": ("static let keyboardClearance: CGFloat = 10", "static let keyboardClearance: CGFloat = 0"),
     "L2 the room's fixed height without the clearance": ("band + capHeight + rowGap + keyboardClearance", "band + capHeight + rowGap"),
-    "L3 the room 16:10 whatever the keyboard": ("height: largerHeight ?? pictureHeight)", "height: pictureHeight)"),
+    "L3 the room 16:10 whatever the keyboard": ("height: offHeight ?? largerHeight ?? pictureHeight)", "height: offHeight ?? pictureHeight)"),
     "L4 no least footprint": ("let footprint = keyboard.map { max($0, Self.minTrackpad + Self.bottom) }", "let footprint = keyboard"),
     "L5 the thumbnails' row kept": ("size: CGSize(width: max(0, width - 2 * (Self.side - Self.stripInset)), height: 0))",
                                     "size: CGSize(width: max(0, width - 2 * (Self.side - Self.stripInset)), height: Self.stripHeight))"),
@@ -100,6 +100,19 @@ MUTANTS = {
     "S3 what streams ignored (the Desktop and nothing with Larger Picture, as before 2026-10-15)": ("switchOn && streaming == .window", "switchOn"),
     "S4 the switch ignored while a window streams": ("switchOn && streaming == .window", "streaming == .window"),
     "S5 the rule turned around (the Desktop larger, a window not)": ("switchOn && streaming == .window", "switchOn && streaming != .window"),
+    # The trackpad off and row 1's Trackpad button (2026-12-18).
+    "T1 the picture off whole points": ("max(0, (height - Self.trackpadOffFixedHeight).rounded(.down))", "max(0, height - Self.trackpadOffFixedHeight)"),
+    "T2 the foot's 16 pt left out": ("band + rowGap + stripHeight + bottom\n", "band + rowGap + stripHeight\n"),
+    "T3 Larger Picture over the trackpad off": ("let keyboard = trackpadOff ? nil : keyboard", "let keyboard = keyboard"),
+    "T4 the button down to 40 pt": ("withToggle[0].width >= Self.minButtonWidth", "withToggle[0].width >= 40"),
+    "T5 the button with Larger Picture": ("if trackpadButton, footprint == nil,", "if trackpadButton,"),
+    "T6 the button over Settings": ("buttons = Array(withToggle.prefix(Button.settings.rawValue)) + [withToggle[Button.settings.rawValue + 1]]",
+                                    "buttons = Array(withToggle.prefix(Button.allCases.count))"),
+    "T7 the drawer under row 1 with the trackpad off": ("if footprint == nil && !trackpadOff {", "if footprint == nil {"),
+    "T8 the trackpad kept": ("if trackpadOff { padTop = max(0, height - Self.bottom) }", "if trackpadOff { }"),
+    "T9 the button whether asked for or not": ("if trackpadButton, footprint == nil,", "if footprint == nil,"),
+    "T10 the picture as tall as today's": ("picture = CGRect(x: Self.margin, y: Self.margin, width: pictureWidth, height: offHeight ?? largerHeight ?? pictureHeight)",
+                                          "picture = CGRect(x: Self.margin, y: Self.margin, width: pictureWidth, height: largerHeight ?? pictureHeight)"),
 }
 caught = 0
 for name, (old, new) in MUTANTS.items():

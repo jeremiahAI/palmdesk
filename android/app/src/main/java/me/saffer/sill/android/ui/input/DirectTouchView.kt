@@ -20,8 +20,8 @@ import kotlin.math.hypot
 
 /**
  * Touch on the picture itself (iOSClient/InputOverlay.swift). Fingers: a tap clicks where it lands,
- * a long press (0.45 s) right-clicks, a pan with one or two fingers scrolls (with the Mac's gesture
- * phases and a coast after), three or four fingers make a Mac gesture. Two fingers that pinch, and any
+ * a long press (0.45 s) right-clicks at the lift or, moved on, drags ([TouchHold], Hold, Then Drag),
+ * a pan with one or two fingers scrolls (with the Mac's gesture phases and a coast after), three or four fingers make a Mac gesture. Two fingers that pinch, and any
  * two on a zoomed picture, are the picture's: they zoom it up to 5× and move it ([StreamZoom],
  * [ZoomStroke]), and send nothing. A mouse, a trackpad or the S Pen is the Mac's pointer: down and up are
  * the buttons (the secondary one a right click), moves drag, hover moves, a wheel or a trackpad's two
@@ -58,7 +58,9 @@ class DirectTouchView(context: Context, private val client: SillClient) : View(c
     private enum class Kind { FINGER, PAD_SCROLL, POINTER, IGNORED }
     private var kind = Kind.FINGER
 
-    private enum class State { IDLE, POSSIBLE, SCROLLING, DONE, SILENT, PICTURE }
+    /** HELD: a hold that Hold, Then Drag turns into a drag or, at the lift, a right click ([TouchHold]). */
+    private enum class State { IDLE, POSSIBLE, SCROLLING, DONE, SILENT, PICTURE, HELD }
+    private val hold = TouchHold()
     private var state = State.IDLE
     /** A second finger landed: no tap comes of the stroke (iOS's tap takes one touch). */
     private var tapAllowed = true
@@ -83,11 +85,23 @@ class DirectTouchView(context: Context, private val client: SillClient) : View(c
     private val longPress = Runnable {
         if (state != State.POSSIBLE || !tapAllowed) return@Runnable
         val p = fraction(downX, downY, clamped = false) ?: return@Runnable
-        state = State.DONE
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         client.pointer(PointerAction.MOVE, p.first, p.second)
-        client.pointer(PointerAction.RIGHT_DOWN, p.first, p.second)
-        client.pointer(PointerAction.RIGHT_UP, p.first, p.second)
+        sendHold(hold.began(p.first, p.second, client.holdThenDrag))
+        state = if (hold.held) State.HELD else State.DONE
+    }
+
+    private fun sendHold(sends: List<TouchHold.Send>) {
+        for (s in sends) when (s) {
+            is TouchHold.Send.LeftDown -> client.pointer(PointerAction.LEFT_DOWN, s.x, s.y)
+            is TouchHold.Send.Move -> client.pointer(PointerAction.MOVE, s.x, s.y)
+            is TouchHold.Send.LeftUp -> client.pointer(PointerAction.LEFT_UP, s.x, s.y)
+            is TouchHold.Send.RightClick -> {
+                client.pointer(PointerAction.MOVE, s.x, s.y)
+                client.pointer(PointerAction.RIGHT_DOWN, s.x, s.y)
+                client.pointer(PointerAction.RIGHT_UP, s.x, s.y)
+            }
+        }
     }
 
     init {
@@ -204,13 +218,15 @@ class DirectTouchView(context: Context, private val client: SillClient) : View(c
                 tapAllowed = true
                 downX = e.x; downY = e.y
                 lastCx = e.x; lastCy = e.y
-                handler.postAtTime(longPress, e.downTime + 450)
+                handler.postAtTime(longPress, e.downTime + TouchHold.PRESS_MS)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
                 tapAllowed = false
                 strokes.down(e.getPointerId(i), e.getX(i), e.getY(i), t)
                 handler.removeCallbacks(longPress)
+                // A second finger ends a hold: a drag lets go where it was, nothing clicks.
+                if (state == State.HELD) { sendHold(hold.cancelled()); state = State.DONE }
                 if (strokes.silent && state != State.SILENT) silence()
                 if (!fingersFromTouchpad) zoomStroke.down(strokeId(e.getPointerId(i)), pt(e, i), zoom)
                 if (state == State.POSSIBLE && zoomStroke.owner == ZoomStroke.Owner.PICTURE) state = State.PICTURE
@@ -219,6 +235,11 @@ class DirectTouchView(context: Context, private val client: SillClient) : View(c
             MotionEvent.ACTION_MOVE -> {
                 for (i in 0 until e.pointerCount) strokes.move(e.getPointerId(i), e.getX(i), e.getY(i), t)
                 zoomMoved(e)
+                if (state == State.HELD) {
+                    val p = fraction(e.x, e.y, clamped = true) ?: return true
+                    sendHold(hold.moved(p.first, p.second, TouchHold.travel(e.x - downX, e.y - downY, density)))
+                    return true
+                }
                 if (state == State.SILENT || state == State.DONE || state == State.IDLE || state == State.PICTURE) return true
                 if (state == State.POSSIBLE && zoomStroke.owner == ZoomStroke.Owner.PICTURE) {
                     handler.removeCallbacks(longPress)
@@ -258,6 +279,7 @@ class DirectTouchView(context: Context, private val client: SillClient) : View(c
                 zoomUp(e.getPointerId(0))
                 when (state) {
                     State.POSSIBLE -> if (tapAllowed) tap(e.x, e.y)
+                    State.HELD -> fraction(e.x, e.y, clamped = true)?.let { sendHold(hold.ended(it.first, it.second)) } ?: sendHold(hold.cancelled())
                     State.SCROLLING -> {
                         client.scrollPhase(ScrollPhase.ENDED, scrollAt.first, scrollAt.second)
                         velocity?.computeCurrentVelocity(1000)
@@ -273,6 +295,7 @@ class DirectTouchView(context: Context, private val client: SillClient) : View(c
                 handler.removeCallbacks(longPress)
                 // The system took the touch: close the scroll, no coast; the zoom's fingers are gone.
                 if (state == State.SCROLLING) client.scrollPhase(ScrollPhase.ENDED, scrollAt.first, scrollAt.second)
+                sendHold(hold.cancelled())
                 for (pid in strokeIds.keys.toList()) zoomUp(pid)
                 endStroke()
             }
@@ -426,6 +449,7 @@ class DirectTouchView(context: Context, private val client: SillClient) : View(c
         // A rotation swaps the layout mid-stroke: close the scroll, let a mouse or pen button go, and the
         // zoom's fingers are gone (the zoom itself is the stream screen's and stays).
         if (state == State.SCROLLING) client.scrollPhase(ScrollPhase.ENDED, scrollAt.first, scrollAt.second)
+        sendHold(hold.cancelled())
         for (pid in strokeIds.keys.toList()) zoomUp(pid)
         endStroke()
         pointerButton?.let { down ->

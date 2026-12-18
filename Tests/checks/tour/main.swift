@@ -38,7 +38,16 @@ check([L, P, F].allSatisfy { TourPolicy.targets(.bar, $0) == [.strip, .menus, .d
 check([L, P, F].allSatisfy { TourPolicy.targets(.settings, $0) == [.settings] && TourPolicy.targets(.whatsNew, $0) == [.settings] },
       "Settings and What's New light the Settings button")
 check([L, P, F].allSatisfy { TourPolicy.targets(.laptop, $0) == [.keys, .trackpad] }, "laptop: the keys, then the trackpad")
-check(TourTarget.allCases == [.stream, .apps, .strip, .menus, .desktop, .settings, .keys, .trackpad], "eight targets: Desktop in, Aa and Keyboard out")
+check(TourTarget.allCases == [.stream, .apps, .strip, .menus, .desktop, .settings, .keys, .trackpad, .trackpadButton],
+      "nine targets: Desktop in, Aa and Keyboard out, the phone's Trackpad button last")
+// A phone with its trackpad off (PhonePortraitLayout.trackpadOff): the keys card lights the Trackpad button; every other
+// card, and every other layout, as before.
+check(TourPolicy.targets(.laptop, F, trackpad: false) == [.trackpadButton], "trackpad off: the keys card lights the Trackpad button")
+check(TourPolicy.targets(.laptop, F, thumbnails: false, trackpad: false) == [.trackpadButton], "trackpad off: whatever the thumbnails")
+check([TourTopic.touch, .bar, .settings, .whatsNew].allSatisfy { TourPolicy.targets($0, F, trackpad: false) == TourPolicy.targets($0, F) },
+      "trackpad off: the other steps light what they did")
+check([L, P].allSatisfy { layout in TourTopic.allCases.allSatisfy { TourPolicy.targets($0, layout, trackpad: false) == TourPolicy.targets($0, layout) } },
+      "trackpad off changes nothing sideways or in the halves")
 check(TourPolicy.steps(F, voiceOver: false) == all && TourPolicy.steps(F, voiceOver: true) == [.bar, .settings, .laptop],
       "a phone upright: four cards, three under VoiceOver")
 check(F.upright && P.upright && !L.upright, "upright")
@@ -1511,6 +1520,24 @@ check(TourPolicy.openSettingsTitle == "Open Settings" && TourPolicy.openSettings
 check(TourPolicy.takeTourTitle == "Take the Tour" && TourPolicy.whatsNewTitle == "What’s New", "the Settings rows")
 check(TourPolicy.takeTourFootnote(device: "iPad") == "A short tour of Palmdesk’s controls on this iPad, and what’s new in Palmdesk 0.7.", "their footnote")
 check(TourPolicy.takeTourHint(device: "iPhone") == "Shows how to use Palmdesk on this iPhone." && TourPolicy.whatsNewHint == "Shows what Palmdesk 0.7 adds.", "their hints")
+
+// The keys card with the trackpad off (2026-12-18): two rows, the Trackpad button's way back and where the keys are.
+do {
+    var off = allOn
+    off.trackpadOff = true
+    let c = words(.laptop, F, device: "iPhone", first: true, features: off)
+    check(c.title == "Keys and Trackpad" && c.subtitle == "Upright, Palmdesk adds keys and a trackpad."
+          && texts(c) == ["Trackpad is off: the picture takes its room. Tap it to bring the trackpad and the keys back.",
+                          "cmd, opt, ctrl and shift come up with the keyboard."]
+          && c.hint == "In the row of buttons under the picture, before Settings.", "trackpad off: the keys card's words")
+    check(texts(words(.laptop, F, device: "iPhone", voiceOver: true, features: off))[0]
+          == "Trackpad is off: the picture takes its room. Choose it to bring the trackpad and the keys back.", "trackpad off: VoiceOver chooses")
+    check(words(.laptop, F, device: "iPhone", features: off).subtitle == nil, "trackpad off: the subtitle only first in a run")
+    check([L, P].allSatisfy { words(.laptop, $0, features: off) == words(.laptop, $0) }, "trackpad off: the halves' keys card as before")
+    check([TourTopic.touch, .bar, .settings].allSatisfy { words($0, F, device: "iPhone", features: off) == words($0, F, device: "iPhone") },
+          "trackpad off: the other cards as before")
+    check(!TourFeatures(menus: true).trackpadOff, "the trackpad on unless said")
+}
 
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

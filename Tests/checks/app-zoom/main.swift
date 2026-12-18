@@ -96,6 +96,30 @@ check(!AppZoom.isActualSize(cmdChar: "0", modifiers: nil), "⌘0 with no modifie
 check(!AppZoom.isActualSize(cmdChar: "-", modifiers: 0), "⌘- is not Actual Size")
 check(AppZoom.direction(cmdChar: nil, modifiers: 0) == nil, "an item with no key: not pressed")
 
+// Which windows Aa's zoom makes up (AppZoom.makesUp). The second bug: Claude kept 1987 points, as wide as the
+// virtual display the host built around it, so the window covered 98 % of the display and the stage's 90 %
+// full-screen fallback read it as full screen: no zoom (Sill.log, 2026-12-18: "Claude keeps 1987×400 pt
+// (asked 294×184)", window 1987×1244 on a 1987×1274 display).
+let covered = Double(1987 * 1244) / Double(1987 * 1274)
+check(AppZoom.makesUp(staged: true, fitted: false, axFullScreen: false, stageFullScreen: false, coverage: covered),
+      "Claude kept 1987 pt on a 1987×1274 display (covers \(Int(covered * 100)) %, not full screen): zoomed")
+check(AppZoom.makesUp(staged: true, fitted: false, axFullScreen: false, stageFullScreen: false, coverage: 1),
+      "a staged window covering the whole display that never went full screen: zoomed")
+check(AppZoom.makesUp(staged: true, fitted: false, axFullScreen: false, stageFullScreen: false, coverage: 0.37),
+      "Claude kept 600 pt on a 1987×1626 display (the first bug's window): zoomed")
+check(!AppZoom.makesUp(staged: true, fitted: false, axFullScreen: true, stageFullScreen: false, coverage: 1),
+      "AppKit says full screen: not zoomed (it fills the display whatever Aa asks)")
+check(!AppZoom.makesUp(staged: true, fitted: false, axFullScreen: true, stageFullScreen: true, coverage: 1),
+      "the stage captured a full-screen Space and AppKit agrees: not zoomed")
+check(!AppZoom.makesUp(staged: true, fitted: false, axFullScreen: false, stageFullScreen: true, coverage: 0.95),
+      "full screen mid-transition (AppKit silent, 95 % covered): not zoomed")
+check(AppZoom.makesUp(staged: true, fitted: false, axFullScreen: false, stageFullScreen: true, coverage: 0.5),
+      "a window that has left full screen (half the display): zoomed")
+check(AppZoom.makesUp(staged: false, fitted: true, axFullScreen: false, stageFullScreen: false, coverage: 0),
+      "regular mode, a window the host sized: zoomed")
+check(!AppZoom.makesUp(staged: false, fitted: false, axFullScreen: false, stageFullScreen: false, coverage: 0),
+      "regular mode, a window the host did not size: not zoomed")
+
 // Random panels, minimums and scales: the text seen is within half a press of Aa's scale wherever the zoom
 // can reach it, never past it by more, and never larger at a smaller scale.
 var rng = SystemRandomNumberGenerator()

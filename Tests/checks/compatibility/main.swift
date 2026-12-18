@@ -673,5 +673,29 @@ if let out {
     ]
     try! JSONSerialization.data(withJSONObject: payloads, options: [.sortedKeys, .prettyPrinted]).write(to: URL(fileURLWithPath: out))
 }
+// Kinds 65 and 66 (Secrets.swift): a device's Hello.secrets, the host's SystemPrompt and the device's
+// SecretText, additive and skipped by older peers.
+check(StreamMessageKind.systemPrompt.rawValue == 65 && StreamMessageKind.secretText.rawValue == 66, "system prompt 65, secret text 66")
+check(SystemPrompt.generation == 1, "secrets generation 1")
+let withSecrets = Hello(appVersion: "0.7.0", textFocus: 1, secrets: 1)
+check(try! JSONDecoder().decode(Hello.self, from: Wire.encode(withSecrets)).secrets == 1, "Hello.secrets round trip")
+check(try! JSONDecoder().decode(Hello.self, from: Data("{}".utf8)).secrets == nil, "thin hello has nil secrets")
+check((try! JSONSerialization.jsonObject(with: Wire.encode(Hello())) as! [String: Any])["secrets"] == nil, "nil secrets omitted")
+check(String(decoding: Wire.encode(SystemPrompt(up: false)), as: UTF8.self) == #"{"up":false}"#, "the baseline kind 65 is {\"up\":false}")
+let upPrompt = SystemPrompt(up: true, kind: .touchID, display: 1)
+check(Wire.decode(SystemPrompt.self, from: Wire.encode(upPrompt)) == upPrompt, "SystemPrompt round trip")
+check(upPrompt.knownKind == .touchID && upPrompt.knownResult == nil, "SystemPrompt's kind read back")
+check(SystemPrompt(up: false, kind: .password, display: 2).kind == nil && SystemPrompt(up: false, kind: .password, display: 2).display == nil,
+      "a sheet that went carries no kind or display")
+check(Wire.decode(SystemPrompt.self, from: Data(#"{"up":true,"kind":"faceUnlock"}"#.utf8))?.knownKind == .other, "a newer kind reads as other")
+check(Wire.decode(SystemPrompt.self, from: Data(#"{"up":false,"result":"typed"}"#.utf8))?.knownResult == .typed, "a result reads back")
+check(Wire.decode(SystemPrompt.self, from: Data(#"{"up":false,"result":"later"}"#.utf8))?.knownResult == nil, "an unknown result is nil")
+check(String(decoding: Wire.encode(SecretText(text: "x")), as: UTF8.self) == #"{"text":"x"}"#, "SecretText leaves enter out when it is true")
+check(Wire.decode(SecretText.self, from: Wire.encode(SecretText(text: "x", enter: false)))?.pressesReturn == false, "enter false round trip")
+check(Wire.decode(SecretText.self, from: Data(#"{"text":"x"}"#.utf8))?.pressesReturn == true, "absent enter presses Return")
+check(Wire.decode(SecretText.self, from: Data("{}".utf8)) == nil, "a SecretText without text does not decode")
+check(Wire.decode(Clipboard.self, from: Wire.encode(Clipboard(text: "a", sensitive: true)))?.sensitive == true, "Clipboard.sensitive round trip")
+check(Wire.decode(Clipboard.self, from: Data(#"{"text":"a"}"#.utf8))?.sensitive == nil, "an older clipboard has nil sensitive")
+
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

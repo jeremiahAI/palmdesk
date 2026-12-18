@@ -49,11 +49,11 @@ pub fn forget(directory: &Path, host: &str) -> Result<()> {
 #[cfg(windows)]
 pub fn verify_user(owner: isize, message: &str) -> Result<bool> {
     use windows::{
-        Foundation::IAsyncOperation,
         Security::Credentials::UI::*,
         Win32::{Foundation::HWND, System::WinRT::IUserConsentVerifierInterop},
         core::{HSTRING, factory},
     };
+    use windows_future::IAsyncOperation;
     let text = HSTRING::from(message);
     let hello = || -> windows::core::Result<Option<bool>> {
         if UserConsentVerifier::CheckAvailabilityAsync()?.get()?

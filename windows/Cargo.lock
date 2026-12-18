@@ -1224,6 +1224,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "windows",
+ "windows-future",
  "zeroize",
 ]
 

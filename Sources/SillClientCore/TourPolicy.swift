@@ -857,8 +857,8 @@ import CoreGraphics
             let rows = [row("hand.point.up.left", [strong(PhonePortraitLayout.trackpadTitle), plain(" is off: the picture takes its room. \(tap) it to bring the trackpad and the keys back.")]),
                         row("command", [strong("cmd, opt, ctrl and shift"), plain(" come up with the keyboard.")],
                             spoken: "Command, Option, Control and Shift come up with the keyboard.")]
-            let subtitle = keysOnItsSide ? "On its side, Sill adds keys and a trackpad." : "Upright, Sill adds keys and a trackpad."
-            return TourCopy(title: "Keys and Trackpad", subtitle: firstOfRun ? subtitle : nil, rows: rows,
+            // Only a phone held upright turns its trackpad off.
+            return TourCopy(title: "Keys and Trackpad", subtitle: firstOfRun ? "Upright, Palmdesk adds keys and a trackpad." : nil, rows: rows,
                             hint: "In the row of buttons under the picture, before Settings.")
         case .laptop:
             var rows: [TourRow]

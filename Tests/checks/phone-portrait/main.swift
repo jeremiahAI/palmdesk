@@ -755,7 +755,7 @@ for rule in largerRules {
 
 check("the trackpad off: 176 pt for all but the picture", L.trackpadOffFixedHeight == 176)
 check("the trackpad's switch on unless turned off, under its own key",
-      L.trackpadKey == "Sill.trackpadShown" && L.trackpadDefault && L.trackpadTitle == "Trackpad"
+      L.trackpadKey == "Palmdesk.trackpadShown" && L.trackpadDefault && L.trackpadTitle == "Trackpad"
       && L.trackpadAction(shown: true) == "Hide the trackpad" && L.trackpadAction(shown: false) == "Show the trackpad")
 do {
     // An iPhone 17 Pro (402×874, 62 pt under the Dynamic Island): 402×812; a Galaxy-sized 384×780.

@@ -1526,7 +1526,7 @@ do {
     var off = allOn
     off.trackpadOff = true
     let c = words(.laptop, F, device: "iPhone", first: true, features: off)
-    check(c.title == "Keys and Trackpad" && c.subtitle == "Upright, Sill adds keys and a trackpad."
+    check(c.title == "Keys and Trackpad" && c.subtitle == "Upright, Palmdesk adds keys and a trackpad."
           && texts(c) == ["Trackpad is off: the picture takes its room. Tap it to bring the trackpad and the keys back.",
                           "cmd, opt, ctrl and shift come up with the keyboard."]
           && c.hint == "In the row of buttons under the picture, before Settings.", "trackpad off: the keys card's words")

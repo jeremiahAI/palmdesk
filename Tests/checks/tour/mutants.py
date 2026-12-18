@@ -87,8 +87,8 @@ MUTANTS = [
     ("a card wider than the book pose's page", "let page = DuoPosture.pageWidth(screenWidth: screen.width, margin: margin, fold: fold, for: targets) ?? .infinity", "let page = CGFloat.infinity"),
     ("a card as wide as the wider page whatever its targets", "fold: fold, for: targets) ?? .infinity", "fold: fold, for: nil) ?? .infinity"),
     ("the Duo told to hold it upright", 'let turn = keysOnItsSide ? "Turn your \\(device) on its side" : "Hold your \\(device) upright"', 'let turn = "Hold your \\(device) upright"'),
-    ("the Duo's laptop card says upright", 'let subtitle = keysOnItsSide ? "On its side, Sill adds keys and a trackpad." : "Upright, Sill adds keys and a trackpad."',
-     'let subtitle = "Upright, Sill adds keys and a trackpad."'),
+    ("the Duo's laptop card says upright", 'let subtitle = keysOnItsSide ? "On its side, Palmdesk adds keys and a trackpad." : "Upright, Palmdesk adds keys and a trackpad."',
+     'let subtitle = "Upright, Palmdesk adds keys and a trackpad."'),
     ("an iPhone told to turn it on its side", 'let turn = keysOnItsSide ? "Turn your \\(device) on its side" : "Hold your \\(device) upright"', 'let turn = "Turn your \\(device) on its side"'),
     ("a tail across the crease", "let noFold = fold.map { !(rect.maxY <= $0 && $0 <= t.minY) } ?? true", "let noFold = true"),
     ("a portrait tail at any distance", "let reaches = t.minY >= rect.maxY && t.minY - rect.maxY <= tailReach", "let reaches = t.minY >= rect.maxY"),
@@ -233,8 +233,8 @@ MUTANTS += [
     ("the trackpad off in the halves too", "case .laptop where layout == .phone && !trackpad:", "case .laptop where !trackpad:"),
     ("the trackpad off's card as the trackpad's", "case .laptop where layout == .phone && features.trackpadOff:", "case .laptop where false:"),
     ("the trackpad off's card says tap under VoiceOver", 'let tap = voiceOver ? "Choose" : "Tap"', 'let tap = "Tap"'),
-    ("the trackpad off's subtitle every card", "subtitle: firstOfRun ? subtitle : nil, rows: rows,\n                            hint: \"In the row",
-     "subtitle: subtitle, rows: rows,\n                            hint: \"In the row"),
+    ("the trackpad off's subtitle every card", 'subtitle: firstOfRun ? "Upright, Palmdesk adds keys and a trackpad." : nil, rows: rows,',
+     'subtitle: "Upright, Palmdesk adds keys and a trackpad.", rows: rows,'),
 ]
 ONLY = sys.argv[2:]
 if ONLY:

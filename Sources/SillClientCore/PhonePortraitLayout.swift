@@ -104,9 +104,9 @@ import CoreGraphics
     // MARK: The trackpad off
 
     /// The UserDefaults key of this iPhone's trackpad (`@AppStorage` in the stream screen and Settings' This
-    /// iPhone): on unless turned off, kept across launches and sessions, never sent. `-Sill.trackpadShown 0` turns
+    /// iPhone): on unless turned off, kept across launches and sessions, never sent. `-Palmdesk.trackpadShown 0` turns
     /// it off for one run.
-    public static let trackpadKey = "Sill.trackpadShown"
+    public static let trackpadKey = "Palmdesk.trackpadShown"
     public static let trackpadDefault = true
     /// Row 1's button and Settings' switch.
     public static let trackpadTitle = "Trackpad"

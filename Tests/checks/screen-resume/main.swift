@@ -85,6 +85,21 @@ check(plan(m, active: .window(41)) == P(pick: nil, fullScreenFor: .window(41)), 
 check(plan(m, active: .desktop) == P(pick: nil, fullScreenFor: nil), "another source: left as it is, controls shown")
 check(plan(shown, active: .window(41)) == P(pick: nil, fullScreenFor: nil), "already it, shown when it ended: nothing")
 
+// Expiry, and what stays of other Macs (the Mac viewer's windows share the one memory).
+check(!R.expired(m, now: t0) && !R.expired(m, now: t0 + R.keepFor), "fresh up to keepFor")
+check(R.expired(m, now: t0 + R.keepFor + 1), "older than keepFor: expired, and dropped")
+check(R.expired(m, now: t0 - 1), "from the future: expired")
+let other = M(macID: "M2", macName: "Mini", source: .desktop, fullScreen: true, endedAt: t0)
+check(R.kept(other, ended: m, macID: "M1", macName: mac) == m, "a session's own memory replaces another's")
+check(R.kept(other, ended: nil, macID: "M1", macName: mac) == other, "a session that kept nothing leaves another Mac's")
+check(R.kept(m, ended: nil, macID: "M1", macName: mac) == nil, "a session that kept nothing drops its own Mac's")
+check(R.kept(nil, ended: nil, macID: "M1", macName: mac) == nil, "nothing and nothing")
+check(R.forget(m, macID: "M1", macName: mac) == nil, "a Disconnect forgets its Mac's memory")
+check(R.forget(m, macID: nil, macName: mac) == nil, "by name too")
+check(R.forget(other, macID: "M1", macName: mac) == other, "a Disconnect leaves another Mac's")
+check(R.forget(other, macID: nil, macName: "") == nil, "a Disconnect from no Mac it can name forgets all")
+check(R.forget(nil, macID: "M1", macName: mac) == nil, "nothing to forget")
+
 // Kept across a relaunch: UserDefaults' bytes and back.
 check(R.decode(R.encode(m)) == m, "a window's memory round trip")
 check(R.decode(R.encode(desk)) == desk, "the Desktop's memory round trip")

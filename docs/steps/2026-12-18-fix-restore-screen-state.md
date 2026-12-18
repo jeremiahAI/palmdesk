@@ -28,14 +28,20 @@ the Desktop in a smaller picture, controls shown, instead of the app.
 - The controls hide again once the remembered source streams (`fullScreenOwed`, read by StreamScreen's
   `restoreFullScreenIfOwed` when FullScreenPolicy allows a hide; Android's StreamScreen effect). Controls
   hidden because nothing streams are not counted as the person's choice.
+- Review (2026-12-18): only a show the person made counts as leaving full screen. The controls FullScreenPolicy
+  brings back itself (the Mac's cover, a pairing) leave the memory as it was; Android ignores a turn-off while
+  the cover is up and waits for the cover to lift before it restores full screen. The memory is read from
+  UserDefaults each time, not held per client, because the Mac viewer's windows share it. A session that ends
+  with nothing, or a Disconnect, forgets only its own Mac's memory (`kept`, `forget`). An expired memory, which
+  holds a window's title, is dropped when it is read and at launch.
 - `-SillNoAutoDesktop 1` turns the resume off too, for tests that want the first list left alone.
 
 **Not done.** Zoom and pan are not kept: the stream screen resets them on every source change. The Desktop's
 display (kind 47's step) is not kept either.
 
 **Verified.** `swift build`; `Tests/checks/run-all.sh screen-resume full-screen goodbye repo-rules window-restore`
-and `screen-resume --mutants` (16 of 16 caught); the iOS simulator build; Android `testDebugUnitTest`
-(ScreenResumeTest). Not run on a device or against a live host: the background drop, reconnect and re-hide are
+and `screen-resume --mutants` (21 of 21 caught after the review); the iOS simulator build; Android `testDebugUnitTest`
+(ScreenResumeTest, 7 tests). Not run on a device or against a live host: the background drop, reconnect and re-hide are
 untested end to end.
 
 **Main's iOS build.** On fork/main the iOS build fails in `SillClient.swift` (the Mac viewer's facade calls

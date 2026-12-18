@@ -1456,11 +1456,13 @@ struct StreamScreen: View {
     }
 
     /// Full screen as the last session left it (ScreenResume): the client says when the controls are owed a
-    /// hide, and hears each hide and show. Its own view, off the body's long chain of modifiers.
+    /// hide, and hears each hide; a show only when the person brought them (`showChrome`), not FullScreenPolicy's
+    /// own (the Mac's cover, a pairing): those leave full screen as the person last chose it. Its own view, off
+    /// the body's long chain of modifiers.
     private var screenResumeWatch: some View {
         Color.clear
             .onChange(of: client.fullScreenOwed) { _, _ in restoreFullScreenIfOwed() }
-            .onChange(of: chrome) { _, level in client.controlsHiddenChanged(level == .hidden) }
+            .onChange(of: chrome) { _, level in if level == .hidden { client.controlsHiddenChanged(true) } }
     }
 
     /// The controls hide again for the source the last session to this Mac ended on in full screen
@@ -1489,7 +1491,7 @@ struct StreamScreen: View {
         applyShakeToUndo()
         if keyboardBeforeHide { overlay.setKeyboard(shown: true) }
         keyboardBeforeHide = false
-        if person { client.noteAction() }
+        if person { client.noteAction(); client.controlsHiddenChanged(false) }
         if voiceOverEnabled { UIAccessibility.post(notification: .screenChanged, argument: FullScreenPolicy.Copy.shownAnnouncement) }
         #if DEBUG
         print("full screen: shown by \(why)")

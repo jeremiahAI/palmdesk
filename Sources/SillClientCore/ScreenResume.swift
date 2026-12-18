@@ -97,8 +97,7 @@ public enum ScreenResume {
                             active: StreamSource, now: TimeInterval) -> Plan {
         let nothing = Plan(pick: nil, fullScreenFor: nil)
         guard let memory, sameMac(memory, macID: macID, macName: macName) else { return nothing }
-        let age = now - memory.endedAt
-        guard age >= 0, age <= keepFor else { return nothing }
+        guard !expired(memory, now: now) else { return nothing }
         let found: StreamSource?
         switch memory.source {
         case .desktop:
@@ -111,6 +110,30 @@ public enum ScreenResume {
             return Plan(pick: nil, fullScreenFor: memory.fullScreen && active == found ? found : nil)
         }
         return Plan(pick: found, fullScreenFor: memory.fullScreen ? found : nil)
+    }
+
+    /// Older than `keepFor`, or from the future (a clock set back): it plans nothing, and the device drops it
+    /// rather than keep a window's title it will never use.
+    public static func expired(_ memory: Memory, now: TimeInterval) -> Bool {
+        let age = now - memory.endedAt
+        return age < 0 || age > keepFor
+    }
+
+    /// What is kept once a session with the Mac `macID`/`macName` ends and `remember` gave `ended`: that, or
+    /// with nothing of its own, no memory of this Mac, while one of another Mac stays (the Mac viewer's
+    /// windows share the one memory: a window's session to one Mac does not wipe another's).
+    public static func kept(_ stored: Memory?, ended: Memory?, macID: String?, macName: String) -> Memory? {
+        if let ended { return ended }
+        guard let stored, !sameMac(stored, macID: macID, macName: macName) else { return nil }
+        return stored
+    }
+
+    /// A Disconnect the person chose from the Mac `macID`/`macName`: its memory goes, another Mac's stays. One
+    /// from no Mac it can name (a Disconnect while the link was being found again) forgets all of it.
+    public static func forget(_ stored: Memory?, macID: String?, macName: String) -> Memory? {
+        guard !macName.isEmpty || !(macID ?? "").isEmpty else { return nil }
+        guard let stored, !sameMac(stored, macID: macID, macName: macName) else { return nil }
+        return stored
     }
 
     /// The window to show again: the same ID of the same app; else the app's window with the same title;

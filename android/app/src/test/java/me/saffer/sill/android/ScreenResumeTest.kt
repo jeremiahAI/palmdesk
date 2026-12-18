@@ -32,6 +32,19 @@ class ScreenResumeTest {
         assertNull(ScreenResume.remember(null, "", StreamSource.Desktop, list, true, t0))
     }
 
+    @Test fun expiresAndLeavesOtherMacsMemory() {
+        assertFalse(ScreenResume.expired(kept, t0 + ScreenResume.KEEP_FOR_MS))
+        assertTrue(ScreenResume.expired(kept, t0 + ScreenResume.KEEP_FOR_MS + 1))
+        assertTrue(ScreenResume.expired(kept, t0 - 1))
+        val other = Memory("M2", "Mini", Source.Desktop, true, t0)
+        assertEquals(kept, ScreenResume.kept(other, kept, "M1", "Studio"))
+        assertEquals(other, ScreenResume.kept(other, null, "M1", "Studio"))
+        assertNull(ScreenResume.kept(kept, null, "M1", "Studio"))
+        assertNull(ScreenResume.forget(kept, "M1", "Studio"))
+        assertEquals(other, ScreenResume.forget(other, "M1", "Studio"))
+        assertNull(ScreenResume.forget(other, null, ""))
+    }
+
     @Test fun backFromTheBackgroundTheSameWindowInFullScreen() {
         assertEquals(Plan(StreamSource.Window(41), StreamSource.Window(41)), plan(kept))
         assertEquals(Plan(StreamSource.Window(41), null), plan(kept.copy(fullScreen = false)))

@@ -228,15 +228,22 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
 
     /** What the last session that ended streamed, and full screen (ScreenResume): the next session to that Mac shows it again. */
     private var screenMemory: ScreenResume.Memory?
-        get() = ScreenResume.decode(prefs.getString(ScreenResume.PREF_KEY, null))
+        get() = readScreenMemory()
         set(value) { prefs.edit().apply { if (value == null) remove(ScreenResume.PREF_KEY) else putString(ScreenResume.PREF_KEY, ScreenResume.encode(value)) }.apply() }
+    /** The kept memory; an expired one goes as it is read: no window's title kept for nothing. */
+    private fun readScreenMemory(): ScreenResume.Memory? =
+        ScreenResume.decode(prefs.getString(ScreenResume.PREF_KEY, null))?.let { m ->
+            if (ScreenResume.expired(m, System.currentTimeMillis())) { prefs.edit().remove(ScreenResume.PREF_KEY).apply(); null } else m
+        }
+    // An expired memory (a window's title) goes at launch, not only at a session.
+    init { readScreenMemory() }
     /** Full screen is on, as the activity last said, while something streams. */
     private var controlsHidden = false
     /** The source whose stream brings full screen back (ScreenResume.Plan.fullScreenFor); the stream screen clears it. */
     var fullScreenOwed by mutableStateOf<StreamSource?>(null); private set
 
-    /** Full screen turned on or off. Only while something streams: its end turning it off is not the person's choice. */
-    fun controlsHiddenChanged(hidden: Boolean) { if (hidden || active != StreamSource.None) controlsHidden = hidden }
+    /** Full screen turned on or off. Off only while something streams with no cover over the Mac: a stream ending, or the cover, turning it off is not the person's choice. */
+    fun controlsHiddenChanged(hidden: Boolean) { if (hidden || (active != StreamSource.None && lockShade == null)) controlsHidden = hidden }
 
     /** The stream screen brought full screen back for [fullScreenOwed], or could not. */
     fun fullScreenRestored() { fullScreenOwed = null }
@@ -512,7 +519,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         session?.close("disconnected by the user")
         session = null
         endSessionState()
-        screenMemory = null     // the person left: the next connection starts afresh (ScreenResume)
+        screenMemory = ScreenResume.forget(screenMemory, currentMac?.macID, macName)     // the person left: that Mac starts afresh (ScreenResume)
         phase = Phase.Idle
         status = null
     }
@@ -618,7 +625,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     private fun endSessionState() {
         // What this session showed, for the next one to the same Mac (ScreenResume).
         if (sessionReady) {
-            screenMemory = ScreenResume.remember(currentMac?.macID, macName, active, windows, controlsHidden, System.currentTimeMillis())
+            val ended = ScreenResume.remember(currentMac?.macID, macName, active, windows, controlsHidden, System.currentTimeMillis())
+            screenMemory = ScreenResume.kept(screenMemory, ended, currentMac?.macID, macName)
             Log.i(TAG, "resume: kept ${screenMemory?.let { "${it.source}, full screen ${it.fullScreen}" } ?: "nothing"}")
         }
         fullScreenOwed = null

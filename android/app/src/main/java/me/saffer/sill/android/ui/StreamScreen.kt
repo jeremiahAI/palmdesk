@@ -156,8 +156,9 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
     // Full screen as the last session to this Mac left it (ScreenResume), once its source streams.
     LaunchedEffect(client.active, client.fullScreenOwed, client.lockShade) {
         val owed = client.fullScreenOwed ?: return@LaunchedEffect
-        if (client.active == StreamSource.None) return@LaunchedEffect
-        if (client.active == owed && client.lockShade == null) onFullScreen(true)
+        // Nothing yet, or the Mac's cover is up: wait (the effect runs again when either changes).
+        if (client.active == StreamSource.None || client.lockShade != null) return@LaunchedEffect
+        if (client.active == owed) onFullScreen(true)
         client.fullScreenRestored()
     }
     val latch = remember { Latch() }

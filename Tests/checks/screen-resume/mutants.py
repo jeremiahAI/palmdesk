@@ -4,9 +4,14 @@ import os, subprocess, sys, tempfile
 WT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))
 F = os.path.join(WT, "Sources/SillClientCore/ScreenResume.swift")
 MUTANTS = [
-    ("no expiry", "guard age >= 0, age <= keepFor else { return nothing }", "guard age >= 0 else { return nothing }"),
-    ("a clock set back is fine", "guard age >= 0, age <= keepFor else { return nothing }", "guard age <= keepFor else { return nothing }"),
-    ("an off-by-one at keepFor", "age <= keepFor else", "age < keepFor else"),
+    ("no expiry", "return age < 0 || age > keepFor", "return age < 0"),
+    ("a clock set back is fine", "return age < 0 || age > keepFor", "return age > keepFor"),
+    ("an off-by-one at keepFor", "age > keepFor", "age >= keepFor"),
+    ("expiry not planned on", "guard !expired(memory, now: now) else { return nothing }", ""),
+    ("an empty session wipes another Mac's", "        guard let stored, !sameMac(stored, macID: macID, macName: macName) else { return nil }\n        return stored\n    }\n\n    /// A Disconnect", "        return nil\n    }\n\n    /// A Disconnect"),
+    ("an empty session keeps its own Mac's", "    public static func kept(_ stored: Memory?, ended: Memory?, macID: String?, macName: String) -> Memory? {\n        if let ended { return ended }\n        guard let stored, !sameMac(stored, macID: macID, macName: macName) else { return nil }", "    public static func kept(_ stored: Memory?, ended: Memory?, macID: String?, macName: String) -> Memory? {\n        if let ended { return ended }\n        guard let stored else { return nil }"),
+    ("a Disconnect wipes every Mac's", "        guard !macName.isEmpty || !(macID ?? \"\").isEmpty else { return nil }\n        guard let stored, !sameMac(stored, macID: macID, macName: macName) else { return nil }\n        return stored\n    }\n\n    /// The window", "        return nil\n    }\n\n    /// The window"),
+    ("a nameless Disconnect keeps all", "        guard !macName.isEmpty || !(macID ?? \"\").isEmpty else { return nil }\n        guard let stored, !sameMac", "        guard let stored, !sameMac"),
     ("any Mac's memory", "guard let memory, sameMac(memory, macID: macID, macName: macName) else { return nothing }", "guard let memory else { return nothing }"),
     ("the ID ignored", "if let a = memory.macID, let b = macID, !a.isEmpty, !b.isEmpty { return a == b }", ""),
     ("empty names match", "return !macName.isEmpty && memory.macName == macName", "return memory.macName == macName"),
@@ -19,7 +24,7 @@ MUTANTS = [
     ("full screen always", "return Plan(pick: found, fullScreenFor: memory.fullScreen ? found : nil)", "return Plan(pick: found, fullScreenFor: found)"),
     ("nothing streaming keeps the Desktop", "        case .none:\n            return nil\n        case .desktop:", "        case .none:\n            return Memory(macID: macID, macName: macName, source: .desktop, fullScreen: fullScreen, endedAt: now)\n        case .desktop:"),
     ("full screen not kept", "return Memory(macID: macID, macName: macName, source: .desktop, fullScreen: fullScreen, endedAt: now)", "return Memory(macID: macID, macName: macName, source: .desktop, fullScreen: false, endedAt: now)"),
-    ("an unnamed Mac kept", "guard !macName.isEmpty || !(macID ?? \"\").isEmpty else { return nil }", ""),
+    ("an unnamed Mac kept", "fullScreen: Bool, now: TimeInterval) -> Memory? {\n        guard !macName.isEmpty || !(macID ?? \"\").isEmpty else { return nil }", "fullScreen: Bool, now: TimeInterval) -> Memory? {"),
 ]
 caught = 0
 for name, old, new in MUTANTS:

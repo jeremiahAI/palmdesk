@@ -264,9 +264,21 @@ import StreamProtocol
     #endif
     /// What the last session that ended streamed, and whether the controls were hidden (ScreenResume): the
     /// next session to that Mac shows it again. Kept in UserDefaults, so a relaunch finds it too; a
-    /// Disconnect forgets it. Main thread.
-    private var screenMemory: ScreenResume.Memory? = ScreenResume.decode(UserDefaults.standard.data(forKey: ScreenResume.defaultsKey)) {
-        didSet { UserDefaults.standard.set(ScreenResume.encode(screenMemory), forKey: ScreenResume.defaultsKey) }
+    /// Disconnect forgets it. Read each time, not held: the Mac viewer's windows each have a client and
+    /// share it. An expired one is dropped as it is read. Main thread.
+    private var screenMemory: ScreenResume.Memory? {
+        get {
+            guard let m = ScreenResume.decode(UserDefaults.standard.data(forKey: ScreenResume.defaultsKey)) else { return nil }
+            guard !ScreenResume.expired(m, now: Date().timeIntervalSince1970) else {
+                UserDefaults.standard.removeObject(forKey: ScreenResume.defaultsKey)
+                return nil
+            }
+            return m
+        }
+        set {
+            if let data = ScreenResume.encode(newValue) { UserDefaults.standard.set(data, forKey: ScreenResume.defaultsKey) }
+            else { UserDefaults.standard.removeObject(forKey: ScreenResume.defaultsKey) }
+        }
     }
     /// The stream screen's controls are hidden (full screen), as it last said (`controlsHiddenChanged`). Main thread.
     private var controlsHidden = false
@@ -1336,6 +1348,7 @@ import StreamProtocol
         // The hello is built here, on the main thread: it reads UIDevice (the device's name), which
         // the network queue, where connections become ready and send it, must not be first to touch.
         _ = Self.helloPayload
+        _ = screenMemory        // an expired memory (a window's title) goes at launch, not only at a session
         #if DEBUG
         // Read from the command line itself: the argument domain drops a value that starts like a
         // property list but is not one, and JSON's "[" is such a start.
@@ -3891,8 +3904,10 @@ import StreamProtocol
         let c = connection
         connection = nil
         c?.cancel()
+        let (leftID, leftName) = (session?.macID, macName)
         tearDown(status: Self.lookingOnNetwork)
-        screenMemory = nil      // the person left: the next connection starts afresh (ScreenResume)
+        // The person left: the next connection to that Mac starts afresh (ScreenResume).
+        screenMemory = ScreenResume.forget(screenMemory, macID: leftID, macName: leftName)
         updateDiscovery()
     }
 
@@ -4068,8 +4083,9 @@ import StreamProtocol
         // What this session showed, for the next one to the same Mac (ScreenResume); a session that never
         // listed has nothing of its own, and the memory before it stays.
         if connected, sessionListed {
-            screenMemory = ScreenResume.remember(macID: session?.macID, macName: macName, active: active, windows: windows,
-                                                 fullScreen: controlsHidden, now: Date().timeIntervalSince1970)
+            let ended = ScreenResume.remember(macID: session?.macID, macName: macName, active: active, windows: windows,
+                                              fullScreen: controlsHidden, now: Date().timeIntervalSince1970)
+            screenMemory = ScreenResume.kept(screenMemory, ended: ended, macID: session?.macID, macName: macName)
             #if DEBUG
             print("resume: kept \(screenMemory.map { "\($0.source), full screen \($0.fullScreen)" } ?? "nothing")")
             #endif

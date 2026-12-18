@@ -54,11 +54,28 @@ object ScreenResume {
         }
     }
 
+    /** Older than [KEEP_FOR_MS], or from the future (a clock set back): it plans nothing, and is dropped rather than keep a window's title. */
+    fun expired(memory: Memory, now: Long): Boolean {
+        val age = now - memory.endedAt
+        return age < 0 || age > KEEP_FOR_MS
+    }
+
+    /** What is kept once a session with the Mac ends and [remember] gave [ended]: that, or with nothing of its own, no memory of this Mac; another Mac's stays. */
+    fun kept(stored: Memory?, ended: Memory?, macID: String?, macName: String): Memory? {
+        if (ended != null) return ended
+        return stored?.takeUnless { sameMac(it, macID, macName) }
+    }
+
+    /** A Disconnect the person chose: this Mac's memory goes, another's stays; one from no Mac it can name forgets all of it. */
+    fun forget(stored: Memory?, macID: String?, macName: String): Memory? {
+        if (macName.isEmpty() && macID.isNullOrEmpty()) return null
+        return stored?.takeUnless { sameMac(it, macID, macName) }
+    }
+
     /** A session's first list: what to pick and when full screen comes back. [active] streaming is left as it is. */
     fun plan(memory: Memory?, macID: String?, macName: String, windows: List<WindowInfo>, active: StreamSource, now: Long): Plan {
         if (memory == null || !sameMac(memory, macID, macName)) return NOTHING
-        val age = now - memory.endedAt
-        if (age < 0 || age > KEEP_FOR_MS) return NOTHING
+        if (expired(memory, now)) return NOTHING
         val found: StreamSource = when (val s = memory.source) {
             Source.Desktop -> StreamSource.Desktop
             is Source.Window -> match(s.id, s.bundleID, s.title, windows)?.let { StreamSource.Window(it) } ?: return NOTHING

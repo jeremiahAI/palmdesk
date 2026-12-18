@@ -335,6 +335,8 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                 Note(ClipboardPolicy.Copy.footnote(on, clipboard.pasteRightAway, mac, word) +
                     if (on && clipboard.imagesShared) " " + ClipboardPolicy.Copy.imagesNote(clipboard.imagesOn, mac, word) else "")
             }
+            // Files and photos (docs/files-plan.md §9): hidden until the Mac says it takes them.
+            me.saffer.sill.android.files.FilesRows(client, word)
             Toggle("Reverse Scrolling", client.reverseScroll) { client.changeReverseScroll(it) }
             Note("Turns a finger’s drag and the trackpad’s two-finger scroll around. A trackpad or mouse connected to this $word keeps the system’s own setting.")
             SettingsGroup { HoldStepper(client.holdToShowControls) { client.changeHoldToShowControls(it) } }

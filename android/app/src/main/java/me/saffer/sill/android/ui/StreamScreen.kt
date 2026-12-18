@@ -685,6 +685,9 @@ private fun StreamPicture(
             rightAway = clipboard.pasteRightAway, onPaste = { client.pasteClipboard() }, images = clipboard.offersImages,
             onDismiss = clipboard::dismissChip, onChipShown = clipboard::chipShown, modifier = Modifier.align(chipCorner).padding(8.dp),
         )
+        if (chipShown && client.lockShade == null) me.saffer.sill.android.files.FilesChip(
+            client, deviceWord(LocalContext.current), Modifier.align(Alignment.TopCenter).padding(8.dp),
+        )
         val shade = client.lockShade
         if (shade != null) {
             Box(

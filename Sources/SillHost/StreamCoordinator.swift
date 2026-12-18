@@ -447,6 +447,9 @@ package final class StreamCoordinator {
     /// The Mac's cursor shape, streamed to the clients that draw the pointer themselves.
     let cursorShapes = CursorShapeWatcher()
     private let textFocus = TextFocusWatcher()
+    /// macOS's password sheets (kind 65) and when a device's password (kind 66) last came, per connection.
+    private let prompts = SystemPromptWatcher()
+    private var lastSecret: [ObjectIdentifier: CFAbsoluteTime] = [:]
     /// Aa made up with an Electron app's own zoom where its window kept a larger minimum (AppZoom).
     private let appZoom = AppZoomer()
     private let macName = Host.current().localizedName ?? "Mac"
@@ -878,6 +881,8 @@ package final class StreamCoordinator {
                 self.routes[id] = nil
                 self.lastPairingWanted[id] = nil
                 self.connections[id] = nil
+                self.lastSecret[id] = nil
+                if self.connections.isEmpty { self.prompts.running = false }
                 self.appsAndIconsSent.remove(id)
                 self.lastPublished[id] = nil
                 self.linkReports[id] = nil
@@ -961,6 +966,10 @@ package final class StreamCoordinator {
         appZoom.mayAct = { [weak self] in self?.lockAllowed.actsOnWindows == true }
         textFocus.pictureRect = { [weak self] in self?.currentSourceRect().flatMap { $0.isNull ? nil : $0 } }
         textFocus.onChange = { [weak self] focus in self?.server.sendTextFocus(focus) }
+        prompts.onChange = { [weak self] up in
+            if let up { print("System sheet up: \(up.kind.rawValue)") } else { print("System sheet gone") }
+            self?.server.sendSystemPrompt(Self.systemPrompt(up))
+        }
         cursorShapes.onChange = { [weak self] blob, standard in
             // Whether it is a standard cursor goes first (kind 50), so a device applies both together.
             let now = Date().timeIntervalSince1970
@@ -1063,6 +1072,15 @@ package final class StreamCoordinator {
             // here too; the server deduplicates the catalog path and enforces the first hello's opt-in.
             if TextFocusPolicy.takesTextFocus(hello) {
                 Task { @MainActor in self?.sendTextFocus(to: connection) }
+            }
+            // A device that shows macOS's password sheets hears the state now ({"up":false} at the least),
+            // which also tells it this host takes kind 66; the watcher runs while one is connected.
+            if SystemPrompts.takesPrompts(hello) {
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.prompts.running = true
+                    self.server.sendSystemPrompt(Self.systemPrompt(self.prompts.current), to: connection)
+                }
             }
             // A device that shows the off-console view (docs/off-console-plan.md): its hello is read after its first
             // window list went out (the plain one: the server knew no better yet), so while the view applies it is
@@ -1890,6 +1908,7 @@ package final class StreamCoordinator {
             if let pen { deliver(pen: pen, in: .null, from: sender) }
             return
         case .refuse(let why):
+            if message.kind == .secretText { server.sendSystemPrompt(answer(.locked), to: connection) }
             refusedWhileLocked(why, message, from: connection)
             return
         }
@@ -2167,6 +2186,8 @@ package final class StreamCoordinator {
             if !clipboard.received(clip, from: connection, who: deviceName(connection), away: routes[sender]?.isAway ?? false) {
                 refusedWhileLocked(.clipboard, message, from: connection)
             }
+        case .secretText:
+            typeSecret(message, from: connection, lockScreen: reading == .screenLocked)
         case .pressMenuItem:
             guard let r = Wire.decode(PressMenuItem.self, from: message.payload) else { return }
             // One of the Mac's menu items chosen from a device acts as a click on it would, and may
@@ -2455,6 +2476,9 @@ package final class StreamCoordinator {
             request = .gesture
         case .clipboard:
             request = LockPolicy.clipboardRequest(clip)
+        case .secretText:
+            // A password is typing: only from whom the lock lets type, and never only "let go".
+            request = .input(letsGo: false)
         default:
             return .take
         }
@@ -3930,6 +3954,47 @@ package final class StreamCoordinator {
     }
 
     // MARK: Text focus (kind 64)
+
+    // MARK: Passwords (kinds 65 and 66)
+
+    static func systemPrompt(_ up: SystemPrompts.Up?) -> SystemPrompt {
+        SystemPrompt(up: up != nil, kind: up?.kind, display: up?.display)
+    }
+
+    private func answer(_ result: SystemPrompt.Result) -> SystemPrompt {
+        var p = Self.systemPrompt(prompts.current)
+        p.result = result.rawValue
+        return p
+    }
+
+    /// A device's password (kind 66), which the lock already let through: typed once where SecretGate says a
+    /// password goes, then Return unless the device said not to; answered with kind 65's result. The text is
+    /// never printed, logged or kept: only `in.secret` is counted.
+    private func typeSecret(_ message: StreamMessage, from connection: NWConnection, lockScreen: Bool) {
+        let id = ObjectIdentifier(connection)
+        guard let secret = Wire.decode(SecretText.self, from: message.payload) else {
+            server.sendSystemPrompt(answer(.invalid), to: connection)
+            return
+        }
+        let now = CFAbsoluteTimeGetCurrent()
+        let since = lastSecret[id].map { now - $0 }
+        let result = SecretGate.decide(secret.text, sinceLast: since, reading: prompts.reading(lockScreen: lockScreen))
+        if result != .tooSoon { lastSecret[id] = now }
+        guard result == nil else {
+            print("Password from \(deviceName(connection)) not typed: \(result!.rawValue)")
+            server.sendSystemPrompt(answer(result!), to: connection)
+            return
+        }
+        let rect = currentSourceRect() ?? .null
+        deliver(.text(secret.text), in: rect, from: id)
+        if secret.pressesReturn {
+            deliver(.key(hidUsage: 0x28, down: true, modifiers: 0), in: rect, from: id)
+            deliver(.key(hidUsage: 0x28, down: false, modifiers: 0), in: rect, from: id)
+        }
+        Stats.shared.bump("in.secret")
+        print("Password from \(deviceName(connection)) typed")
+        server.sendSystemPrompt(answer(.typed), to: connection)
+    }
 
     private func textFocusFollow() {
         // Synthetic checks must never inspect the person's focused field, and the lock's placeholder

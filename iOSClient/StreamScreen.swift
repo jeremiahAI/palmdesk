@@ -203,6 +203,8 @@ final class DeviceIdleTimer {
 struct StreamScreen: View {
     @ObservedObject var client: StreamClient
     @State private var drawerOpen = false
+    /// The password sheet (PasswordSheet), opened from its chip.
+    @State private var passwordSheet = false
     @State private var keyboardShown = false
     /// The keyboard came up because a text field on the Mac took focus (kind 64), so it goes down
     /// again when focus leaves one. A keyboard the person brought up stays.
@@ -550,6 +552,16 @@ struct StreamScreen: View {
                         .position(x: panel.midX, y: panel.midY)
                         .transition(.opacity)
                 }
+                // A password for the Mac (kinds 65 and 66): its chip at the top of the stream while a macOS sheet is
+                // up or the Mac's password field has the keyboard, from a Mac that takes it.
+                if client.hostTakesSecrets, client.macPrompt != nil || client.macTextFocus?.secure == true,
+                   let panel = tourTargets[.stream] {
+                    PasswordChip(client: client) { passwordSheet = true }
+                        .padding(8)
+                        .frame(width: panel.width, height: panel.height, alignment: .top)
+                        .position(x: panel.midX, y: panel.midY)
+                        .transition(.opacity)
+                }
                 // Settings (docs/settings-pane-plan.md): a whole-screen pane over everything above, a sibling after
                 // the layouts so it takes every touch over the stream's UIKit input view, as the pairing overlay
                 // does. The layouts stay as they are under it (no viewport changes, the picture keeps decoding).
@@ -748,6 +760,7 @@ struct StreamScreen: View {
         // A text field on the Mac took focus or lost it (kind 64): the keyboard follows, unless the
         // person turned that off or something is open over the stream.
         .onChange(of: client.textFocusCount) { _, _ in macTextFocusChanged() }
+        .sheet(isPresented: $passwordSheet) { PasswordSheet(client: client) }
         .onChange(of: scaleOpen) { _, _ in client.noteAction() }
         .onChange(of: textScale) { _, _ in client.noteAction() }
         .onChange(of: tourCard, initial: true) { _, card in tourCardChanged(card) }

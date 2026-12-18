@@ -1093,6 +1093,13 @@ import StreamProtocol
     /// shows or hides the keyboard on it). Nil from a Mac that does not send it, and after a session.
     @Published public var macTextFocus: TextFocus?
     @Published public var textFocusCount = 0
+    /// macOS's password sheet up on the Mac (kind 65), nil when none is. `hostTakesSecrets`: this Mac sent a
+    /// kind 65, so it takes a password as kind 66 (`sendSecret`). `secretAnswer` is its last answer to one, with
+    /// a count that rises with each. All cleared with the session.
+    @Published public var macPrompt: SystemPrompt?
+    @Published public var hostTakesSecrets = false
+    @Published public var secretAnswer: SystemPrompt.Result?
+    @Published public var secretAnswerCount = 0
     /// Where this device last pressed the Mac's left button, as fractions of the picture: the line full
     /// screen's keyboard slide keeps in view when the Mac sends no field or caret frame (KeyboardSlide).
     @Published public private(set) var lastPress: CGPoint?
@@ -2551,7 +2558,8 @@ import StreamProtocol
         // (asked about here first, unless Ask Before Receiving Files is off) and answers its Get Files.
         return Wire.encode(Hello(appVersion: version, build: build, protocol: SillProtocol.current, device: Platform.statsDeviceName,
                                  audio: AudioCodec.devicePlays, offConsoleView: LockedMac.viewGeneration, files: FilePolicy.deviceTakes, platform: Platform.wireName, keys: Platform.wireName == "macos" ? "exact" : nil,
-                                 textFocus: Platform.wireName == "macos" ? nil : TextFocus.generation))
+                                 textFocus: Platform.wireName == "macos" ? nil : TextFocus.generation,
+                                 secrets: Platform.wireName == "ios" ? SystemPrompt.generation : nil))
     }()
 
     /// The hello, the first thing on every session connection, written straight to `c` before
@@ -4137,6 +4145,9 @@ import StreamProtocol
         hostProtocol = nil
         hostGestures = nil
         macTextFocus = nil
+        macPrompt = nil
+        hostTakesSecrets = false
+        secretAnswer = nil
         lastPress = nil
         hostPinch = nil
         hostPencil = nil
@@ -4436,6 +4447,15 @@ import StreamProtocol
     }
 
     public func sendInput(_ event: InputEvent) { sendInput(event, byPerson: true) }
+
+    /// A password typed once on the Mac (kind 66), to a Mac that takes it (`hostTakesSecrets`); false when
+    /// not sent. Its answer comes as `secretAnswer`.
+    @discardableResult
+    public func sendSecret(_ text: String, pressReturn: Bool) -> Bool {
+        guard hostTakesSecrets, !text.isEmpty else { return false }
+        send(.secretText, payload: Wire.encode(SecretText(text: text, enter: pressReturn)))
+        return true
+    }
 
     /// `byPerson` false: the device's own input (its pointer's move to a new frame's middle), which
     /// the device's auto-lock hold does not count as the person's use.
@@ -5142,6 +5162,17 @@ import StreamProtocol
             DispatchQueue.main.async {
                 self.macTextFocus = focus
                 self.textFocusCount &+= 1
+            }
+        case .systemPrompt:
+            guard let prompt = Wire.decode(SystemPrompt.self, from: data) else { return }
+            DispatchQueue.main.async {
+                self.hostTakesSecrets = true
+                let sheet = prompt.up ? SystemPrompt(up: true, kind: prompt.knownKind, display: prompt.display) : nil
+                if self.macPrompt != sheet { self.macPrompt = sheet }
+                if let answer = prompt.knownResult {
+                    self.secretAnswer = answer
+                    self.secretAnswerCount &+= 1
+                }
             }
         case .audio:
             // The Mac's sound: a format, or packets (StreamClient+Audio, AudioOutput).

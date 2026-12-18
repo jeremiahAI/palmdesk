@@ -55,9 +55,10 @@ public enum ClipboardPolicy {
 
     /// A kind 32 that sets the other side's clipboard to `text`: its JSON, or nil when the text is
     /// empty, longer than `Clipboard.maxTextBytes`, or its JSON longer than `maxPayload`.
-    public static func payload(text: String) -> Data? {
+    /// `sensitive`: a password manager's copy (`concealedType`), which the other side conceals and expires too.
+    public static func payload(text: String, sensitive: Bool = false) -> Data? {
         guard !text.isEmpty, text.utf8.count <= Clipboard.maxTextBytes else { return nil }
-        let data = Wire.encode(Clipboard(text: text))
+        let data = Wire.encode(Clipboard(text: text, sensitive: sensitive ? true : nil))
         guard !data.isEmpty, data.count <= maxPayload else { return nil }
         return data
     }
@@ -110,6 +111,9 @@ public enum ClipboardPolicy {
     /// sent: reading it would fetch it from that device (macOS shows that it is pasting from it) for
     /// every copy made there, and those devices have it already.
     public static let remoteClipboardType = "com.apple.is-remote-clipboard"
+    /// nspasteboard.org's mark for a password manager's copy: clipboard history apps skip it. Sent as
+    /// Clipboard.sensitive, and written with a device's copy that says it.
+    public static let concealedType = "org.nspasteboard.ConcealedType"
     /// On every item the host writes from a device's text, its value the host's launch ID
     /// (`WindowList.launchID`): this launch's own write is never sent back out.
     public static let ownType = "dev.palmdesk.clipboard"
@@ -168,7 +172,7 @@ public enum ClipboardPolicy {
             return .sendImage(picture)
         }
         guard !text.isEmpty else { return .skip(.empty) }
-        guard let data = payload(text: text) else { return .skip(.tooLong) }
+        guard let data = payload(text: text, sensitive: types.contains(concealedType)) else { return .skip(.tooLong) }
         return .send(data)
     }
 

@@ -55,7 +55,7 @@ pub fn verify_user(owner: isize, message: &str) -> Result<bool> {
     };
     use windows_future::IAsyncOperation;
     let text = HSTRING::from(message);
-    let hello = || -> windows::core::Result<Option<bool>> {
+    let hello = move || -> windows::core::Result<Option<bool>> {
         if UserConsentVerifier::CheckAvailabilityAsync()?.join()?
             != UserConsentVerifierAvailability::Available
         {

@@ -56,7 +56,7 @@ pub fn verify_user(owner: isize, message: &str) -> Result<bool> {
     use windows_future::IAsyncOperation;
     let text = HSTRING::from(message);
     let hello = || -> windows::core::Result<Option<bool>> {
-        if UserConsentVerifier::CheckAvailabilityAsync()?.get()?
+        if UserConsentVerifier::CheckAvailabilityAsync()?.join()?
             != UserConsentVerifierAvailability::Available
         {
             return Ok(None);
@@ -64,7 +64,7 @@ pub fn verify_user(owner: isize, message: &str) -> Result<bool> {
         let interop = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
         let answer: IAsyncOperation<UserConsentVerificationResult> =
             unsafe { interop.RequestVerificationForWindowAsync(HWND(owner as *mut _), &text)? };
-        Ok(Some(answer.get()? == UserConsentVerificationResult::Verified))
+        Ok(Some(answer.join()? == UserConsentVerificationResult::Verified))
     };
     // WinRT wants its own apartment: off the UI thread.
     match std::thread::spawn(move || hello().ok().flatten()).join() {

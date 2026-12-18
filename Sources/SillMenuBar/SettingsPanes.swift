@@ -362,7 +362,7 @@ struct FilesSection: View {
                 Warning(refused)
             }
         } footer: {
-            Footnote("A paired iPhone or iPad can send files to this Mac. Files from devices are marked as downloaded, so macOS checks them before they open. Never while this Mac is locked.")
+            Footnote("Paired devices can send files to this Mac and get files from it: Send Files in the menu bar menu, files dropped on its icon, or Get Files on the device, which shows an Open panel here. Files from devices are marked as downloaded, so macOS checks them before they open. Never while this Mac is locked.")
         }
     }
 

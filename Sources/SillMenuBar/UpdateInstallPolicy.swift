@@ -55,8 +55,8 @@ enum UpdateInstallPolicy {
     }
 
     static let bundleIdentifier = "dev.palmdesk.mac"
-    // Placeholder until Palmdesk has a Developer ID team.
-    static let developerIDTeam = "PALMDESKTEAM"
+    // Corvant Technology Solutions Limited’s Developer ID team.
+    static let developerIDTeam = "CXY2WY28N2"
 
     /// The Apple Developer ID requirement for a Palmdesk release.
     static let pinnedRequirement = "anchor apple generic and identifier \"\(bundleIdentifier)\" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"\(developerIDTeam)\""

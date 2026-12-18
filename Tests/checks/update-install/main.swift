@@ -17,16 +17,16 @@ let v030 = SillVersion("0.3.0")!, v040 = SillVersion("0.4.0")!, v041 = SillVersi
 
 // MARK: The two constants Palmdesk.app uses
 
-let pinned = "anchor apple generic and identifier \"dev.palmdesk.mac\" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"PALMDESKTEAM\""
+let pinned = "anchor apple generic and identifier \"dev.palmdesk.mac\" and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \"CXY2WY28N2\""
 let release = P.Trust.release
 check(P.pinnedRequirement == pinned, "the pinned requirement: \(P.pinnedRequirement)")
 check(release.signer == pinned, "release signs with the pinned requirement")
 check(release.notarized && release.stapledTicket && release.hardenedRuntime && release.runningRequirement, "release: notarized, stapled, runtime, the running requirement")
-check(release.identifier == "dev.palmdesk.mac" && release.teamID == "PALMDESKTEAM", "release: identifier and team")
+check(release.identifier == "dev.palmdesk.mac" && release.teamID == "CXY2WY28N2", "release: identifier and team")
 check(release.bundleName == "Palmdesk.app" && release.executable == "Palmdesk", "release: Palmdesk.app/Contents/MacOS/Palmdesk")
-check(release.entitlements == [.string(key: "com.apple.application-identifier", value: "PALMDESKTEAM.dev.palmdesk.mac"),
-                               .string(key: "com.apple.developer.team-identifier", value: "PALMDESKTEAM"),
-                               .arrayContaining(key: "keychain-access-groups", value: "PALMDESKTEAM.dev.palmdesk.mac")],
+check(release.entitlements == [.string(key: "com.apple.application-identifier", value: "CXY2WY28N2.dev.palmdesk.mac"),
+                               .string(key: "com.apple.developer.team-identifier", value: "CXY2WY28N2"),
+                               .arrayContaining(key: "keychain-access-groups", value: "CXY2WY28N2.dev.palmdesk.mac")],
       "release: the three entitlements")
 check(release.updateKeys == M.releaseKeys, "release: the compiled-in update keys")
 for key in M.releaseKeys { check(M.usableKey(key) != nil, "a compiled-in update key is not usable: \(key)") }
@@ -368,11 +368,11 @@ base.notarized = true
 base.stapledTicket = true
 base.runningRequirement = true
 base.identifier = "dev.palmdesk.mac"
-base.teamID = "PALMDESKTEAM"
+base.teamID = "CXY2WY28N2"
 base.flags = 0x10000
-base.entitlements = ["com.apple.application-identifier": .string("PALMDESKTEAM.dev.palmdesk.mac"),
-                     "com.apple.developer.team-identifier": .string("PALMDESKTEAM"),
-                     "keychain-access-groups": .strings(["PALMDESKTEAM.dev.palmdesk.mac"])]
+base.entitlements = ["com.apple.application-identifier": .string("CXY2WY28N2.dev.palmdesk.mac"),
+                     "com.apple.developer.team-identifier": .string("CXY2WY28N2"),
+                     "keychain-access-groups": .strings(["CXY2WY28N2.dev.palmdesk.mac"])]
 base.plist = ["CFBundleIdentifier": "dev.palmdesk.mac", "CFBundleExecutable": "Palmdesk", "CFBundleShortVersionString": "0.4.0",
               "CFBundleVersion": "120", "LSMinimumSystemVersion": "14.0"]
 base.cdhashes = cd
@@ -399,8 +399,8 @@ let bundleCases: [((inout P.BundleFacts) -> Void, P.BundleProblem)] = [
     ({ $0.flags = 0 }, .noHardenedRuntime),
     ({ $0.entitlements["com.apple.application-identifier"] = nil }, .entitlement("com.apple.application-identifier")),
     ({ $0.entitlements["com.apple.developer.team-identifier"] = .string("ABCDE12345") }, .entitlement("com.apple.developer.team-identifier")),
-    ({ $0.entitlements["keychain-access-groups"] = .strings(["PALMDESKTEAM.other"]) }, .entitlement("keychain-access-groups")),
-    ({ $0.entitlements["keychain-access-groups"] = .string("PALMDESKTEAM.dev.palmdesk.mac") }, .entitlement("keychain-access-groups")),
+    ({ $0.entitlements["keychain-access-groups"] = .strings(["CXY2WY28N2.other"]) }, .entitlement("keychain-access-groups")),
+    ({ $0.entitlements["keychain-access-groups"] = .string("CXY2WY28N2.dev.palmdesk.mac") }, .entitlement("keychain-access-groups")),
     ({ $0.entitlements["com.apple.security.get-task-allow"] = .bool(true) }, .debuggable),
     ({ $0.plist["CFBundleIdentifier"] = "dev.palmdesk.other" }, .info("CFBundleIdentifier")),
     ({ $0.plist["CFBundleExecutable"] = "Other" }, .info("CFBundleExecutable")),
@@ -423,7 +423,7 @@ check(problem(verdict(running: v040)) == .notNewer("0.4.0"), "the same version r
 check(problem(verdict(arch: .x86_64)) == nil, "an Intel Mac takes the x86_64 slice")
 check(problem(verdict({ $0.plist["LSMinimumSystemVersion"] = nil })) == nil, "no minimum macOS")
 check(problem(verdict({ $0.plist["LSMinimumSystemVersion"] = "27.2" })) == nil, "this macOS exactly")
-check(problem(verdict({ $0.entitlements["keychain-access-groups"] = .strings(["X.other", "PALMDESKTEAM.dev.palmdesk.mac"]) })) == nil, "a second keychain group beside Palmdesk's")
+check(problem(verdict({ $0.entitlements["keychain-access-groups"] = .strings(["X.other", "CXY2WY28N2.dev.palmdesk.mac"]) })) == nil, "a second keychain group beside Palmdesk's")
 check(problem(verdict({ $0.entitlements["com.apple.security.get-task-allow"] = .bool(false) })) == nil, "get-task-allow false")
 // Order: an invalid signature is said before what the plist says.
 check(problem(verdict({ $0.signatureStatus = -1; $0.plist = [:] })) == .invalidSignature(-1), "the signature before the plist")

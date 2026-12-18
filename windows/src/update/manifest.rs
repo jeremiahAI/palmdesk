@@ -14,7 +14,7 @@ pub const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Trusted release signing public keys (base64-encoded raw 32-byte Ed25519 keys).
 /// Empty until a release signing key is created.
-pub const RELEASE_KEYS: &[&str] = &[];
+pub const RELEASE_KEYS: &[&str] = &["zfaM5A2clZOmItp3dKXYlTf8JJ53Y6FEj4iFw6W+oac="];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SemVer {

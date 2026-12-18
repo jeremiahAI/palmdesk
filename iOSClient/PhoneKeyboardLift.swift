@@ -83,7 +83,8 @@ struct PhoneKeyboardLift: Equatable {
         // The key row's top before any lift: the thumbnails' place while they are tucked away.
         let keysTop = offKeys ?? (tucked ? layout.strip.minY : layout.keys.minY)
         let needed = top.map { keysTop + L.capHeight + L.keyboardClearance - $0 } ?? 0
-        let lifted = layout.trackpadOff ? 0 : min(layout.picture.height, max(0, needed.rounded(.up)))
+        // With the trackpad off the key row is placed from the keyboard's top, so nothing needs lifting.
+        let lifted = min(layout.picture.height, max(0, needed.rounded(.up)))
         lift = lifted
         let up = -lifted
         row1 = layout.row1.offsetBy(dx: 0, dy: up)
@@ -101,7 +102,7 @@ struct PhoneKeyboardLift: Equatable {
         let padTop = (tucked || lifted > 0) && !layout.trackpadOff ? keys.maxY + L.rowGap : layout.trackpad.minY
         trackpad = CGRect(x: layout.trackpad.minX, y: padTop, width: layout.trackpad.width,
                           height: max(0, height - L.bottom - padTop))
-        if layout.largerPicture || layout.trackpadOff {
+        if layout.largerPicture {
             drawer = CGRect(x: layout.drawer.minX, y: layout.drawer.minY, width: layout.drawer.width,
                             height: max(0, layout.drawer.height - lift))
         } else {

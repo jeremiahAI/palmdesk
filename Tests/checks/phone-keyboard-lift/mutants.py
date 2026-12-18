@@ -74,12 +74,10 @@ MUTANTS = {
     # The trackpad off (PhonePortraitLayout.trackpadOff, 2026-12-18): the key row over the keyboard, nothing lifted.
     "O1 the key row's clearance dropped": ("($0 - L.keyboardClearance - L.capHeight).rounded(.down)", "($0 - L.capHeight).rounded(.down)"),
     "O2 the key row not in whole points": ("($0 - L.keyboardClearance - L.capHeight).rounded(.down)", "($0 - L.keyboardClearance - L.capHeight)"),
-    "O3 the rows lifted with the trackpad off": ("let lifted = layout.trackpadOff ? 0 : min(", "let lifted = min("),
     "O4 the room not shortened over the key row": ("let roomHeight = offKeys.map { min(layout.picture.height, max(0, $0 - L.rowGap - layout.picture.minY)) }",
                                                    "let roomHeight = offKeys.map { _ in layout.picture.height }"),
     "O5 the room against the key row": ("max(0, $0 - L.rowGap - layout.picture.minY)", "max(0, $0 - layout.picture.minY)"),
     "O6 the thumbnails tucked with the trackpad off": ("&& !layout.largerPicture && !layout.trackpadOff", "&& !layout.largerPicture"),
-    "O7 the drawer under row 1 with the trackpad off": ("if layout.largerPicture || layout.trackpadOff {", "if layout.largerPicture {"),
     "O8 the key row never shown": ("keysOverKeyboard = offKeys != nil", "keysOverKeyboard = false"),
     "O9 the trackpad following the key row": ("(tucked || lifted > 0) && !layout.trackpadOff ?", "(tucked || lifted > 0 || offKeys != nil) ?"),
 }

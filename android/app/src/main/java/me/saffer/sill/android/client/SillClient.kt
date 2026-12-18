@@ -201,6 +201,16 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** Larger Picture, on a phone held upright: the picture takes the thumbnails' place. */
     var largerPicture by mutableStateOf(prefs.getBoolean("largerPicture", false)); private set
     fun changeLargerPicture(on: Boolean) { noteAction(); largerPicture = on; prefs.edit().putBoolean("largerPicture", on).apply() }
+    /**
+     * The trackpad on a phone held upright (PhoneArrangement): off, the picture takes its room and the key row's,
+     * with the buttons and the window thumbnails under it. This device's own, kept across launches and sessions, so
+     * full screen brought back by ScreenResume comes out to it again.
+     */
+    var trackpadShown by mutableStateOf(prefs.getBoolean("trackpadShown", true)); private set
+    fun changeTrackpadShown(on: Boolean) { noteAction(); trackpadShown = on; prefs.edit().putBoolean("trackpadShown", on).apply() }
+    /** Hold, Then Drag on the picture (TouchHold): on unless turned off, as on iOS. */
+    var holdThenDrag by mutableStateOf(prefs.getBoolean("holdThenDrag", true)); private set
+    fun changeHoldThenDrag(on: Boolean) { holdThenDrag = on; prefs.edit().putBoolean("holdThenDrag", on).apply() }
 
     // The pointer sprite (PointerPresence): the Mac's while the Mac or another device moved it last,
     // this device's own only for the trackpad.

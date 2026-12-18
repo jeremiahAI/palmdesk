@@ -75,11 +75,15 @@ struct PhoneKeyboardLift: Equatable {
         let height = layout.size.height, width = layout.size.width
         // A keyboard over the stream screen: its top above the screen's foot.
         let top: CGFloat? = glass.flatMap { $0 < height ? $0 : nil }
-        tucked = tuck && top != nil && !layout.largerPicture
+        tucked = tuck && top != nil && !layout.largerPicture && !layout.trackpadOff
+        // The trackpad off: no key row in the rows, so nothing lifts; while the keyboard is up the key row
+        // stands `keyboardClearance` above it, over row 1 and the thumbnails it covers, and the picture's
+        // frame keeps to the room above the key row.
+        let offKeys: CGFloat? = layout.trackpadOff ? top.map { ($0 - L.keyboardClearance - L.capHeight).rounded(.down) } : nil
         // The key row's top before any lift: the thumbnails' place while they are tucked away.
-        let keysTop = tucked ? layout.strip.minY : layout.keys.minY
+        let keysTop = offKeys ?? (tucked ? layout.strip.minY : layout.keys.minY)
         let needed = top.map { keysTop + L.capHeight + L.keyboardClearance - $0 } ?? 0
-        let lifted = min(layout.picture.height, max(0, needed.rounded(.up)))
+        let lifted = layout.trackpadOff ? 0 : min(layout.picture.height, max(0, needed.rounded(.up)))
         lift = lifted
         let up = -lifted
         row1 = layout.row1.offsetBy(dx: 0, dy: up)
@@ -94,10 +98,10 @@ struct PhoneKeyboardLift: Equatable {
         keys = CGRect(x: layout.keys.minX, y: keysY, width: layout.keys.width, height: layout.keys.height)
         caps = layout.caps.map { CGRect(x: $0.minX, y: keysY, width: $0.width, height: $0.height) }
         // The trackpad as laid out while nothing moved; else from the key row down.
-        let padTop = tucked || lifted > 0 ? keys.maxY + L.rowGap : layout.trackpad.minY
+        let padTop = (tucked || lifted > 0) && !layout.trackpadOff ? keys.maxY + L.rowGap : layout.trackpad.minY
         trackpad = CGRect(x: layout.trackpad.minX, y: padTop, width: layout.trackpad.width,
                           height: max(0, height - L.bottom - padTop))
-        if layout.largerPicture {
+        if layout.largerPicture || layout.trackpadOff {
             drawer = CGRect(x: layout.drawer.minX, y: layout.drawer.minY, width: layout.drawer.width,
                             height: max(0, layout.drawer.height - lift))
         } else {
@@ -106,9 +110,14 @@ struct PhoneKeyboardLift: Equatable {
         }
         dim = [CGRect(x: 0, y: 0, width: width, height: row1.minY),
                CGRect(x: 0, y: row1.maxY, width: width, height: max(0, height - row1.maxY))]
-        room = CGRect(x: layout.picture.minX, y: layout.picture.minY, width: layout.picture.width,
-                      height: layout.picture.height - lift)
+        let roomHeight = offKeys.map { min(layout.picture.height, max(0, $0 - L.rowGap - layout.picture.minY)) }
+            ?? layout.picture.height - lift
+        room = CGRect(x: layout.picture.minX, y: layout.picture.minY, width: layout.picture.width, height: roomHeight)
+        keysOverKeyboard = offKeys != nil
     }
+
+    /// The trackpad off and the keyboard up: the key row is drawn, above the keyboard (else it is not).
+    let keysOverKeyboard: Bool
 
     /// The frame the video is drawn in for a picture of `video`'s shape: the layout's (`picture`, or with
     /// Larger Picture `pane(video:)`) while it fits the room; else as tall as the room, at its own shape,
@@ -121,7 +130,7 @@ struct PhoneKeyboardLift: Equatable {
     }
 
     /// Whether anything is placed otherwise than the layout has it.
-    var moved: Bool { tucked || lift > 0 }
+    var moved: Bool { tucked || lift > 0 || keysOverKeyboard }
 
     /// Whether Settings offers Hide Thumbnails While Typing: wherever a phone's arrangement is drawn
     /// (`DuoLayout.phoneArrangement`: every iPhone, and the iPhone Duo for its cover), not on an iPad, whose
@@ -141,14 +150,15 @@ struct PhoneKeyboardLift: Equatable {
         var parts: [String] = []
         if tucked { parts.append("the thumbnails tucked away") }
         if lift > 0 { parts.append("lifted \(n(lift)) pt") }
+        if keysOverKeyboard { parts.append("the trackpad off, the key row over the keyboard") }
         if parts.isEmpty { parts.append("as laid out") }
         var line = "keys: " + parts.joined(separator: ", ")
         line += tucked ? ", the key row \(n(keys.minY))–\(n(keys.maxY)), \(above)" : ", the key row \(above)"
-        if lift > 0 {
+        if lift > 0 || keysOverKeyboard {
             let f = frame(video: video)
             line += ", the picture \(n(f.width))×\(n(f.height)) in a room of \(n(room.width))×\(n(room.height))"
         }
-        if moved { line += ", the trackpad from \(n(trackpad.minY))" }
+        if moved && !keysOverKeyboard { line += ", the trackpad from \(n(trackpad.minY))" }
         return line
     }
 

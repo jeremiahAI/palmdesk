@@ -51,9 +51,10 @@ import CoreGraphics
 /// the Menus button, which reports itself wherever it is drawn (MacMenuButton), so only while the
 /// Mac sent menus and the bar has room for it; `desktop` the Desktop button, in every bar (tour
 /// version 3, which names Aa and the Keyboard button no more: they sit inside the bar card's one lit
-/// span, between the windows and Desktop, with no target of their own).
+/// span, between the windows and Desktop, with no target of their own). `trackpadButton`: a phone's row 1
+/// Trackpad button, which the keys card lights while the trackpad is off (no key row, no trackpad to light).
 @_spi(iOSApp) public enum TourTarget: String, CaseIterable, Hashable {
-    case stream, apps, strip, menus, desktop, settings, keys, trackpad
+    case stream, apps, strip, menus, desktop, settings, keys, trackpad, trackpadButton
 }
 
 /// What this device remembers (UserDefaults `Palmdesk.tourSeen`, `Palmdesk.tourSkipped`): the steps passed
@@ -284,6 +285,9 @@ import CoreGraphics
     public var trackpadMode: Bool? = false
     /// This device's Hold to Lock Modifiers (ModifierLock, #268): off unless turned on.
     public var holdToLock = false
+    /// A phone held upright with its trackpad off (PhonePortraitLayout.trackpadOff): the keys card is about the
+    /// Trackpad button that brings the trackpad and the key row back.
+    public var trackpadOff = false
     /// The Mac's Open Apps on the Virtual Desktop (`StreamSettings.virtualDesktopApps`, on unless turned off): nil for
     /// a Mac without it.
     public var virtualDesktopApps: Bool? = nil
@@ -303,6 +307,7 @@ import CoreGraphics
         rotateOnMac: Bool = false,
         trackpadMode: Bool? = false,
         holdToLock: Bool = false,
+        trackpadOff: Bool = false,
         virtualDesktopApps: Bool? = nil,
         files: Bool = false
     ) {
@@ -318,6 +323,7 @@ import CoreGraphics
         self.rotateOnMac = rotateOnMac
         self.trackpadMode = trackpadMode
         self.holdToLock = holdToLock
+        self.trackpadOff = trackpadOff
         self.virtualDesktopApps = virtualDesktopApps
         self.files = files
     }
@@ -371,8 +377,10 @@ import CoreGraphics
     /// PhonePortraitLayout.largerPicture(switchOn:streaming:)); with the Desktop streaming the switch changes
     /// nothing, and the thumbnails show. Settings and What's New light the Settings button: What's New is
     /// mostly its switches.
-    public static func targets(_ topic: TourTopic, _ layout: TourLayout, thumbnails: Bool = true) -> [TourTarget] {
+    /// `trackpad`: false for a phone with its trackpad off, whose keys card lights the Trackpad button.
+    public static func targets(_ topic: TourTopic, _ layout: TourLayout, thumbnails: Bool = true, trackpad: Bool = true) -> [TourTarget] {
         switch topic {
+        case .laptop where layout == .phone && !trackpad: return [.trackpadButton]
         case .touch: return [.stream]
         case .bar where layout == .phone && !thumbnails: return [.apps, .menus, .desktop]
         case .bar: return [.strip, .menus, .desktop]
@@ -842,6 +850,16 @@ import CoreGraphics
                 rows.append(row(iPad ? "ipad" : "iphone", [strong(turn), plain(" for a trackpad and keys.")]))
             }
             return TourCopy(title: "Settings", subtitle: "\(mac)’s settings, then this \(device)’s.", rows: rows, hint: settingsHint)
+        case .laptop where layout == .phone && features.trackpadOff:
+            // The trackpad off (PhonePortraitLayout.trackpadOff): no key row or trackpad on screen, so the card is
+            // about the button that brings them back, and where the keys are meanwhile.
+            let tap = voiceOver ? "Choose" : "Tap"
+            let rows = [row("hand.point.up.left", [strong(PhonePortraitLayout.trackpadTitle), plain(" is off: the picture takes its room. \(tap) it to bring the trackpad and the keys back.")]),
+                        row("command", [strong("cmd, opt, ctrl and shift"), plain(" come up with the keyboard.")],
+                            spoken: "Command, Option, Control and Shift come up with the keyboard.")]
+            let subtitle = keysOnItsSide ? "On its side, Sill adds keys and a trackpad." : "Upright, Sill adds keys and a trackpad."
+            return TourCopy(title: "Keys and Trackpad", subtitle: firstOfRun ? subtitle : nil, rows: rows,
+                            hint: "In the row of buttons under the picture, before Settings.")
         case .laptop:
             var rows: [TourRow]
             if voiceOver {

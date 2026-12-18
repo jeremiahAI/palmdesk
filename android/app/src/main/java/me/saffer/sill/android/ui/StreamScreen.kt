@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -234,6 +235,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         onApps = { open(Overlay.APPS) }, onSettings = { open(Overlay.SETTINGS) }, onMenus = { open(Overlay.MENUS) },
         onScale = { open(Overlay.SCALE) }, onKeyboard = { toggleKeyboard() },
         onDesktop = { client.tapDesktop() },
+        onTrackpad = { client.changeTrackpadShown(!client.trackpadShown) },
     )
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
@@ -253,8 +255,16 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // Where the in-flow key row ends (root px): a keyboard over it brings a row up above the keyboard.
         var keyRowBottom by remember { mutableStateOf(0f) }
         val trackKeyRow = Modifier.onGloballyPositioned { keyRowBottom = it.positionInRoot().y + it.size.height }
-        // Larger Picture: the switch on, a phone upright, a window streaming, and room for six buttons.
-        val larger = portrait && !wide && client.largerPicture && client.active is StreamSource.Window && maxWidth >= 332.dp
+        // A phone upright: the standard rows, Larger Picture (the switch on, a window streaming, room for six
+        // buttons) or the trackpad off (PhoneArrangement).
+        val arrangement = PhoneArrangement.kind(client.trackpadShown, client.largerPicture, client.active is StreamSource.Window, maxWidth.value.toDouble())
+        val phoneUpright = portrait && !wide
+        val larger = phoneUpright && arrangement == PhoneArrangement.Kind.LARGER
+        val padOff = phoneUpright && arrangement == PhoneArrangement.Kind.TRACKPAD_OFF
+        // Row 1's Trackpad button, where six (seven with Menus) keep a touch target's width.
+        val trackpadButton = phoneUpright && PhoneArrangement.trackpadButton(arrangement, maxWidth.value.toDouble(), if (client.hasMenus) 6 else 5)
+        // The trackpad off: where the picture's box ends (root px), so the keyboard's cover of it slides the picture.
+        var pictureBottom by remember { mutableStateOf(0f) }
         // The keyboard sink: invisible, it holds the soft keyboard and hardware keys.
         AndroidView(
             factory = { ctx ->
@@ -277,6 +287,9 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         val stripFits = KeyboardSlide.keysStripFits(constraints.maxHeight.toDouble(), imePx.toDouble(), stripPx.toDouble())
         val keysOnKeyboard = fullScreen && imeVisible && (stripFits || keysAsked)
         val keyboardPx = if (imeVisible && !fits) imePx + (if (keysOnKeyboard) stripPx else 0) else 0
+        // The trackpad off: the keyboard and the key row above it cover the picture's foot.
+        val padOffCover = if (padOff && imeVisible) PhoneArrangement.coveredPx(pictureBottom,
+            (constraints.maxHeight - imePx).toFloat(), with(density) { 52.dp.toPx() }) else 0
         when {
             fullScreen -> StreamPicture(client,
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)
@@ -307,6 +320,17 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 KeyRow(client, latch, full = true, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 Trackpad(client, latch, zoom, Modifier.weight(1f).fillMaxWidth().padding(8.dp), span = null)
             }
+            padOff -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
+                // The trackpad off (PhoneArrangement.Kind.TRACKPAD_OFF): the picture takes the trackpad's room and
+                // the key row's, and its whole box is the viewport, so the Mac fits windows to it; the buttons and
+                // the thumbnails stay under it, where the thumb already goes. The keyboard brings the key row up
+                // over it, and the picture slides to keep what is typed in view.
+                StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp)
+                    .onGloballyPositioned { pictureBottom = it.positionInRoot().y + it.size.height },
+                    onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText, keyboard = padOffCover)
+                PhoneButtons(bar, trackpad = true)
+                Strip(client, Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp))
+            }
             larger -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
                 // Larger Picture (PhonePortraitLayout): no thumbnails' row; the picture takes every point
                 // above the buttons and the key row, and the trackpad is the keyboard's footprint, so
@@ -321,7 +345,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             else -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
                 // The picture in a fixed 16:10 pane: nothing below it moves when windows change.
                 StreamPicture(client, Modifier.fillMaxWidth().padding(8.dp).aspectRatio(1.6f), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
-                PhoneButtons(bar)
+                PhoneButtons(bar, trackpad = trackpadButton)
                 Strip(client, Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp))
                 KeyRow(client, latch, full = false, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
@@ -337,7 +361,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // picture's bottom left instead.
         val imeTopPx = constraints.maxHeight - WindowInsets.ime.getBottom(density)
         val rowPx = with(density) { 52.dp.toPx() }
-        if (!fullScreen && portrait && imeVisible && keyRowBottom > imeTopPx) {
+        if (!fullScreen && portrait && imeVisible && (padOff || keyRowBottom > imeTopPx)) {
             val roomAboveKeyboard = fold == null || imeTopPx - rowPx >= fold.second
             if (roomAboveKeyboard) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().background(SillColors.bar)) {
@@ -385,7 +409,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         val panelTop = when {
             fullScreen -> statusTop
             !portrait -> 56.dp
-            larger -> 0.dp
+            larger || padOff -> 0.dp
             !wide -> maxWidth / 1.6f + 8.dp
             else -> 0.dp
         }
@@ -457,7 +481,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
 class BarActions(
     val client: SillClient, val overlay: Overlay, val keyboardUp: Boolean,
     val onApps: () -> Unit, val onSettings: () -> Unit, val onMenus: () -> Unit, val onScale: () -> Unit,
-    val onKeyboard: () -> Unit, val onDesktop: () -> Unit,
+    val onKeyboard: () -> Unit, val onDesktop: () -> Unit, val onTrackpad: () -> Unit = {},
 )
 
 /** The bar sideways and on a tablet upright: Apps, the thumbnails, Menus, Aa, Keyboard, Desktop, Settings. */
@@ -480,7 +504,7 @@ private fun LandscapeBar(a: BarActions) {
 
 /** Row 1 of a phone upright: the bar's buttons, widened to the row. */
 @Composable
-private fun PhoneButtons(a: BarActions, withMenus: Boolean = false) {
+private fun PhoneButtons(a: BarActions, withMenus: Boolean = false, trackpad: Boolean = false) {
     Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         WideButton(Icons.Filled.Apps, "Apps", a.overlay == Overlay.APPS, a.onApps)
         if (withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
@@ -488,6 +512,8 @@ private fun PhoneButtons(a: BarActions, withMenus: Boolean = false) {
         WideButton(Icons.Filled.Keyboard, "Keyboard", a.keyboardUp, a.onKeyboard)
         WideButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, a.client.active == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         if (!withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
+        // Lit while the trackpad shows; a tap turns it off and the picture grows into its room, or back on.
+        if (trackpad) WideButton(Icons.Outlined.TouchApp, PhoneArrangement.BUTTON, a.client.trackpadShown, a.onTrackpad)
         WideButton(Icons.Filled.Tune, "Settings", a.overlay == Overlay.SETTINGS, a.onSettings)
     }
 }

@@ -745,5 +745,82 @@ for rule in largerRules {
     check("Larger Picture grid (\(largerSizes) layouts): \(rule.name)" + (rule.firstFailure.map { " — first failure at \($0)" } ?? ""), rule.firstFailure == nil)
 }
 
+// MARK: - The trackpad off, and row 1's Trackpad button (Option A, 2026-12-18)
+//
+// The trackpad off: no key row or trackpad; the picture takes their room, whole points, from 8 pt down to
+// row 1, which keeps its band, with the thumbnails under it and 16 pt to the screen's foot: 176 pt for
+// everything but the picture. Larger Picture's keyboard is ignored. The drawer opens upward, over the
+// picture. Row 1's Trackpad button, where asked for: fifth of six, between Desktop and Settings, while six
+// keep 44 pt (from 332 pt wide), never with Larger Picture; elsewhere row 1 is as it was.
+
+check("the trackpad off: 176 pt for all but the picture", L.trackpadOffFixedHeight == 176)
+check("the trackpad's switch on unless turned off, under its own key",
+      L.trackpadKey == "Sill.trackpadShown" && L.trackpadDefault && L.trackpadTitle == "Trackpad"
+      && L.trackpadAction(shown: true) == "Hide the trackpad" && L.trackpadAction(shown: false) == "Show the trackpad")
+do {
+    // An iPhone 17 Pro (402×874, 62 pt under the Dynamic Island): 402×812; a Galaxy-sized 384×780.
+    let pro = L(size: CGSize(width: 402, height: 812), trackpadOff: true, trackpadButton: true)
+    check("17 Pro, the trackpad off: the picture 386×636 (today's 386×241)", pro.picture == CGRect(x: 8, y: 8, width: 386, height: 636))
+    check("17 Pro, the trackpad off: row 1 at 668, the strip 734–796, 16 pt to the foot",
+          pro.row1.minY == 668 && pro.strip.minY == 734 && pro.strip.maxY == 796)
+    check("17 Pro, the trackpad off: six buttons, Trackpad fifth", pro.trackpadToggle != nil && pro.buttons.count == 5
+          && near(pro.trackpadToggle!.minX, pro.buttons[L.Button.desktop.rawValue].maxX + 8)
+          && near(pro.buttons[L.Button.settings.rawValue].minX, pro.trackpadToggle!.maxX + 8))
+    let half = L(size: CGSize(width: 402, height: 812.5), trackpadOff: true)
+    check("the trackpad off: the picture in whole points (812.5 tall: 636)", half.picture.height == 636)
+    let withKeyboard = L(size: CGSize(width: 402, height: 812), keyboard: 301, trackpadOff: true, trackpadButton: true)
+    check("the trackpad off wins over Larger Picture", !withKeyboard.largerPicture && withKeyboard.trackpadOff
+          && withKeyboard.picture == pro.picture && withKeyboard.strip == pro.strip && withKeyboard.trackpadToggle == pro.trackpadToggle)
+    let larger = L(size: CGSize(width: 402, height: 812), keyboard: 301, trackpadButton: true)
+    check("Larger Picture: no Trackpad button (its row holds Menus)", larger.largerPicture && larger.trackpadToggle == nil
+          && larger.buttons == L(size: CGSize(width: 402, height: 812), keyboard: 301).buttons)
+    let asked = L(size: CGSize(width: 402, height: 812), trackpadButton: true)
+    check("the standard arrangement with the button: Menus still under Settings",
+          asked.menus.minX == asked.buttons[L.Button.settings.rawValue].minX && near(asked.menus.width, asked.buttons[L.Button.settings.rawValue].width))
+}
+struct OffRule { let name: String; var firstFailure: String? = nil
+    mutating func expect(_ ok: Bool, _ size: CGSize, _ detail: String = "") {
+        if !ok && firstFailure == nil { firstFailure = "\(Int(size.width))×\(Int(size.height)) \(detail)" } } }
+var offRules = ["the picture full width, whole points, from 8 down to row 1's band; row 1 and the strip as the standard rows' spacing, 16 pt to the foot",
+                "no trackpad: none tall, at the foot 16 pt up; Larger Picture's keyboard ignored",
+                "the drawer above row 1, from 8 to 8 above it; the dim all but row 1",
+                "the Trackpad button from 332 pt wide, fifth of six equal buttons 8 apart across row 1; under 332 none, and row 1's five as without it",
+                "with the trackpad, the button changes nothing but row 1"].map { OffRule(name: $0) }
+var offSizes = 0
+for w in stride(from: 300, through: 599, by: 1) {
+    for h in stride(from: w + 1, through: 1400, by: 7) {
+        let W = CGFloat(w), H = CGFloat(h), size = CGSize(width: W, height: H)
+        offSizes += 1
+        let l = L(size: size, keyboard: 301, trackpadOff: true, trackpadButton: true)
+        let ph = max(0, (H - 176).rounded(.down))
+        offRules[0].expect(l.picture == CGRect(x: 8, y: 8, width: W - 16, height: ph) && l.row1.minY == l.picture.maxY + 24
+                           && l.row1.height == 50 && l.strip.minY == l.row1.maxY + 16 && l.strip.height == 62
+                           && (H < 176 || l.strip.maxY == H - 16) && l.strip.minX == 6 && l.strip.width == W - 12, size, str(l.picture))
+        offRules[1].expect(l.trackpad == CGRect(x: 14, y: max(0, H - 16), width: W - 28, height: 0) && !l.largerPicture && l.keyboard == nil, size, str(l.trackpad))
+        offRules[2].expect(l.drawer == CGRect(x: 14, y: 8, width: W - 28, height: max(0, l.row1.minY - 16))
+                           && l.dim == [CGRect(x: 0, y: 0, width: W, height: l.row1.minY), CGRect(x: 0, y: l.row1.maxY, width: W, height: H - l.row1.maxY)], size, str(l.drawer))
+        let six = (W - 28 - 40) / 6
+        let plain = L(size: size, trackpadOff: true)
+        var toggleOK: Bool
+        if let t = l.trackpadToggle {
+            let all = Array(l.buttons.prefix(4)) + [t, l.buttons[4]]
+            toggleOK = w >= 332 && six >= 44 && all.allSatisfy { near($0.width, six) && $0.minY == l.row1.minY && $0.height == 50 }
+                && near(all[0].minX, 14) && near(all[5].maxX, W - 14)
+                && zip(all, all.dropFirst()).allSatisfy { near($1.minX, $0.maxX + 8) }
+        } else {
+            toggleOK = w < 332 && l.buttons == plain.buttons
+        }
+        toggleOK = toggleOK && plain.trackpadToggle == nil && plain.buttons.count == 5
+        offRules[3].expect(toggleOK, size)
+        let a = L(size: size, trackpadButton: true), b = L(size: size)
+        offRules[4].expect(a.picture == b.picture && a.row1 == b.row1 && a.strip == b.strip && a.keys == b.keys && a.caps == b.caps
+                           && a.trackpad == b.trackpad && a.drawer == b.drawer && a.dim == b.dim && !a.trackpadOff
+                           && (a.trackpadToggle == nil) == (w < 332), size)
+    }
+}
+for rule in offRules {
+    check("trackpad off grid (\(offSizes) layouts): \(rule.name)" + (rule.firstFailure.map { " — first failure at \($0)" } ?? ""), rule.firstFailure == nil)
+}
+
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)

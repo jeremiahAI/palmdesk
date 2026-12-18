@@ -226,6 +226,16 @@ MUTANTS += [
      'hint = "Under the windows: the row of keys, then the trackpad."'),
     ("the picture's room ignored", "let half = room ?? stream", "let half = stream"),
 ]
+# The trackpad off (2026-12-18): the keys card's target and words.
+MUTANTS += [
+    ("the trackpad off lights the keys", "case .laptop where layout == .phone && !trackpad: return [.trackpadButton]",
+     "case .laptop where layout == .phone && !trackpad: return [.keys, .trackpad]"),
+    ("the trackpad off in the halves too", "case .laptop where layout == .phone && !trackpad:", "case .laptop where !trackpad:"),
+    ("the trackpad off's card as the trackpad's", "case .laptop where layout == .phone && features.trackpadOff:", "case .laptop where false:"),
+    ("the trackpad off's card says tap under VoiceOver", 'let tap = voiceOver ? "Choose" : "Tap"', 'let tap = "Tap"'),
+    ("the trackpad off's subtitle every card", "subtitle: firstOfRun ? subtitle : nil, rows: rows,\n                            hint: \"In the row",
+     "subtitle: subtitle, rows: rows,\n                            hint: \"In the row"),
+]
 ONLY = sys.argv[2:]
 if ONLY:
     MUTANTS = [m for m in MUTANTS if any(o in m[0] for o in ONLY)]

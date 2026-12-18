@@ -39,6 +39,7 @@ pub mod reconnect;
 pub mod sound;
 pub mod transfer;
 pub mod clipboard;
+pub mod secrets;
 #[cfg(windows)]
 pub mod audio_out;
 pub mod source_picker;

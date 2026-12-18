@@ -1,0 +1,97 @@
+name: Windows Release
+
+on:
+  push:
+    tags: ['windows-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    environment: windows-release
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows
+    env:
+      SILL_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check version and Rust toolchain
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup default stable-x86_64-pc-windows-msvc
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'sill-windows').version
+          if ($env:GITHUB_REF_NAME -cne "windows-v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match windows/Cargo.toml version $version"
+          }
+
+      - name: Install FFmpeg 8.1 LGPL shared SDK
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Match the exact source revision recorded in third_party/ffmpeg/NOTICE.txt.
+          $asset = 'ffmpeg-n8.1.4-6-gb017be31ff-win64-lgpl-shared-8.1.zip'
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-08-12-40/$asset"
+          $archive = Join-Path $env:RUNNER_TEMP $asset
+          $destination = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $destination
+          $root = Get-ChildItem $destination -Directory | Where-Object {
+            (Test-Path (Join-Path $_.FullName 'bin/avcodec-62.dll')) -and
+            (Test-Path (Join-Path $_.FullName 'lib/avcodec-62.def'))
+          }
+          if (@($root).Count -ne 1) { throw 'Expected one FFmpeg shared SDK directory' }
+          "FFMPEG_DIR=$($root.FullName)" >> $env:GITHUB_ENV
+
+      - name: Build release payload and update signer
+        run: cargo build --workspace --release --locked
+
+      - name: Optionally Authenticode sign executable
+        env:
+          PALMDESK_WINDOWS_AUTHENTICODE_PFX: ${{ secrets.PALMDESK_WINDOWS_AUTHENTICODE_PFX }}
+          PALMDESK_WINDOWS_AUTHENTICODE_PASSWORD: ${{ secrets.PALMDESK_WINDOWS_AUTHENTICODE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (-not $env:PALMDESK_WINDOWS_AUTHENTICODE_PFX) {
+            Write-Host 'Skipping optional Authenticode signing.'
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'palmdesk-authenticode.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PALMDESK_WINDOWS_AUTHENTICODE_PFX))
+            $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+            $signTool = Get-ChildItem "$sdk/*/x64/signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signTool) { throw 'Windows SDK signtool.exe not found' }
+            & $signTool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p "$env:PALMDESK_WINDOWS_AUTHENTICODE_PASSWORD" target/release/sill-windows.exe
+            & $signTool.FullName verify /pa target/release/sill-windows.exe
+          } finally {
+            Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Package and sign Windows update feed
+        env:
+          PALMDESK_WINDOWS_UPDATE_KEY: ${{ secrets.PALMDESK_WINDOWS_UPDATE_KEY }}
+        run: |
+          python scripts/update-feed.py sign --dir target/release --out release-assets --signer target/release/sill-update-sign.exe --tag "$env:GITHUB_REF_NAME" --build "$env:SILL_BUILD"
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            windows/release-assets/Palmdesk-Windows.zip
+            windows/release-assets/Palmdesk-Windows.zip.manifest
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          make_latest: false

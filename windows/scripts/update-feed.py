@@ -10,6 +10,9 @@ Serves:
 import argparse
 import base64
 import json
+import os
+import subprocess
+import tempfile
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -35,7 +38,48 @@ def corrupt_signature(manifest_bytes: bytes) -> bytes:
     return ("\n".join(lines) + "\n").encode("ascii")
 
 
+def sign_release() -> int:
+    """Use the existing Rust pack/sign/verify tool to produce the production feed."""
+    parser = argparse.ArgumentParser(description="Package and sign a Windows release.")
+    parser.add_argument("--dir", required=True, type=Path, help="Built release payload")
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--signer", required=True, type=Path)
+    parser.add_argument("--tag", required=True)
+    parser.add_argument("--build", required=True)
+    args = parser.parse_args(sys.argv[2:])
+
+    encoded = os.environ.pop("PALMDESK_WINDOWS_UPDATE_KEY", "")
+    try:
+        seed = base64.b64decode(encoded.strip(), validate=True)
+    except ValueError:
+        parser.error("PALMDESK_WINDOWS_UPDATE_KEY must be a base64 Ed25519 seed")
+    if len(seed) != 32:
+        parser.error("PALMDESK_WINDOWS_UPDATE_KEY must decode to exactly 32 bytes")
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    zip_path = args.out / "Palmdesk-Windows.zip"
+    signer = args.signer.resolve()
+    subprocess.run([signer, "pack", args.dir, zip_path], check=True)
+    with tempfile.TemporaryDirectory() as directory:
+        key_path = Path(directory) / "update.key"
+        fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as key:
+            key.write(seed)
+        subprocess.run(
+            [signer, "sign", key_path, zip_path, "--tag", args.tag, "--build", args.build],
+            check=True,
+        )
+    subprocess.run(
+        [signer, "verify-release", zip_path, args.out / "Palmdesk-Windows.zip.manifest"],
+        check=True,
+    )
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["sign"]:
+        return sign_release()
+
     parser = argparse.ArgumentParser(description="Serve a local Sill Windows update feed.")
     parser.add_argument(
         "--dir",

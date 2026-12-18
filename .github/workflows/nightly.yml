@@ -30,10 +30,10 @@
 #
 # Secrets: the environment nightly's (Settings › Environments; docs/release-checklist.md, "Secrets and
 # variables"), not the repository's. The Mac and iOS jobs run in it, only main may use it, and it has no
-# reviewer, so a night runs unattended: SILL_NIGHTLY_UPDATE_KEY (the nightly key, optional: without it the
-# night isn't signed for Update Now), SILL_DEVELOPER_ID_P12, SILL_DEVELOPER_ID_P12_PASSWORD,
-# SILL_NOTARY_KEY_ID, SILL_NOTARY_ISSUER_ID, SILL_NOTARY_KEY_P8, SILL_PROVISION_PROFILE (the profile in
-# base64), SILL_TESTFLIGHT_KEY_ID, SILL_TESTFLIGHT_ISSUER_ID, SILL_TESTFLIGHT_KEY_P8. Variables (the
+# reviewer, so a night runs unattended: PALMDESK_NIGHTLY_UPDATE_KEY (the nightly key, optional: without it the
+# night isn't signed for Update Now), PALMDESK_DEVELOPER_ID_P12, PALMDESK_DEVELOPER_ID_P12_PASSWORD,
+# PALMDESK_NOTARY_KEY_ID, PALMDESK_NOTARY_ISSUER_ID, PALMDESK_NOTARY_KEY_P8, PALMDESK_PROVISION_PROFILE (the profile in
+# base64), PALMDESK_TESTFLIGHT_KEY_ID, PALMDESK_TESTFLIGHT_ISSUER_ID, PALMDESK_TESTFLIGHT_KEY_P8. Variables (the
 # repository's): SILL_NIGHTLY, SILL_SIGN_IN_CI, SILL_TESTFLIGHT_IN_CI, SILL_NIGHTLY_PUBLIC_BETA. A run
 # from any other branch builds nothing (decide says so; GitHub would refuse it the environment anyway).
 #
@@ -68,6 +68,7 @@ jobs:
     name: What tonight builds
     if: github.event_name == 'workflow_dispatch' || vars.SILL_NIGHTLY == 'true'
     # As in ci.yml: the image with Xcode 27 (macOS 27, a public preview).
+    # GitHub-hosted Xcode 27 image (arm64); requires runner access in this repository.
     runs-on: xcode-27
     timeout-minutes: 15
     permissions:
@@ -176,6 +177,7 @@ jobs:
     # it, it has no reviewer, and the secrets below are its own; the repository keeps none. An
     # environment without them gives empty strings: the mode step names what is missing.
     environment: nightly
+    # GitHub-hosted Xcode 27 image (arm64); requires runner access in this repository.
     runs-on: xcode-27
     timeout-minutes: 120
     permissions:
@@ -207,16 +209,16 @@ jobs:
         env:
           PUBLISH: ${{ needs.decide.outputs.publish }}
           SILL_SIGN_IN_CI: ${{ vars.SILL_SIGN_IN_CI }}
-          SILL_DEVELOPER_ID_P12: ${{ secrets.SILL_DEVELOPER_ID_P12 }}
-          SILL_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.SILL_DEVELOPER_ID_P12_PASSWORD }}
-          SILL_NOTARY_KEY_ID: ${{ secrets.SILL_NOTARY_KEY_ID }}
-          SILL_NOTARY_ISSUER_ID: ${{ secrets.SILL_NOTARY_ISSUER_ID }}
-          SILL_NOTARY_KEY_P8: ${{ secrets.SILL_NOTARY_KEY_P8 }}
-          SILL_PROVISION_PROFILE: ${{ secrets.SILL_PROVISION_PROFILE }}
+          PALMDESK_DEVELOPER_ID_P12: ${{ secrets.PALMDESK_DEVELOPER_ID_P12 }}
+          PALMDESK_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.PALMDESK_DEVELOPER_ID_P12_PASSWORD }}
+          PALMDESK_NOTARY_KEY_ID: ${{ secrets.PALMDESK_NOTARY_KEY_ID }}
+          PALMDESK_NOTARY_ISSUER_ID: ${{ secrets.PALMDESK_NOTARY_ISSUER_ID }}
+          PALMDESK_NOTARY_KEY_P8: ${{ secrets.PALMDESK_NOTARY_KEY_P8 }}
+          PALMDESK_PROVISION_PROFILE: ${{ secrets.PALMDESK_PROVISION_PROFILE }}
         run: |
           if [ "$PUBLISH" = true ] && [ "$SILL_SIGN_IN_CI" = true ]; then
             missing=""
-            for name in SILL_DEVELOPER_ID_P12 SILL_DEVELOPER_ID_P12_PASSWORD SILL_NOTARY_KEY_ID SILL_NOTARY_ISSUER_ID SILL_NOTARY_KEY_P8 SILL_PROVISION_PROFILE; do
+            for name in PALMDESK_DEVELOPER_ID_P12 PALMDESK_DEVELOPER_ID_P12_PASSWORD PALMDESK_NOTARY_KEY_ID PALMDESK_NOTARY_ISSUER_ID PALMDESK_NOTARY_KEY_P8 PALMDESK_PROVISION_PROFILE; do
               if [ -z "$(printenv "$name")" ]; then missing="$missing $name"; fi
             done
             if [ -n "$missing" ]; then
@@ -282,8 +284,8 @@ jobs:
       - name: Put the Developer ID certificate in a temporary keychain
         if: steps.mode.outputs.mode == 'publish'
         env:
-          SILL_DEVELOPER_ID_P12: ${{ secrets.SILL_DEVELOPER_ID_P12 }}
-          SILL_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.SILL_DEVELOPER_ID_P12_PASSWORD }}
+          PALMDESK_DEVELOPER_ID_P12: ${{ secrets.PALMDESK_DEVELOPER_ID_P12 }}
+          PALMDESK_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.PALMDESK_DEVELOPER_ID_P12_PASSWORD }}
         run: |
           keychain="$RUNNER_TEMP/sill-nightly.keychain-db"
           p12="$RUNNER_TEMP/sill-developer-id.p12"
@@ -294,10 +296,10 @@ jobs:
           security unlock-keychain -p "$password" "$keychain"
           # Inside an if, so a secret that isn't a .p12 in base64, or a wrong password, ends with this
           # step's own words naming the secrets (security's are above them), not only security's.
-          if ! printf '%s' "$SILL_DEVELOPER_ID_P12" | base64 --decode > "$p12" 2>/dev/null \
-              || ! security import "$p12" -k "$keychain" -f pkcs12 -P "$SILL_DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign > /dev/null; then
+          if ! printf '%s' "$PALMDESK_DEVELOPER_ID_P12" | base64 --decode > "$p12" 2>/dev/null \
+              || ! security import "$p12" -k "$keychain" -f pkcs12 -P "$PALMDESK_DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign > /dev/null; then
             rm -f "$p12"
-            echo "::error::SILL_DEVELOPER_ID_P12 is not the Developer ID certificate and its key as a .p12 in base64, or SILL_DEVELOPER_ID_P12_PASSWORD is not its password (base64 -i DeveloperID.p12 | gh secret set SILL_DEVELOPER_ID_P12 --env nightly; docs/release-checklist.md, Nightlies)."
+            echo "::error::PALMDESK_DEVELOPER_ID_P12 is not the Developer ID certificate and its key as a .p12 in base64, or PALMDESK_DEVELOPER_ID_P12_PASSWORD is not its password (base64 -i DeveloperID.p12 | gh secret set PALMDESK_DEVELOPER_ID_P12 --env nightly; docs/release-checklist.md, Nightlies)."
             exit 1
           fi
           rm -f "$p12"
@@ -309,7 +311,7 @@ jobs:
           security default-keychain -d user -s "$keychain"
           identity="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / && !found { print $2; found = 1 }')"
           if [ -z "$identity" ]; then
-            echo "::error::SILL_DEVELOPER_ID_P12 holds no valid Developer ID Application identity (a certificate with its private key)."
+            echo "::error::PALMDESK_DEVELOPER_ID_P12 holds no valid Developer ID Application identity (a certificate with its private key)."
             exit 1
           fi
           echo "Signing with: $(security find-identity -v -p codesigning "$keychain" | grep "$identity" | sed 's/^[^"]*//')"
@@ -318,23 +320,23 @@ jobs:
       - name: Store the notary credentials in that keychain
         if: steps.mode.outputs.mode == 'publish'
         env:
-          SILL_NOTARY_KEY_ID: ${{ secrets.SILL_NOTARY_KEY_ID }}
-          SILL_NOTARY_ISSUER_ID: ${{ secrets.SILL_NOTARY_ISSUER_ID }}
-          SILL_NOTARY_KEY_P8: ${{ secrets.SILL_NOTARY_KEY_P8 }}
+          PALMDESK_NOTARY_KEY_ID: ${{ secrets.PALMDESK_NOTARY_KEY_ID }}
+          PALMDESK_NOTARY_ISSUER_ID: ${{ secrets.PALMDESK_NOTARY_ISSUER_ID }}
+          PALMDESK_NOTARY_KEY_P8: ${{ secrets.PALMDESK_NOTARY_KEY_P8 }}
         run: |
           keychain="$RUNNER_TEMP/sill-nightly.keychain-db"
           key="$RUNNER_TEMP/sill-notary-key.p8"
-          if ! printf '%s' "$SILL_NOTARY_KEY_P8" | base64 --decode > "$key" 2>/dev/null \
+          if ! printf '%s' "$PALMDESK_NOTARY_KEY_P8" | base64 --decode > "$key" 2>/dev/null \
               || ! grep -q -e '-----BEGIN PRIVATE KEY-----' "$key"; then
             rm -f "$key"
-            echo "::error::SILL_NOTARY_KEY_P8 is not an App Store Connect key file in base64 (base64 -i AuthKey_<Key ID>.p8 | gh secret set SILL_NOTARY_KEY_P8 --env nightly)."
+            echo "::error::PALMDESK_NOTARY_KEY_P8 is not an App Store Connect key file in base64 (base64 -i AuthKey_<Key ID>.p8 | gh secret set PALMDESK_NOTARY_KEY_P8 --env nightly)."
             exit 1
           fi
           # Validates the key with Apple before saving it, so a wrong key fails here.
-          if ! xcrun notarytool store-credentials sill-notary --key "$key" --key-id "$SILL_NOTARY_KEY_ID" \
-              --issuer "$SILL_NOTARY_ISSUER_ID" --keychain "$keychain"; then
+          if ! xcrun notarytool store-credentials sill-notary --key "$key" --key-id "$PALMDESK_NOTARY_KEY_ID" \
+              --issuer "$PALMDESK_NOTARY_ISSUER_ID" --keychain "$keychain"; then
             rm -f "$key"
-            echo "::error::Apple's notary service refused the key (notarytool's words above): SILL_NOTARY_KEY_ID and SILL_NOTARY_ISSUER_ID must be the Key ID and Issuer ID of the key in SILL_NOTARY_KEY_P8, and the key must not be revoked."
+            echo "::error::Apple's notary service refused the key (notarytool's words above): PALMDESK_NOTARY_KEY_ID and PALMDESK_NOTARY_ISSUER_ID must be the Key ID and Issuer ID of the key in PALMDESK_NOTARY_KEY_P8, and the key must not be revoked."
             exit 1
           fi
           rm -f "$key"
@@ -342,17 +344,17 @@ jobs:
 
       # The Developer ID provisioning profile (no secret inside; a secret keeps it out of the tree), at
       # the path make-app.sh --release embeds from, which .gitignore leaves out. Not handed to
-      # make-app.sh as SILL_PROVISION_PROFILE: that name is a path there, and the secret is base64.
+      # make-app.sh as PALMDESK_PROVISION_PROFILE: that name is a path there, and the secret is base64.
       - name: Put the provisioning profile in Packaging/embedded.provisionprofile
         if: steps.mode.outputs.mode == 'publish'
         env:
-          SILL_PROVISION_PROFILE_B64: ${{ secrets.SILL_PROVISION_PROFILE }}
+          PALMDESK_PROVISION_PROFILE_B64: ${{ secrets.PALMDESK_PROVISION_PROFILE }}
         run: |
           profile=Packaging/embedded.provisionprofile
-          if ! printf '%s' "$SILL_PROVISION_PROFILE_B64" | base64 --decode > "$profile" 2>/dev/null \
+          if ! printf '%s' "$PALMDESK_PROVISION_PROFILE_B64" | base64 --decode > "$profile" 2>/dev/null \
               || ! security cms -D -i "$profile" > "$RUNNER_TEMP/profile.plist" 2>/dev/null; then
             rm -f "$profile" "$RUNNER_TEMP/profile.plist"
-            echo "::error::SILL_PROVISION_PROFILE is not a provisioning profile in base64 (base64 -i Packaging/embedded.provisionprofile | gh secret set SILL_PROVISION_PROFILE --env nightly)."
+            echo "::error::PALMDESK_PROVISION_PROFILE is not a provisioning profile in base64 (base64 -i Packaging/embedded.provisionprofile | gh secret set PALMDESK_PROVISION_PROFILE --env nightly)."
             exit 1
           fi
           echo "The profile: $(plutil -extract Name raw -o - "$RUNNER_TEMP/profile.plist"), until $(plutil -extract ExpirationDate raw -o - "$RUNNER_TEMP/profile.plist"). make-app.sh checks it against the app's entitlements and certificate."
@@ -384,19 +386,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SILL_RELEASE_REPO: ${{ github.repository }}
-          SILL_NIGHTLY_UPDATE_KEY: ${{ secrets.SILL_NIGHTLY_UPDATE_KEY }}
+          PALMDESK_NIGHTLY_UPDATE_KEY: ${{ secrets.PALMDESK_NIGHTLY_UPDATE_KEY }}
         run: |
           # Leave Update Now disabled until Palmdesk has a trusted nightly key.
           if ! grep -m1 'static let nightlyKeys' Sources/SillMenuBar/UpdateManifest.swift | grep -q '"'; then
             echo "::notice::Palmdesk’s update checks are disabled. This commit has no trusted nightly key."
             exit 0
           fi
-          if [ -z "$SILL_NIGHTLY_UPDATE_KEY" ]; then
-            echo "::notice::The nightly isn't signed for Update Now: the environment nightly has no SILL_NIGHTLY_UPDATE_KEY (docs/release-checklist.md, Nightlies)."
+          if [ -z "$PALMDESK_NIGHTLY_UPDATE_KEY" ]; then
+            echo "::notice::The nightly isn't signed for Update Now: the environment nightly has no PALMDESK_NIGHTLY_UPDATE_KEY (docs/release-checklist.md, Nightlies)."
             exit 0
           fi
           key="$RUNNER_TEMP/sill-nightly-update.key"
-          ( umask 077; printf '%s' "$SILL_NIGHTLY_UPDATE_KEY" > "$key" )
+          ( umask 077; printf '%s' "$PALMDESK_NIGHTLY_UPDATE_KEY" > "$key" )
           stem="$(source Scripts/release.sh && nightly_stem)"
           Scripts/sign-nightly.sh --key-file "$key" --zip ".build/$stem.zip" --out "$RUNNER_TEMP/nightly-update"
           gh release upload nightly "$RUNNER_TEMP/nightly-update/Palmdesk-nightly.zip" --repo "$SILL_RELEASE_REPO" --clobber
@@ -436,6 +438,7 @@ jobs:
     if: needs.decide.outputs.run == 'true'
     # The environment nightly, as the Mac job: the App Store Connect key below is its own.
     environment: nightly
+    # GitHub-hosted Xcode 27 image (arm64); requires runner access in this repository.
     runs-on: xcode-27
     # The upload step (75 minutes at most, below), then up to 90 minutes of App Store Connect's
     # processing (the distribute step's 110), and the rest. Tests/checks/release-ios keeps it above both.
@@ -444,7 +447,7 @@ jobs:
       contents: read
     env:
       BUILD_NUMBER: ${{ needs.decide.outputs.build }}
-      PALMDESK_TEAM_ID: ${{ vars.PALMDESK_TEAM_ID }}
+      PALMDESK_TEAM_ID: ${{ vars.PALMDESK_TEAM_ID || 'CXY2WY28N2' }}
     steps:
       - name: Check out tonight's commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -453,21 +456,20 @@ jobs:
           fetch-depth: 0 # to check the build number, the commit count
           persist-credentials: false
 
-      # As testflight.yml: the newest Xcode 27 that is not a beta, and release-ios.sh refuses one
-      # before 27.1 (the iOS 27.1 SDK the iPhone Duo's layouts need).
-      - name: Select Xcode 27
+      # As testflight.yml: select a stable Xcode 27.1 for the foldable APIs.
+      - name: Select Xcode 27.1
         uses: ./.github/actions/select-xcode
         with:
-          version: '27'
+          version: '27.1'
           fallback: 'false'
 
       - name: Which run this is
         id: mode
         env:
           PUBLISH: ${{ needs.decide.outputs.publish }}
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_ISSUER_ID: ${{ secrets.SILL_TESTFLIGHT_ISSUER_ID }}
-          SILL_TESTFLIGHT_KEY_P8: ${{ secrets.SILL_TESTFLIGHT_KEY_P8 }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_ISSUER_ID: ${{ secrets.PALMDESK_TESTFLIGHT_ISSUER_ID }}
+          PALMDESK_TESTFLIGHT_KEY_P8: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_P8 }}
           SILL_TESTFLIGHT_IN_CI: ${{ vars.SILL_TESTFLIGHT_IN_CI }}
         run: |
           if [ "$BUILD_NUMBER" != "$(git rev-list --count HEAD)" ]; then
@@ -476,7 +478,7 @@ jobs:
           fi
           set_count=0
           missing=""
-          for name in SILL_TESTFLIGHT_KEY_ID SILL_TESTFLIGHT_ISSUER_ID SILL_TESTFLIGHT_KEY_P8; do
+          for name in PALMDESK_TESTFLIGHT_KEY_ID PALMDESK_TESTFLIGHT_ISSUER_ID PALMDESK_TESTFLIGHT_KEY_P8; do
             if [ -n "$(printenv "$name")" ]; then set_count=$((set_count + 1)); else missing="$missing $name"; fi
           done
           if [ "$set_count" -eq 0 ] && [ "$SILL_TESTFLIGHT_IN_CI" = true ] && [ "$PUBLISH" = true ]; then
@@ -507,20 +509,20 @@ jobs:
       - name: Put the API key in a file
         if: steps.mode.outputs.mode != 'unsigned'
         env:
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_KEY_P8: ${{ secrets.SILL_TESTFLIGHT_KEY_P8 }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_KEY_P8: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_P8 }}
         run: |
           dir="$RUNNER_TEMP/sill-testflight-key"
           mkdir -m 700 "$dir"
-          key="$dir/AuthKey_$SILL_TESTFLIGHT_KEY_ID.p8"
+          key="$dir/AuthKey_$PALMDESK_TESTFLIGHT_KEY_ID.p8"
           # Tested inside the if, so a secret that isn't base64 gets this message too.
-          if ! printf '%s' "$SILL_TESTFLIGHT_KEY_P8" | base64 --decode > "$key" 2>/dev/null \
+          if ! printf '%s' "$PALMDESK_TESTFLIGHT_KEY_P8" | base64 --decode > "$key" 2>/dev/null \
               || ! grep -q -e '-----BEGIN PRIVATE KEY-----' "$key"; then
-            echo "::error::SILL_TESTFLIGHT_KEY_P8 is not an App Store Connect key file in base64 (base64 -i AuthKey_<Key ID>.p8 | gh secret set SILL_TESTFLIGHT_KEY_P8 --env nightly)."
+            echo "::error::PALMDESK_TESTFLIGHT_KEY_P8 is not an App Store Connect key file in base64 (base64 -i AuthKey_<Key ID>.p8 | gh secret set PALMDESK_TESTFLIGHT_KEY_P8 --env nightly)."
             exit 1
           fi
           chmod 600 "$key"
-          echo "SILL_TESTFLIGHT_KEY_FILE=$key" >> "$GITHUB_ENV"
+          echo "PALMDESK_TESTFLIGHT_KEY_FILE=$key" >> "$GITHUB_ENV"
 
       - name: Build Scripts/asc.swift
         if: steps.mode.outputs.mode != 'unsigned'
@@ -532,11 +534,11 @@ jobs:
       - name: TestFlight's groups (Scripts/asc.swift groups, reads only)
         if: steps.mode.outputs.mode != 'unsigned'
         env:
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_ISSUER_ID: ${{ secrets.SILL_TESTFLIGHT_ISSUER_ID }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_ISSUER_ID: ${{ secrets.PALMDESK_TESTFLIGHT_ISSUER_ID }}
         run: |
-          "$RUNNER_TEMP/asc" groups --key-file "$SILL_TESTFLIGHT_KEY_FILE" --key-id "$SILL_TESTFLIGHT_KEY_ID" \
-            --issuer "$SILL_TESTFLIGHT_ISSUER_ID" | tee "$RUNNER_TEMP/testflight-groups.txt"
+          "$RUNNER_TEMP/asc" groups --key-file "$PALMDESK_TESTFLIGHT_KEY_FILE" --key-id "$PALMDESK_TESTFLIGHT_KEY_ID" \
+            --issuer "$PALMDESK_TESTFLIGHT_ISSUER_ID" | tee "$RUNNER_TEMP/testflight-groups.txt"
           {
             echo "## TestFlight's groups"
             echo
@@ -553,11 +555,11 @@ jobs:
         # its own words end a step that runs out (Tests/checks/release-ios).
         timeout-minutes: 40
         env:
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_ISSUER_ID: ${{ secrets.SILL_TESTFLIGHT_ISSUER_ID }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_ISSUER_ID: ${{ secrets.PALMDESK_TESTFLIGHT_ISSUER_ID }}
         run: |
-          Scripts/release-ios.sh --sign-at-export --build-number "$BUILD_NUMBER" -v --api-key "$SILL_TESTFLIGHT_KEY_FILE" \
-            --api-key-id "$SILL_TESTFLIGHT_KEY_ID" --api-issuer "$SILL_TESTFLIGHT_ISSUER_ID"
+          Scripts/release-ios.sh --sign-at-export --build-number "$BUILD_NUMBER" -v --api-key "$PALMDESK_TESTFLIGHT_KEY_FILE" \
+            --api-key-id "$PALMDESK_TESTFLIGHT_KEY_ID" --api-issuer "$PALMDESK_TESTFLIGHT_ISSUER_ID"
 
       # A night run again by hand (the same commit, so the same build number) finds its build in App
       # Store Connect already: it is exported for the artifact, not uploaded twice (App Store Connect
@@ -579,21 +581,21 @@ jobs:
         if: steps.mode.outputs.mode == 'upload'
         timeout-minutes: 75
         env:
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_ISSUER_ID: ${{ secrets.SILL_TESTFLIGHT_ISSUER_ID }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_ISSUER_ID: ${{ secrets.PALMDESK_TESTFLIGHT_ISSUER_ID }}
           VERSION: ${{ steps.mode.outputs.version }}
         run: |
           mkdir -p .build/ios
-          state="$("$RUNNER_TEMP/asc" build-state --key-file "$SILL_TESTFLIGHT_KEY_FILE" --key-id "$SILL_TESTFLIGHT_KEY_ID" \
-            --issuer "$SILL_TESTFLIGHT_ISSUER_ID" --version "$VERSION" --build "$BUILD_NUMBER")"
+          state="$("$RUNNER_TEMP/asc" build-state --key-file "$PALMDESK_TESTFLIGHT_KEY_FILE" --key-id "$PALMDESK_TESTFLIGHT_KEY_ID" \
+            --issuer "$PALMDESK_TESTFLIGHT_ISSUER_ID" --version "$VERSION" --build "$BUILD_NUMBER")"
           if [ "$state" = missing ]; then
-            Scripts/release-ios.sh --sign-at-export --upload --build-number "$BUILD_NUMBER" -v --asc "$RUNNER_TEMP/asc" --api-key "$SILL_TESTFLIGHT_KEY_FILE" \
-              --api-key-id "$SILL_TESTFLIGHT_KEY_ID" --api-issuer "$SILL_TESTFLIGHT_ISSUER_ID"
+            Scripts/release-ios.sh --sign-at-export --upload --build-number "$BUILD_NUMBER" -v --asc "$RUNNER_TEMP/asc" --api-key "$PALMDESK_TESTFLIGHT_KEY_FILE" \
+              --api-key-id "$PALMDESK_TESTFLIGHT_KEY_ID" --api-issuer "$PALMDESK_TESTFLIGHT_ISSUER_ID"
             echo "uploaded=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::App Store Connect has build $BUILD_NUMBER of $VERSION already ($state): exported for the artifact, not uploaded again; its What to Test is kept (tonight's notes only if it has none)."
-            Scripts/release-ios.sh --sign-at-export --build-number "$BUILD_NUMBER" -v --api-key "$SILL_TESTFLIGHT_KEY_FILE" \
-              --api-key-id "$SILL_TESTFLIGHT_KEY_ID" --api-issuer "$SILL_TESTFLIGHT_ISSUER_ID"
+            Scripts/release-ios.sh --sign-at-export --build-number "$BUILD_NUMBER" -v --api-key "$PALMDESK_TESTFLIGHT_KEY_FILE" \
+              --api-key-id "$PALMDESK_TESTFLIGHT_KEY_ID" --api-issuer "$PALMDESK_TESTFLIGHT_ISSUER_ID"
             echo "uploaded=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -609,8 +611,8 @@ jobs:
         # up to 10 minutes for the Beta App Review state, so its own words end a step that runs out.
         timeout-minutes: 110
         env:
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_ISSUER_ID: ${{ secrets.SILL_TESTFLIGHT_ISSUER_ID }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_ISSUER_ID: ${{ secrets.PALMDESK_TESTFLIGHT_ISSUER_ID }}
           SILL_NIGHTLY_PUBLIC_BETA: ${{ vars.SILL_NIGHTLY_PUBLIC_BETA }}
           VERSION: ${{ steps.mode.outputs.version }}
           WHATS_NEW_B64: ${{ needs.decide.outputs.whats_new }}
@@ -630,8 +632,8 @@ jobs:
           else
             echo "SILL_NIGHTLY_PUBLIC_BETA is not true: internal groups only; no external group, no Beta App Review."
           fi
-          "$RUNNER_TEMP/asc" distribute --key-file "$SILL_TESTFLIGHT_KEY_FILE" --key-id "$SILL_TESTFLIGHT_KEY_ID" \
-            --issuer "$SILL_TESTFLIGHT_ISSUER_ID" --version "$VERSION" --build "$BUILD_NUMBER" \
+          "$RUNNER_TEMP/asc" distribute --key-file "$PALMDESK_TESTFLIGHT_KEY_FILE" --key-id "$PALMDESK_TESTFLIGHT_KEY_ID" \
+            --issuer "$PALMDESK_TESTFLIGHT_ISSUER_ID" --version "$VERSION" --build "$BUILD_NUMBER" \
             --whats-new "$RUNNER_TEMP/whats-new.txt" ${replace[@]+"${replace[@]}"} ${public[@]+"${public[@]}"} 2>&1 | tee .build/ios/asc-distribute.log
           {
             echo "TestFlight: $(grep -E '^Assigned build ' .build/ios/asc-distribute.log || echo 'see the step log')"

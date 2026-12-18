@@ -317,11 +317,12 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                     Toggle(ClipboardPolicy.Copy.SWITCH_TITLE, on) { client.changeShareClipboard(it) }
                     if (on) {
                         Toggle(ClipboardPolicy.Copy.rightAwayTitle(mac), clipboard.pasteRightAway) { clipboard.changePasteRightAway(it) }
+                        if (clipboard.imagesShared) Toggle(ClipboardPolicy.Copy.IMAGES_TITLE, clipboard.imagesOn) { clipboard.changeImagesOn(it) }
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(ClipboardPolicy.Copy.rowTitle(mac), fontSize = 15.sp, modifier = Modifier.weight(1f))
                             ClipboardPasteButton(
-                                hint = ClipboardPolicy.Copy.pasteHint(mac, word, clipboard.pasteRightAway),
-                                onClick = { client.pasteClipboard() }, enabled = clipboard.deviceHasText,
+                                hint = ClipboardPolicy.Copy.pasteHint(mac, word, clipboard.pasteRightAway, clipboard.offersImages),
+                                onClick = { client.pasteClipboard() }, enabled = clipboard.deviceHasText || clipboard.deviceHasImage,
                             )
                         }
                         // Announced as it came (ClipboardSync), so hidden from TalkBack here.
@@ -331,7 +332,8 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                         }
                     }
                 }
-                Note(ClipboardPolicy.Copy.footnote(on, clipboard.pasteRightAway, mac, word))
+                Note(ClipboardPolicy.Copy.footnote(on, clipboard.pasteRightAway, mac, word) +
+                    if (on && clipboard.imagesShared) " " + ClipboardPolicy.Copy.imagesNote(clipboard.imagesOn, mac, word) else "")
             }
             Toggle("Reverse Scrolling", client.reverseScroll) { client.changeReverseScroll(it) }
             Note("Turns a finger’s drag and the trackpad’s two-finger scroll around. A trackpad or mouse connected to this $word keeps the system’s own setting.")

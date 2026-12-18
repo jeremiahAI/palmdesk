@@ -1154,6 +1154,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             worstRttMs = stats?.rttMaxMs,
             sendPing = { nonce -> if (session === s) s.send(Kind.PING, nonce) },
             pressKey = { usage, modifiers -> if (session === s) press(usage, modifiers) },
+            away = hostState?.away?.thisConnectionAway ?: true,
         )
     }
 

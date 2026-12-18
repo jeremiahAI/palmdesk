@@ -745,12 +745,14 @@ private fun StreamPicture(
 @Composable
 private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: () -> Unit, keyboardUp: Boolean, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Cap("esc") { client.press(Keys.ESCAPE, latch.mods); latch.spend() }
-        Cap("tab") { client.press(Keys.TAB, latch.mods); latch.spend() }
-        Cap("ctrl", lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
-        Cap("opt", lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
-        Cap("cmd", lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
-        Cap("shift", lit = latch.mods and KeyMods.SHIFT != 0L) { latch.toggle(KeyMods.SHIFT) }
+        // Twelve caps share a phone's width: the words take more of it than the arrows, so "shift" stays on one line.
+        val w = if (full) 1.3f else 1f
+        Cap("esc", w) { client.press(Keys.ESCAPE, latch.mods); latch.spend() }
+        Cap("tab", w) { client.press(Keys.TAB, latch.mods); latch.spend() }
+        Cap("ctrl", w, lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
+        Cap("opt", w, lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
+        Cap("cmd", w, lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
+        Cap("shift", w, lit = latch.mods and KeyMods.SHIFT != 0L) { latch.toggle(KeyMods.SHIFT) }
         if (full) {
             CapIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Left") { client.press(Keys.LEFT, latch.mods); latch.spend() }
             CapIcon(Icons.Filled.KeyboardArrowDown, "Down") { client.press(Keys.DOWN, latch.mods); latch.spend() }
@@ -822,12 +824,12 @@ private fun StripCap(label: String, icon: ImageVector? = null, lit: Boolean = fa
 }
 
 @Composable
-private fun RowScope.Cap(label: String, lit: Boolean = false, onClick: () -> Unit) {
+private fun RowScope.Cap(label: String, weight: Float = 1f, lit: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
+        Modifier.weight(weight).fillMaxHeight().clip(RoundedCornerShape(8.dp))
             .background(if (lit) SillColors.accent else SillColors.surfaceHigh).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 14.sp, color = if (lit) Color(0xFF0B1A3D) else Color.White, fontWeight = FontWeight.Medium) }
+    ) { Text(label, fontSize = 14.sp, color = if (lit) Color(0xFF0B1A3D) else Color.White, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false) }
 }
 
 @Composable
@@ -836,7 +838,7 @@ private fun RowScope.CapIcon(icon: ImageVector, description: String, lit: Boolea
         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
             .background(if (lit) SillColors.accent else SillColors.surfaceHigh).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, tint = if (lit) Color(0xFF0B1A3D) else Color.White) }
+    ) { Icon(icon, description, tint = if (lit) Color(0xFF0B1A3D) else Color.White, modifier = Modifier.size(22.dp)) }
 }
 
 @Composable

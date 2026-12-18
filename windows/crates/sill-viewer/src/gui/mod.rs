@@ -10,6 +10,7 @@ mod hook;
 mod host_menus;
 mod pen;
 pub mod pairing;
+mod password;
 mod picture;
 mod render;
 pub mod settings;
@@ -474,6 +475,8 @@ struct Dialog {
     title: HWND,
     /// New Group…: the saved host the name is for.
     naming: Option<String>,
+    /// The Password dialog (`password`).
+    password: bool,
 }
 struct App {
     hwnd: HWND,
@@ -546,6 +549,8 @@ struct App {
     worker: Option<std::thread::JoinHandle<()>>,
     input_epoch: Arc<AtomicU32>,
     commands: Option<tokio::sync::mpsc::UnboundedSender<Command>>,
+    /// The Mac's password sheets: the banner, the toolbar's key and the Password dialog.
+    password: password::State,
     generation: u64,
     settings: Arc<Mutex<Settings>>,
     capture: Arc<AtomicBool>,
@@ -1365,6 +1370,7 @@ impl App {
         self.layout()?;
         self.title();
         self.sync_start(&host)?;
+        self.password_reset();
         self.files_start()?;
         self.status_start()?;
         self.zoom_start()?;
@@ -1807,6 +1813,7 @@ impl App {
             ("Text size", TEXT_SIZE),
             ("Record", record::RECORD),
             ("Capture keyboard (Ctrl+left-Alt releases)", CAPTURE),
+            ("Type the Mac's password (Ctrl+Shift+P)", password::PASSWORD),
             ("Stream settings", STREAM_SETTINGS),
             ("Full screen", FULLSCREEN),
             ("Sound", sync::SPEAKER),
@@ -2097,6 +2104,7 @@ impl App {
             40,
             if self.commands.is_some() { self.record_width() } else { 0 },
             28,
+            if self.password_button_shows() { 28 } else { 0 },
             28,
             28,
             if self.sync.speaker() == crate::sound::Speaker::Hidden { 0 } else { 28 },
@@ -2139,6 +2147,7 @@ impl App {
                 if visible { SW_SHOWNOACTIVATE } else { SW_HIDE },
             );
         }
+        self.layout_password_banner();
         Ok(())
     }
 
@@ -2589,6 +2598,7 @@ impl App {
             address_error,
             title: title_control,
             naming: None,
+            password: false,
         });
         unsafe {
             effects::defer(move || {
@@ -2607,6 +2617,9 @@ impl App {
         };
         if dialog.busy {
             return Ok(());
+        }
+        if dialog.password {
+            return self.password_send(true);
         }
         let value = text(dialog.edit);
         if let Some(host) = dialog.naming.clone() {
@@ -2815,6 +2828,8 @@ impl App {
             sync::MUTE_MENU => self.toggle_mute(),
             sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
             STREAM_SETTINGS => self.stream_settings()?,
+            password::PASSWORD | password::BANNER => self.open_password()?,
+            password::SEND_NO_RETURN => self.password_send(false)?,
             TEXT_SIZE => self.text_size_menu()?,
             record::RECORD => self.record_click()?,
             record::RECORD_START..=record::RECORD_SHOW => self.record_command(id),
@@ -3422,9 +3437,12 @@ impl App {
                     Event::Recording(shown) => self.record_event(shown)?,
                     Event::Recorded(outcome) => self.recorded_event(outcome),
                     Event::Menu(v) => self.host_menus_event(v)?,
+                    Event::TextFocus(focus) => self.text_focus_event(focus)?,
+                    Event::SystemPrompt(prompt) => self.system_prompt_event(prompt)?,
                 },
                 UiEvent::Ended(g, ended) if g == self.generation => {
                     stream_panel::close();
+                    self.password_reset();
                     self.host_menus_reset()?;
                     let Ended {
                         reason,
@@ -4232,6 +4250,10 @@ impl App {
             );
             return;
         }
+        if draw.hwndItem == self.password.banner {
+            self.paint_password_banner(dc, r);
+            return;
+        }
         if draw.hwndItem == self.sync.surface {
             self.paint_note(dc, r);
             return;
@@ -4285,6 +4307,7 @@ impl App {
                     if selected { p.accent } else { p.text },
                 ),
                 FULLSCREEN => t.icon(dc, "\u{e740}", r, 14., p.text),
+                password::PASSWORD => t.icon(dc, "\u{e8d7}", r, 14., p.text),
                 sync::SPEAKER => self.draw_speaker(dc, r, bg),
                 record::RECORD => self.draw_record(dc, r, bg),
                 TEXT_SIZE => {
@@ -5482,6 +5505,7 @@ fn run_window(
         worker: None,
         input_epoch: Arc::new(AtomicU32::new(0)),
         commands: None,
+        password: Default::default(),
         generation: 0,
         settings: Arc::new(Mutex::new(Settings {
             size: [1280, 720],
@@ -5643,6 +5667,7 @@ fn run_window(
                             crate::design::LocalShortcut::NextDisplay => invoke(app, NEXT_DISPLAY),
                             crate::design::LocalShortcut::Mute => invoke(app, sync::MUTE_MENU),
                             crate::design::LocalShortcut::Sources => invoke(app, SOURCE_PICKER),
+                            crate::design::LocalShortcut::Password => invoke(app, password::PASSWORD),
                             crate::design::LocalShortcut::ZoomIn => invoke(app, zoom::ZOOM_IN),
                             crate::design::LocalShortcut::ZoomOut => invoke(app, zoom::ZOOM_OUT),
                             crate::design::LocalShortcut::ZoomFit => invoke(app, zoom::ZOOM_FIT),

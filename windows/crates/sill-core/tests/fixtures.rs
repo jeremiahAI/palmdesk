@@ -123,6 +123,17 @@ async fn every_wire_fixture() {
                 kind::MAC_INFO => signed_info(&payload),
                 kind::TEXT_FOCUS => roundtrip::<TextFocus>(&payload),
                 kind::INPUT => roundtrip::<InputEvent>(&payload),
+                kind::SYSTEM_PROMPT => {
+                    roundtrip::<SystemPrompt>(&payload);
+                    let prompt: SystemPrompt = serde_json::from_value(payload.clone()).unwrap();
+                    assert_eq!(prompt.known_kind().is_some(), prompt.up && prompt.kind.is_some());
+                    assert_eq!(prompt.known_result().is_some(), prompt.result.is_some());
+                }
+                kind::SECRET_TEXT => {
+                    roundtrip::<SecretText>(&payload);
+                    let secret: SecretText = serde_json::from_value(payload.clone()).unwrap();
+                    assert_eq!(secret.presses_return(), payload.get("enter").is_none());
+                }
                 other => panic!("add typed validation for fixture kind {other}: {path:?}"),
             }
         }
@@ -130,4 +141,31 @@ async fn every_wire_fixture() {
     }
     assert!(pairs > 0, "empty fixture corpus");
     println!("validated {pairs} golden wire pairs");
+}
+#[test]
+fn system_prompt_kinds() {
+    let prompt = |v: Value| serde_json::from_value::<SystemPrompt>(v).unwrap();
+    assert_eq!(
+        prompt(json!({"up":true,"kind":"touchID"})).known_kind(),
+        Some(PromptKind::TouchId)
+    );
+    assert_eq!(
+        prompt(json!({"up":true,"kind":"faceID"})).known_kind(),
+        Some(PromptKind::Other)
+    );
+    assert_eq!(prompt(json!({"up":false,"kind":"password"})).known_kind(), None);
+    assert_eq!(
+        prompt(json!({"up":false,"result":"tooSoon"})).known_result(),
+        Some(PromptResult::TooSoon)
+    );
+    assert_eq!(
+        serde_json::to_value(SecretText::new("x".into(), true)).unwrap(),
+        json!({"text":"x"})
+    );
+    assert_eq!(
+        serde_json::to_value(SecretText::new("x".into(), false)).unwrap(),
+        json!({"text":"x","enter":false})
+    );
+    let hello: Hello = serde_json::from_value(json!({"secrets":1})).unwrap();
+    assert_eq!(hello.secrets, Some(1));
 }

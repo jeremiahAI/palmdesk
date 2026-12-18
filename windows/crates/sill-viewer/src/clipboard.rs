@@ -38,6 +38,9 @@ struct Clip {
     stop: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     accepts: Option<u64>,
+    /// With `text`: a password manager's copy, kept out of clipboard history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sensitive: Option<bool>,
 }
 fn json(clip: &Clip) -> Vec<u8> {
     serde_json::to_vec(clip).expect("clipboard JSON")

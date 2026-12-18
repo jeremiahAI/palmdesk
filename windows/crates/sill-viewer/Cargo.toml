@@ -24,6 +24,7 @@ if-addrs = { workspace = true }
 image = { workspace = true }
 tempfile = { workspace = true }
 qrcode = { workspace = true }
+zeroize = "1"
 
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
@@ -33,12 +34,14 @@ find-msvc-tools = "=0.1.17"
 
 [target.'cfg(windows)'.dependencies]
 fdk-aac-sys = { workspace = true }
+# WinRT's IAsyncOperation and its blocking get(), which windows 0.62 moved out of `windows`.
+windows-future = "=0.3.2"
 windows = { version = "=0.62.2", features = [
     "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11",
     "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_DataExchange", "Win32_System_Memory",
     "Win32_Graphics_Dwm", "Win32_System_Registry", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_Ime", "Win32_UI_Input_Pointer", "Win32_System_Performance", "Win32_UI_Input_KeyboardAndMouse",
-    "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_UI_Shell", "Win32_Media_Audio", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
+    "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_System_WinRT", "Win32_Security", "Win32_Security_Credentials", "Foundation", "Security_Credentials_UI", "Win32_UI_Shell", "Win32_Media_Audio", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
 ] }
 
 [target.'cfg(not(windows))'.dev-dependencies]

@@ -1,0 +1,11 @@
+{
+  "keyframe": false,
+  "kind": 65,
+  "note": "A Touch ID sheet up on display 1.",
+  "payload": {
+    "display": 1,
+    "kind": "touchID",
+    "up": true
+  },
+  "timestamp": 1765300000.5
+}

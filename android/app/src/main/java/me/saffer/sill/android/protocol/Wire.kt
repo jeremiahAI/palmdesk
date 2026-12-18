@@ -50,12 +50,18 @@ object Kind {
     // The clipboard, both ways (Clipboard.swift): only to a host whose window list says `clipboard` ≥ 1,
     // and from a host only to a connection that subscribed.
     const val CLIPBOARD = 32
+    // Either way (Files.swift): a part of one file of an accepted transfer. Device → host only to a host whose
+    // window list says `files` ≥ 1; host → device only to a device whose hello says `files`.
+    const val FILE_CHUNK = 34
     // Host → device: the Mac's sound (Audio.swift), only to a device whose hello lists a codec.
     const val AUDIO = 43
     // Device → host, empty payload: this device's picture was interrupted and waits for a keyframe.
     const val KEYFRAME_REQUEST = 44
     // Device → host, empty payload: step to the Desktop's next display.
     const val NEXT_DISPLAY = 47
+    // Both ways (Files.swift): JSON FileTransfer, a transfer's offer, answer, acks, each file's SHA-256,
+    // its result, a cancel, a device's pick; only where kind 34 may go (FilePolicy).
+    const val FILE_TRANSFER = 49
     // Host → device: whether the Mac's focused element takes text (TextFocus.swift), only to a device whose
     // hello says `textFocus` ≥ 1, on a change.
     const val TEXT_FOCUS = 64
@@ -72,6 +78,15 @@ object Wire {
     const val MAX_FRAME_PAYLOAD = 32 shl 20
     /** Any other host → device message. */
     const val MAX_OTHER_HOST_PAYLOAD = 4 shl 20
+    /** Kind 32 either way: an 8 MiB image as base64 JSON, with room (StreamMessage.maxClipboardPayload). */
+    const val MAX_CLIPBOARD_PAYLOAD = 12 shl 20
+
+    /** What a device takes from a host in one message of `kind` (StreamMessage.maxHostPayload). */
+    fun maxHostPayload(kind: Int): Int = when (kind) {
+        Kind.FRAME -> MAX_FRAME_PAYLOAD
+        Kind.CLIPBOARD -> MAX_CLIPBOARD_PAYLOAD
+        else -> MAX_OTHER_HOST_PAYLOAD
+    }
     /** Kind 20, the one message of a pairing connection's answer. */
     const val MAX_PAIRING_PAYLOAD = 4096
 
@@ -110,7 +125,7 @@ class MessageReader(private val input: InputStream, private val onBytes: () -> U
         val timestamp = java.lang.Double.longBitsToDouble(bb.getLong())
         val keyframe = bb.get().toInt() == 1
         val length = bb.getInt().toLong() and 0xFFFFFFFFL
-        val cap = if (kind == Kind.FRAME) Wire.MAX_FRAME_PAYLOAD else Wire.MAX_OTHER_HOST_PAYLOAD
+        val cap = Wire.maxHostPayload(kind)
         if (length > cap) throw IOException("closing: the host announced $length bytes for kind $kind")
         val payload = ByteArray(length.toInt())
         var off = 0

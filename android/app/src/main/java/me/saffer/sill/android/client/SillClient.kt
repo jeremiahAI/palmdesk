@@ -135,6 +135,18 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         set(value) { field = value; value?.muted = soundMuted }
     var clipboard: ClipboardBridge? = null
         set(value) { field = value; value?.enabled = shareClipboard }
+    /** Files and photos with the Mac (kinds 49/34): set once, at start, by MainActivity. */
+    var files: me.saffer.sill.android.files.DeviceFiles? = null
+        set(value) { field = value; value?.host = filesHost }
+    private val filesHost = object : me.saffer.sill.android.files.DeviceFiles.Host {
+        override val session: Any? get() = this@SillClient.session?.takeIf { sessionReady }
+        override fun send(session: Any, kind: Int, payload: ByteArray) {
+            if (this@SillClient.session === session) (session as Session).send(kind, payload)
+        }
+        override fun sendFile(session: Any, kind: Int, payload: ByteArray) =
+            if (this@SillClient.session === session) (session as Session).sendFile(kind, payload) else me.saffer.sill.android.files.Transfers.Sent.GONE
+        override val lastInputAt: Double? get() = inputAt.takeIf { it > 0 }
+    }
 
     // Home: the Macs Bonjour lists on this network, and a pairing ask waiting for its code.
     var homeMacs by mutableStateOf(listOf<me.saffer.sill.android.net.HomeMac>()); private set
@@ -447,9 +459,10 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 val hello = Payloads.hello(
                     BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString(), deviceLabel,
                     audio = sound?.codecs?.takeIf { it.isNotEmpty() }, offConsoleView = LockedMac.VIEW_GENERATION,
-                    textFocus = TextFocus.GENERATION,
+                    textFocus = TextFocus.GENERATION, files = me.saffer.sill.android.files.FilePolicy.DEVICE_TAKES,
                 )
                 val s = Session(conn, deviceLabel, hello, this, soundStats = { sound?.takeSecond() })
+                s.onFileRoom = { files?.onRoom() }
                 main.post {
                     if (gen != generation) { s.close("superseded"); return@post }
                     session = s
@@ -649,6 +662,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         lastPress = null
         sound?.stop()
         clipboard?.onSessionEnded()
+        files?.onSessionEnded()
         recovery.reset(); keyframeCheck?.let(main::removeCallbacks); keyframeCheck = null
         reviewIdle()
     }
@@ -685,6 +699,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 if (p.seen < session.inputsOnSession || session.moveWaiting) return
                 main.post { if (session === this.session) macPointerReport(p) }
             }
+            Kind.FILE_TRANSFER, Kind.FILE_CHUNK -> if (session === this.session) files?.onMessage(msg.kind, msg.payload, session)
             else -> main.post { if (session === this.session) handleOnMain(session, msg) }
         }
     }
@@ -841,6 +856,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         }
         previousActive = was
         clipboard?.onWindowList(list) { bytes -> if (this.session === session) session.send(Kind.CLIPBOARD, bytes) }
+        files?.onWindowList(list)
         reviewIdle()
     }
 
@@ -860,6 +876,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             state.stream?.fps?.let(s::setStreamFPS)
             state.away?.let { s.setAway(it.thisConnectionAway) }
         }
+        files?.linkContext(away = state.away?.thisConnectionAway ?: false, linkBehind = state.link?.state == "behind" || state.link?.state == "stalled")
         val refused = ledger.receive(state)
         hasSettings = true
         hostState = state
@@ -1154,6 +1171,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             worstRttMs = stats?.rttMaxMs,
             sendPing = { nonce -> if (session === s) s.send(Kind.PING, nonce) },
             pressKey = { usage, modifiers -> if (session === s) press(usage, modifiers) },
+            away = hostState?.away?.thisConnectionAway ?: true,
         )
     }
 

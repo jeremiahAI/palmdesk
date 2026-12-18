@@ -87,6 +87,7 @@ fun ClipboardChip(
     onDismiss: () -> Unit,
     onChipShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    images: Boolean = false,
 ) {
     val macWord = mac.ifEmpty { "the Mac" }
     val showsChip = chip && note == null
@@ -106,7 +107,7 @@ fun ClipboardChip(
         ) { face ->
             when (face) {
                 is ClipboardNote -> NoteView(face)
-                ChipShows -> ChipView(macWord, device, rightAway, onPaste, onDismiss)
+                ChipShows -> ChipView(macWord, device, rightAway, onPaste, onDismiss, images)
                 else -> Box(Modifier)
             }
         }
@@ -116,7 +117,7 @@ fun ClipboardChip(
 private object ChipShows
 
 @Composable
-private fun ChipView(mac: String, device: String, rightAway: Boolean, onPaste: () -> Unit, onDismiss: () -> Unit) {
+private fun ChipView(mac: String, device: String, rightAway: Boolean, onPaste: () -> Unit, onDismiss: () -> Unit, images: Boolean = false) {
     Row(
         Modifier
             .shadow(16.dp, Pill, ambientColor = Color.Black, spotColor = Color.Black)
@@ -130,7 +131,7 @@ private fun ChipView(mac: String, device: String, rightAway: Boolean, onPaste: (
         Icon(Icons.Outlined.ContentPaste, contentDescription = null, tint = SillColors.secondaryText, modifier = Modifier.size(15.dp))
         // One element for the words; Paste and Dismiss are their own.
         Column(
-            Modifier.weight(1f, fill = false).clearAndSetSemantics { contentDescription = ClipboardPolicy.Copy.chipSpoken(mac, device, rightAway) },
+            Modifier.weight(1f, fill = false).clearAndSetSemantics { contentDescription = ClipboardPolicy.Copy.chipSpoken(mac, device, rightAway, images) },
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             Text(
@@ -139,7 +140,7 @@ private fun ChipView(mac: String, device: String, rightAway: Boolean, onPaste: (
             )
             Text(ClipboardPolicy.Copy.chipSubtitle(rightAway), fontSize = 12.sp, color = SillColors.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        ClipboardPasteButton(hint = ClipboardPolicy.Copy.pasteHint(mac, device, rightAway), onClick = onPaste)
+        ClipboardPasteButton(hint = ClipboardPolicy.Copy.pasteHint(mac, device, rightAway, images), onClick = onPaste)
         Box(
             Modifier.size(32.dp).clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onDismiss)

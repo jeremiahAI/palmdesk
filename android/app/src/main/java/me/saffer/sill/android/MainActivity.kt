@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
             shakeEnabled = { client.shakeShowsControls }, showControls = { changeFullScreen(false) })
         changeFullScreen(savedInstanceState?.getBoolean("fullScreen") == true)
         if (client.clipboard == null) client.clipboard = me.saffer.sill.android.clipboard.ClipboardSync(applicationContext)
+        if (client.files == null) client.files = me.saffer.sill.android.files.DeviceFiles(applicationContext)
         if (client.sound == null) client.sound = me.saffer.sill.android.audio.MacSound(applicationContext).also { it.onHeadphonesOut = client::headphonesOut }
         handle(intent)
         setContent {
@@ -95,6 +96,13 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         intent ?: return
         intent.data?.takeIf { it.scheme == "sill" }?.let { pendingLink = it.toString() }
+        // Shared from another app: any file, one or many (DeviceFiles.share).
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val uris = if (intent.action == Intent.ACTION_SEND)
+                listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java))
+            else androidx.core.content.IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
+            client.files?.share(uris)
+        }
         if (!BuildConfig.DEBUG) return
         // DEBUG only: drive pairing and connecting from adb (the iOS harness's -SillPairURL and -SillConnect).
         if (intent.getBooleanExtra("forget", false)) client.savedMacs.forEach { client.forget(it) }

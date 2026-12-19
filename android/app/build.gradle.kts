@@ -66,8 +66,12 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.window:window:1.5.1")
-    // The QR scanner: Google's code scanner UI, which needs no camera permission.
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // The QR scanner: CameraX for the camera, ZXing's core reader for the code. No Google Play services.
+    val camerax = "1.5.1"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")

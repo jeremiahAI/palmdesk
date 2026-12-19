@@ -49,8 +49,8 @@ A JDK 17 or later and the Android SDK with platform 37:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`./gradlew assembleRelease` signs with the debug key unless `SILL_KEYSTORE_FILE`,
-`SILL_KEYSTORE_PASSWORD`, `SILL_KEY_ALIAS` and `SILL_KEY_PASSWORD` are set, which is what the
+`./gradlew assembleRelease` signs with the debug key unless `PALMDESK_ANDROID_RELEASE_KEYSTORE_FILE`,
+`PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD`, `PALMDESK_ANDROID_RELEASE_KEY_ALIAS` and `PALMDESK_ANDROID_RELEASE_KEY_PASSWORD` are set, which is what the
 [release workflow](../.github/workflows/android-release.yml) does from the repository's secrets. Pushing a tag
 `android-vX.Y.Z` that matches `versionName` in `app/build.gradle.kts` publishes a release.
 

@@ -8,7 +8,7 @@ out in Insiders first tomorrow". Merge "Version 0.5.5 for both apps" (PR #244, b
   of the pre-release's notes builds nothing; only main publishes. decide writes the night's words once
   (`Scripts/nightly-notes.sh`: the pull requests merged since the newest `v<version>` tag) and fixes the
   date and build number (the commit count). Sill for Mac: the pure checks, then with `SILL_SIGN_IN_CI`
-  release.yml's keychain and notary steps, the profile decoded from `SILL_PROVISION_PROFILE`, and
+  release.yml's keychain and notary steps, the profile decoded from `PALMDESK_PROVISION_PROFILE`, and
   `release.sh --nightly --publish` (built and checked as a release, but universal: `SILL_UNIVERSAL=1`, as the
   first nightly by hand and #62's word on the next version; no tag rule, the profile required) as
   `Sill-nightly-<yyyymmdd>-<sha7>.dmg` and `.zip` with their `.sha256` on the rolling pre-release
@@ -27,7 +27,7 @@ out in Insiders first tomorrow". Merge "Version 0.5.5 for both apps" (PR #244, b
   `prerelease: true`; "nightly" is no version), and offers a nightly nothing until a release newer than its
   version exists. A nightly reads the release's data-protection keychain items (same team, bundle ID and
   profile), so a device paired with one stays paired with the other.
-- Also: release.yml's publish job decodes `SILL_PROVISION_PROFILE` too (the nightly turns on
+- Also: release.yml's publish job decodes `PALMDESK_PROVISION_PROFILE` too (the nightly turns on
   `SILL_SIGN_IN_CI`, which arms it; without the profile a CI release would have moved every Mac to the
   login keychain); testflight.yml takes the commit count as its build number; `release-ios.sh
   --whats-new FILE` (with `--upload`, `--api-key`) sets What to Test after an upload; make-app.sh's

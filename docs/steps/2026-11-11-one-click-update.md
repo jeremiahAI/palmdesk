@@ -88,7 +88,7 @@ updater features" (the plan's §15.1); the independent security review's finding
   "A separate nightly key that GitHub holds seems like the best option"): a switch under Automatically update
   Sill, off by default, shown only with Update Now and a nightly key compiled in (`UpdateManifest.nightlyKeys`,
   empty on purpose). The nightly key is a GitHub secret of the environment `nightly`
-  (`SILL_NIGHTLY_UPDATE_KEY`), used by nightly.yml's "Sign the nightly for Update Now" (`Scripts/sign-nightly.sh`;
+  (`PALMDESK_NIGHTLY_UPDATE_KEY`), used by nightly.yml's "Sign the nightly for Update Now" (`Scripts/sign-nightly.sh`;
   green and silent without it); its manifests have their own first line ("Sill nightly 1") and key list, so
   neither key or format ever crosses over (T35, T36), and a key in both lists is trusted for neither nightly.
   The offer comes from the verified manifest alone (version, build, commit; GitHub's title never read); the

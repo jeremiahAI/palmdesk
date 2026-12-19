@@ -19,27 +19,27 @@ jobs:
   release:
     name: Signed release APK
     runs-on: ubuntu-latest
+    # The signing secrets live in this environment, which only android-v* tags may use (docs/RELEASING.md).
+    environment: android-release
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platforms;android-37.0 build-tools;37.0.0
 
-      - uses: gradle/actions/setup-gradle@v6
-
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
       - name: Decode the release keystore
-        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+        run: echo "$PALMDESK_ANDROID_RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
         env:
-          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          PALMDESK_ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.PALMDESK_ANDROID_RELEASE_KEYSTORE_BASE64 }}
 
       - name: Check the tag against versionName
         run: |
@@ -52,10 +52,10 @@ jobs:
         run: ./gradlew assembleRelease
         env:
           SILL_VERSION_CODE: ${{ github.run_number }}
-          SILL_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
-          SILL_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          SILL_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          SILL_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          PALMDESK_ANDROID_RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          PALMDESK_ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.PALMDESK_ANDROID_RELEASE_KEY_ALIAS }}
+          PALMDESK_ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.PALMDESK_ANDROID_RELEASE_KEY_PASSWORD }}
 
       - name: Name and checksum the APK
         run: |
@@ -64,7 +64,7 @@ jobs:
           sha256sum "$out" > "$out.sha256"
           "$ANDROID_HOME"/build-tools/37.0.0/apksigner verify --print-certs "$out" | head -5
 
-      - uses: softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: |
             android/palmdesk-android-*.apk

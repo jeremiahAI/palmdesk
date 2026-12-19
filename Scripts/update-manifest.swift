@@ -128,7 +128,7 @@ case "new-key":
     }
     print(describe(key))
     if nightly {
-        print("Put the public key in Sources/SillMenuBar/UpdateManifest.swift's nightlyKeys (never releaseKeys), and the private key in the GitHub secret SILL_NIGHTLY_UPDATE_KEY of the environment nightly (docs/release-checklist.md, Nightlies); never in the keychain or the repository.")
+        print("Put the public key in Sources/SillMenuBar/UpdateManifest.swift's nightlyKeys (never releaseKeys), and the private key in the GitHub secret PALMDESK_NIGHTLY_UPDATE_KEY of the environment nightly (docs/release-checklist.md, Nightlies); never in the keychain or the repository.")
     } else {
         print("Put the public key in Sources/SillMenuBar/UpdateManifest.swift's releaseKeys, and keep a copy of the private key off this Mac (docs/release-checklist.md, Update Now's key).")
     }

@@ -34,7 +34,7 @@ has both ways out: go public, or publish in sill-site; it went public on
   the search list and the default keychain, where notarytool keeps profiles),
   `notarytool store-credentials sill-notary --keychain` (validates the key),
   `release.sh --publish` with `GH_TOKEN` (the run's token, `contents: write`,
-  or `SILL_RELEASE_TOKEN` for `SILL_RELEASE_REPO`), the notary log as an
+  or `PALMDESK_RELEASE_TOKEN` for `SILL_RELEASE_REPO`), the notary log as an
   artifact, and an always() step that deletes the keychain and key files.
 - `Scripts/release.sh`: `SILL_RELEASE_TAG` in the preflight (the tag must be
   `v<CFBundleShortVersionString>` and, when it is here, name HEAD);

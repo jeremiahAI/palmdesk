@@ -1185,20 +1185,14 @@ final class AppUpdater {
     nonisolated static var restoredNote: URL { notes.appendingPathComponent("Update Now restored.txt") }
 
     /// At launch, wait for the previous Palmdesk process to quit before starting.
-    /// Once Palmdesk has a Developer ID team, only a process satisfying the pinned requirement counts.
+    /// Only a process satisfying the pinned Developer ID requirement counts.
     /// The timer checks both AppKit and the kernel because AppKit can lag behind process exit.
     static func waitForOtherSill(then start: @escaping @MainActor () -> Void) -> Bool {
         guard let id = Bundle.main.bundleIdentifier else { return false }
         let own = ProcessInfo.processInfo.processIdentifier
         let candidates = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { $0.processIdentifier != own && !$0.isTerminated }
-        let others: [NSRunningApplication]
-        if Policy.developerIDTeam == "PALMDESKTEAM" {
-            // Local builds can be ad hoc signed. The bundle ID is enough for this launch wait.
-            others = candidates
-        } else {
-            let genuine = Set(UpdateInstaller.genuine(candidates.map(\.processIdentifier), requirement: Policy.Trust.release.signer))
-            others = candidates.filter { genuine.contains($0.processIdentifier) }
-        }
+        let genuine = Set(UpdateInstaller.genuine(candidates.map(\.processIdentifier), requirement: Policy.Trust.release.signer))
+        let others = candidates.filter { genuine.contains($0.processIdentifier) }
         guard !others.isEmpty else { return false }
         let pids = others.map { String($0.processIdentifier) }.joined(separator: ", ")
         // Each as the kernel knows it now, its pid and when it started; none with that pid any more is gone already.

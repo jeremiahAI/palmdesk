@@ -156,7 +156,7 @@ usage: Scripts/release-ios.sh [--bump | --build-number N] [--upload] [--sign-at-
   -v, --verbose
       also shows xcodebuild's own output (it always goes to .build/ios/*.log).
 
-Set PALMDESK_TEAM_ID to your Apple Developer team ID for signing.
+Signing defaults to team CXY2WY28N2 (override with PALMDESK_TEAM_ID).
 
 Every mode that builds refuses to start unless Xcode 27.1 or a later Xcode 27 is selected.
 The export and the upload, which talk to Apple, are stopped past 10 and 15 minutes and tried once
@@ -169,7 +169,7 @@ project=iOSClient/Sill.xcodeproj
 pbxproj="$project/project.pbxproj"
 scheme=Sill
 bundle_id=dev.palmdesk
-team="${PALMDESK_TEAM_ID:-}"
+team="${PALMDESK_TEAM_ID:-${DEVELOPMENT_TEAM:-CXY2WY28N2}}"
 xcode_major=27
 xcode_minimum=27.1   # the iOS 27.1 SDK: the iPhone Duo's hinge and fold (docs/iphone-duo-plan.md)
 export_options=Packaging/ExportOptions-appstore.plist

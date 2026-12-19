@@ -12,7 +12,7 @@ import StreamProtocol
 /// or installed by Sill, and the only feed is GitHub's (no server of Sill's, no token, no identifier).
 enum UpdatePolicy {
     // The verifier still pins the upstream Developer ID and update keys.
-    static let palmdeskUpdateChecksEnabled = false
+    static let palmdeskUpdateChecksEnabled = true
     static let releasesPage = URL(string: "https://github.com/jeremiahAI/palmdesk/releases")!
     static let disabledLine = "Update checks are disabled in this build."
     /// GitHub's latest published release of Sill (drafts and prereleases are never listed there).

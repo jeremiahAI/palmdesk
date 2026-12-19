@@ -1,7 +1,7 @@
 #!/bin/bash
 # Signs tonight's nightly for Update Now (docs/one-click-update-plan.md §16; docs/release-checklist.md,
 # Nightlies). The nightly key is not the update key: it is a GitHub Actions secret of the environment
-# `nightly` (SILL_NIGHTLY_UPDATE_KEY), held for nightly.yml alone, and Sill trusts it only for the nightly
+# `nightly` (PALMDESK_NIGHTLY_UPDATE_KEY), held for nightly.yml alone, and Sill trusts it only for the nightly
 # channel and only while "Use nightly builds" is on (`UpdateManifest.nightlyKeys`). A manifest it signs has its
 # own first line ("Sill nightly 1"), which no Sill ever reads as a release's.
 #

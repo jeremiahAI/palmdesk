@@ -7,8 +7,8 @@
       "layers": [
         {
           "glass": false,
-          "image-name": "Background.svg",
-          "name": "Background"
+          "image-name": "Pointer.svg",
+          "name": "Pointer"
         },
         {
           "glass": false,
@@ -17,8 +17,8 @@
         },
         {
           "glass": false,
-          "image-name": "Pointer.svg",
-          "name": "Pointer"
+          "image-name": "Background.svg",
+          "name": "Background"
         }
       ],
       "name": "Press",

@@ -18,17 +18,17 @@ android {
         versionName = "0.6.2"
     }
 
-    // Release signing: a keystore named by SILL_KEYSTORE_FILE (with SILL_KEYSTORE_PASSWORD,
-    // SILL_KEY_ALIAS and SILL_KEY_PASSWORD), as the release workflow sets from the repository's
+    // Release signing: a keystore named by PALMDESK_ANDROID_RELEASE_KEYSTORE_FILE (with PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD,
+    // PALMDESK_ANDROID_RELEASE_KEY_ALIAS and PALMDESK_ANDROID_RELEASE_KEY_PASSWORD), as the release workflow sets from the repository's
     // secrets. Without it, a local release build signs with the debug key.
-    val releaseKeystore = System.getenv("SILL_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+    val releaseKeystore = System.getenv("PALMDESK_ANDROID_RELEASE_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let { file(it) }
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = releaseKeystore
-                storePassword = System.getenv("SILL_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("SILL_KEY_ALIAS")
-                keyPassword = System.getenv("SILL_KEY_PASSWORD")
+                storePassword = System.getenv("PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PALMDESK_ANDROID_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("PALMDESK_ANDROID_RELEASE_KEY_PASSWORD")
             }
         }
     }

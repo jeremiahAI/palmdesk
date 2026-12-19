@@ -209,6 +209,10 @@ struct StreamScreen: View {
     /// The keyboard came up because a text field on the Mac took focus (kind 64), so it goes down
     /// again when focus leaves one. A keyboard the person brought up stays.
     @State private var keyboardByFocus = false
+    /// The keyboard put away while a Mac field had focus: that field's focus sent again (its frame moved, as
+    /// the picture grows once the keyboard is gone) does not bring it back. A press on the Mac, or focus
+    /// leaving the field, ends that: the press count when it was put away, nil for none.
+    @State private var focusDeclinedAt: Int?
     /// Modifiers held down by the portrait key row until the next key, character or click uses
     /// them. Lives up here so rotating the iPad does not drop a half-typed shortcut: while no key row is on
     /// screen to show it (on its side, full screen) nothing carries it, and upright again the row shows it
@@ -308,6 +312,9 @@ struct StreamScreen: View {
     /// This device's Larger Picture switch (the Settings panel's This iPhone; docs/larger-picture-plan.md).
     /// It acts only while a window streams (`largerPictureNow`).
     @AppStorage(StreamClient.largerPictureKey) private var largerPicture = false
+    /// A phone's trackpad (PhonePortraitLayout.trackpadKey): off, no Larger Picture, and the tour's keys card is about
+    /// the Trackpad button.
+    @AppStorage(PhonePortraitLayout.trackpadKey) private var trackpadShown = PhonePortraitLayout.trackpadDefault
     /// This device's touch mode on the stream picture (`TouchMode`, issue #178): Direct Touch by default.
     @AppStorage(TouchMode.defaultsKey) private var touchModeRaw = TouchMode.direct.rawValue
     /// Larger Picture as it was in effect when the Settings panel opened (`largerPictureNow`), which
@@ -430,7 +437,8 @@ struct StreamScreen: View {
             // larger (Display Zoom at 320 pt wide). While the Settings panel is open, Larger Picture
             // as it was in effect when it opened (`largerPictureHeld`). The arrangement, its viewport
             // (PortraitStreamScreen's picture) and the tour's targets and words all follow from this.
-            let largerKeyboard = layout == .phone
+            // The trackpad off (PhonePortraitLayout.trackpadOff) wins: its picture already takes the trackpad's room.
+            let largerKeyboard = layout == .phone && trackpadShown
                 ? PhonePortraitLayout.keyboard(for: geo.size, largerPicture: largerPictureHeld ?? largerPictureNow,
                                                foldable: posture.hinge != .unknown) : nil
             // The Settings panel's switch: on an iPhone without a hinge whose picture Larger Picture
@@ -587,6 +595,7 @@ struct StreamScreen: View {
                     TourOverlay(run: run, copy: copy,
                                 layout: layout, targets: tourTargets,
                                 thumbnails: largerKeyboard == nil,
+                                trackpad: !(layout == .phone && !trackpadShown),
                                 room: largerKeyboard.map { PhonePortraitLayout(size: geo.size, keyboard: $0).picture },
                                 screen: geo.size, bottomInset: geo.safeAreaInsets.bottom,
                                 next: tourNext, skip: tourSkip, openSettings: tourOpenSettings)
@@ -755,7 +764,11 @@ struct StreamScreen: View {
         .onChange(of: settingsOpen) { _, _ in client.noteAction() }
         .onChange(of: keyboardShown) { _, up in
             client.noteAction()
-            if !up { keyboardByFocus = false }
+            if !up {
+                keyboardByFocus = false
+                // Put away by the person, not by a panel opening over the stream.
+                if client.macTextFocus?.editable == true && !panelOpen { focusDeclinedAt = client.pressCount }
+            }
         }
         // A text field on the Mac took focus or lost it (kind 64): the keyboard follows, unless the
         // person turned that off or something is open over the stream.
@@ -1670,11 +1683,14 @@ struct StreamScreen: View {
     /// waiting would act on it (a DEBUG stand-in pressed a card's Next after its session ended), and
     /// now write the next session's `client.tourSession`.
     private func sameSession(_ mark: Date?) -> Bool { client.connected && client.connectedAt == mark }
+    /// Something open over the stream that holds the keyboard: Settings, the drawer, Menus, a window's menu or Aa.
+    private var panelOpen: Bool { settingsOpen || drawerOpen || menusOpen || windowMenu != nil || scaleOpen }
     private func macTextFocusChanged() {
         guard let focus = client.macTextFocus, StreamClient.autoKeyboardOn else { return }
-        let somethingOpen = settingsOpen || drawerOpen || menusOpen || windowMenu != nil || scaleOpen
-        guard !somethingOpen, tourCard == nil, !overlayShown else { return }
-        if focus.editable && !keyboardShown {
+        guard !panelOpen, tourCard == nil, !overlayShown else { return }
+        if !focus.editable { focusDeclinedAt = nil }
+        let declined = focusDeclinedAt == client.pressCount
+        if focus.editable && !keyboardShown && !declined {
             overlay.setKeyboard(shown: true)
             keyboardByFocus = true
         } else if !focus.editable && keyboardShown && keyboardByFocus {
@@ -1749,6 +1765,7 @@ struct StreamScreen: View {
                             trackpadMode: TouchMode.offered(isiOSAppOnMac: ProcessInfo.processInfo.isiOSAppOnMac)
                                 ? TouchMode.stored(touchModeRaw) == .trackpad : nil,
                             holdToLock: holdToLock,
+                            trackpadOff: DuoLayout.phoneArrangement && !trackpadShown,
                             virtualDesktopApps: client.settings.displayed?.virtualDesktopApps,
                             files: client.filesOffering == .yes || client.filesOffering == .busy)
     }

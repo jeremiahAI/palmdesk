@@ -207,13 +207,17 @@ struct PortraitStreamScreen: View {
     @ObservedObject private var keyboardFrame = KeyboardFrameMonitor.shared
     /// Hide Thumbnails While Typing (PhoneKeyboardLift.switchKey): off unless turned on, never sent.
     @AppStorage(PhoneKeyboardLift.switchKey) private var hideThumbnailsWhileTyping = PhoneKeyboardLift.defaultOn
+    /// This iPhone's trackpad (PhonePortraitLayout.trackpadKey): row 1's Trackpad button and Settings' switch turn it
+    /// off, and the picture takes its room (`PhonePortraitLayout.trackpadOff`). Kept across launches, never sent.
+    @AppStorage(PhonePortraitLayout.trackpadKey) private var trackpadShown = PhonePortraitLayout.trackpadDefault
     /// The screen's pixels a point: Follow the Pointer finds the picture where PictureFit draws it (#408's one for one).
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         GeometryReader { geo in
             if metrics.phone {
-                phone(PhonePortraitLayout(size: geo.size, keyboard: largerKeyboard), origin: geo.frame(in: .global).origin)
+                phone(PhonePortraitLayout(size: geo.size, keyboard: largerKeyboard, trackpadOff: !trackpadShown, trackpadButton: true),
+                      origin: geo.frame(in: .global).origin)
             } else {
                 halves(geo.size, origin: geo.frame(in: .global).origin)
             }
@@ -519,12 +523,15 @@ struct PortraitStreamScreen: View {
 
     private func phoneStack(_ layout: PhonePortraitLayout, lift: PhoneKeyboardLift, span: CGFloat) -> some View {
         let larger = layout.largerPicture
+        let off = layout.trackpadOff
         // In reading order, which is also top to bottom: the picture, row 1, the strip (none with
         // Larger Picture), the key row, the trackpad. Full screen: the picture alone, at the room; the rows keep
         // their rects for the moment they slide out (and in), so none is ever placed anywhere else. With the
         // keyboard up, where PhoneKeyboardLift puts them (the layout's own while nothing needs to move), the
         // picture's frame at its shape in the room left above them.
-        let rows: [CGRect] = larger ? [lift.row1, lift.keys, lift.trackpad] : [lift.row1, lift.strip, lift.keys, lift.trackpad]
+        // The trackpad off: row 1 and the strip, and the key row only while it stands over the keyboard.
+        let rows: [CGRect] = off ? [lift.row1, lift.strip] + (lift.keysOverKeyboard ? [lift.keys] : [])
+            : larger ? [lift.row1, lift.keys, lift.trackpad] : [lift.row1, lift.strip, lift.keys, lift.trackpad]
         let rects: [CGRect] = [hidden ? room : lift.frame(video: client.videoSize)] + rows
         return ZStack(alignment: .topLeading) {
             // The swipe in's preview draws the rows with the black they sit on and nothing of the picture's place
@@ -541,7 +548,8 @@ struct PortraitStreamScreen: View {
             // the strip but for its first thumbnail's badge, which sticks out past row 1's leading
             // edge; the strip goes while it is open, so nothing cut shows beside it.
             PhoneRows(size: layout.size, rects: rects) {
-                picturePane(measured: false, keys: ModifierLock.keyRowOnScreen(upright: true, controlsHidden: hidden, rowDisplaced: false))
+                picturePane(measured: false, keys: ModifierLock.keyRowOnScreen(upright: true, controlsHidden: hidden || (off && !lift.keysOverKeyboard),
+                                                                              rowDisplaced: false))
                     .accessibilityHidden(drawerOpen)
                 if !hidden {
                     phoneRow1(layout, menus: larger && client.menus.hasMenus)
@@ -553,10 +561,14 @@ struct PortraitStreamScreen: View {
                             .modifier(TuckedAway(tucked: lift.tucked))
                             .transition(chromeTransition)
                     }
-                    keyRow(.phone).accessibilityHidden(drawerOpen)
-                        .transition(chromeTransition)
-                    trackpad(verticalSpan: span).accessibilityHidden(drawerOpen)
-                        .transition(chromeTransition)
+                    if !off || lift.keysOverKeyboard {
+                        keyRow(.phone).accessibilityHidden(drawerOpen)
+                            .transition(off ? .opacity : chromeTransition)
+                    }
+                    if !off {
+                        trackpad(verticalSpan: span).accessibilityHidden(drawerOpen)
+                            .transition(chromeTransition)
+                    }
                 }
             }
 
@@ -566,7 +578,7 @@ struct PortraitStreamScreen: View {
                     dim.placed(lift.dim[index], in: layout.size)
                 }
                 drawer
-                    .modifier(AfterRow1(active: larger))
+                    .modifier(AfterRow1(active: larger || off))
                     .placed(lift.drawer, in: layout.size)
                     .transition(.opacity)
             }
@@ -613,6 +625,17 @@ struct PortraitStreamScreen: View {
             desktopButton(width: width)
                 .opacity(scaleOpen ? 0 : 1)
                 .allowsHitTesting(!scaleOpen)
+
+            // The Trackpad button (PhonePortraitLayout.trackpadToggle), where row 1 holds six: lit while the
+            // trackpad shows; a tap turns it off and the picture grows into its room, or brings it back.
+            if layout.trackpadToggle != nil {
+                barButton(open: trackpadShown, symbol: "rectangle.and.hand.point.up.left", label: PhonePortraitLayout.trackpadTitle,
+                          width: width, accessibilityLabel: PhonePortraitLayout.trackpadAction(shown: trackpadShown),
+                          action: { withAnimation(.easeInOut(duration: 0.28)) { trackpadShown.toggle() } })
+                    .opacity(scaleOpen ? 0 : 1)
+                    .allowsHitTesting(!scaleOpen)
+                    .tourTarget(.trackpadButton)
+            }
 
             settingsButton(width: width)
                 .opacity(scaleOpen ? 0 : 1)

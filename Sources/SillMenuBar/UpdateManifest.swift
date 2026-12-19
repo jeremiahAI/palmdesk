@@ -39,10 +39,10 @@ import StreamProtocol
 /// zip's SHA-256, and a Sill that reads it installs that release neither by Update Now nor by itself.
 struct UpdateManifest: Equatable, Sendable {
     /// Palmdesk has no release signing key yet. Update Now requires a trusted release key.
-    static let releaseKeys: [String] = []
+    static let releaseKeys: [String] = ["fQrfdex/zgAcEhJ62o0BL2NoW44FsVBx1g6yKiqPQIc="]
 
     /// Palmdesk has no nightly signing key yet. Nightly updates require a separate trusted key.
-    static let nightlyKeys: [String] = []
+    static let nightlyKeys: [String] = ["AdHdiqZRwNu6BUIfv7qQjLLrym3YTfNM9onXyp69/pA="]
 
     static let firstLine = "Sill update 1"
     /// A nightly's manifest: its own first line, so that neither kind can ever be read as the other.

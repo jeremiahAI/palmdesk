@@ -10,7 +10,7 @@ use sill_windows::update::{
     archive,
     feed::{format_unix_rfc3339, now_unix},
     manifest::{
-        Manifest, REQUIRED_EXE, build_and_sign, decode_pubkey, key_id, parse_build,
+        Manifest, RELEASE_KEYS, REQUIRED_EXE, build_and_sign, decode_pubkey, key_id, parse_build,
     },
 };
 use std::{
@@ -24,7 +24,8 @@ fn usage() -> &'static str {
      sill-update-sign new-key <path>\n  \
      sill-update-sign pack <payload-dir> <out.zip>\n  \
      sill-update-sign sign <key-path> <zip> --tag windows-vX.Y.Z --build N [--signed <rfc3339>]\n  \
-     sill-update-sign verify <zip> <manifest> <pubkey-b64>"
+     sill-update-sign verify <zip> <manifest> <pubkey-b64>\n  \
+     sill-update-sign verify-release <zip> <manifest>"
 }
 
 fn new_key(path: &Path) -> Result<(String, String)> {
@@ -200,6 +201,18 @@ fn main() -> Result<()> {
             let build = build.context("--build is required")?;
             let out = sign(key_path, zip_path, &tag, build, signed.as_deref())?;
             println!("wrote {}", out.display());
+        }
+        Some("verify-release") => {
+            ensure!(args.len() == 3, "{}", usage());
+            let zip = Path::new(&args[1]);
+            let manifest = Path::new(&args[2]);
+            ensure!(
+                RELEASE_KEYS
+                    .iter()
+                    .any(|key| verify(zip, manifest, key).is_ok()),
+                "release manifest does not verify with a compiled release key"
+            );
+            println!("verified with a compiled release key");
         }
         Some("verify") => {
             ensure!(args.len() == 4, "{}", usage());

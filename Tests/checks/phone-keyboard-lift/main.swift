@@ -322,5 +322,61 @@ for rule in grid {
     check("grid (\(lifts) placements): \(rule.name)" + (rule.firstFailure.map { " — first failure at \($0)" } ?? ""), rule.firstFailure == nil)
 }
 
+// MARK: - The trackpad off (PhonePortraitLayout.trackpadOff, 2026-12-18)
+//
+// No key row in the rows: while the person's keyboard is up the key row stands 10 pt above it (its top in
+// whole points), over row 1 and the thumbnails, which do not move; nothing lifts, nothing tucks (the switch
+// either way), the trackpad stays none, the drawer stays above row 1, and the picture's frame keeps to the
+// room above the key row, 10 pt clear of it. With no keyboard, the layout as it is.
+do {
+    let l = L(size: CGSize(width: 402, height: 812), trackpadOff: true, trackpadButton: true)
+    let none = K(l, glass: nil, tuck: true)
+    check("trackpad off, no keyboard: nothing moves, no key row", !none.keysOverKeyboard && !none.moved && none.lift == 0 && !none.tucked
+          && none.room == l.picture && none.row1 == l.row1 && none.strip == l.strip && none.line(video: .zero) == "keys: no keyboard")
+    let up = K(l, glass: 511, tuck: true)
+    check("trackpad off, a 301 pt keyboard at 511: the key row 457–501, the room 386×439",
+          up.keysOverKeyboard && up.moved && up.keys == CGRect(x: 14, y: 457, width: 374, height: 44) && up.lift == 0 && !up.tucked
+          && up.room == CGRect(x: 8, y: 8, width: 386, height: 439) && up.row1 == l.row1 && up.strip == l.strip && up.trackpad == l.trackpad)
+    check("trackpad off: the console says so", up.line(video: .zero).hasPrefix("keys: the trackpad off, the key row over the keyboard, the key row 10 pt above the keyboard at 511"))
+}
+let offGrid = [Rule("trackpad off: the key row 10 to 11 pt above the keyboard, in whole points, the caps on it; nothing lifts or tucks"),
+               Rule("trackpad off: row 1, the strip, the trackpad and the drawer the layout's, keyboard or not"),
+               Rule("trackpad off: the room from the picture's top to 10 above the key row (never taller than the picture), the frame inside it")]
+var offPlacements = 0
+for w in stride(from: 300, through: 599, by: 3) {
+    for h in stride(from: w + 1, through: 1400, by: 11) {
+        let size = CGSize(width: CGFloat(w), height: CGFloat(h))
+        let l = L(size: size, trackpadOff: true, trackpadButton: true)
+        for kb in keyboards + [0] {
+            for tuck in [false, true] {
+                offPlacements += 1
+                let top = CGFloat(h) - kb
+                let k = K(l, glass: top, tuck: tuck)
+                let at = "\(w)×\(h) keyboard \(kb)"
+                if kb == 0 {
+                    offGrid[0].expect(!k.keysOverKeyboard && k.lift == 0 && !k.tucked && k.room == l.picture, at)
+                    continue
+                }
+                let clear = top - k.keys.maxY
+                offGrid[0].expect(k.keysOverKeyboard && k.lift == 0 && !k.tucked && clear >= 10 && clear < 11
+                                  && k.keys.minY == k.keys.minY.rounded() && k.keys.height == 44
+                                  && k.caps.allSatisfy { $0.minY == k.keys.minY && $0.height == 44 }, at)
+                offGrid[1].expect(k.row1 == l.row1 && k.buttons == l.buttons && k.strip == l.strip && k.menus == l.menus
+                                  && k.trackpad == l.trackpad && k.drawer == l.drawer, at)
+                let roomH = min(l.picture.height, max(0, k.keys.minY - 10 - 8))
+                var framesOK = k.room == CGRect(x: 8, y: 8, width: l.picture.width, height: roomH)
+                for v in videos {
+                    let f = k.frame(video: v)
+                    framesOK = framesOK && f.minY >= k.room.minY && f.maxY <= k.room.maxY + 0.01 && f.minX >= k.room.minX - 0.01 && f.maxX <= k.room.maxX + 0.01
+                }
+                offGrid[2].expect(framesOK, at)
+            }
+        }
+    }
+}
+for rule in offGrid {
+    check("trackpad off grid (\(offPlacements) placements): \(rule.name)" + (rule.firstFailure.map { " — first failure at \($0)" } ?? ""), rule.firstFailure == nil)
+}
+
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)

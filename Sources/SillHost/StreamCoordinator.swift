@@ -2654,14 +2654,15 @@ package final class StreamCoordinator {
     /// window: after each stream starts, each viewport and each catalog poll. The window's size is the
     /// window server's now; a window the catalog has lost for a poll keeps what it has. Only a window
     /// the host sized (a fit on record) or staged counts, and not one in full screen on the virtual
-    /// display: a window it could not size, or that fills the display, is no app's minimum.
+    /// display (AppZoom.makesUp): a window it could not size is no app's minimum.
     private func zoomForTextScale() {
         guard !shuttingDown else { return }
         guard case .window(let id) = active else { appZoom.want(nil, asked: nil, took: .zero); return }
         guard let w = catalog.window(id: id), let pid = w.owningApplication?.processID, let took = Self.liveBounds(of: id)?.size
         else { appZoom.settle(); return }
         let staged = virtualDisplay && stage.isStaged
-        let sized = staged ? !stage.windowStillFullScreen : fits.entries[id] != nil
+        let sized = AppZoom.makesUp(staged: staged, fitted: fits.entries[id] != nil, axFullScreen: staged && stage.windowInFullScreenSpace,
+                                    stageFullScreen: stage.fullScreen, coverage: staged ? Double(stage.windowCoverage) : 0)
         let asked = sized ? viewport.flatMap {
             AppZoom.asked(panel: CGSize(width: $0.width, height: $0.height), scale: $0.scale, onVirtualDisplay: staged)
         } : nil

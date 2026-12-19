@@ -36,7 +36,7 @@ Needs a JDK 17 or later and the Android SDK with platform 37 (`sdkmanager "platf
 ./gradlew assembleDebug                 # app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest             # the pairing vectors, framing, JSON shapes, ledger, menus
-./gradlew assembleRelease               # minified; signed with the debug key unless SILL_KEYSTORE_FILE is set (see README)
+./gradlew assembleRelease               # minified; signed with the debug key unless PALMDESK_ANDROID_RELEASE_KEYSTORE_FILE is set (see README)
 ```
 
 Android 10 (API 29) or later: TLS 1.3 and ALPN on `SSLSocket` are what the Mac's doors require.

@@ -1723,7 +1723,7 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   the run's own commit, `github.sha`, and stops when the tag no longer names
   it), the Developer
   ID .p12 into a temporary keychain, the notary key stored as a profile in it, the Developer ID
-  profile decoded from `SILL_PROVISION_PROFILE` into
+  profile decoded from `PALMDESK_PROVISION_PROFILE` into
   `Packaging/embedded.provisionprofile` (since the nightlies), `release.sh
   --publish`, the published zip kept as the artifact `sill-zip-<tag>` for 30 days
   (`sign-update.sh --run`), Apple's notary logs kept as an artifact (`include-hidden-files:
@@ -1734,8 +1734,8 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   GitHub Actions". `testflight.yml`: by hand from main only (the environment
   `nightly`); `release-ios.sh
   --unsigned` without an App Store Connect key, `--sign-at-export` with one
-  (the secrets `SILL_TESTFLIGHT_KEY_ID`, `SILL_TESTFLIGHT_ISSUER_ID`,
-  `SILL_TESTFLIGHT_KEY_P8`, an Admin key: cloud signing, no certificate or
+  (the secrets `PALMDESK_TESTFLIGHT_KEY_ID`, `PALMDESK_TESTFLIGHT_ISSUER_ID`,
+  `PALMDESK_TESTFLIGHT_KEY_P8`, an Admin key: cloud signing, no certificate or
   profile stored), and `--upload` too when the variable `SILL_TESTFLIGHT_IN_CI`
   is `true` and the commit is on main's first-parent line (another branch's
   count can be a later nightly's), the build number the commit count
@@ -1751,7 +1751,7 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   `true`, the night's notes replacing What to Test only on a build that run
   uploaded, `--replace-whats-new` after the upload step's `uploaded=true`), and the nightly
   signed for Use nightly builds (`Scripts/sign-nightly.sh`: `Sill-nightly.zip` and its
-  manifest on the pre-release, only with the secret `SILL_NIGHTLY_UPDATE_KEY` and a
+  manifest on the pre-release, only with the secret `PALMDESK_NIGHTLY_UPDATE_KEY` and a
   nightly key compiled in; green without them); only main builds: both jobs run in the environment `nightly` (only
   main, no reviewer), which holds the nine secrets, none of them a repository
   secret (docs/release-checklist.md, "Nightlies", "Secrets and variables").

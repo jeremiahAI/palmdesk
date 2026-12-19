@@ -1100,6 +1100,8 @@ import StreamProtocol
     @Published public var hostTakesSecrets = false
     @Published public var secretAnswer: SystemPrompt.Result?
     @Published public var secretAnswerCount = 0
+    /// A count of the person's presses (a left or right button down, or the Pencil touching) sent to the Mac.
+    @Published public private(set) var pressCount = 0
     /// Where this device last pressed the Mac's left button, as fractions of the picture: the line full
     /// screen's keyboard slide keeps in view when the Mac sends no field or caret frame (KeyboardSlide).
     @Published public private(set) var lastPress: CGPoint?
@@ -4469,6 +4471,7 @@ import StreamProtocol
         // Every input passes here, a hover and a flick's coast included: the tour's rule counts it
         // as something happening (StreamScreen.considerTour).
         if case .pointer(.leftDown, let x, let y) = event { lastPress = CGPoint(x: x, y: y) }
+        if case .pointer(let action, _, _) = event, action == .leftDown || action == .rightDown { pressCount &+= 1 }
         lastInputAt = ProcessInfo.processInfo.systemUptime
         if byPerson {
             lastPersonInputAt = lastInputAt
@@ -4621,6 +4624,7 @@ import StreamProtocol
     /// only, and everything else at once, after a move or hover still waiting. Main thread.
     public func sendPen(_ input: PenInput) {
         lastInputAt = ProcessInfo.processInfo.systemUptime
+        if input.phase == PenInput.down { pressCount &+= 1 }
         #if DEBUG
         if inputPaused { print("tour: INPUT SENT WHILE THE TOUR SHOWED: pen \(input.phase)") }
         #endif

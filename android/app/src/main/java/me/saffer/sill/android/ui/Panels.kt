@@ -307,7 +307,11 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
             if (word == "phone") {
                 Toggle("Larger Picture", client.largerPicture) { client.changeLargerPicture(it) }
                 Note("Held upright, a window’s picture takes the place of the window thumbnails and reaches down to where the keyboard comes up.")
+                Toggle(PhoneArrangement.SWITCH, client.trackpadShown) { client.changeTrackpadShown(it) }
+                Note(PhoneArrangement.NOTE)
             }
+            Toggle(me.saffer.sill.android.ui.input.TouchHold.TITLE, client.holdThenDrag) { client.changeHoldThenDrag(it) }
+            Note(me.saffer.sill.android.ui.input.TouchHold.FOOTNOTE)
             // The clipboard (docs/clipboard-plan.md): only while the Mac shares it, as on iOS.
             val clipboard = client.clipboard as? ClipboardSync
             if (clipboard != null && clipboard.shared) {

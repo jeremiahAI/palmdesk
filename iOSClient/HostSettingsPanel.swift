@@ -147,6 +147,8 @@ struct HostSettingsPanel: View {
     /// This iPhone's Hide Thumbnails While Typing (PhoneKeyboardLift.switchKey): off unless turned on, read by
     /// the stream screen held upright while the keyboard is up, never sent; offered on an iPhone alone.
     @AppStorage(PhoneKeyboardLift.switchKey) private var hideThumbnailsWhileTyping = PhoneKeyboardLift.defaultOn
+    /// This iPhone's trackpad held upright (PhonePortraitLayout.trackpadKey), as row 1's Trackpad button sets it.
+    @AppStorage(PhonePortraitLayout.trackpadKey) private var trackpadShown = PhonePortraitLayout.trackpadDefault
     /// This device's switch for Follow the Pointer (PR #327, issue #311; StreamZoom.FollowPointer): off
     /// unless turned on, read by the on-screen trackpad at each move of its pointer, never sent.
     @AppStorage(StreamZoom.FollowPointer.key) private var followPointer = StreamZoom.FollowPointer.defaultOn
@@ -1178,6 +1180,17 @@ struct HostSettingsPanel: View {
                 .rowFrame()
             }
             Footnote(text: Self.largerPictureFooter)
+        }
+        // The trackpad held upright (PhonePortraitLayout.trackpadOff), beside Larger Picture: on every iPhone, where
+        // row 1 may be too narrow for its button.
+        if DuoLayout.phoneArrangement {
+            Rows {
+                Toggle(isOn: $trackpadShown) {
+                    Text(PhonePortraitLayout.trackpadTitle).foregroundStyle(Palette.text)
+                }
+                .rowFrame()
+            }
+            Footnote(text: PhonePortraitLayout.trackpadFootnote)
         }
         // Hide Thumbnails While Typing (PhoneKeyboardLift), beside Larger Picture: both are about the thumbnails'
         // row of an iPhone held upright. On every iPhone, the iPhone Duo too (its cover), never on an iPad.

@@ -13,8 +13,8 @@ MUTANTS = {
     "K1 no clearance above the keyboard": ("keysTop + L.capHeight + L.keyboardClearance - $0", "keysTop + L.capHeight - $0"),
     "K2 the lift not in whole points": ("max(0, needed.rounded(.up))", "max(0, needed)"),
     "K3 the lift rounded down": ("needed.rounded(.up)", "needed.rounded(.down)"),
-    "K4 no ceiling (rows over the picture's top)": ("let lifted = min(layout.picture.height, max(0, needed.rounded(.up)))",
-                                                    "let lifted = max(0, needed.rounded(.up))"),
+    "K4 no ceiling (rows over the picture's top)": ("min(layout.picture.height, max(0, needed.rounded(.up)))",
+                                                    "max(0, needed.rounded(.up))"),
     "K5 a negative lift (rows pushed down for a short keyboard)": ("min(layout.picture.height, max(0, needed.rounded(.up)))",
                                                                    "min(layout.picture.height, needed.rounded(.up))"),
     "K6 a keyboard at the screen's foot counted": ("glass.flatMap { $0 < height ? $0 : nil }", "glass.flatMap { $0 <= height ? $0 : nil }"),
@@ -25,10 +25,10 @@ MUTANTS = {
     "T2 tucked whenever a keyboard is up": ("tucked = tuck && top != nil && !layout.largerPicture", "tucked = top != nil && !layout.largerPicture"),
     "T3 tucked without a keyboard": ("tucked = tuck && top != nil && !layout.largerPicture", "tucked = tuck && !layout.largerPicture"),
     "T4 tucked in Larger Picture": ("tucked = tuck && top != nil && !layout.largerPicture", "tucked = tuck && top != nil"),
-    "T5 the tucked key row at the thumbnails' foot": ("let keysTop = tucked ? layout.strip.minY : layout.keys.minY",
-                                                      "let keysTop = tucked ? layout.strip.maxY : layout.keys.minY"),
-    "T6 the tucked key row where it was": ("let keysTop = tucked ? layout.strip.minY : layout.keys.minY", "let keysTop = layout.keys.minY"),
-    "T7 moved without the tuck": ("var moved: Bool { tucked || lift > 0 }", "var moved: Bool { lift > 0 }"),
+    "T5 the tucked key row at the thumbnails' foot": ("(tucked ? layout.strip.minY : layout.keys.minY)",
+                                                      "(tucked ? layout.strip.maxY : layout.keys.minY)"),
+    "T6 the tucked key row where it was": ("(tucked ? layout.strip.minY : layout.keys.minY)", "(layout.keys.minY)"),
+    "T7 moved without the tuck": ("var moved: Bool { tucked || lift > 0 ||", "var moved: Bool { lift > 0 ||"),
     # What lifts.
     "R1 row 1 left behind": ("row1 = layout.row1.offsetBy(dx: 0, dy: up)", "row1 = layout.row1"),
     "R2 row 1's buttons left behind": ("buttons = layout.buttons.map { $0.offsetBy(dx: 0, dy: up) }", "buttons = layout.buttons"),
@@ -44,9 +44,9 @@ MUTANTS = {
     "R10 the caps where they were": ("caps = layout.caps.map { CGRect(x: $0.minX, y: keysY, width: $0.width, height: $0.height) }",
                                      "caps = layout.caps"),
     # The trackpad, the drawer, the dim.
-    "P1 the trackpad as laid out whatever moved": ("let padTop = tucked || lifted > 0 ? keys.maxY + L.rowGap : layout.trackpad.minY",
+    "P1 the trackpad as laid out whatever moved": ("let padTop = (tucked || lifted > 0) && !layout.trackpadOff ? keys.maxY + L.rowGap : layout.trackpad.minY",
                                                    "let padTop = layout.trackpad.minY"),
-    "P2 the trackpad not following the tucked key row": ("let padTop = tucked || lifted > 0 ?", "let padTop = lifted > 0 ?"),
+    "P2 the trackpad not following the tucked key row": ("let padTop = (tucked || lifted > 0) &&", "let padTop = (lifted > 0) &&"),
     "P3 the trackpad against the key row": ("? keys.maxY + L.rowGap : layout.trackpad.minY", "? keys.maxY : layout.trackpad.minY"),
     "P4 the trackpad to the screen's foot": ("height: max(0, height - L.bottom - padTop))", "height: max(0, height - padTop))"),
     "D1 Larger Picture's drawer lifted, not shortened": ("drawer = CGRect(x: layout.drawer.minX, y: layout.drawer.minY, width: layout.drawer.width,\n                            height: max(0, layout.drawer.height - lift))",
@@ -54,7 +54,7 @@ MUTANTS = {
     "D2 the standard drawer not reaching down": ("height: layout.drawer.height + lift)", "height: layout.drawer.height)"),
     "D3 the dim over the lifted row 1": ("dim = [CGRect(x: 0, y: 0, width: width, height: row1.minY),", "dim = [CGRect(x: 0, y: 0, width: width, height: layout.row1.minY),"),
     # The room and the frame.
-    "F1 the room not shortened": ("height: layout.picture.height - lift)", "height: layout.picture.height)"),
+    "F1 the room not shortened": ("?? layout.picture.height - lift", "?? layout.picture.height"),
     "F2 the frame never fitted": ("guard laid.height > room.height else { return laid }", "guard laid.height > room.height + 10_000 else { return laid }"),
     "F3 the frame squeezed (its shape lost)": ("let wide = min(room.width, (laid.width * room.height / laid.height + 0.01).rounded(.down))",
                                                "let wide = laid.width"),
@@ -71,6 +71,15 @@ MUTANTS = {
                               "static func offered(phoneArrangement: Bool) -> Bool { true }"),
     "S4 the title": ('static let title = "Hide Thumbnails While Typing"', 'static let title = "Hide Thumbnails"'),
     "S5 the line with no keyboard": ('return "keys: no keyboard"', 'return "keys: none"'),
+    # The trackpad off (PhonePortraitLayout.trackpadOff, 2026-12-18): the key row over the keyboard, nothing lifted.
+    "O1 the key row's clearance dropped": ("($0 - L.keyboardClearance - L.capHeight).rounded(.down)", "($0 - L.capHeight).rounded(.down)"),
+    "O2 the key row not in whole points": ("($0 - L.keyboardClearance - L.capHeight).rounded(.down)", "($0 - L.keyboardClearance - L.capHeight)"),
+    "O4 the room not shortened over the key row": ("let roomHeight = offKeys.map { min(layout.picture.height, max(0, $0 - L.rowGap - layout.picture.minY)) }",
+                                                   "let roomHeight = offKeys.map { _ in layout.picture.height }"),
+    "O5 the room against the key row": ("max(0, $0 - L.rowGap - layout.picture.minY)", "max(0, $0 - layout.picture.minY)"),
+    "O6 the thumbnails tucked with the trackpad off": ("&& !layout.largerPicture && !layout.trackpadOff", "&& !layout.largerPicture"),
+    "O8 the key row never shown": ("keysOverKeyboard = offKeys != nil", "keysOverKeyboard = false"),
+    "O9 the trackpad following the key row": ("(tucked || lifted > 0) && !layout.trackpadOff ?", "(tucked || lifted > 0 || offKeys != nil) ?"),
 }
 caught = 0
 for name, (old, new) in MUTANTS.items():

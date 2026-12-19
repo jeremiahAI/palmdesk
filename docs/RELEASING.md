@@ -25,7 +25,15 @@ Keep `release.key` offline for `Scripts/sign-update.sh --key-file`. The Mac rele
 
 ## GitHub Actions settings
 
-Create environments `release` (restrict to `v*` tags and require owner approval), `nightly` (scheduled and TestFlight runs), `windows-release` (restrict to `windows-v*` tags) and `android-release` (restrict to `android-v*` tags). Keep every signing secret in its environment, none at repository level, so a workflow on another branch can't read them.
+Anyone who can push a release tag or run a workflow on another branch could otherwise reach the signing keys, so set these up before adding any secret:
+
+- **Tag ruleset:** Settings › Rules › Rulesets, a tag ruleset on `v*`, `windows-v*` and `android-v*` that blocks creation, update and deletion for everyone but you (repository admin bypass).
+- **Environments:** each with **Required reviewers** set to you and **Deployment branches and tags** set to "Selected", so a job waits for your approval and runs only from the named refs.
+  - `release`: tags `v*`.
+  - `windows-release`: tags `windows-v*`.
+  - `android-release`: tags `android-v*`.
+  - `nightly`: branch `main` only, with `main` protected (no direct pushes from others). No reviewer, so nights run unattended; that is why only `main` may use it.
+- **Secrets:** every signing secret lives in its environment, none at repository level, so a workflow on another branch can't read them.
 
 | Secret | Scope | Contents |
 | --- | --- | --- |
@@ -48,11 +56,10 @@ Create environments `release` (restrict to `v*` tags and require owner approval)
 | `PALMDESK_WINDOWS_AUTHENTICODE_PFX` | windows-release (optional) | Base64 of exportable Authenticode code signing PFX |
 | `PALMDESK_WINDOWS_AUTHENTICODE_PASSWORD` | windows-release (optional) | Authenticode PFX password |
 
-Use the appropriate scope for each secret. For text secrets, put the value in a private file; for binary secrets, encode directly into the CLI.
+Always pass `--env` with the environment from the table; never set a signing secret without it. For text secrets, put the value in a private file; for binary secrets, encode directly into the CLI.
 
 ```bash
-gh secret set NAME --repo jeremiahAI/palmdesk < file
-gh secret set NAME --repo jeremiahAI/palmdesk --env release < file
+gh secret set NAME --repo jeremiahAI/palmdesk --env ENVIRONMENT < file
 base64 -i DeveloperID.p12 | gh secret set PALMDESK_DEVELOPER_ID_P12 --repo jeremiahAI/palmdesk --env release
 gh secret set PALMDESK_NIGHTLY_UPDATE_KEY --repo jeremiahAI/palmdesk --env nightly < /path/to/private/palmdesk-keys/nightly.key
 base64 -i /path/to/private/palmdesk-keys/windows-update.key | gh secret set PALMDESK_WINDOWS_UPDATE_KEY --repo jeremiahAI/palmdesk --env windows-release

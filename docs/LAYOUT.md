@@ -1106,28 +1106,6 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   `--status`, `--etag`, `--draft`, `--prerelease`, `--html-url`, `--body`,
   `--big`, `--slow`, `--reset`, `--redirect`, `--set-cookie`,
   `--all-headers`; `GET /__control?key=value` changes them while it runs).
-- `site/` — the website, for GitHub Pages at the domain in `site/CNAME`:
-  `index.html`, `download.html` (links the newest GitHub Release's `Sill.dmg`
-  and `Sill.dmg.sha256`; never edited per release), `privacy.html` (the policy
-  App Store Connect and the app link to), `support.html`, `contribute.html` (how to sponsor,
-  the public sponsors and the contributors by name, the rules for a pull request; linked from
-  every page's header and footer, README's Tips and Contributing, FUNDING.yml's custom link and
-  the issue chooser; its names refreshed with each release, docs/release-checklist.md), `terms.html` (the terms of service: the
-  Apache license, Apple's EULA for the App Store copy, no warranty, no fees;
-  linked in every footer), `style.css` (system
-  fonts, light and dark) `icon.svg` (a copy of design/AppIcon.svg) and `preview.jpg` (the
-  1200 × 630 share image that the Open Graph and Twitter card tags in every
-  page's head name). No
-  scripts and nothing loaded from elsewhere: every page's
-  Content-Security-Policy is `default-src 'none'`. Links are relative and
-  name a file (`download.html`; Home is `index.html`, since `./` opens nothing
-  from the folder), so it renders from the folder; GitHub Pages also serves
-  each page without `.html`, the form the app and App Store Connect use
-  (`/download`, `/privacy`, `/support`). Remote Access paragraphs sit between
-  `<!-- Remote Access` and `<!-- /Remote Access -->`, to cut for a release
-  without it. `docs/release-checklist.md` is the order of work: the one-time
-  setup (Developer ID, notary credentials, hosting and DNS, the App Store
-  Connect record) and every release's steps.
 - `Sources/PenProbe/` — step 0 of docs/pencil-pressure-plan.md, not shipped: posts three test
   strokes of synthesized tablet events where the pointer is (only with `--post-to-this-mac`), to
   see whether drawing apps take pressure and tilt; `--canvas` is a window that draws and prints

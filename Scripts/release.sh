@@ -624,13 +624,6 @@ publish_release() {
     fi
     rm -rf "$dir"
     echo "Published: https://github.com/$repo/releases/tag/v$version"
-    if [ -n "$verify" ]; then
-        echo "The site's Download button already points at the newest release. If site/download.html"
-        echo "still links Palmdesk.zip, this release is the one to move it to Palmdesk.dmg now: the comment there"
-        echo "has the new lines (docs/release-checklist.md, part 2)."
-    else
-        echo "The site's Download button links $feed_repo's newest release: point site/download.html's GitHub links at $repo while releases go there."
-    fi
 }
 
 # Nightlies (--nightly; docs/release-checklist.md, "Nightlies"). The nightly workflow

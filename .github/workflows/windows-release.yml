@@ -23,7 +23,7 @@ jobs:
     env:
       SILL_BUILD: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -46,7 +46,11 @@ jobs:
           $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-08-12-40/$asset"
           $archive = Join-Path $env:RUNNER_TEMP $asset
           $destination = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1'
+          # Pinned by digest: these DLLs ship inside the signed release, so a replaced asset must fail here.
+          $sha256 = '9ad71ca0c687150d5fd831acd5a775722d8824f531fbdb84e2bea47bf06fbb33'
           Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          if ($actual -cne $sha256) { throw "FFmpeg archive SHA-256 $actual does not match the pinned $sha256" }
           Expand-Archive -Path $archive -DestinationPath $destination
           $root = Get-ChildItem $destination -Directory | Where-Object {
             (Test-Path (Join-Path $_.FullName 'bin/avcodec-62.dll')) -and
@@ -87,7 +91,7 @@ jobs:
         run: |
           python scripts/update-feed.py sign --dir target/release --out release-assets --signer target/release/sill-update-sign.exe --tag "$env:GITHUB_REF_NAME" --build "$env:SILL_BUILD"
 
-      - uses: softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: |
             windows/release-assets/Palmdesk-Windows.zip

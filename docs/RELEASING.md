@@ -25,7 +25,7 @@ Keep `release.key` offline for `Scripts/sign-update.sh --key-file`. The Mac rele
 
 ## GitHub Actions settings
 
-Create environments `release` (restrict to `v*` tags and require owner approval), `nightly` (scheduled and TestFlight runs), and `windows-release` (restrict to `windows-v*` tags). Use repository secrets for Android.
+Create environments `release` (restrict to `v*` tags and require owner approval), `nightly` (scheduled and TestFlight runs), `windows-release` (restrict to `windows-v*` tags) and `android-release` (restrict to `android-v*` tags). Keep every signing secret in its environment, none at repository level, so a workflow on another branch can't read them.
 
 | Secret | Scope | Contents |
 | --- | --- | --- |
@@ -40,10 +40,10 @@ Create environments `release` (restrict to `v*` tags and require owner approval)
 | `PALMDESK_TESTFLIGHT_KEY_P8` | nightly | Base64 of TestFlight `.p8` |
 | `PALMDESK_NIGHTLY_UPDATE_KEY` | nightly | Contents of `nightly.key` |
 | `PALMDESK_RELEASE_TOKEN` | release (optional) | Token with contents write access to an alternate release repository |
-| `PALMDESK_ANDROID_RELEASE_KEYSTORE_BASE64` | repository | Base64 of Android release JKS |
-| `PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD` | repository | Android keystore password |
-| `PALMDESK_ANDROID_RELEASE_KEY_ALIAS` | repository | Android signing key alias |
-| `PALMDESK_ANDROID_RELEASE_KEY_PASSWORD` | repository | Android signing key password |
+| `PALMDESK_ANDROID_RELEASE_KEYSTORE_BASE64` | android-release | Base64 of Android release JKS |
+| `PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD` | android-release | Android keystore password |
+| `PALMDESK_ANDROID_RELEASE_KEY_ALIAS` | android-release | Android signing key alias |
+| `PALMDESK_ANDROID_RELEASE_KEY_PASSWORD` | android-release | Android signing key password |
 | `PALMDESK_WINDOWS_UPDATE_KEY` | windows-release | Base64 of raw `windows-update.key` |
 | `PALMDESK_WINDOWS_AUTHENTICODE_PFX` | windows-release (optional) | Base64 of exportable Authenticode code signing PFX |
 | `PALMDESK_WINDOWS_AUTHENTICODE_PASSWORD` | windows-release (optional) | Authenticode PFX password |

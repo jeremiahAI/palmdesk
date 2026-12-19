@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,9 +121,13 @@ fun QrScanner(
     ) {
         val context = LocalContext.current
         var access by remember { mutableStateOf(cameraAccess(context)) }
+        // Counts answers, so a second refusal (now "don't ask again") redraws Refused even though
+        // access stays REFUSED: Allow Camera becomes Open Settings.
+        var answers by remember { mutableIntStateOf(0) }
         val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             context.getSharedPreferences("scanner", Context.MODE_PRIVATE).edit().putBoolean("asked", true).apply()
             access = if (granted) Access.ALLOWED else Access.REFUSED
+            answers++
         }
         LaunchedEffect(Unit) { if (access == Access.NOT_ASKED) ask.launch(Manifest.permission.CAMERA) }
         // Back from Settings: the camera may be allowed now.
@@ -138,7 +143,7 @@ fun QrScanner(
         Box(Modifier.fillMaxSize().background(Color(0xFF0B0C0D))) {
             when (access) {
                 Access.ALLOWED -> LiveScanner(macName, onScanned)
-                Access.REFUSED -> Refused(onEnterCode, askAgain = { ask.launch(Manifest.permission.CAMERA) })
+                Access.REFUSED -> key(answers) { Refused(onEnterCode, askAgain = { ask.launch(Manifest.permission.CAMERA) }) }
                 Access.NOT_ASKED -> Unit
             }
             Row(
@@ -200,6 +205,7 @@ private fun LiveScanner(macName: String?, onScanned: (String) -> String?) {
         val main = ContextCompat.getMainExecutor(context)
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
+        var disposed = false
         val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
         val analysis = ImageAnalysis.Builder()
             .setResolutionSelector(
@@ -231,6 +237,8 @@ private fun LiveScanner(macName: String?, onScanned: (String) -> String?) {
             }
         }
         future.addListener({
+            // Closed before CameraX was ready: binding now would leave the camera on with no scanner.
+            if (disposed) return@addListener
             provider = future.get()
             runCatching {
                 provider?.unbindAll()
@@ -238,6 +246,7 @@ private fun LiveScanner(macName: String?, onScanned: (String) -> String?) {
             }.onFailure { refusal = "The camera couldn’t start. Enter the code instead." }
         }, main)
         onDispose {
+            disposed = true
             runCatching { camera?.cameraControl?.enableTorch(false) }
             provider?.unbind(preview, analysis)
             analysis.clearAnalyzer()

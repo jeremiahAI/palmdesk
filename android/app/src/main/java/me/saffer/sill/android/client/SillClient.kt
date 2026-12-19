@@ -369,6 +369,24 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         homeAsk = null
     }
 
+    /**
+     * The QR code the Mac showed for this device's ask, scanned on its sheet: the link's one-time
+     * secret over the same door, the link's key pinned. ScannedCode has already refused a code
+     * from another Mac; the pin refuses one again if a key changed under the link.
+     */
+    fun pairHomeLink(link: PairLink) {
+        val ask = homeAsk ?: return
+        if (!java.security.MessageDigest.isEqual(link.fingerprint, ask.macFingerprint)) return
+        runPairing { Pairer.byLink(link, deviceName, Build.MODEL, store, also = ask.found.endpoint) }
+        homeAsk = null
+    }
+
+    /** A pairing link scanned on Add a Mac (ScannedCode has parsed it). */
+    fun pairWithScannedLink(link: PairLink, extraAddress: String? = null) {
+        val also = extraAddress?.takeIf { it.isNotBlank() }?.let { Endpoint.parse(it, link.port) }
+        runPairing { Pairer.byLink(link, deviceName, Build.MODEL, store, also) }
+    }
+
     /** The device's Cancel: the Mac closes the window its ask opened. */
     fun cancelHomeAsk() {
         val ask = homeAsk ?: return

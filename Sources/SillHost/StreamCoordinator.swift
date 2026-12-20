@@ -968,7 +968,7 @@ package final class StreamCoordinator {
         textFocus.onChange = { [weak self] focus in self?.server.sendTextFocus(focus) }
         prompts.onChange = { [weak self] up in
             if let up { print("System sheet up: \(up.kind.rawValue)") } else { print("System sheet gone") }
-            self?.server.sendSystemPrompt(Self.systemPrompt(up))
+            self?.sendShownPrompt()
         }
         cursorShapes.onChange = { [weak self] blob, standard in
             // Whether it is a standard cursor goes first (kind 50), so a device applies both together.
@@ -1079,7 +1079,7 @@ package final class StreamCoordinator {
                 Task { @MainActor in
                     guard let self else { return }
                     self.prompts.running = true
-                    self.server.sendSystemPrompt(Self.systemPrompt(self.prompts.current), to: connection)
+                    self.server.sendSystemPrompt(Self.systemPrompt(self.shownPrompt), to: connection)
                 }
             }
             // A device that shows the off-console view (docs/off-console-plan.md): its hello is read after its first
@@ -2280,6 +2280,8 @@ package final class StreamCoordinator {
         privacy.readingChanged()
         // Darken this Mac's screen: a lock, the device's unlock or the Mac's own (taken back, rule 8).
         darken.readingChanged()
+        // The lock screen asks for the login password: devices that take prompts hear it like a sheet.
+        sendShownPrompt()
         let now = lockReading
         guard lockGate.established else { return }
         let was = lockActedOn, wasView = lockActedView
@@ -3962,8 +3964,23 @@ package final class StreamCoordinator {
         SystemPrompt(up: up != nil, kind: up?.kind, display: up?.display)
     }
 
+    /// The sheet up, or the lock screen's password (SystemPrompts.shown).
+    private var shownPrompt: SystemPrompts.Up? {
+        SystemPrompts.shown(sheet: prompts.current, lockScreen: lockGate.established && lockReading == .screenLocked)
+    }
+    private var lastShownPrompt: SystemPrompts.Up?
+
+    /// Tells every device that takes prompts when what is shown changed: a sheet came or went, or the screen
+    /// locked or unlocked.
+    private func sendShownPrompt() {
+        let up = shownPrompt
+        guard up != lastShownPrompt else { return }
+        lastShownPrompt = up
+        server.sendSystemPrompt(Self.systemPrompt(up))
+    }
+
     private func answer(_ result: SystemPrompt.Result) -> SystemPrompt {
-        var p = Self.systemPrompt(prompts.current)
+        var p = Self.systemPrompt(shownPrompt)
         p.result = result.rawValue
         return p
     }

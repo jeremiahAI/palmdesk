@@ -30,6 +30,12 @@ enum SystemPrompts {
     /// Smaller than this is a leftover, not a sheet (the measured ones are 260 by 269 and 260 by 435).
     static let minSide: CGFloat = 80
 
+    /// What a device is told is up: a sheet, else the lock screen's login password (loginwindow draws it, which
+    /// the window list does not name as a sheet), else nothing.
+    static func shown(sheet: Up?, lockScreen: Bool) -> Up? {
+        sheet ?? (lockScreen ? Up(kind: .password, display: nil) : nil)
+    }
+
     /// The first sheet in `windows` (front to back), with the display that holds its middle.
     static func detect(_ windows: [Window], displays: [(id: CGDirectDisplayID, frame: CGRect)]) -> Up? {
         for w in windows {

@@ -57,7 +57,7 @@ check(SecretGate.decide("", sinceLast: 0.1, reading: sheet) == .invalid, "invali
 let sheetUp = SystemPrompts.Up(kind: .touchID, display: 2)
 check(SystemPrompts.shown(sheet: nil, lockScreen: false) == nil, "nothing shown unlocked with no sheet")
 check(SystemPrompts.shown(sheet: nil, lockScreen: true) == .init(kind: .password, display: nil, lockScreen: true), "the lock screen shows as a password prompt")
-check(SystemPrompts.shown(sheet: sheetUp, lockScreen: true) == sheetUp, "a sheet wins over the lock screen")
+check(SystemPrompts.shown(sheet: sheetUp, lockScreen: true)?.lockScreen == true, "the lock screen wins over a sheet behind it")
 check(SystemPrompts.shown(sheet: sheetUp, lockScreen: false) == sheetUp, "a sheet shown unlocked")
 let fieldUp = SystemPrompts.Up(kind: .field, display: nil, app: "Safari", site: "accounts.google.com")
 check(SystemPrompts.shown(sheet: nil, lockScreen: false, field: fieldUp) == fieldUp, "secure field shown")

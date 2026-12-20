@@ -272,6 +272,9 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // Where the in-flow key row ends (root px): a keyboard over it brings a row up above the keyboard.
         var keyRowBottom by remember { mutableStateOf(0f) }
         val trackKeyRow = Modifier.onGloballyPositioned { keyRowBottom = it.positionInRoot().y + it.size.height }
+        // The top of the buttons under the picture: the password pill sits just above them.
+        var barTop by remember { mutableStateOf(0f) }
+        val trackBar = Modifier.onGloballyPositioned { barTop = it.positionInRoot().y }
         // A phone upright: the standard rows, Larger Picture (the switch on, a window streaming, room for six
         // buttons) or the trackpad off (PhoneArrangement).
         val arrangement = PhoneArrangement.kind(client.trackpadShown, client.largerPicture, client.active is StreamSource.Window, maxWidth.value.toDouble())
@@ -327,13 +330,13 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 // Half open: the picture fills the top half, nothing interactive sits on the fold.
                 StreamPicture(client, Modifier.height(foldTop).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
                 Spacer(Modifier.height(foldHeight ?: 0.dp))
-                LandscapeBar(bar)
+                Box(trackBar) { LandscapeBar(bar) }
                 KeyRow(client, latch, full = true, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 Trackpad(client, latch, zoom, Modifier.weight(1f).fillMaxWidth().padding(8.dp), span = null)
             }
             wide -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
-                LandscapeBar(bar)
+                Box(trackBar) { LandscapeBar(bar) }
                 KeyRow(client, latch, full = true, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 Trackpad(client, latch, zoom, Modifier.weight(1f).fillMaxWidth().padding(8.dp), span = null)
             }
@@ -345,7 +348,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp)
                     .onGloballyPositioned { pictureBottom = it.positionInRoot().y + it.size.height },
                     onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText, keyboard = padOffCover)
-                PhoneButtons(bar, trackpad = true)
+                Box(trackBar) { PhoneButtons(bar, trackpad = true) }
                 Strip(client, Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp))
             }
             larger -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
@@ -353,7 +356,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 // above the buttons and the key row, and the trackpad is the keyboard's footprint, so
                 // nothing moves when the keyboard comes up.
                 StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
-                PhoneButtons(bar, withMenus = true)
+                Box(trackBar) { PhoneButtons(bar, withMenus = true) }
                 KeyRow(client, latch, full = false, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 BoxWithConstraints(Modifier.height(keyboardHeight).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
                     Trackpad(client, latch, zoom, Modifier.fillMaxSize(), span = maxWidth / pictureShape(client))
@@ -362,7 +365,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             else -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
                 // The picture in a fixed 16:10 pane: nothing below it moves when windows change.
                 StreamPicture(client, Modifier.fillMaxWidth().padding(8.dp).aspectRatio(1.6f), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
-                PhoneButtons(bar, trackpad = trackpadButton)
+                Box(trackBar) { PhoneButtons(bar, trackpad = trackpadButton) }
                 Strip(client, Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp))
                 KeyRow(client, latch, full = false, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
@@ -464,8 +467,9 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         val promptBottom = when {
             keysOnKeyboard -> imeHeight + KEY_STRIP
             rowDisplaced -> imeHeight + if (fold == null || imeTopPx - rowPx >= fold.second) KEY_ROW else 0.dp
-            padOff -> with(density) { WindowInsets.navigationBars.getBottom(density).toDp() } + 124.dp
             fullScreen || !portrait -> maxOf(imeHeight, with(density) { WindowInsets.navigationBars.getBottom(density).toDp() })
+            barTop > 0f -> maxHeight - with(density) { barTop.toDp() }
+            padOff -> with(density) { WindowInsets.navigationBars.getBottom(density).toDp() } + 124.dp
             keyRowBottom > 0f -> maxHeight - with(density) { keyRowBottom.toDp() } + KEY_ROW
             else -> 0.dp
         }

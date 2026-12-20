@@ -33,10 +33,11 @@ enum SystemPrompts {
     /// Smaller than this is a leftover, not a sheet (the measured ones are 260 by 269 and 260 by 435).
     static let minSide: CGFloat = 80
 
-    /// What a device is told is up: a sheet, else the lock screen's login password (loginwindow draws it, which
-    /// the window list does not name as a sheet), else nothing.
+    /// What a device is told is up: the lock screen's login password (loginwindow draws it, which the window
+    /// list does not name as a sheet; a sheet left open behind it is not what the screen asks for), else a
+    /// sheet, else a focused password field, else nothing.
     static func shown(sheet: Up?, lockScreen: Bool, field: Up? = nil) -> Up? {
-        sheet ?? (lockScreen ? Up(kind: .password, display: nil, lockScreen: true) : field)
+        lockScreen ? Up(kind: .password, display: nil, lockScreen: true) : (sheet ?? field)
     }
 
     static func askingApp(_ text: String) -> String? {

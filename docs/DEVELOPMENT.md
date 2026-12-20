@@ -3464,10 +3464,6 @@ paired with the other. `swift Scripts/asc.swift groups --key-file â€¦ --key-id â
   ONLY, above). `Tests/keyrig/`: a hardware keyboard and mouse for the
   simulator (TEST ONLY, above). `.github/`: the CI, release and TestFlight workflows, and the
   Sponsor button.
-- `site/`: the website, plain HTML for GitHub Pages: home, download, privacy
-  policy, terms of service and support, with the App Store badge
-  (`app-store-badge.svg`) and the image link previews show (`preview.jpg`).
-  Preview it with `python3 -m http.server 8000 --directory site`.
 - `docs/`: the brief, the plans, `app-store-metadata.md` (what App Store
   Connect asks for) and `release-checklist.md` (the order of work for a
   release).

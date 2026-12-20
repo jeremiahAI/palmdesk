@@ -15,7 +15,7 @@ android {
         // CI passes the run number as SILL_VERSION_CODE so every release installs over the last.
         versionCode = System.getenv("SILL_VERSION_CODE")?.toIntOrNull() ?: 1
         // One version for every Sill app (docs/release-checklist.md): the Mac's floor reads it.
-        versionName = "0.6.2"
+        versionName = "0.1.0"
     }
 
     // Release signing: a keystore named by PALMDESK_ANDROID_RELEASE_KEYSTORE_FILE (with PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD,
@@ -69,8 +69,12 @@ dependencies {
     // A Mac's saved password: BiometricPrompt over a Keystore key (SavedSecrets), which needs a FragmentActivity.
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.fragment:fragment-ktx:1.8.9")
-    // The QR scanner: Google's code scanner UI, which needs no camera permission.
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // The QR scanner: CameraX for the camera, ZXing's core reader for the code. No Google Play services.
+    val camerax = "1.5.1"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")

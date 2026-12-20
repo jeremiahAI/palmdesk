@@ -50,10 +50,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import me.saffer.sill.android.client.SillClient
+import me.saffer.sill.android.crypto.ScannedCode
+import me.saffer.sill.android.ui.scan.QrScanner
 import me.saffer.sill.android.net.ConnectionList
 import me.saffer.sill.android.net.ConnectionPrefs
 import me.saffer.sill.android.net.MacSnapshots
@@ -182,26 +181,7 @@ fun ConnectScreen(client: SillClient) {
     }
 
     // The Mac opened its pairing window for this device's ask: its code, over the same door.
-    client.homeAsk?.let { ask ->
-        var code by remember(ask) { mutableStateOf("") }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { client.cancelHomeAsk() },
-            title = { Text("Enter the Code from ${ask.found.serviceName}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${ask.found.serviceName} shows a 12-digit code now.", color = SillColors.secondaryText)
-                    OutlinedTextField(
-                        value = code, onValueChange = { v -> code = v.filter { it.isDigit() }.take(12); client.clearPairError() },
-                        label = { Text("Code") }, singleLine = true, visualTransformation = CodeGrouping,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                    )
-                    client.pairError?.let { Text(it, color = SillColors.danger, fontSize = 14.sp) }
-                }
-            },
-            confirmButton = { TextButton(enabled = code.length == 12, onClick = { client.pairHomeCode(code) }) { Text("Pair") } },
-            dismissButton = { TextButton(onClick = { client.cancelHomeAsk() }) { Text("Cancel") } },
-        )
-    }
+    client.homeAsk?.let { ask -> HomePairSheet(client, ask) }
 }
 
 @Composable
@@ -216,6 +196,20 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
     var expanded by rememberSaveable { mutableStateOf(expandedAtStart) }
     var address by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(false) }
+    if (scanning) {
+        QrScanner(
+            macName = null,
+            onScanned = { text ->
+                when (val r = ScannedCode.read(text)) {
+                    is ScannedCode.Outcome.Refused -> r.message
+                    is ScannedCode.Outcome.Pair -> { scanning = false; client.pairWithScannedLink(r.link, address); null }
+                }
+            },
+            onClose = { scanning = false },
+            onEnterCode = { scanning = false },
+        )
+    }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SillColors.surface).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -230,12 +224,7 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
             color = SillColors.secondaryText, fontSize = 14.sp, lineHeight = 19.sp,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(enabled = !client.pairing, onClick = {
-                val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-                GmsBarcodeScanning.getClient(context, options).startScan()
-                    .addOnSuccessListener { b -> b.rawValue?.let { client.pairWithLink(it, address.takeIf { a -> a.isNotBlank() }) } }
-                    .addOnFailureListener { client.clearPairError() }
-            }) {
+            FilledTonalButton(enabled = !client.pairing, onClick = { scanning = true }) {
                 Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp)); Text("Scan Code")
             }
             TextButton(enabled = !client.pairing, onClick = {
@@ -274,7 +263,7 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
 }
 
 /** "123456789012" shown as "1234 5678 9012". */
-private val CodeGrouping = androidx.compose.ui.text.input.VisualTransformation { text ->
+internal val CodeGrouping = androidx.compose.ui.text.input.VisualTransformation { text ->
     val raw = text.text
     val out = raw.chunked(4).joinToString(" ")
     val spaces = if (raw.isEmpty()) 0 else (raw.length - 1) / 4

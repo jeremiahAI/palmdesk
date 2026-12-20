@@ -16,12 +16,19 @@ fn path(directory: &Path, host: &str) -> PathBuf {
 pub fn remembered(directory: &Path, host: &str) -> bool {
     path(directory, host).exists()
 }
-pub fn remember(directory: &Path, host: &str, password: &str) -> Result<()> {
+pub fn stage(password: &str) -> Result<Vec<u8>> {
+    crate::identity::seal(password.as_bytes())
+}
+pub fn commit(directory: &Path, host: &str, sealed: &[u8]) -> Result<()> {
     let path = path(directory, host);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    crate::identity::write_secret(&path, password.as_bytes())
+    crate::identity::atomic_write(&path, sealed)
+}
+#[cfg(test)]
+pub fn remember(directory: &Path, host: &str, password: &str) -> Result<()> {
+    commit(directory, host, &stage(password)?)
 }
 pub fn recall(directory: &Path, host: &str) -> Result<Option<Zeroizing<String>>> {
     let path = path(directory, host);
@@ -64,7 +71,9 @@ pub fn verify_user(owner: isize, message: &str) -> Result<bool> {
         let interop = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
         let answer: IAsyncOperation<UserConsentVerificationResult> =
             unsafe { interop.RequestVerificationForWindowAsync(HWND(owner as *mut _), &text)? };
-        Ok(Some(answer.join()? == UserConsentVerificationResult::Verified))
+        Ok(Some(
+            answer.join()? == UserConsentVerificationResult::Verified,
+        ))
     };
     // WinRT wants its own apartment: off the UI thread.
     match std::thread::spawn(move || hello().ok().flatten()).join() {
@@ -78,7 +87,9 @@ fn sign_in(owner: isize, message: &str) -> Result<bool> {
     use windows::{
         Win32::{
             Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, HWND},
-            Security::{Credentials::*, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, LogonUserW},
+            Security::{
+                Credentials::*, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, LogonUserW,
+            },
             System::Com::CoTaskMemFree,
         },
         core::{BOOL, HSTRING, PCWSTR, PWSTR},
@@ -115,8 +126,11 @@ fn sign_in(owner: isize, message: &str) -> Result<bool> {
     let mut user = [0u16; 514];
     let mut domain = [0u16; 338];
     let mut password = Zeroizing::new([0u16; 514]);
-    let (mut user_len, mut domain_len, mut password_len) =
-        (user.len() as u32, domain.len() as u32, password.len() as u32);
+    let (mut user_len, mut domain_len, mut password_len) = (
+        user.len() as u32,
+        domain.len() as u32,
+        password.len() as u32,
+    );
     let unpacked = unsafe {
         let r = CredUnPackAuthenticationBufferW(
             CRED_PACK_FLAGS(0),
@@ -140,7 +154,11 @@ fn sign_in(owner: isize, message: &str) -> Result<bool> {
     let verified = unsafe {
         LogonUserW(
             PCWSTR(user.as_ptr()),
-            if domain[0] == 0 { PCWSTR::null() } else { PCWSTR(domain.as_ptr()) },
+            if domain[0] == 0 {
+                PCWSTR::null()
+            } else {
+                PCWSTR(domain.as_ptr())
+            },
             PCWSTR(password.as_ptr()),
             LOGON32_LOGON_INTERACTIVE,
             LOGON32_PROVIDER_DEFAULT,
@@ -166,7 +184,10 @@ mod tests {
         remember(dir.path(), "host-a", "correct horse").unwrap();
         assert!(remembered(dir.path(), "host-a"));
         assert!(!remembered(dir.path(), "host-b"));
-        assert_eq!(recall(dir.path(), "host-a").unwrap().unwrap().as_str(), "correct horse");
+        assert_eq!(
+            recall(dir.path(), "host-a").unwrap().unwrap().as_str(),
+            "correct horse"
+        );
         forget(dir.path(), "host-a").unwrap();
         forget(dir.path(), "host-a").unwrap();
         assert!(!remembered(dir.path(), "host-a"));

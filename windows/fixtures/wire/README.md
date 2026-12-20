@@ -26,7 +26,10 @@ than assuming their own JSON key ordering. No production keys are included.
 
 Cases: `hello-windows-viewer`, `hello-macos-viewer`, `hello-legacy-android`,
 `cursor-shape`, `host-settings-windows`, `host-info-windows`, `text-focus`,
-`key-cmd-c-down`, `key-cmd-c-up`, `key-lgui-down`, `scroll-wheel`.
+`key-cmd-c-down`, `key-cmd-c-up`, `key-lgui-down`, `scroll-wheel`,
+`system-prompt-baseline`, `system-prompt-touch-id`, `system-prompt-result`,
+`secret-text`, `secret-text-no-enter`, `secret-text-prompt`, `system-prompt-app`, `system-prompt-field`,
+`system-prompt-lock`, `prompt-action`.
 Legacy Hello has neither platform nor keys, and must select Alias. Only the
 case-sensitive string `keys: "exact"` opts into literal GUI keys.
 

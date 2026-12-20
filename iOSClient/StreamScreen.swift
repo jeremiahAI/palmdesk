@@ -205,6 +205,7 @@ struct StreamScreen: View {
     @State private var drawerOpen = false
     /// The password sheet (PasswordSheet), opened from its chip.
     @State private var passwordSheet = false
+    @StateObject private var passwordFlow = PasswordFlow()
     @State private var keyboardShown = false
     /// The keyboard came up because a text field on the Mac took focus (kind 64), so it goes down
     /// again when focus leaves one. A keyboard the person brought up stays.
@@ -536,7 +537,7 @@ struct StreamScreen: View {
                 // nothing else does (the frame around it is empty). Near the bar, off the link's line,
                 // inside the stream panel's corner; never while something is open over the stream.
                 // A recording's note (#284) in the chip's corner; the chip waits while it shows.
-                if clipboardChipAllowed, let note = client.recordingNote, let panel = tourTargets[.stream] {
+                if recordingChipAllowed, let note = client.recordingNote, let panel = tourTargets[.stream] {
                     let corner = ClipboardPolicy.chipCorner(landscape: layout == .landscape, linkLineShown: streamLine != nil)
                     let widest = corner == .bottomTrailing ? DuoPosture.clipboardChipMaxWidth(panel: panel, toggle: keyboardToggleFrame)
                                                            : max(0, panel.width - 16)
@@ -560,16 +561,7 @@ struct StreamScreen: View {
                         .position(x: panel.midX, y: panel.midY)
                         .transition(.opacity)
                 }
-                // A password for the Mac (kinds 65 and 66): its chip at the top of the stream while a macOS sheet is
-                // up or the Mac's password field has the keyboard, from a Mac that takes it.
-                if client.hostTakesSecrets, client.macPrompt != nil || client.macTextFocus?.secure == true,
-                   let panel = tourTargets[.stream] {
-                    PasswordChip(client: client) { passwordSheet = true }
-                        .padding(8)
-                        .frame(width: panel.width, height: panel.height, alignment: .top)
-                        .position(x: panel.midX, y: panel.midY)
-                        .transition(.opacity)
-                }
+                passwordOverlay(geo: geo, hidden: hidden)
                 // Settings (docs/settings-pane-plan.md): a whole-screen pane over everything above, a sibling after
                 // the layouts so it takes every touch over the stream's UIKit input view, as the pairing overlay
                 // does. The layouts stay as they are under it (no viewport changes, the picture keeps decoding).
@@ -773,7 +765,7 @@ struct StreamScreen: View {
         // A text field on the Mac took focus or lost it (kind 64): the keyboard follows, unless the
         // person turned that off or something is open over the stream.
         .onChange(of: client.textFocusCount) { _, _ in macTextFocusChanged() }
-        .sheet(isPresented: $passwordSheet) { PasswordSheet(client: client) }
+        .modifier(PasswordFlowModifier(client: client, flow: passwordFlow, sheet: $passwordSheet))
         .onChange(of: scaleOpen) { _, _ in client.noteAction() }
         .onChange(of: textScale) { _, _ in client.noteAction() }
         .onChange(of: tourCard, initial: true) { _, card in tourCardChanged(card) }
@@ -791,6 +783,24 @@ struct StreamScreen: View {
         }
     }
 
+    @ViewBuilder
+    private func passwordOverlay(geo: GeometryProxy, hidden: Bool) -> some View {
+        if let prompt = displayedPasswordPrompt, linkLineAllowed {
+            let keyboardTop = keyboardFrames.frame.map { $0.minY - geo.frame(in: .global).minY } ?? geo.size.height
+            let rowTop = tourTargets[.keys]?.minY ?? (geo.size.height - 12)
+            let dock = keysStripShown(hidden: hidden) ? keyboardTop - KeyboardSlide.strip
+                : min(rowTop, keyboardShown ? keyboardTop : geo.size.height)
+            PasswordChip(client: client, flow: passwordFlow, prompt: prompt) { passwordSheet = true }
+                .padding(.horizontal, 8)
+                .frame(maxWidth: geo.size.width)
+                .position(x: geo.size.width / 2, y: max(28, dock - 34))
+        }
+        if let note = passwordFlow.note {
+            Text(note).font(.footnote).padding(10).background(Palette.bar, in: Capsule())
+                .position(x: geo.size.width / 2, y: max(28, geo.size.height - 110))
+        }
+    }
+
     // MARK: The link's line
 
     /// What the Mac's report says for the line now: nil while the link keeps up.
@@ -805,7 +815,14 @@ struct StreamScreen: View {
 
     /// The clipboard's chip shows where the link's line may, and not over a thumbnail's lights or the
     /// Aa ruler either (the Settings panel has its own Paste), nor while the files' chip shows in its place.
-    private var clipboardChipAllowed: Bool { fileChipAllowed && !FileChip.shows(client) }
+    private var recordingChipAllowed: Bool { fileChipAllowed && !FileChip.shows(client) }
+    private var clipboardChipAllowed: Bool { recordingChipAllowed && displayedPasswordPrompt == nil }
+
+    private var displayedPasswordPrompt: SystemPrompt? {
+        guard client.hostTakesSecrets else { return nil }
+        if let prompt = client.macPrompt { return prompt == passwordFlow.dismissed ? nil : prompt }
+        return client.macTextFocus?.secure == true ? SystemPrompt(up: true, kind: .field) : nil
+    }
 
     /// The files' chip (FileChip): where the clipboard's may show (the Settings panel has the Files rows and
     /// their line).
@@ -2065,7 +2082,8 @@ struct StreamScreen: View {
                                                     gap: bar.gap, thumbWidth: bar.thumbWidth),
                        toggleKeyboard: { overlay.toggleKeyboard() },
                        setSettings: { setSettings($0, restoreKeyboard: $1) },
-                       menusOpened: menusOpened, menusClosed: menusClosed)
+                       menusOpened: menusOpened, menusClosed: menusClosed,
+                       openPassword: { passwordSheet = true })
                     .transition(chromeTransition)
             }
             contentArea(screen: screen, hidden: hidden, room: room, preview: preview)
@@ -2090,7 +2108,7 @@ struct StreamScreen: View {
                              zoom: zoom,
                              hidden: hidden, room: room, preview: preview,
                              chromeTransition: chromeTransition,
-                             showChrome: { showChrome(by: "an assistive technology") })
+                             showChrome: { showChrome(by: "an assistive technology") }, openPassword: { passwordSheet = true })
     }
 
     /// The stream panel's shape: rounded inside its margin, square while full screen.
@@ -2126,7 +2144,7 @@ struct StreamScreen: View {
                        keys: phone ? .phone : .full, latched: $latched, locked: $locked, keyboardShown: true,
                        send: { client.sendFromKeyRow($0) },
                        toggleKeyboard: { overlay.toggleKeyboard() },
-                       showSpotlight: client.active == .desktop)
+                       showSpotlight: client.active == .desktop, passwordAction: client.hostTakesSecrets && (client.macPrompt != nil || client.macTextFocus?.secure == true) ? { passwordSheet = true } : nil)
                 if fits == false {
                     Button { keysAsked = false } label: {
                         Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
@@ -2468,6 +2486,7 @@ private struct TopBar: View {
     /// The Menus pull-down opened and went (see `StreamScreen.menusOpened`).
     let menusOpened: () -> Void
     let menusClosed: () -> Void
+    let openPassword: () -> Void
 
     var body: some View {
         HStack(spacing: metrics.gap) {
@@ -2525,6 +2544,9 @@ private struct TopBar: View {
                 .allowsHitTesting(!scaleOpen)
                 .tourTarget(.desktop)
 
+            if client.hostTakesSecrets && (client.macPrompt != nil || client.macTextFocus?.secure == true) {
+                button(open: true, symbol: "key.fill", label: "Password", accessibilityLabel: "Password", action: openPassword)
+            }
             // Leave's old slot: Disconnect is the Settings panel's pinned last row now.
             button(open: settingsOpen, symbol: "gearshape", label: "Settings",
                    accessibilityLabel: settingsOpen ? "Close settings" : "Settings for \(client.macName.isEmpty ? "the Mac" : client.macName)",

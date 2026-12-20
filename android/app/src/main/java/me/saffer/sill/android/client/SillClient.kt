@@ -46,6 +46,8 @@ import me.saffer.sill.android.protocol.LockedMac
 import me.saffer.sill.android.protocol.ScrollDirection
 import me.saffer.sill.android.protocol.TextFocus
 import me.saffer.sill.android.protocol.SystemPrompt
+import me.saffer.sill.android.protocol.PromptAction
+import me.saffer.sill.android.protocol.acceptedPrompt
 import me.saffer.sill.android.protocol.SecretText
 import me.saffer.sill.android.protocol.MacInfo
 import me.saffer.sill.android.protocol.MacMenu
@@ -110,6 +112,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     var hostVersion by mutableStateOf<String?>(null); private set
     var stats by mutableStateOf<LinkStats?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
+    var isPasswordNotice by mutableStateOf(false); private set
     var pairing by mutableStateOf(false); private set
     var pairError by mutableStateOf<String?>(null); private set
     var hasSettings by mutableStateOf(false); private set
@@ -208,20 +211,61 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     var savedSecretsRevision by mutableIntStateOf(0); private set
     /** The Password key shows: the Mac takes passwords and its focus is a password field, or a sheet asks for one. */
     val wantsPassword: Boolean get() = hostTakesSecrets && (macTextFocus?.secure == true || systemPrompt != null)
+    var dismissedPrompt by mutableStateOf<SystemPrompt?>(null); private set
+    val visiblePrompt: SystemPrompt? get() = systemPrompt?.takeUnless { it == dismissedPrompt }
+    fun dismissPrompt() { dismissedPrompt = systemPrompt }
+    fun usePassword() { if (systemPrompt?.kind == SystemPrompt.Kind.TOUCH_ID) session?.send(Kind.PROMPT_ACTION, PromptAction.usePassword()) }
+
+    private data class PendingSave(val mac: String, val prompt: SystemPrompt, val sealed: String, val sent: Long, val answer: Long, var typed: Boolean = false)
+    private var pendingSave: PendingSave? = null
+    private var savedAttempt = 0
+    val passwordSessionGeneration: Int get() = generation
+    private var secretSends = 0L
+    private var secretAnswers = 0L
+    val pairedPasswordMacID: String? get() = currentMac?.macID?.takeIf { id ->
+        !openSession && sessionPaired != false && savedMacs.any { it.macID == id }
+    }
+    fun awaitPasswordAcceptance(mac: String, prompt: SystemPrompt, sealed: String) {
+        if (pairedPasswordMacID != mac) return
+        val pending = PendingSave(mac, prompt, sealed, android.os.SystemClock.elapsedRealtime(), secretSends)
+        pendingSave = pending
+        main.postDelayed({ if (pendingSave === pending) pendingSave = null }, 6000)
+    }
+    fun watchSavedPassword(prompt: SystemPrompt) {
+        val attempt = ++savedAttempt
+        main.postDelayed({
+            if (attempt == savedAttempt && systemPrompt == prompt && hostTakesSecrets) {
+                notice("The saved password didn't work", password = true)
+                openPasswordSheet()
+            }
+        }, 4000)
+    }
     fun openPasswordSheet() { if (hostTakesSecrets) { noteAction(); passwordSheet = true } }
     fun closePasswordSheet() { passwordSheet = false }
-    fun hasSavedPassword(macID: String?): Boolean { savedSecretsRevision; return macID != null && savedSecrets.has(macID) }
-    fun forgetSavedPassword(macID: String) { savedSecrets.forget(macID); savedSecretsRevision++ }
+    fun hasSavedPassword(macID: String?): Boolean {
+        savedSecretsRevision
+        return macID != null && savedMacs.any { it.macID == macID } && savedSecrets.has(macID)
+    }
+    fun forgetSavedPassword(macID: String) {
+        if (pendingSave?.mac == macID) pendingSave = null
+        val removed = savedSecrets.has(macID)
+        savedSecrets.forget(macID)
+        savedSecretsRevision++
+        if (removed) notice("Saved password removed", password = true)
+    }
     fun savedSecretsChanged() { savedSecretsRevision++ }
 
     /**
      * Kind 66: types `secret` once into the Mac's password field or sheet, Return after it unless `enter`
      * is false. Wipes `secret` and the bytes it went out as. False when this Mac does not take it.
      */
-    fun sendSecret(secret: CharArray, enter: Boolean): Boolean {
+    fun sendSecret(secret: CharArray, enter: Boolean, prompt: SystemPrompt?): Boolean {
         val s = session
-        if (s == null || !hostTakesSecrets || secret.isEmpty()) { secret.fill('\u0000'); return false }
-        val bytes = SecretText.encode(secret, enter)
+        if (s == null || !hostTakesSecrets || secret.isEmpty() || systemPrompt != prompt) { secret.fill('\u0000'); return false }
+        pendingSave = null
+        savedAttempt++
+        val bytes = SecretText.encode(secret, enter, prompt?.kind ?: SystemPrompt.Kind.FIELD)
+        secretSends++
         secret.fill('\u0000')
         noteAction()
         s.send(Kind.SECRET_TEXT, bytes)
@@ -231,7 +275,29 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
 
     private fun systemPromptArrived(p: SystemPrompt) {
         hostTakesSecrets = true
-        systemPrompt = p.takeIf { it.up }
+        val next = p.takeIf { it.up }?.copy(result = null)
+        if (next != systemPrompt) {
+            dismissedPrompt = null
+            savedAttempt++
+        }
+        systemPrompt = next
+        if (p.result != null) secretAnswers++
+        pendingSave?.let { pending ->
+            if (p.result != null && secretAnswers == pending.answer) {
+                pending.typed = p.result == SystemPrompt.Result.TYPED
+                if (!pending.typed) pendingSave = null
+            }
+            if (acceptedPrompt(pending.prompt, next, android.os.SystemClock.elapsedRealtime() - pending.sent, pending.typed)) {
+                pendingSave = null
+                if (pairedPasswordMacID == pending.mac) {
+                    val replaced = hasSavedPassword(pending.mac)
+                    savedSecrets.commit(pending.mac, pending.sealed)
+                    savedSecretsChanged()
+                    notice(if (replaced) "Saved password updated" else "Password saved", password = true)
+                    return
+                }
+            }
+        }
         when (p.result) {
             null -> Unit
             SystemPrompt.Result.TYPED -> notice("Typed on $macName.")
@@ -723,7 +789,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         hostClipboard = 0; hostKeyRepeat = 0
         lockWhy = null; offConsoleView = false; setShade(null)
         macTextFocus = null
-        systemPrompt = null; hostTakesSecrets = false; passwordSheet = false
+        systemPrompt = null; hostTakesSecrets = false; passwordSheet = false; pendingSave = null; dismissedPrompt = null; savedAttempt++; secretSends = 0; secretAnswers = 0
         lastPress = null
         sound?.stop()
         clipboard?.onSessionEnded()
@@ -1284,7 +1350,10 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** Where the trackpad's cursor carries on from: the Mac's last position while it had the pointer. */
     fun pointerAnchor(): Offset = if (!pointerHere) macPointer ?: ownPointer else ownPointer
 
-    fun notice(text: String) {
+    fun notice(text: String) = notice(text, password = false)
+
+    fun notice(text: String, password: Boolean) {
+        isPasswordNotice = password
         notice = text
         main.removeCallbacks(clearNotice)
         main.postDelayed(clearNotice, 5_000)

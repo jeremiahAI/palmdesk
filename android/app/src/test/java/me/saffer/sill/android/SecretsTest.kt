@@ -6,6 +6,10 @@ import me.saffer.sill.android.protocol.Kind
 import me.saffer.sill.android.protocol.Payloads
 import me.saffer.sill.android.protocol.SecretText
 import me.saffer.sill.android.protocol.SystemPrompt
+import me.saffer.sill.android.protocol.PromptAction
+import me.saffer.sill.android.protocol.line
+import me.saffer.sill.android.protocol.primary
+import me.saffer.sill.android.protocol.acceptedPrompt
 import me.saffer.sill.android.protocol.Wire
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -62,12 +66,41 @@ class SecretsTest {
             Wire.encode(Kind.SECRET_TEXT, SecretText.encode("correct horse".toCharArray(), enter = false), timestamp = fixtureClock))
     }
 
+    @Test fun boundSecret() {
+        assertArrayEquals(fixture("secret-text-prompt"),
+            Wire.encode(Kind.SECRET_TEXT, SecretText.encode("correct horse".toCharArray(), prompt = SystemPrompt.Kind.PASSWORD), timestamp = fixtureClock))
+        assertFalse(JSONObject(String(SecretText.encode("x".toCharArray()))).has("prompt"))
+    }
+
     @Test fun escapesAndEncodesLikeJson() {
         val tricky = "q\"\\\n é€😀"
         val o = JSONObject(String(SecretText.encode(tricky.toCharArray()), Charsets.UTF_8))
         assertEquals(tricky, o.getString("text"))
         assertFalse(o.has("enter"))
         assertFalse(JSONObject(String(SecretText.encode("x".toCharArray(), enter = false), Charsets.UTF_8)).getBoolean("enter"))
+    }
+
+    @Test fun redesignedPrompts() {
+        val field = SystemPrompt.parse(payloadOf(fixture("system-prompt-field")))!!
+        val lock = SystemPrompt.parse(payloadOf(fixture("system-prompt-lock")))!!
+        val sheet = SystemPrompt.parse(payloadOf(fixture("system-prompt-app")))!!
+        assertEquals("Password field in Safari · accounts.google.com", field.line("Mac"))
+        assertEquals("Mac is locked", lock.line("Mac"))
+        assertEquals("Terminal wants your Mac password", sheet.line("Mac"))
+        assertEquals("Type", field.primary(true))
+        assertEquals("Unlock", lock.primary(true))
+        assertEquals("Fill", sheet.primary(true))
+        assertEquals("Type", sheet.primary(false))
+        assertEquals("Use password", SystemPrompt(true, SystemPrompt.Kind.TOUCH_ID).primary(true))
+        assertEquals("OK", SystemPrompt(true, SystemPrompt.Kind.PASSKEY).primary(false))
+        assertTrue(acceptedPrompt(lock, null, 6000, true))
+        assertFalse(acceptedPrompt(lock, null, 1, false))
+        assertFalse(acceptedPrompt(lock, sheet, 1, true))
+        assertTrue(acceptedPrompt(lock, field, 1, true))
+        assertFalse(acceptedPrompt(lock, lock.copy(display = 2), 1, true))
+        assertFalse(acceptedPrompt(lock, lock, 1000, true))
+        assertFalse(acceptedPrompt(lock, null, 6001, true))
+        assertArrayEquals(fixture("prompt-action"), Wire.encode(Kind.PROMPT_ACTION, PromptAction.usePassword(), timestamp = fixtureClock))
     }
 
     @Test fun clipboardSensitive() {

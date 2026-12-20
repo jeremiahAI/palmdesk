@@ -366,6 +366,7 @@ pub enum Command {
     /// Kind 66: a password for the Mac. Sent only once this connection has heard a kind 65;
     /// its text is zeroed once it has gone.
     SecretText(sill_core::payloads::SecretText),
+    PromptAction(sill_core::payloads::PromptAction),
     /// Send Files: the picker's or a drop's paths.
     SendFiles(Vec<PathBuf>),
     /// Get Files: the host shows its Open dialog.
@@ -684,6 +685,9 @@ where
                     Some(Command::Clipboard(payload,receipt))=>if ready {
                         send(&tx,Message::new(kind::CLIPBOARD,payload)).await?;
                         if let Some(r)=receipt {send(&tx,Message::new(kind::PING,r.to_vec())).await?;}
+                    },
+                    Some(Command::PromptAction(action))=>if ready && heard_prompt {
+                        send(&tx,Message::json(kind::PROMPT_ACTION,&action)?).await?;
                     },
                     Some(Command::SecretText(mut secret))=>{
                         if ready && heard_prompt {send(&tx,Message::json(kind::SECRET_TEXT,&secret)?).await?;}

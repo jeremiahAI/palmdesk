@@ -681,6 +681,16 @@ pub struct SystemPrompt {
     /// The answer to the device's last kind 66. Absent on a sheet's change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    #[serde(
+        default,
+        rename = "lockScreen",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lock_screen: Option<bool>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptKind {
@@ -689,6 +699,7 @@ pub enum PromptKind {
     /// Touch ID, or the login password in its place.
     TouchId,
     Passkey,
+    Field,
     Other,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -704,6 +715,17 @@ pub enum PromptResult {
     Locked,
 }
 impl SystemPrompt {
+    pub fn accepted(
+        &self,
+        current: Option<&Self>,
+        typed: bool,
+        elapsed: std::time::Duration,
+    ) -> bool {
+        typed
+            && elapsed <= std::time::Duration::from_secs(6)
+            && current.is_none_or(|p| !p.up || self.kind != p.kind)
+    }
+
     /// What asks, while `up`; a kind this viewer predates is `Other`.
     pub fn known_kind(&self) -> Option<PromptKind> {
         if !self.up {
@@ -713,6 +735,7 @@ impl SystemPrompt {
             "password" => PromptKind::Password,
             "touchID" => PromptKind::TouchId,
             "passkey" => PromptKind::Passkey,
+            "field" => PromptKind::Field,
             _ => PromptKind::Other,
         })
     }
@@ -727,6 +750,11 @@ impl SystemPrompt {
         })
     }
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromptAction {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+}
 /// Kind 66, device → host: a password, sent once, typed only where a password goes.
 #[derive(Serialize, Deserialize)]
 pub struct SecretText {
@@ -734,6 +762,8 @@ pub struct SecretText {
     /// Press Return after it. Absent means true, so true is never sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enter: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
 }
 impl SecretText {
     pub const MAX_CHARACTERS: usize = 256;
@@ -743,7 +773,12 @@ impl SecretText {
         Self {
             text,
             enter: (!enter).then_some(false),
+            prompt: None,
         }
+    }
+    pub fn bound(mut self, prompt: &str) -> Self {
+        self.prompt = Some(prompt.into());
+        self
     }
     pub fn presses_return(&self) -> bool {
         self.enter.unwrap_or(true)

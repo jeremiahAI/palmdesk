@@ -2828,8 +2828,10 @@ impl App {
             sync::MUTE_MENU => self.toggle_mute(),
             sync::SHARE_CLIPBOARD | sync::CLIPBOARD_IMAGES => self.toggle_switch(id),
             STREAM_SETTINGS => self.stream_settings()?,
-            password::PASSWORD | password::BANNER => self.open_password()?,
+            password::PASSWORD | password::BANNER_TYPE => self.open_password()?,
+            password::BANNER => self.password_banner_clicked()?,
             password::SEND_NO_RETURN => self.password_send(false)?,
+            password::FORGET => self.password_forget()?,
             TEXT_SIZE => self.text_size_menu()?,
             record::RECORD => self.record_click()?,
             record::RECORD_START..=record::RECORD_SHOW => self.record_command(id),
@@ -4802,6 +4804,7 @@ impl App {
                 if self.is_stream {
                     self.gesture_tick();
                     self.sync_tick();
+                    self.password_tick()?;
                     self.files_tick();
                     self.record_tick()?;
                     self.status_tick();

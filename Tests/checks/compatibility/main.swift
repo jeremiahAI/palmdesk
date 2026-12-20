@@ -693,9 +693,19 @@ check(Wire.decode(SystemPrompt.self, from: Data(#"{"up":false,"result":"later"}"
 check(String(decoding: Wire.encode(SecretText(text: "x")), as: UTF8.self) == #"{"text":"x"}"#, "SecretText leaves enter out when it is true")
 check(Wire.decode(SecretText.self, from: Wire.encode(SecretText(text: "x", enter: false)))?.pressesReturn == false, "enter false round trip")
 check(Wire.decode(SecretText.self, from: Data(#"{"text":"x"}"#.utf8))?.pressesReturn == true, "absent enter presses Return")
+check(Wire.decode(SecretText.self, from: Data(#"{"text":"x"}"#.utf8))?.prompt == nil, "old SecretText has no prompt")
+check(Wire.decode(SecretText.self, from: Wire.encode(SecretText(text: "x", prompt: "password")))?.prompt == "password", "prompt binding round trip")
+struct OldSecret: Decodable { let text: String; let enter: Bool? }
+check((try? JSONDecoder().decode(OldSecret.self, from: Wire.encode(SecretText(text: "x", prompt: "field"))))?.text == "x", "old receiver ignores binding")
 check(Wire.decode(SecretText.self, from: Data("{}".utf8)) == nil, "a SecretText without text does not decode")
 check(Wire.decode(Clipboard.self, from: Wire.encode(Clipboard(text: "a", sensitive: true)))?.sensitive == true, "Clipboard.sensitive round trip")
 check(Wire.decode(Clipboard.self, from: Data(#"{"text":"a"}"#.utf8))?.sensitive == nil, "an older clipboard has nil sensitive")
+
+check(StreamMessageKind(rawValue: 67) == .promptAction, "kind 67 is PromptAction")
+let enriched = SystemPrompt(up: true, kind: .field, app: "Safari", site: "accounts.google.com")
+check(Wire.decode(SystemPrompt.self, from: Wire.encode(enriched)) == enriched, "field metadata round trip")
+check(Wire.decode(SystemPrompt.self, from: Wire.encode(SystemPrompt(up: true, kind: .password, lockScreen: true)))?.lockScreen == true, "lock screen round trip")
+check(Wire.decode(PromptAction.self, from: Wire.encode(PromptAction()))?.action == "usePassword", "kind 67 action round trip")
 
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

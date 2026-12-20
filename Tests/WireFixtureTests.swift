@@ -40,7 +40,7 @@ final class WireFixtureTests: XCTestCase {
         let hexNames = Set(files.filter { $0.hasSuffix(".hex") }.map { String($0.dropLast(4)) })
         let jsonNames = Set(files.filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) })
         XCTAssertEqual(hexNames, jsonNames, "Unpaired fixture")
-        XCTAssertEqual(hexNames.count, 16)
+        XCTAssertEqual(hexNames.count, 21)
         for name in hexNames.sorted() {
             let metadata = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(name+".json"))) as? [String: Any])
             let frame = try hex(String(contentsOf: folder.appendingPathComponent(name+".hex"), encoding: .utf8))
@@ -67,6 +67,7 @@ final class WireFixtureTests: XCTestCase {
                 case 64: try roundtrip(TextFocus.self, payload)
                 case 65: try roundtrip(SystemPrompt.self, payload)
                 case 66: try roundtrip(SecretText.self, payload)
+                case 67: try roundtrip(PromptAction.self, payload)
                 case 8: try roundtrip(InputEvent.self, payload)
                 case 18:
                     try roundtrip(SignedMacInfo.self, payload)

@@ -38,6 +38,7 @@ pub mod kind {
     pub const TEXT_FOCUS: u8 = 64;
     pub const SYSTEM_PROMPT: u8 = 65;
     pub const SECRET_TEXT: u8 = 66;
+    pub const PROMPT_ACTION: u8 = 67;
     pub const SELECT_SOURCE: u8 = 6;
     pub const INPUT: u8 = 8;
     pub const VIEWPORT: u8 = 9;

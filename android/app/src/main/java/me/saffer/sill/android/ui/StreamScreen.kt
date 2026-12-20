@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -459,11 +460,23 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         }
 
         // A password, Touch ID or passkey sheet up on the Mac: what asks, and a tap opens the Password sheet.
-        SystemPromptBanner(client, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp, start = 24.dp, end = 24.dp))
+        val rowDisplaced = !fullScreen && portrait && imeVisible && (padOff || keyRowBottom > imeTopPx)
+        val promptBottom = when {
+            keysOnKeyboard -> imeHeight + KEY_STRIP
+            rowDisplaced -> imeHeight + if (fold == null || imeTopPx - rowPx >= fold.second) KEY_ROW else 0.dp
+            padOff -> with(density) { WindowInsets.navigationBars.getBottom(density).toDp() } + 124.dp
+            fullScreen || !portrait -> maxOf(imeHeight, with(density) { WindowInsets.navigationBars.getBottom(density).toDp() })
+            keyRowBottom > 0f -> maxHeight - with(density) { keyRowBottom.toDp() } + KEY_ROW
+            else -> 0.dp
+        }
+        if (overlay == Overlay.NONE) {
+            SystemPromptBanner(client, Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = promptBottom.coerceAtLeast(0.dp) + 6.dp, start = 12.dp, end = 12.dp))
+        }
         if (client.passwordSheet) PasswordSheet(client)
 
         // The Mac's notices, the reconnect, the HUD.
-        if (!fullScreen) client.notice?.let { n ->
+        if (!fullScreen || client.isPasswordNotice) client.notice?.let { n ->
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp, start = 24.dp, end = 24.dp)
                 .clip(RoundedCornerShape(14.dp)).background(Color(0xE6202226)).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text(n, fontSize = 14.sp)
@@ -516,6 +529,7 @@ private fun LandscapeBar(a: BarActions) {
         Strip(a.client, Modifier.weight(1f).fillMaxHeight().padding(vertical = 5.dp))
         if (a.client.hasMenus) BarButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         ScaleButton(a.client, a.overlay == Overlay.SCALE, a.onScale)
+        if (a.client.wantsPassword) BarButton(Icons.Filled.Password, "Password", true, a.client::openPasswordSheet)
         BarButton(Icons.Filled.Keyboard, if (a.keyboardUp) "Hide the keyboard" else "Show the keyboard", a.keyboardUp, a.onKeyboard)
         BarButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, a.client.active == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         BarButton(Icons.Filled.Tune, "Settings", a.overlay == Overlay.SETTINGS, a.onSettings)
@@ -530,6 +544,7 @@ private fun PhoneButtons(a: BarActions, withMenus: Boolean = false, trackpad: Bo
         if (withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         WideButton(null, "Aa", a.overlay == Overlay.SCALE, a.onScale, label = scaleTitle(a.client), enabled = TextScale.selectable(a.client.active))
         WideButton(Icons.Filled.Keyboard, "Keyboard", a.keyboardUp, a.onKeyboard)
+        if (trackpad && !a.client.trackpadShown && a.client.wantsPassword) WideButton(Icons.Filled.Password, "Password", true, a.client::openPasswordSheet)
         WideButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, a.client.active == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         if (!withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         // Lit while the trackpad shows; a tap turns it off and the picture grows into its room, or back on.
@@ -726,7 +741,7 @@ private fun StreamPicture(
         // The clipboard's chip in the picture's corner (ClipboardPolicy.chipCorner: under the bar
         // sideways, at the picture's bottom upright), only while nothing is open over the stream.
         val clipboard = client.clipboard as? ClipboardSync
-        if (clipboard != null && chipShown && client.lockShade == null) ClipboardChip(
+        if (clipboard != null && chipShown && client.lockShade == null && client.visiblePrompt == null) ClipboardChip(
             mac = client.macName, device = deviceWord(LocalContext.current), chip = clipboard.chip, note = clipboard.note,
             rightAway = clipboard.pasteRightAway, onPaste = { client.pasteClipboard() },
             onDismiss = clipboard::dismissChip, onChipShown = clipboard::chipShown, modifier = Modifier.align(chipCorner).padding(8.dp),

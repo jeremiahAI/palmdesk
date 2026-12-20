@@ -1100,6 +1100,12 @@ import StreamProtocol
     @Published public var hostTakesSecrets = false
     @Published public var secretAnswer: SystemPrompt.Result?
     @Published public var secretAnswerCount = 0
+    public private(set) var secretSendCount = 0
+    public var pairedPasswordMacID: String? {
+        guard let id = session?.macID, savedMac(id) != nil, settings.host?.sessionPaired != false else { return nil }
+        if case .open? = session?.home { return nil }
+        return id
+    }
     /// A count of the person's presses (a left or right button down, or the Pencil touching) sent to the Mac.
     @Published public private(set) var pressCount = 0
     /// Where this device last pressed the Mac's left button, as fractions of the picture: the line full
@@ -4150,6 +4156,8 @@ import StreamProtocol
         macPrompt = nil
         hostTakesSecrets = false
         secretAnswer = nil
+        secretSendCount = 0
+        secretAnswerCount = 0
         lastPress = nil
         hostPinch = nil
         hostPencil = nil
@@ -4450,12 +4458,18 @@ import StreamProtocol
 
     public func sendInput(_ event: InputEvent) { sendInput(event, byPerson: true) }
 
+    public func usePassword() {
+        guard hostTakesSecrets, macPrompt?.knownKind == .touchID else { return }
+        send(.promptAction, payload: Wire.encode(PromptAction()))
+    }
+
     /// A password typed once on the Mac (kind 66), to a Mac that takes it (`hostTakesSecrets`); false when
     /// not sent. Its answer comes as `secretAnswer`.
     @discardableResult
-    public func sendSecret(_ text: String, pressReturn: Bool) -> Bool {
-        guard hostTakesSecrets, !text.isEmpty else { return false }
-        send(.secretText, payload: Wire.encode(SecretText(text: text, enter: pressReturn)))
+    public func sendSecret(_ text: String, pressReturn: Bool, prompt: SystemPrompt?) -> Bool {
+        guard hostTakesSecrets, !text.isEmpty, macPrompt == prompt else { return false }
+        secretSendCount += 1
+        send(.secretText, payload: Wire.encode(SecretText(text: text, enter: pressReturn, prompt: prompt?.kind ?? "field")))
         return true
     }
 
@@ -5169,9 +5183,11 @@ import StreamProtocol
             }
         case .systemPrompt:
             guard let prompt = Wire.decode(SystemPrompt.self, from: data) else { return }
+            let from = connection
             DispatchQueue.main.async {
+                guard self.connection === from else { return }
                 self.hostTakesSecrets = true
-                let sheet = prompt.up ? SystemPrompt(up: true, kind: prompt.knownKind, display: prompt.display) : nil
+                let sheet = prompt.up ? SystemPrompt(up: true, kind: prompt.knownKind, display: prompt.display, app: prompt.app, site: prompt.site, lockScreen: prompt.lockScreen) : nil
                 if self.macPrompt != sheet { self.macPrompt = sheet }
                 if let answer = prompt.knownResult {
                     self.secretAnswer = answer

@@ -455,8 +455,8 @@ data class TextFocus(val editable: Boolean, val secure: Boolean, val field: Fram
  * Kind 65 (Secrets.swift): a macOS sheet asking for a password, Touch ID or a passkey came up or went, and
  * the answer to this device's last kind 66. A kind this build does not know reads as OTHER.
  */
-data class SystemPrompt(val up: Boolean, val kind: Kind? = null, val display: Long? = null, val result: Result? = null) {
-    enum class Kind(val wire: String) { PASSWORD("password"), TOUCH_ID("touchID"), PASSKEY("passkey"), OTHER("other") }
+data class SystemPrompt(val up: Boolean, val kind: Kind? = null, val display: Long? = null, val result: Result? = null, val app: String? = null, val site: String? = null, val lockScreen: Boolean? = null) {
+    enum class Kind(val wire: String) { PASSWORD("password"), TOUCH_ID("touchID"), PASSKEY("passkey"), FIELD("field"), OTHER("other") }
     enum class Result(val wire: String) { TYPED("typed"), NOT_PASSWORD_FIELD("notPasswordField"), INVALID("invalid"), TOO_SOON("tooSoon"), LOCKED("locked") }
 
     companion object {
@@ -469,7 +469,9 @@ data class SystemPrompt(val up: Boolean, val kind: Kind? = null, val display: Lo
             val display = if (up && o.has("display") && !o.isNull("display")) o.getLong("display").takeIf { it in 0..0xFFFF_FFFFL } else null
             // A result this build does not know is left out: the person sees nothing rather than a wrong answer.
             val result = o.optStringOrNull("result")?.let { r -> Result.entries.firstOrNull { it.wire == r } }
-            SystemPrompt(up, kind, display, result)
+            SystemPrompt(up, kind, display, result,
+                if (up) o.optStringOrNull("app") else null, if (up) o.optStringOrNull("site") else null,
+                if (up && o.has("lockScreen") && !o.isNull("lockScreen")) o.getBoolean("lockScreen") else null)
         }.getOrNull()
     }
 }
@@ -478,12 +480,21 @@ data class SystemPrompt(val up: Boolean, val kind: Kind? = null, val display: Lo
  * Kind 66 (Secrets.swift): `{"text":…}`, with `"enter":false` only when Return is not to follow. Written
  * straight from the characters into bytes, so the password never becomes a String; the caller wipes both.
  */
+object PromptAction {
+    fun usePassword(): ByteArray = """{"action":"usePassword"}""".toByteArray()
+}
+
 object SecretText {
     const val MAX_CHARACTERS = 256
 
-    fun encode(text: CharArray, enter: Boolean = true): ByteArray {
+    fun encode(text: CharArray, enter: Boolean = true, prompt: SystemPrompt.Kind? = null): ByteArray {
         // Keys in Swift's sorted order, as the shared fixtures have them.
-        val head = (if (enter) "{\"text\":\"" else "{\"enter\":false,\"text\":\"").toByteArray(Charsets.US_ASCII)
+        val head = buildString {
+            append("{")
+            if (!enter) append("\"enter\":false,")
+            if (prompt != null) append("\"prompt\":\"${prompt.wire}\",")
+            append("\"text\":\"")
+        }.toByteArray(Charsets.US_ASCII)
         val tail = "\"}".toByteArray(Charsets.US_ASCII)
         val buf = ByteArray(head.size + text.size * 6 + tail.size)
         var n = 0

@@ -15,6 +15,9 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
     public var display: UInt32?
     /// The answer to the device's last kind 66: one of `Result`'s raw values. Absent on a sheet's change.
     public var result: String?
+    public var app: String?
+    public var site: String?
+    public var lockScreen: Bool?
 
     public enum Kind: String, Sendable, CaseIterable {
         /// SecurityAgent: an administrator's name and password, a keychain's password.
@@ -23,6 +26,7 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
         case touchID
         /// A passkey's sheet (AuthenticationServices).
         case passkey
+        case field
         case other
     }
 
@@ -39,15 +43,22 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
         case locked
     }
 
-    public init(up: Bool, kind: Kind? = nil, display: UInt32? = nil, result: Result? = nil) {
+    public init(up: Bool, kind: Kind? = nil, display: UInt32? = nil, result: Result? = nil, app: String? = nil, site: String? = nil, lockScreen: Bool? = nil) {
         self.up = up
         self.kind = up ? kind?.rawValue : nil
         self.display = up ? display : nil
         self.result = result?.rawValue
+        self.app = up ? app : nil
+        self.site = up ? site : nil
+        self.lockScreen = up ? lockScreen : nil
     }
 
     public var knownKind: Kind? { up ? kind.map { Kind(rawValue: $0) ?? .other } : nil }
     public var knownResult: Result? { result.flatMap(Result.init(rawValue:)) }
+
+    public static func accepted(original: SystemPrompt, current: SystemPrompt?, typed: Bool, elapsed: Double) -> Bool {
+        typed && (0...6).contains(elapsed) && (current == nil || current?.up == false || original.kind != current?.kind)
+    }
 }
 
 /// Kind 66, device → host: a password, sent once, which the host types only where a password goes
@@ -57,15 +68,24 @@ public struct SecretText: Codable, Sendable, Equatable {
     public var text: String
     /// Press Return after it. Absent means true.
     public var enter: Bool?
+    /// The kind of prompt the device answered. Absent for older devices.
+    public var prompt: String?
 
     public static let maxCharacters = 256
     /// The least time between two, per connection.
     public static let minInterval = 1.0
 
-    public init(text: String, enter: Bool = true) {
+    public init(text: String, enter: Bool = true, prompt: String? = nil) {
+        self.prompt = prompt
         self.text = text
         self.enter = enter ? nil : false
     }
 
     public var pressesReturn: Bool { enter ?? true }
+}
+
+/// Kind 67, device → host.
+public struct PromptAction: Codable, Sendable, Equatable {
+    public var action: String?
+    public init(action: String = "usePassword") { self.action = action }
 }

@@ -64,6 +64,7 @@ object Kind {
     const val SYSTEM_PROMPT = 65
     // Device → host: a password typed once (Secrets.swift), only to a host this device heard a kind 65 from.
     const val SECRET_TEXT = 66
+    const val PROMPT_ACTION = 67
 }
 
 class Message(val kind: Int, val timestamp: Double, val isKeyframe: Boolean, val payload: ByteArray)

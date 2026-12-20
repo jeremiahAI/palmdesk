@@ -1,0 +1,11 @@
+{
+  "keyframe": false,
+  "kind": 65,
+  "note": "A password sheet identifies the asking app.",
+  "payload": {
+    "app": "Terminal",
+    "kind": "password",
+    "up": true
+  },
+  "timestamp": 1765300000.5
+}

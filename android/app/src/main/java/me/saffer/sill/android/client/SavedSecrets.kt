@@ -37,20 +37,30 @@ class SavedSecrets(context: Context) {
         runCatching { keyStore.deleteEntry(alias(macID)) }
     }
 
-    /** A cipher to seal a new password with, under a fresh key (the old one goes). Null if the Keystore refuses. */
-    fun sealer(macID: String): Cipher? = runCatching {
-        runCatching { keyStore.deleteEntry(alias(macID)) }
-        val spec = KeyGenParameterSpec.Builder(alias(macID), KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .setUserAuthenticationRequired(true)
-            .setInvalidatedByBiometricEnrollment(true)
-            .apply { if (Build.VERSION.SDK_INT >= 30) setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG) }
-            .build()
-        val key = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE).apply { init(spec) }.generateKey()
-        Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key) }
-    }.getOrNull()
+    /** A cipher to seal a new password with, under the per-Mac key. Null if the Keystore refuses. */
+    fun sealer(macID: String): Cipher? {
+        fun make(): Cipher {
+            val spec = KeyGenParameterSpec.Builder(alias(macID), KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setUserAuthenticationRequired(true)
+                .setInvalidatedByBiometricEnrollment(true)
+                .apply { if (Build.VERSION.SDK_INT >= 30) setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG) }
+                .build()
+            val key = (keyStore.getKey(alias(macID), null) as? SecretKey)
+                ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE).apply { init(spec) }.generateKey()
+            return Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key) }
+        }
+        return try {
+            make()
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            forget(macID)
+            runCatching { make() }.getOrNull()
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     sealed class Opener {
         data class Ready(val cipher: Cipher) : Opener()
@@ -73,18 +83,19 @@ class SavedSecrets(context: Context) {
     }
 
     /** Seals `secret` with an authenticated cipher from `sealer`. The caller still wipes `secret`. */
-    fun seal(macID: String, cipher: Cipher, secret: CharArray): Boolean {
+    fun seal(cipher: Cipher, secret: CharArray): String? {
         val plain = utf8(secret)
         return try {
             val sealed = cipher.doFinal(plain)
-            prefs.edit().putString(macID, b64(cipher.iv) + ":" + b64(sealed)).apply()
-            true
+            b64(cipher.iv) + ":" + b64(sealed)
         } catch (e: Exception) {
-            false
+            null
         } finally {
             plain.fill(0)
         }
     }
+
+    fun commit(macID: String, sealed: String) { prefs.edit().putString(macID, sealed).apply() }
 
     /** The saved password, opened with an authenticated cipher from `opener`; the caller wipes it. */
     fun open(macID: String, cipher: Cipher): CharArray? {

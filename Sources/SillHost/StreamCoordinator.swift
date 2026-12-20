@@ -965,6 +965,7 @@ package final class StreamCoordinator {
         }
         appZoom.mayAct = { [weak self] in self?.lockAllowed.actsOnWindows == true }
         textFocus.pictureRect = { [weak self] in self?.currentSourceRect().flatMap { $0.isNull ? nil : $0 } }
+        prompts.mayReadField = { [weak self] in self?.lockAllowed.pointer == true && self?.synthetic == false }
         textFocus.onChange = { [weak self] focus in self?.server.sendTextFocus(focus) }
         prompts.onChange = { [weak self] up in
             if let up { print("System sheet up: \(up.kind.rawValue)") } else { print("System sheet gone") }
@@ -2186,8 +2187,10 @@ package final class StreamCoordinator {
             if !clipboard.received(clip, from: connection, who: deviceName(connection), away: routes[sender]?.isAway ?? false) {
                 refusedWhileLocked(.clipboard, message, from: connection)
             }
+        case .promptAction:
+            if let action = Wire.decode(PromptAction.self, from: message.payload) { prompts.usePassword(action) }
         case .secretText:
-            typeSecret(message, from: connection, lockScreen: reading == .screenLocked)
+            typeSecret(message, from: connection, lockScreen: SessionLock.shared.immediateReading == .screenLocked)
         case .pressMenuItem:
             guard let r = Wire.decode(PressMenuItem.self, from: message.payload) else { return }
             // One of the Mac's menu items chosen from a device acts as a click on it would, and may
@@ -2478,7 +2481,7 @@ package final class StreamCoordinator {
             request = .gesture
         case .clipboard:
             request = LockPolicy.clipboardRequest(clip)
-        case .secretText:
+        case .secretText, .promptAction:
             // A password is typing: only from whom the lock lets type, and never only "let go".
             request = .input(letsGo: false)
         default:
@@ -3961,12 +3964,12 @@ package final class StreamCoordinator {
     // MARK: Passwords (kinds 65 and 66)
 
     static func systemPrompt(_ up: SystemPrompts.Up?) -> SystemPrompt {
-        SystemPrompt(up: up != nil, kind: up?.kind, display: up?.display)
+        SystemPrompt(up: up != nil, kind: up?.kind, display: up?.display, app: up?.app, site: up?.site, lockScreen: up?.lockScreen)
     }
 
     /// The sheet up, or the lock screen's password (SystemPrompts.shown).
     private var shownPrompt: SystemPrompts.Up? {
-        SystemPrompts.shown(sheet: prompts.current, lockScreen: lockGate.established && lockReading == .screenLocked)
+        SystemPrompts.shown(sheet: prompts.current, lockScreen: lockGate.established && lockReading == .screenLocked, field: prompts.field)
     }
     private var lastShownPrompt: SystemPrompts.Up?
 
@@ -3996,7 +3999,9 @@ package final class StreamCoordinator {
         }
         let now = CFAbsoluteTimeGetCurrent()
         let since = lastSecret[id].map { now - $0 }
-        let result = SecretGate.decide(secret.text, sinceLast: since, reading: prompts.reading(lockScreen: lockScreen))
+        let live = prompts.reading(lockScreen: lockScreen)
+        let result = SecretGate.decide(secret.text, sinceLast: since, reading: live.reading,
+                                       prompt: secret.prompt, shown: shownPrompt?.kind == live.shown?.kind ? live.shown : nil)
         if result != .tooSoon { lastSecret[id] = now }
         guard result == nil else {
             print("Password from \(deviceName(connection)) not typed: \(result!.rawValue)")

@@ -145,7 +145,7 @@ trust() {
         pol="$(cat "$1/Sources/SillMenuBar/UpdateInstallPolicy.swift")" || return 1
     fi
     keys="$(printf '%s\n' "$man" | grep -E '^[[:space:]]*[^/[:space:]].*releaseKeys' || true)"
-    req="$(printf '%s\n' "$pol" | grep -E '^[[:space:]]*[^/[:space:]].*(pinnedRequirement|static let bundleIdentifier|static let developerIDTeam)' || true)"
+    req="$(printf '%s\n' "$pol" | grep -E '^[[:space:]]*([^/[:space:]].*)?(pinnedRequirement|static let bundleIdentifier|static let developerIDTeam)' || true)"
     blocks="$(printf '%s\n' "$pol" | awk '/^extension UpdateInstallPolicy\.(Trust|Endpoints) \{/ { on = 1 } on { print } on && /^\}/ { on = 0 }' \
         | grep -vE '^[[:space:]]*//' || true)"
     grep -q 'static let releaseKeys' <<<"$keys" && grep -q 'static let pinnedRequirement' <<<"$req" \

@@ -1,6 +1,7 @@
 package me.saffer.sill.android.crypto
 
 import java.security.MessageDigest
+import me.saffer.sill.android.protocol.HostWords
 
 /**
  * What a QR code the camera read means to the screen that scanned it. The code is the Mac's
@@ -27,15 +28,15 @@ object ScannedCode {
      * (its key from the ask's TLS session, its Bonjour name); null on Add a Mac, where any Mac's
      * code will do.
      */
-    fun read(text: String, expectedMac: ByteArray? = null, expectedName: String? = null): Outcome {
+    fun read(text: String, expectedMac: ByteArray? = null, expectedName: String? = null, expectedOS: String? = null): Outcome {
         if (!text.trim().lowercase().startsWith("sill://")) return Outcome.Refused(NOT_PALMDESK)
         val link = when (val r = PairLink.parse(text)) {
             is PairLink.Companion.Result.Ok -> r.link
             is PairLink.Companion.Result.Failed -> return Outcome.Refused(r.why)
         }
         if (expectedMac != null && !MessageDigest.isEqual(link.fingerprint, expectedMac)) {
-            val target = expectedName?.takeIf { it.isNotBlank() } ?: "this Mac"
-            val from = if (link.name == expectedName) "another Mac" else link.name
+            val target = HostWords.thisHost(expectedName, expectedOS)
+            val from = if (link.name == expectedName) "another ${HostWords.kind(HostWords.effectiveOS(link.os))}" else link.name
             return Outcome.Refused("That code is from $from. Scan the one on $target.")
         }
         return Outcome.Pair(link)

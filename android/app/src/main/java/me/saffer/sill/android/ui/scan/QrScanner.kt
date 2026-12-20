@@ -281,10 +281,10 @@ private fun LiveScanner(macName: String?, onScanned: (String) -> String?) {
         }
         Box(
             Modifier.offset(y = top).size(side).align(Alignment.TopCenter)
-                .semantics { contentDescription = "Camera. Point it at the code on ${macName ?: "your Mac"}." },
+                .semantics { contentDescription = "Camera. Point it at the code on ${macName ?: "your computer"}." },
         )
         Text(
-            text = refusal ?: if (taken) "Pairing…" else "Point at the code on ${macName ?: "your Mac"}",
+            text = refusal ?: if (taken) "Pairing…" else "Point at the code on ${macName ?: "your computer"}",
             color = if (refusal != null) Warning else Color.White,
             fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.TopCenter).offset(y = top + side + 24.dp).padding(horizontal = 32.dp)

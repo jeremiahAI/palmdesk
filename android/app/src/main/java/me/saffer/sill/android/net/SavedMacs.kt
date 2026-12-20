@@ -3,6 +3,8 @@ package me.saffer.sill.android.net
 import android.content.Context
 import me.saffer.sill.android.crypto.Base64Url
 import me.saffer.sill.android.crypto.MacId
+import me.saffer.sill.android.protocol.HostWords
+import me.saffer.sill.android.protocol.optStringOrNull
 import me.saffer.sill.android.protocol.MacAddress
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,7 +29,10 @@ data class SavedMac(
     val pairedAt: Double,
     val lastConnectedAt: Double?,
     val revoked: Boolean = false,
+    val os: String? = null,
 ) {
+    val effectiveOS get() = HostWords.effectiveOS(os)
+
     fun toJson(): JSONObject = JSONObject()
         .put("macID", macID)
         .put("fingerprint", Base64Url.encode(fingerprint))
@@ -43,6 +48,7 @@ data class SavedMac(
         .put("pairedAt", pairedAt)
         .put("lastConnectedAt", lastConnectedAt)
         .put("revoked", revoked)
+        .put("os", os)
 
     override fun equals(other: Any?) = other is SavedMac && other.toJson().toString() == toJson().toString()
     override fun hashCode() = macID.hashCode()
@@ -57,7 +63,7 @@ data class SavedMac(
             SavedMac(
                 macID = macID,
                 fingerprint = fp,
-                name = o.optString("name", "Mac"),
+                name = HostWords.displayName(o.optStringOrNull("name"), HostWords.effectiveOS(o.optStringOrNull("os"))),
                 recognitionKey = o.optString("recognitionKey").takeIf { it.isNotEmpty() && it != "null" },
                 remotePort = o.optInt("remotePort", 7455),
                 addresses = (0 until addrs.length()).mapNotNull { i ->
@@ -70,6 +76,7 @@ data class SavedMac(
                 pairedAt = o.optDouble("pairedAt", 0.0),
                 lastConnectedAt = o.optDouble("lastConnectedAt").takeIf { it.isFinite() && it > 0 },
                 revoked = o.optBoolean("revoked"),
+                os = o.optStringOrNull("os"),
             )
         }.getOrNull()
     }

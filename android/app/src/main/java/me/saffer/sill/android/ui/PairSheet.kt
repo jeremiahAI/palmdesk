@@ -111,7 +111,7 @@ internal fun HomePairSheet(client: SillClient, ask: SillClient.HomeAsk) {
         QrScanner(
             macName = mac,
             onScanned = { text ->
-                when (val r = ScannedCode.read(text, expectedMac = ask.macFingerprint, expectedName = mac)) {
+                when (val r = ScannedCode.read(text, expectedMac = ask.macFingerprint, expectedName = mac, expectedOS = ask.found.effectiveOS)) {
                     is ScannedCode.Outcome.Refused -> r.message
                     is ScannedCode.Outcome.Pair -> { scanning = false; client.pairHomeLink(r.link); null }
                 }

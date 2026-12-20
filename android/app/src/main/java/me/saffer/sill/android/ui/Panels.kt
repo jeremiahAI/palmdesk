@@ -99,7 +99,7 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
         val why = client.lockWhy
         if (why != null && !client.offConsoleView) {
             // A locked Mac's list has no windows and no apps: say why instead (LockedMac.line).
-            Text(LockedMac.line(client.macName, why), fontSize = 14.sp, color = SillColors.secondaryText,
+            Text(LockedMac.line(client.macName, why, client.hostOS), fontSize = 14.sp, color = SillColors.secondaryText,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
             return@PanelFrame
         }
@@ -115,7 +115,7 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
         }
         LazyColumn(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             if (client.offConsoleView) item {
-                Text(LockedMac.VIEW_PANEL_LINE, fontSize = 13.sp, color = SillColors.secondaryText,
+                Text(LockedMac.viewPanelLine(client.macName, client.hostOS), fontSize = 13.sp, color = SillColors.secondaryText,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
             }
             if (hit("Desktop")) item {
@@ -196,8 +196,8 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
         if (running?.onVirtualDisplay == true) Note("On the virtual display")
         Column(Modifier.weight(1f).widthIn(max = 620.dp).fillMaxWidth().align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 2.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val why = client.lockWhy
-            if (client.offConsoleView) Note(LockedMac.VIEW_PANEL_LINE)
-            else if (why != null) Text(LockedMac.line(client.macName, why), fontSize = 13.sp, color = SillColors.accent)
+            if (client.offConsoleView) Note(LockedMac.viewPanelLine(client.macName, client.hostOS))
+            else if (why != null) Text(LockedMac.line(client.macName, why, client.hostOS), fontSize = 13.sp, color = SillColors.accent)
             state?.away?.let { a ->
                 Text(
                     if (a.awayRunning) "Away: ${QualityPreset.shortTitle(a.awayBitrate, a.awayCaptureScale)}"
@@ -343,11 +343,17 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
             Note("Hold a window thumbnail to show its window controls.")
             Toggle("Three-Finger Gestures", client.gesturesEnabled) { client.setGestures(it) }
             if (client.gesturesEnabled && client.hostGestures >= 1) SettingsGroup {
-                listOf("Swipe Up" to ("Mission Control" to "swipeUp"), "Swipe Down" to ("App Exposé" to "swipeDown"),
-                    "Swipe Left" to ("Space on the Right" to "swipeLeft"), "Swipe Right" to ("Space on the Left" to "swipeRight"),
-                    "Pinch" to ("Apps" to "pinch"), "Spread" to ("Show Desktop" to "spread")).forEach { (gesture, action) ->
-                    TextButton(onClick = { client.gesture(action.second, 3) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(gesture, modifier = Modifier.weight(1f)); Text(action.first, color = SillColors.secondaryText)
+                val gestures = when (client.hostOS) {
+                    "macos" -> listOf(Triple("Swipe Up", "Mission Control", "swipeUp"), Triple("Swipe Down", "App Exposé", "swipeDown"),
+                        Triple("Swipe Right", "Previous Space", "swipeRight"), Triple("Swipe Left", "Next Space", "swipeLeft"),
+                        Triple("Pinch", "Apps", "pinch"), Triple("Spread", "Show Desktop", "spread"))
+                    "windows" -> listOf(Triple("Swipe Up", "Task View", "swipeUp"), Triple("Swipe Right", "Previous Desktop", "swipeRight"),
+                        Triple("Swipe Left", "Next Desktop", "swipeLeft"), Triple("Pinch", "Start", "pinch"), Triple("Spread", "Show Desktop", "spread"))
+                    else -> emptyList()
+                }
+                gestures.forEach { (gesture, title, action) ->
+                    TextButton(onClick = { client.gesture(action, if (action == "pinch" || action == "spread") 4 else 3) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(gesture, modifier = Modifier.weight(1f)); Text(title, color = SillColors.secondaryText)
                     }
                 }
             }
@@ -356,7 +362,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                 else "Three fingers on the trackpad or over the stream. While a window streams, a gesture shows the Desktop first, and the opposite gesture closes what one opened. ${client.macName} does these with its own keyboard shortcuts: one turned off in its Keyboard settings does nothing.")
             Group("Keyboard")
             Toggle("Show Keyboard in Text Fields", client.autoKeyboard) { client.changeAutoKeyboard(it) }
-            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs Palmdesk or Sill for Mac with text focus; some apps don’t say where their text fields are.")
+            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs a host that reports text fields: Palmdesk on a Mac or PC, or Sill; some apps don’t say where their text fields are.")
             Toggle("Fit Window Above Keyboard", client.fitAboveKeyboard) { client.changeFitAboveKeyboard(it) }
             Note(if (client.fitAboveKeyboard) "Held sideways with the keyboard up, ${client.macName}’s window fits the room above it, so text keeps its size."
                 else "With the keyboard up, the picture slides up just enough to keep the text field you’re typing in above it. Turn this on to resize a window to the room above the keyboard instead.")
@@ -513,7 +519,7 @@ fun MenusPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
                 }
             }
             (current?.id?.let { state.menus[it] } as? MenuState.Menu.Items)?.more?.let { more ->
-                item { Note("…and $more more on the Mac.") }
+                item { Note("…and $more more on ${client.macName}.") }
             }
         }
     }

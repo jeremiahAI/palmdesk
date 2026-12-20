@@ -1189,8 +1189,8 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
                        + (composition.retype.isEmpty ? "" : ", after a deletion that left \(composition.retype.debugDescription) before the fence"))
         setOwnPointer(nil, .none)
         if !composition.isComposing, !latchedModifiers.isDisjoint(with: .shortcutMakers), text.count == 1,
-           let character = text.first, let usage = HIDKey.usage(for: character) {
-            sendLatched(usage)
+           let character = text.first, let key = ShortcutKey.forCharacter(character) {
+            sendLatched(key.usage, adding: key.modifiers)
             return
         }
         // The key row's shift latched, then a return or tab from the text system (the software
@@ -1222,10 +1222,11 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
         consumeLatch()
     }
 
-    /// One key, down and up, carrying the latched modifier bits, then the latch is spent.
-    private func sendLatched(_ usage: UInt16) {
+    /// One key, down and up, carrying the latched modifier bits (and shift for a shifted character's
+    /// key), then the latch is spent.
+    private func sendLatched(_ usage: UInt16, adding extra: KeyModifiers = []) {
         forgetTyped()
-        KeyChord.press(usage, with: latchedModifiers).forEach(send)
+        KeyChord.press(usage, with: latchedModifiers.union(extra)).forEach(send)
         consumeLatch()
     }
 

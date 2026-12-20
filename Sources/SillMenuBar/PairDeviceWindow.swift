@@ -195,7 +195,7 @@ struct PairDeviceView: View {
                         .font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("In Palmdesk on your phone or tablet, or Sill on an iPhone or iPad, tap this Mac, or tap Add a computer… when you’re away, then point it at this code.")
+                Text("In Palmdesk on your phone or tablet, or Sill on an iPhone or iPad, tap this Mac, or tap Add a computer… (Add a Mac… in Sill and older versions) when you’re away, then point it at this code.")
                     .fixedSize(horizontal: false, vertical: true)
             }
             QRCodeView(text: offer.url, spent: isSpent)

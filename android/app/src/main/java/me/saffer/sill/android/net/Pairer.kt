@@ -74,7 +74,7 @@ object Pairer {
             val r = PairResult.parse(msg.payload) ?: return AskOutcome.Refused("${found.serviceName}’s answer couldn’t be read.")
             return when (r.reason) {
                 "shown" -> AskOutcome.Shown(conn.macFingerprint)
-                "openOnMac" -> AskOutcome.Refused("On ${found.serviceName}, open Pair a Device… in Palmdesk, then tap it again.")
+                "openOnMac" -> AskOutcome.Refused("On ${found.serviceName}, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions), then tap it again.")
                 "locked" -> AskOutcome.Refused("Unlock ${found.serviceName}, then tap it again.")
                 "busy" -> AskOutcome.Refused("${found.serviceName} is pairing another device. Try again in a minute.")
                 "closed" -> AskOutcome.Refused(if (cancel) "Cancelled." else "${found.serviceName} isn’t taking pairing requests right now.")
@@ -170,12 +170,12 @@ object Pairer {
         val subject = HostWords.subject(name, os)
         return when (r.reason) {
             "code" -> "That code didn’t match." + (r.triesLeft?.let { " $it ${if (it == 1) "try" else "tries"} left." } ?: "")
-            "closed" -> "$subject isn’t showing a pairing code. On it, open Pair a Device… in Palmdesk."
+            "closed" -> "$subject isn’t showing a pairing code. On it, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions)."
             "expired" -> "That code expired. Choose New Code on $target."
             "stopped" -> "$subject stopped pairing after too many wrong codes. Open its pairing window again."
             "busy" -> "$subject is busy." + (r.retryAfter?.let { " Try again in ${it.toInt().coerceAtLeast(1)} s." } ?: " Try again shortly.")
             "locked" -> "Unlock $target, then try again."
-            "shown", "openOnMac" -> "On $target, open Pair a Device… in Palmdesk, then enter its code."
+            "shown", "openOnMac" -> "On $target, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions), then enter its code."
             else -> r.message?.let { SafeText.label(it, 300) }?.takeIf { it.isNotEmpty() } ?: "$subject refused (${r.reason ?: "no reason"})."
         }
     }

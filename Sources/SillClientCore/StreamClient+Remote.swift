@@ -79,10 +79,10 @@ import StreamProtocol
         case .wrongCode(let left):
             // A no-break space keeps the count with its word when the line wraps ("4 / tries left").
             return "That code didn’t work. Check the code on your computer. \(left)\u{00A0}tr\(left == 1 ? "y" : "ies") left."
-        case .notPairing(let mac): return "\(mac) isn’t pairing right now. Open Pair a Device… in Palmdesk on it first."
+        case .notPairing(let mac): return "\(mac) isn’t pairing right now. Open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions) on it first."
         case .stopped(let mac):
-            return "\(mac) stopped pairing after too many wrong codes. Open Pair a Device… in Palmdesk on it for a new code."
-        case .expired: return "This code expired. Open Pair a Device… in Palmdesk on your computer for a new one."
+            return "\(mac) stopped pairing after too many wrong codes. Open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions) on it for a new code."
+        case .expired: return "This code expired. Open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions) on your computer for a new one."
         case .proofFailed(let host):
             return "Pairing didn’t finish: the computer at \(host) couldn’t show it knows the code. Pair from the same network as your computer, or scan the code instead."
         case .nothingAnswered(let host): return "Nothing answered at \(host). Check the address, and that Palmdesk or Sill is open on your computer."

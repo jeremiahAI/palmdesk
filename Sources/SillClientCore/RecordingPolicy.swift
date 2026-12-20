@@ -473,7 +473,8 @@ import Foundation
         /// The same at the start of a sentence: "The Mac".
         public static func macFirst(_ name: String?) -> String {
             guard let name, !name.isEmpty else { return "The Mac" }
-            return name
+            // A fallback such as "the PC" opens the sentence capitalised; a real name stays as it is.
+            return name.hasPrefix("the ") ? "The" + name.dropFirst(3) : name
         }
 
         /// "the Mac’s", "Noah’s MacBook Pro’s".

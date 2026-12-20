@@ -35,6 +35,7 @@ import me.saffer.sill.android.net.Pairer
 import me.saffer.sill.android.net.SavedMac
 import me.saffer.sill.android.net.SavedMacs
 import me.saffer.sill.android.net.Session
+import me.saffer.sill.android.protocol.TextScale
 import me.saffer.sill.android.protocol.AppInfo
 import me.saffer.sill.android.protocol.Blobs
 import me.saffer.sill.android.protocol.DesktopDisplays
@@ -263,6 +264,9 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     private var previousActive: StreamSource = StreamSource.None
     private var panel: Pair<Double, Double>? = null
     var textScale by mutableStateOf<Double?>(null); private set
+    /** When the last session that had Aa ended (elapsedRealtime) and with which Mac: TextScale.nextSession. */
+    private var scaleEndedAt = 0L
+    private var scaleMacID: String? = null
     private var lastViewportJson: String? = null
     private var viewportPending: Runnable? = null
     private var unsupportedSize: Pair<Int, Int>? = null
@@ -549,6 +553,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         session?.close("disconnected by the user")
         session = null
         endSessionState()
+        textScale = null     // the person left: the next session starts at an untouched Aa
         screenMemory = ScreenResume.forget(screenMemory, currentMac?.macID, macName)     // the person left: that Mac starts afresh (ScreenResume)
         phase = Phase.Idle
         status = null
@@ -661,6 +666,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         }
         fullScreenOwed = null
         controlsHidden = false
+        if (sessionReady) { scaleEndedAt = SystemClock.elapsedRealtime(); scaleMacID = currentMac?.macID }     // Aa waits for a quick return (TextScale.nextSession)
         decoder.reset()
         params = null
         sessionReady = false
@@ -825,6 +831,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         desktopDisplayNames = list.desktopDisplayNames
         desktopVirtual = list.desktopVirtual
         if (first) {
+            textScale = TextScale.nextSession(textScale, sameMac = scaleMacID != null && scaleMacID == currentMac?.macID,
+                                              idleMs = SystemClock.elapsedRealtime() - scaleEndedAt)
             sessionReady = true
             phase = Phase.Streaming
             status = null

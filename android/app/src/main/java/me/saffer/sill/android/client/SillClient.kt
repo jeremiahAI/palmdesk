@@ -222,6 +222,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     val passwordSessionGeneration: Int get() = generation
     private var secretSends = 0L
     private var secretAnswers = 0L
+    private var lastSecretResult: SystemPrompt.Result? = null
     val pairedPasswordMacID: String? get() = currentMac?.macID?.takeIf { id ->
         !openSession && sessionPaired != false && savedMacs.any { it.macID == id }
     }
@@ -233,10 +234,18 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     }
     fun watchSavedPassword(prompt: SystemPrompt) {
         val attempt = ++savedAttempt
+        val answersBefore = secretAnswers
         main.postDelayed({
-            if (attempt == savedAttempt && systemPrompt == prompt && hostTakesSecrets) {
-                notice("The saved password didn't work", password = true)
-                openPasswordSheet()
+            if (attempt != savedAttempt || systemPrompt != prompt || !hostTakesSecrets) return@postDelayed
+            when {
+                // No answer at all: the connection, not the password (a session gone quiet looks like this).
+                secretAnswers == answersBefore -> notice("$macName didn't answer. Check the connection and try again.", password = true)
+                lastSecretResult == SystemPrompt.Result.TYPED -> {
+                    notice("The saved password didn't work", password = true)
+                    openPasswordSheet()
+                }
+                // Refused (not a password field, too soon, locked): its own notice already says why.
+                else -> Unit
             }
         }, 4000)
     }
@@ -281,7 +290,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             savedAttempt++
         }
         systemPrompt = next
-        if (p.result != null) secretAnswers++
+        if (p.result != null) { secretAnswers++; lastSecretResult = p.result }
         pendingSave?.let { pending ->
             if (p.result != null && secretAnswers == pending.answer) {
                 pending.typed = p.result == SystemPrompt.Result.TYPED

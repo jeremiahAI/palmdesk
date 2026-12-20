@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -183,9 +185,14 @@ fun PasswordSheet(client: SillClient) {
         )
     }
 
-    ModalBottomSheet(onDismissRequest = { field?.text?.let { e -> e.replace(0, e.length, " ".repeat(e.length)); e.clear() }; client.closePasswordSheet() }) {
+    // Opens all the way (no half-open step that leaves Send under the navigation bar), one surface.
+    ModalBottomSheet(
+        onDismissRequest = { field?.text?.let { e -> e.replace(0, e.length, " ".repeat(e.length)); e.clear() }; client.closePasswordSheet() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SillColors.surface,
+    ) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(SillColors.surface).padding(20.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(if (prompt?.kind == SystemPrompt.Kind.FIELD) "Password for ${prompt.site ?: prompt.app ?: mac}" else "Password for $mac", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)

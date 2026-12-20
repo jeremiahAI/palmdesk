@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import IOKit
 import CoreGraphics
 import StreamProtocol
 
@@ -139,7 +140,13 @@ final class SystemPromptWatcher {
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.1)
         guard let focused = element(attribute(root, kAXFocusedUIElementAttribute)),
-              attribute(focused, kAXSubroleAttribute) as? String == "AXSecureTextField" else { return nil }
+              attribute(focused, kAXSubroleAttribute) as? String == "AXSecureTextField" else {
+            // Chrome keeps its pages out of accessibility (measured 2026-12-20: only its tabs and toolbar
+            // answer, and it refuses AXEnhancedUserInterface), but it holds secure input while a password
+            // field has focus: that, held by the front app itself, is the field; its address bar names the site.
+            guard holdsSecureInput(app.processIdentifier) else { return nil }
+            return .init(kind: .field, display: nil, app: app.localizedName, site: addressBarSite(root))
+        }
         var site: String?
         var ancestor: AXUIElement? = focused
         for _ in 0..<30 {
@@ -154,7 +161,39 @@ final class SystemPromptWatcher {
         return .init(kind: .field, display: nil, app: app.localizedName, site: site)
     }
 
+    /// Whether `pid` is the process holding secure input (the console session's kCGSSessionSecureInputPID),
+    /// not some other app with secure keyboard entry on.
+    private static func holdsSecureInput(_ pid: pid_t) -> Bool {
+        guard IsSecureEventInputEnabled(), pid != getpid() else { return false }
+        let root = IORegistryGetRootEntry(kIOMainPortDefault)
+        guard let users = IORegistryEntryCreateCFProperty(root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? [[String: Any]] else { return false }
+        return users.contains { ($0["kCGSSessionSecureInputPID"] as? Int).map { pid_t($0) == pid } ?? false }
+    }
+
+    /// The host in the front window's address bar (Chrome's "Address and search bar", Safari's "Address and
+    /// Search"), which browsers keep in accessibility even when their pages are not.
+    private static func addressBarSite(_ app: AXUIElement) -> String? {
+        guard let window = element(attribute(app, kAXFocusedWindowAttribute)) else { return nil }
+        var remaining = 400
+        func find(_ node: AXUIElement, _ depth: Int) -> AXUIElement? {
+            guard remaining > 0, depth < 30 else { return nil }
+            remaining -= 1
+            if attribute(node, kAXRoleAttribute) as? String == kAXTextFieldRole,
+               (attribute(node, kAXDescriptionAttribute) as? String)?.localizedCaseInsensitiveContains("address") == true {
+                return node
+            }
+            for child in attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+                if let found = find(child, depth + 1) { return found }
+            }
+            return nil
+        }
+        guard let field = find(window, 0), let text = attribute(field, kAXValueAttribute) as? String, !text.isEmpty else { return nil }
+        return URL(string: text.contains("://") ? text : "https://" + text)?.host
+    }
+
     private static func focusedIsSecure() -> Bool {
+        if let front = NSWorkspace.shared.frontmostApplication, holdsSecureInput(front.processIdentifier) { return true }
         let system = AXUIElementCreateSystemWide()
         var raw: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &raw) == .success,

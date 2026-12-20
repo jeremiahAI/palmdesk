@@ -84,7 +84,7 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         fullScreenControls.stop()
         super.onStop()
-        if (!isChangingConfigurations) client.onStopped()
+        client.onStopped(changingConfigurations = isChangingConfigurations)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

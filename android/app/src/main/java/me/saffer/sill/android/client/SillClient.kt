@@ -697,7 +697,15 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** Whether the app is on screen (onStart … onStop). */
     private var foreground = true
 
+    /**
+     * How many of the app's screens are started. A second MainActivity can start before the first one
+     * stops (a relaunch beside an old task, 2026-12-20): with only a flag, the old one's stop marked the
+     * app as in the background while the new one was on screen, and every session went after 15 s.
+     */
+    private var startedScreens = 0
+
     fun onForeground() {
+        startedScreens++
         foreground = true
         frontAt = uptime()
         suspendTask?.let(main::removeCallbacks); suspendTask = null
@@ -717,7 +725,9 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     }
 
     /** The app left the screen: stop browsing (the session itself goes after its grace). */
-    fun onStopped() {
+    fun onStopped(changingConfigurations: Boolean = false) {
+        startedScreens = maxOf(0, startedScreens - 1)
+        if (changingConfigurations || startedScreens > 0) return
         foreground = false
         discovery.stop()
         recovery.leftForeground()

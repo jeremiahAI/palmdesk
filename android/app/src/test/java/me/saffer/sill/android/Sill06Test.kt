@@ -52,7 +52,7 @@ class Sill06Test {
         assertEquals(LockedMac.Shade.Unlocking, LockedMac.shadeAfterFrame(unlocking, keyframe = false))
         assertNull(LockedMac.shadeAfterFrame(unlocking, keyframe = true))
         assertTrue(LockedMac.detail(LockedMac.Shade.Locked(LockedMac.Why.SCREEN_LOCKED), paired = true)!!.startsWith("To unlock it from here"))
-        assertEquals("The Mac is locked", LockedMac.title("", LockedMac.Shade.Locked(LockedMac.Why.SCREEN_LOCKED)))
+        assertEquals("The computer is locked", LockedMac.title("", LockedMac.Shade.Locked(LockedMac.Why.SCREEN_LOCKED)))
     }
 
     @Test fun settingsOf06() {

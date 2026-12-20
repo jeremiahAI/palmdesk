@@ -403,7 +403,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 .clickable(onClickLabel = "Show esc, tab, the modifiers and the arrows") { keysAsked = true }
                 .semantics { contentDescription = "Keys" },
                 contentAlignment = Alignment.Center) {
-                Text("⌘", fontSize = 18.sp, color = Color.White)
+                Text(if (client.hostOS == "macos") "⌘" else "Ctrl", fontSize = 18.sp, color = Color.White)
             }
         }
 
@@ -734,7 +734,7 @@ private fun StreamPicture(
                 Column(Modifier.padding(24.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (shade == LockedMac.Shade.Unlocking) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Text(LockedMac.title(client.macName, shade), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    Text(LockedMac.title(client.macName, shade, client.hostOS), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     LockedMac.detail(shade, client.sessionPaired)?.let {
                         Text(it, fontSize = 14.sp, color = SillColors.secondaryText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -743,7 +743,7 @@ private fun StreamPicture(
             }
         } else if (client.offConsoleView) {
             Text(
-                LockedMac.VIEW_LINE, fontSize = 13.sp, maxLines = 3,
+                LockedMac.viewLine(client.macName, client.hostOS), fontSize = 13.sp, maxLines = 3,
                 modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).clip(RoundedCornerShape(10.dp))
                     .background(Color(0xE6202226)).padding(horizontal = 12.dp, vertical = 8.dp)
                     .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
@@ -763,9 +763,11 @@ private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: 
         val w = if (full) 1.3f else 1f
         Cap("esc", w) { client.press(Keys.ESCAPE, latch.mods); latch.spend() }
         Cap("tab", w) { client.press(Keys.TAB, latch.mods); latch.spend() }
+        // A Windows host gets ctrl and alt only: its Exact keys mode sends Command as the Windows key.
+        val windows = client.hostOS == "windows"
         Cap("ctrl", w, lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
-        Cap("opt", w, lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
-        Cap("cmd", w, lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
+        Cap(if (windows) "alt" else "opt", w, lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
+        if (!windows) Cap("cmd", w, lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
         Cap("shift", w, lit = latch.mods and KeyMods.SHIFT != 0L) { latch.toggle(KeyMods.SHIFT) }
         if (full) {
             CapIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Left") { client.press(Keys.LEFT, latch.mods); latch.spend() }
@@ -773,7 +775,7 @@ private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: 
             CapIcon(Icons.Filled.KeyboardArrowUp, "Up") { client.press(Keys.UP, latch.mods); latch.spend() }
             CapIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Right") { client.press(Keys.RIGHT, latch.mods); latch.spend() }
             CapIcon(Icons.Filled.Keyboard, if (keyboardUp) "Hide the keyboard" else "Show the keyboard", lit = keyboardUp, onClick = onKeyboard)
-            if (client.active == StreamSource.Desktop) CapIcon(Icons.Filled.Search, "Spotlight") { client.press(Keys.SPACE, KeyMods.COMMAND); latch.spend() }
+            if (client.hostOS == "macos" && client.active == StreamSource.Desktop) CapIcon(Icons.Filled.Search, "Spotlight") { client.press(Keys.SPACE, KeyMods.COMMAND); latch.spend() }
         }
     }
 }
@@ -808,9 +810,10 @@ private fun KeyStrip(client: SillClient, latch: Latch, onKeyboard: () -> Unit, o
         StripCap("esc", onClick = press(Keys.ESCAPE))
         StripCap("tab", onClick = press(Keys.TAB))
         Spacer(Modifier.width(6.dp))
+        val windows = client.hostOS == "windows"
         StripCap("ctrl", lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
-        StripCap("opt", lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
-        StripCap("cmd", lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
+        StripCap(if (windows) "alt" else "opt", lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
+        if (!windows) StripCap("cmd", lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
         StripCap("shift", lit = latch.mods and KeyMods.SHIFT != 0L) { latch.toggle(KeyMods.SHIFT) }
         Spacer(Modifier.width(6.dp))
         StripCap(icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft, label = "Left", onClick = press(Keys.LEFT))

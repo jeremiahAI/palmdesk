@@ -1,5 +1,7 @@
 package me.saffer.sill.android.crypto
 
+import me.saffer.sill.android.protocol.HostWords
+
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.math.BigInteger
@@ -91,7 +93,8 @@ object Tls {
     const val SERVER_NAME = "sill"
     const val DIAL_TIMEOUT_MS = 10_000
 
-    fun dial(host: String, port: Int, alpn: String, pin: ByteArray?, timeoutMs: Int = DIAL_TIMEOUT_MS): TlsConnection {
+    fun dial(host: String, port: Int, alpn: String, pin: ByteArray?, timeoutMs: Int = DIAL_TIMEOUT_MS, name: String? = null, os: String? = null): TlsConnection {
+        val target = HostWords.the(name, os)
         val identity = DeviceIdentity.get()
         val trust = PinTrust(pin)
         val raw = Socket()
@@ -109,7 +112,7 @@ object Tls {
             } catch (e: java.net.SocketTimeoutException) {
                 throw DialException(DialException.Reason.TIMEOUT, "$host didn’t answer.", e)
             } catch (e: java.net.ConnectException) {
-                throw DialException(DialException.Reason.REFUSED, "$host refused the connection. Is Remote Access on in Palmdesk or Sill on the Mac?", e)
+                throw DialException(DialException.Reason.REFUSED, "$host refused the connection. Is Remote Access on in Palmdesk or Sill on $target?", e)
             } catch (e: java.io.IOException) {
                 throw DialException(DialException.Reason.NETWORK, "Couldn’t reach $host: ${e.message}", e)
             }
@@ -125,7 +128,7 @@ object Tls {
             try {
                 s.startHandshake()
             } catch (e: Exception) {
-                if (trust.mismatch) throw DialException(DialException.Reason.WRONG_MAC, "The Mac at $host isn’t the one this device paired with.", e)
+                if (trust.mismatch) throw DialException(DialException.Reason.WRONG_MAC, "The ${HostWords.kind(os)} at $host isn’t the one this device paired with.", e)
                 throw DialException(DialException.Reason.NOT_SILL, "$host didn’t answer as Palmdesk or Sill: ${e.message}", e)
             }
             if (s.applicationProtocol != alpn) {
@@ -133,7 +136,7 @@ object Tls {
                 throw DialException(DialException.Reason.NOT_SILL, "$host didn’t answer as Palmdesk or Sill (ALPN ${s.applicationProtocol}).")
             }
             s.soTimeout = 0
-            val fp = trust.peer ?: throw DialException(DialException.Reason.NOT_SILL, "The Mac sent no P-256 key.")
+            val fp = trust.peer ?: throw DialException(DialException.Reason.NOT_SILL, "${name ?: host} sent no P-256 key.")
             return TlsConnection(s, fp, host, port)
         } catch (e: DialException) {
             runCatching { raw.close() }

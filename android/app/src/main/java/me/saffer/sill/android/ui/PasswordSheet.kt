@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -224,15 +225,12 @@ fun PasswordSheet(client: SillClient) {
                             imeOptions = EditorInfo.IME_ACTION_SEND
                             setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_SEND) { send(true); true } else false }
                             field = this
-                            post {
+                            // Focus once the sheet has settled: focused mid-slide, autofill never saw the field. Focus alone
+                            // can bring the keyboard's account chips; asking autofill here also stacked its full-screen picker on the sheet.
+                            postDelayed({
                                 requestFocus()
                                 ctx.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
-                            }
-                            // Focus lands while the sheet is still sliding up, before autofill sees the field
-                            // (2026-12-20: no suggestion at all), so ask once it has settled, and on each tap.
-                            val askAutofill = { ctx.getSystemService(AutofillManager::class.java)?.requestAutofill(this); Unit }
-                            postDelayed(askAutofill, 450)
-                            setOnClickListener { askAutofill() }
+                            }, 400)
                         }
                     },
                     update = { e ->
@@ -241,6 +239,10 @@ fun PasswordSheet(client: SillClient) {
                     },
                     modifier = Modifier.weight(1f).height(56.dp),
                 )
+                // The keyboard's account chips come only sometimes, so a key that always asks the password manager.
+                if (paired && prompt?.site != null) IconButton(onClick = {
+                    field?.let { f -> f.requestFocus(); f.context.getSystemService(AutofillManager::class.java)?.requestAutofill(f) }
+                }) { Icon(Icons.Filled.Key, "Fill from password manager", tint = SillColors.secondaryText) }
                 IconButton(onClick = { shown = !shown }) {
                     Icon(if (shown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                         if (shown) "Hide password" else "Show password", tint = SillColors.secondaryText)

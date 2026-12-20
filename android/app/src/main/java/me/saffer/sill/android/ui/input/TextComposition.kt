@@ -447,6 +447,21 @@ class ImeDocument {
         return composition.forget()
     }
 
+    /**
+     * The one character `text` adds at the end of the live composition (a Latin keyboard composing the
+     * word it types, as SwiftKey and Samsung Keyboard do, sends the word so far with the new letter), or
+     * null: no composition is live, or `text` changes what it holds, or adds more than one character.
+     */
+    fun appendedToLive(text: String): String? {
+        val live = liveRegion ?: return null
+        val d = composition.document
+        if (live.location < 0 || live.end > d.length) return null
+        val old = d.substring(live.location, live.end)
+        if (!text.startsWith(old)) return null
+        val added = text.substring(old.length)
+        return added.takeIf { Graphemes.count(it) == 1 }
+    }
+
     /** The composition as it stands, sent: the sink lets go of the keyboard, or a key goes mid-composition. */
     fun unmark(): List<TextComposition.Output> = composition.unmark()
 

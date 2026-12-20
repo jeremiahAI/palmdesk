@@ -42,6 +42,21 @@ object TextScale {
     /** Where `scale` sits on the ruler: its own value, Off's place for nil when offered, else 1×. */
     fun position(scale: Double?, offered: Boolean): Double = scale ?: if (offered) OFF else 1.0
 
+    /** How long Aa waits for the next session to the same Mac: a dropped network's reconnect, a short trip to another app. */
+    const val KEEP_FOR_MS = 5L * 60 * 1000
+
+    /**
+     * Aa for a session that starts `idleMs` after the last one ended at `previous`: kept for a quick return to the
+     * same Mac (the auto-reconnect after a dropped network, the app back from the background, where ScreenResume
+     * brings the window back too), otherwise none, so the ruler sits where an untouched Aa does (1× on the
+     * virtual display, Off where the window streams in place). Kept for the app's life, a scale chosen once
+     * became every later session's default: the S25 opened at 0.5× fifty minutes after the last session ended
+     * there (Palmdesk.log, 2026-12-20 09:04: the new session's first window asked 735×459 pt, a 368-point panel
+     * at 0.5×). A Disconnect the person chose drops it at once (SillClient.disconnect).
+     */
+    fun nextSession(previous: Double?, sameMac: Boolean, idleMs: Long): Double? =
+        if (sameMac && idleMs in 0..KEEP_FOR_MS) previous else null
+
     /** The scale a detent stands for: nil for Off. */
     fun scaleAt(position: Double): Double? = if (position == OFF) null else position
 

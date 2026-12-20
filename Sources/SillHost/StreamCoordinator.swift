@@ -4008,15 +4008,35 @@ package final class StreamCoordinator {
             server.sendSystemPrompt(answer(result!), to: connection)
             return
         }
-        let rect = currentSourceRect() ?? .null
-        deliver(.text(secret.text), in: rect, from: id)
-        if secret.pressesReturn {
-            deliver(.key(hidUsage: 0x28, down: true, modifiers: 0), in: rect, from: id)
-            deliver(.key(hidUsage: 0x28, down: false, modifiers: 0), in: rect, from: id)
+        let type = { [weak self] in
+            guard let self else { return }
+            let rect = currentSourceRect() ?? .null
+            deliver(.text(secret.text), in: rect, from: id)
+            if secret.pressesReturn {
+                deliver(.key(hidUsage: 0x28, down: true, modifiers: 0), in: rect, from: id)
+                deliver(.key(hidUsage: 0x28, down: false, modifiers: 0), in: rect, from: id)
+            }
+            Stats.shared.bump("in.secret")
+            print("Password from \(deviceName(connection)) typed")
+            server.sendSystemPrompt(answer(.typed), to: connection)
         }
-        Stats.shared.bump("in.secret")
-        print("Password from \(deviceName(connection)) typed")
-        server.sendSystemPrompt(answer(.typed), to: connection)
+        // The lock screen turns its display off 30 s after waking it, and while it is off the keys that
+        // wake it are lost (measured 2026-12-20: three sends typed into a dark lock screen, none landed).
+        // Wake it first and type once it reads on and the password field has drawn.
+        guard lockScreen, CGDisplayIsAsleep(CGMainDisplayID()) != 0 else { type(); return }
+        displayActivity.declare(for: deviceName(connection), .input)
+        func waitForDisplay(_ tries: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                if CGDisplayIsAsleep(CGMainDisplayID()) == 0 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: type)
+                } else if tries > 0 {
+                    waitForDisplay(tries - 1)
+                } else {
+                    type()
+                }
+            }
+        }
+        waitForDisplay(30)
     }
 
     private func textFocusFollow() {

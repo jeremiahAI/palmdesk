@@ -3,6 +3,7 @@ package me.saffer.sill.android.ui
 import android.content.Context
 import android.content.ContextWrapper
 import android.text.InputType
+import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.ViewStructure
 import android.view.inputmethod.EditorInfo
@@ -22,11 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -136,6 +140,7 @@ fun PasswordSheet(client: SillClient) {
     var save by remember { mutableStateOf(!hasSaved) }
     var field by remember { mutableStateOf<EditText?>(null) }
     var sending by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(false) }
     val mac = client.macName
 
     DisposableEffect(field) {
@@ -202,27 +207,39 @@ fun PasswordSheet(client: SillClient) {
                 fontSize = 14.sp, color = SillColors.secondaryText,
             )
             if (client.isPasswordNotice) client.notice?.let { Text(it, color = SillColors.secondaryText, fontSize = 14.sp) }
-            AndroidView(
-                factory = { ctx ->
-                    SitePasswordEdit(ctx, prompt?.site?.takeIf { paired }).apply {
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                        setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
-                        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
-                        hint = "Password"
-                        setSingleLine()
-                        setTextColor(android.graphics.Color.WHITE)
-                        setHintTextColor(0x66FFFFFF)
-                        imeOptions = EditorInfo.IME_ACTION_SEND
-                        setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_SEND) { send(true); true } else false }
-                        field = this
-                        post {
-                            requestFocus()
-                            ctx.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AndroidView(
+                    factory = { ctx ->
+                        SitePasswordEdit(ctx, prompt?.site?.takeIf { paired }).apply {
+                            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                            setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
+                            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+                            hint = "Password"
+                            setSingleLine()
+                            // setSingleLine swaps in its own transformation, which shows the text: mask it again.
+                            transformationMethod = PasswordTransformationMethod.getInstance()
+                            setTextColor(android.graphics.Color.WHITE)
+                            setHintTextColor(0x66FFFFFF)
+                            imeOptions = EditorInfo.IME_ACTION_SEND
+                            setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_SEND) { send(true); true } else false }
+                            field = this
+                            post {
+                                requestFocus()
+                                ctx.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                            }
                         }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            )
+                    },
+                    update = { e ->
+                        val want = if (shown) null else PasswordTransformationMethod.getInstance()
+                        if (e.transformationMethod != want) { e.transformationMethod = want; e.setSelection(e.text.length) }
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                )
+                IconButton(onClick = { shown = !shown }) {
+                    Icon(if (shown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        if (shown) "Hide password" else "Show password", tint = SillColors.secondaryText)
+                }
+            }
             if (canSave) Row(
                 Modifier.fillMaxWidth().clickable { save = !save }, verticalAlignment = Alignment.CenterVertically,
             ) {

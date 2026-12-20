@@ -3,6 +3,7 @@ package me.saffer.sill.android.ui
 import android.content.Context
 import android.content.ContextWrapper
 import android.text.InputType
+import android.view.autofill.AutofillManager
 import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.ViewStructure
@@ -227,6 +228,11 @@ fun PasswordSheet(client: SillClient) {
                                 requestFocus()
                                 ctx.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
                             }
+                            // Focus lands while the sheet is still sliding up, before autofill sees the field
+                            // (2026-12-20: no suggestion at all), so ask once it has settled, and on each tap.
+                            val askAutofill = { ctx.getSystemService(AutofillManager::class.java)?.requestAutofill(this); Unit }
+                            postDelayed(askAutofill, 450)
+                            setOnClickListener { askAutofill() }
                         }
                     },
                     update = { e ->

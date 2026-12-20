@@ -37,7 +37,6 @@ final class AppZoomer {
         let windowID: CGWindowID
         let pid: pid_t
         let appName: String
-        let title: String
         var asked: CGSize?
         var applied: Int
         var wanted: Int
@@ -71,7 +70,7 @@ final class AppZoomer {
                 if !(held[i].asked == asked && held[i].applied > 0 && asked != nil) { held[i].wanted = presses }
                 held[i].asked = asked
             } else if presses > 0 {
-                held.append(Held(windowID: window.windowID, pid: window.pid, appName: window.appName, title: window.title,
+                held.append(Held(windowID: window.windowID, pid: window.pid, appName: window.appName,
                                  asked: asked, applied: 0, wanted: presses, resets: nil))
             }
         }
@@ -86,7 +85,7 @@ final class AppZoomer {
         held.removeAll { NSRunningApplication(processIdentifier: $0.pid) == nil }
         guard let front = frontmostPID() else { return }
         for i in held.indices where held[i].pid == front {
-            guard let focused = Self.focusedWindow(of: front), Self.matches(focused, held[i].windowID, title: held[i].title) else { continue }
+            guard let focused = Self.focusedWindow(of: front), Self.matches(focused, held[i].windowID) else { continue }
             // A full-screen window fills the display whatever Aa asks: its presses are taken back while it is.
             let target = WindowSizer.isFullScreen(focused) ? 0 : held[i].wanted
             guard held[i].applied != target else { continue }
@@ -134,7 +133,6 @@ final class AppZoomer {
         let windowID: CGWindowID
         let pid: pid_t
         let appName: String
-        let title: String
     }
 
     private static var electron: [pid_t: Bool] = [:]
@@ -158,13 +156,13 @@ final class AppZoomer {
         return (value as! AXUIElement)
     }
 
-    /// Whether the AX window is the window server's `id`: their frames agree (WindowSizer's tolerance).
-    private static func matches(_ element: AXUIElement, _ id: CGWindowID, title: String) -> Bool {
-        // Two windows of one app at one frame (stacked new windows) are told apart by title, as WindowSizer's match does.
-        if !title.isEmpty, let axTitle = string(element, kAXTitleAttribute), !axTitle.isEmpty, axTitle != title { return false }
+    /// Whether the AX window is the window server's `id` (AppZoom.isStreamed): their frames agree (WindowSizer's
+    /// tolerance), and their titles where both have one, the window server's read now.
+    private static func matches(_ element: AXUIElement, _ id: CGWindowID) -> Bool {
         guard let f = WindowSizer.frame(of: element), let b = WindowSizer.liveBounds(of: id) else { return false }
         let t = WindowSizer.frameTolerance
-        return abs(f.minX - b.minX) <= t && abs(f.minY - b.minY) <= t && abs(f.width - b.width) <= t && abs(f.height - b.height) <= t
+        let framesAgree = abs(f.minX - b.minX) <= t && abs(f.minY - b.minY) <= t && abs(f.width - b.width) <= t && abs(f.height - b.height) <= t
+        return AppZoom.isStreamed(axTitle: string(element, kAXTitleAttribute), serverTitle: WindowSizer.liveTitle(of: id), framesAgree: framesAgree)
     }
 
     /// Presses the app's ⌘+ (`direction` 1) or ⌘- menu item up to `times` times; how many went through.

@@ -42,6 +42,17 @@ object TextScale {
     /** Where `scale` sits on the ruler: its own value, Off's place for nil when offered, else 1×. */
     fun position(scale: Double?, offered: Boolean): Double = scale ?: if (offered) OFF else 1.0
 
+    /**
+     * Aa for the session after one that ended at `previous`: none, so the next session's ruler sits where an
+     * untouched Aa does (1× on the virtual display, Off where the window streams in place). Aa is a session's
+     * own, as on iOS, where the scale lives in the stream screen and goes with it when the session ends.
+     * Kept for the app's life, a scale chosen once became every later session's default: the S25 opened at
+     * 0.5× fifty minutes after the last session ended there (Palmdesk.log, 2026-12-20 09:04: the new
+     * session's first window asked 735×459 pt, a 368-point panel at 0.5×).
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun nextSession(previous: Double?): Double? = null
+
     /** The scale a detent stands for: nil for Off. */
     fun scaleAt(position: Double): Double? = if (position == OFF) null else position
 

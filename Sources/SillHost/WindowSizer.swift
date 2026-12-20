@@ -384,6 +384,13 @@ final class WindowSizer {
         return CGRect(dictionaryRepresentation: bounds as CFDictionary)
     }
 
+    /// The window server's title for the window now (kCGWindowName; Screen Recording lets the host read
+    /// other apps'), nil where it gives none.
+    static func liveTitle(of id: CGWindowID) -> String? {
+        guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]] else { return nil }
+        return list.first?[kCGWindowName as String] as? String
+    }
+
     // MARK: Staying on screen
 
     /// The active displays' frames (CG global points, the virtual display's while it exists), for

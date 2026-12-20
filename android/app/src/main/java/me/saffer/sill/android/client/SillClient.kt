@@ -35,6 +35,7 @@ import me.saffer.sill.android.net.Pairer
 import me.saffer.sill.android.net.SavedMac
 import me.saffer.sill.android.net.SavedMacs
 import me.saffer.sill.android.net.Session
+import me.saffer.sill.android.protocol.TextScale
 import me.saffer.sill.android.protocol.AppInfo
 import me.saffer.sill.android.protocol.Blobs
 import me.saffer.sill.android.protocol.DesktopDisplays
@@ -661,6 +662,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         }
         fullScreenOwed = null
         controlsHidden = false
+        textScale = TextScale.nextSession(textScale)     // Aa is this session's: the next starts untouched
         decoder.reset()
         params = null
         sessionReady = false

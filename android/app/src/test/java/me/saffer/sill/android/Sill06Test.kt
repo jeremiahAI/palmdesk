@@ -88,6 +88,15 @@ class Sill06Test {
         assertFalse(JSONObject(Payloads.viewport(800.0, 600.0, -1.0, 60)!!).has("scale"))
     }
 
+    /** Aa is a session's own (iOS's stream screen keeps it): a session that ended at 0.5× leaves the next at 1× (Palmdesk.log, 2026-12-20 09:04). */
+    @Test fun textScaleStartsUntouchedEachSession() {
+        for (previous in listOf(0.5, 0.75, 1.25, 1.5, null)) {
+            val next = TextScale.nextSession(previous)
+            assertEquals("after a session at $previous: 1× on the virtual display", 1.0, TextScale.position(next, offered = false), 0.0)
+            assertEquals("after a session at $previous: Off in place", TextScale.OFF, TextScale.position(next, offered = true), 0.0)
+        }
+    }
+
     @Test fun textScale() {
         assertEquals(listOf(0.25, 0.5, 0.75, 1.0, 1.25, 1.5), TextScale.detents(offered = true))
         assertEquals(1.0, TextScale.position(null, offered = false), 0.0)

@@ -120,6 +120,22 @@ check(AppZoom.makesUp(staged: false, fitted: true, axFullScreen: false, stageFul
 check(!AppZoom.makesUp(staged: false, fitted: false, axFullScreen: false, stageFullScreen: false, coverage: 0),
       "regular mode, a window the host did not size: not zoomed")
 
+// Which focused window is owed the presses (AppZoom.isStreamed). The third bug: Claude names its one window after
+// the open conversation, and the presses waited for a focused window with the title of the first press, so after
+// a change of conversation Aa did nothing (Palmdesk.log, 2026-12-20: Claude kept 600 pt at 1.25× and 1.5× for a
+// minute in "CRM WhatsApp group review" with no press, then zoomed at once when the conversation went back to
+// "Sill remote desktop: Android client test"). The streamed window's title is the window server's now.
+let firstTitle = "Sill remote desktop: Android client test — Claude", nowTitle = "CRM WhatsApp group review — Claude"
+check(AppZoom.isStreamed(axTitle: nowTitle, serverTitle: nowTitle, framesAgree: true),
+      "Claude after a change of conversation: the focused window, titled as the window server titles it now, is the streamed one")
+check(AppZoom.isStreamed(axTitle: firstTitle, serverTitle: firstTitle, framesAgree: true), "the title of the first press, still current: the streamed one")
+check(!AppZoom.isStreamed(axTitle: nowTitle, serverTitle: firstTitle, framesAgree: true),
+      "two windows of one app at one frame, the focused one titled otherwise: not the streamed one")
+check(!AppZoom.isStreamed(axTitle: nowTitle, serverTitle: nowTitle, framesAgree: false), "same title, another frame: not the streamed one")
+check(AppZoom.isStreamed(axTitle: "", serverTitle: nowTitle, framesAgree: true), "a focused window with no title, at the frame: the streamed one")
+check(AppZoom.isStreamed(axTitle: nowTitle, serverTitle: nil, framesAgree: true), "no title from the window server, at the frame: the streamed one")
+check(!AppZoom.isStreamed(axTitle: nil, serverTitle: nil, framesAgree: false), "nothing agrees: not the streamed one")
+
 // Random panels, minimums and scales: the text seen is within half a press of Aa's scale wherever the zoom
 // can reach it, never past it by more, and never larger at a smaller scale.
 var rng = SystemRandomNumberGenerator()

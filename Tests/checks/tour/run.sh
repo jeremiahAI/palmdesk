@@ -14,7 +14,7 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../common.sh"
 if [ "${1:-}" = "--mutants" ]; then run_mutants python3 "$here/mutants.py" "$root"; exit; fi
-swiftc -O Sources/SillClientCore/TourPolicy.swift Sources/SillClientCore/PhonePortraitLayout.swift Sources/SillClientCore/DuoPosture.swift Sources/SillClientCore/TouchHold.swift \
+swiftc -O Sources/SillClientCore/HostWords.swift Sources/SillClientCore/TourPolicy.swift Sources/SillClientCore/PhonePortraitLayout.swift Sources/SillClientCore/DuoPosture.swift Sources/SillClientCore/TouchHold.swift \
   Sources/SillClientCore/PhoneKeyRow.swift iOSClient/PhoneKeyboardLift.swift Sources/SillClientCore/FullScreenPolicy.swift Sources/SillClientCore/PointerPresence.swift \
   Sources/StreamProtocol/VirtualDesktopWords.swift "$here/main.swift" -o "$out/check"
 "$out/check"

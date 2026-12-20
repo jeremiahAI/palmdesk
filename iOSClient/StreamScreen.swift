@@ -783,7 +783,7 @@ struct StreamScreen: View {
     /// What the Mac's report says for the line now: nil while the link keeps up.
     private var linkReportLine: String? {
         let host = client.settings.host
-        return AwayCopy.streamLine(link: host?.link, away: host?.away, mac: client.macName.isEmpty ? "the Mac" : client.macName)
+        return AwayCopy.streamLine(link: host?.link, away: host?.away, mac: client.macName.isEmpty ? HostWords.the(client.hostOS) : client.macName)
     }
 
     /// Nothing open over the stream: the Settings panel (which has the callout), the drawer, the
@@ -1718,7 +1718,7 @@ struct StreamScreen: View {
     private func tourCopy(_ run: TourRun, _ layout: TourLayout, keysOnItsSide: Bool = false, thumbnails: Bool = true,
                           features: TourFeatures) -> TourCopy {
         TourPolicy.copy(run.at, layout, mac: client.macName, device: StreamClient.deviceWord,
-                        voiceOver: tourVoiceOver, firstOfRun: run.firstOfRun, keysOnItsSide: keysOnItsSide,
+                        hostOS: client.hostOS, voiceOver: tourVoiceOver, firstOfRun: run.firstOfRun, keysOnItsSide: keysOnItsSide,
                         thumbnails: thumbnails, features: features)
     }
 
@@ -2113,7 +2113,7 @@ struct StreamScreen: View {
                        keys: phone ? .phone : .full, latched: $latched, locked: $locked, keyboardShown: true,
                        send: { client.sendFromKeyRow($0) },
                        toggleKeyboard: { overlay.toggleKeyboard() },
-                       showSpotlight: client.active == .desktop)
+                       hostOS: client.hostOS, showSpotlight: client.hostOS == "macos" && client.active == .desktop)
                 if fits == false {
                     Button { keysAsked = false } label: {
                         Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
@@ -2248,7 +2248,7 @@ struct StreamScreen: View {
             .overlay { RecordingLight(client: client, linkLineShown: streamLine != nil) }
             .overlay(alignment: .top) { LinkLineView(text: streamLine, lines: streamLineLines) }
             // Full screen: the picture as one element for VoiceOver, Switch Control and Voice Control.
-            .overlay { HiddenPictureElement(hidden: hidden, mac: client.macName.isEmpty ? "The Mac" : client.macName,
+            .overlay { HiddenPictureElement(hidden: hidden, mac: client.macName.isEmpty ? HostWords.sentence(client.hostOS) : client.macName,
                                             show: { showChrome(by: "an assistive technology") }) }
             .clipShape(streamShape(hidden))
             .overlay(streamShape(hidden).strokeBorder(Color.white.opacity(hidden ? 0 : 0.09), lineWidth: 1))
@@ -2514,7 +2514,7 @@ private struct TopBar: View {
 
             // Leave's old slot: Disconnect is the Settings panel's pinned last row now.
             button(open: settingsOpen, symbol: "gearshape", label: "Settings",
-                   accessibilityLabel: settingsOpen ? "Close settings" : "Settings for \(client.macName.isEmpty ? "the Mac" : client.macName)",
+                   accessibilityLabel: settingsOpen ? "Close settings" : "Settings for \(client.macName.isEmpty ? HostWords.the(client.hostOS) : client.macName)",
                    action: { setSettings(!settingsOpen, true) })
                 .opacity(scaleOpen ? 0 : 1)
                 .allowsHitTesting(!scaleOpen)
@@ -3345,7 +3345,7 @@ struct AppDrawer: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .submitLabel(.search)
-                .accessibilityLabel("Search apps on this Mac")
+                .accessibilityLabel("Search apps on \(client.macName.isEmpty ? HostWords.the(client.hostOS) : client.macName)")
                 .focused($searchFocused)
         }
         .frame(height: 48)

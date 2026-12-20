@@ -235,12 +235,15 @@ import StreamProtocol
 
     /// The connect screen's idle status lines: only these follow the nearby search and Local Network
     /// access (updateDiscovery); any other status (a disconnect, a failure) stays as it was set.
-    public static let lookingOnNetwork = "Looking for Macs on this network"
-    public static let lookingNearby = "Looking for Macs on this network and nearby"
-    public static let allowLocalNetwork = "To find your Mac, allow Local Network for Palmdesk in Settings."
+    public static let lookingOnNetwork = "Looking for computers on this network"
+    public static let lookingNearby = "Looking for computers on this network and nearby"
+    public static let allowLocalNetwork = "To find your computer, allow Local Network for Palmdesk in Settings."
 
     // Switcher catalog, as the host sends it. Published on main.
     @Published public var macName = ""
+    public var hostOS: String {
+        macInfo?.os ?? settings.host?.os ?? macs.first { $0.id == session?.row?.id }?.os ?? "macos"
+    }
     @Published public var windows: [WindowInfo] = []          // front to back, in the host's order
     /// The device's own arrangement of the bar (press, hold and drag), persisted per Mac. Windows
     /// the user has not arranged follow in the host's order.
@@ -2115,7 +2118,7 @@ import StreamProtocol
 
     /// What the status line calls the Mac we are connected to (or were, if it dropped): its Bonjour
     /// name, its saved name, or the address dialed.
-    public var hostName = "Mac"
+    public var hostName = "Computer"
 
     public static func serviceName(of result: NWBrowser.Result) -> String {
         if case .service(let name, _, _, _) = result.endpoint { return name }
@@ -5456,7 +5459,7 @@ extension StreamClient {
         if mockFrozen { return }
         #endif
         if settings.expire(now: ProcessInfo.processInfo.systemUptime, timeout: settingsTimeout) {
-            settingsProblem = "\(macName.isEmpty ? "The Mac" : macName) didn’t answer. Try again."
+            settingsProblem = "\(macName.isEmpty ? HostWords.sentence(hostOS) : macName) didn’t answer. Try again."
         }
         scheduleSettingsExpiry()   // a later pick, or a timeout that grew with the RTT
     }
@@ -5655,7 +5658,7 @@ extension StreamClient {
 
     /// A kind 24 from the Mac, on this connection. Main thread.
     private func receiveMenus(_ m: MacMenu) {
-        let (done, topChanged, refusal) = menus.receive(m, now: ProcessInfo.processInfo.systemUptime)
+        let (done, topChanged, refusal) = menus.receive(m, now: ProcessInfo.processInfo.systemUptime, mac: macName.isEmpty ? HostWords.the(hostOS) : macName)
         finishMenus(done)
         if topChanged {
             #if DEBUG
@@ -5719,7 +5722,7 @@ extension StreamClient {
 
     /// Menus the Mac never answered: "‹Mac› didn’t answer. Open the menu again."
     private func expireMenus() {
-        finishMenus(menus.expire(now: ProcessInfo.processInfo.systemUptime, timeout: menusTimeout, mac: macName))
+        finishMenus(menus.expire(now: ProcessInfo.processInfo.systemUptime, timeout: menusTimeout, mac: macName.isEmpty ? HostWords.sentence(hostOS) : macName))
         scheduleMenusExpiry()
     }
 

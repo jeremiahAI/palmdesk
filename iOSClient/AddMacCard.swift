@@ -114,16 +114,16 @@ struct AddMacCard: View {
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
         } else if editing && (layout.compactPortrait || layout.short) {
-            Text("Type the address and code from your Mac.")
+            Text("Type the address and code from your computer.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.muted)
         } else {
-            Text("Pair once, and Palmdesk reaches your Mac from anywhere, through your VPN or the internet.")
+            Text("Pair once, and Palmdesk reaches your computer from anywhere, through your VPN or the internet.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(typed ? "Type the address and code that Palmdesk or Sill shows on your Mac."
-                       : "On your Mac, choose Pair iPhone or iPad… in the Palmdesk or Sill menu, then point this \(device) at the code.")
+            Text(typed ? "Type the address and code that Palmdesk or Sill shows on your computer."
+                       : "On your computer, open Pair a Device… in Palmdesk, then point this \(device) at the code.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -406,7 +406,7 @@ struct LinkConfirmation: View {
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text("Only pair with a code your own Mac shows.")
+            Text("Only pair with a code your own computer shows.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)

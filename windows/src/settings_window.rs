@@ -209,7 +209,7 @@ fn privacy_rows(host: &Arc<Host>) -> Vec<Row> {
     let first = rows.len();
     rows.push(Row::Action {
         title: "Pair a device",
-        caption: "Show a code for your Mac or phone".into(),
+        caption: "Show a code for a phone, tablet or computer".into(),
         button: "Pair\u{2026}",
         confirm: None,
         run: {
@@ -522,7 +522,7 @@ fn general_rows(host: &Arc<Host>) -> Vec<Row> {
         },
         Row::Toggle {
             title: "Share files with devices",
-            caption: "Send Files and Get Files on your iPhone and iPad".into(),
+            caption: "Send Files and Get Files on your phones and tablets".into(),
             value: app.share_files,
             enabled: true,
             confirm: None,

@@ -150,8 +150,8 @@ import StreamProtocol
     public static let changedNote = "The menus changed. Open the menu again."
     public static let notConnected = "Not connected."
     public static let noItems = "No items"
-    public static func noAnswer(mac: String) -> String { "\(mac.isEmpty ? "The Mac" : mac) didn’t answer. Open the menu again." }
-    public static func moreOnTheMac(_ count: Int) -> String { "\(count) more on the Mac" }
+    public static func noAnswer(mac: String) -> String { "\(mac.isEmpty ? "The computer" : mac) didn’t answer. Open the menu again." }
+    public static func moreOnTheMac(_ count: Int, mac: String = "the computer") -> String { "\(count) more on \(mac)" }
     public static let maxMenus = 32
     public static let titleLimit = 100, keyLimit = 16, noteLimit = 300
     /// Choices waiting for their answer, at most (each is answered, or the connection ends).
@@ -197,7 +197,7 @@ import StreamProtocol
     /// A kind 24: a top level (it has `menus`), or the answer to one of this device's fetches or
     /// choices (by `answering`). Returns the completions it settles, whether the top level changed,
     /// and a refused choice.
-    public mutating func receive(_ m: MacMenu, now: Double) -> (done: [Done], topChanged: Bool, refusal: Refusal?) {
+    public mutating func receive(_ m: MacMenu, now: Double, mac: String = "the computer") -> (done: [Done], topChanged: Bool, refusal: Refusal?) {
         if let items = m.menus {
             // Every kind 24 has its version; a top level without one says nothing this device can use.
             guard let v = m.version else { return ([], false, nil) }
@@ -226,7 +226,7 @@ import StreamProtocol
             } else {
                 let more = max(0, m.more ?? 0)
                 content = .sections(Self.sections(m.items ?? [], stale: m.stale == true, note: m.note, more: more,
-                                                  version: w.version), more: more)
+                                                  version: w.version, mac: mac), more: more)
             }
             return (w.keys.map { Done(key: $0, content: content) }, false, nil)
         }
@@ -311,7 +311,7 @@ import StreamProtocol
 
     /// A menu's items as rows in sections (rule 10), every row disabled when `stale`, each carrying
     /// `version`.
-    public static func sections(_ items: [MacMenuItem], stale: Bool, note: String?, more: Int, version: Int?) -> [Section] {
+    public static func sections(_ items: [MacMenuItem], stale: Bool, note: String?, more: Int, version: Int?, mac: String = "the computer") -> [Section] {
         var out: [Section] = []
         if let note = clean(note, limit: noteLimit) { out.append([.note(note)]) }
         var section: Section = []
@@ -329,7 +329,7 @@ import StreamProtocol
                                mark: mark(item.mark), version: version))
         }
         if !section.isEmpty { out.append(section) }
-        if more > 0 { out.append([.note(moreOnTheMac(more))]) }
+        if more > 0 { out.append([.note(moreOnTheMac(more, mac: mac))]) }
         if out.isEmpty { out = [[.note(noItems)]] }
         return out
     }

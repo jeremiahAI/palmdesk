@@ -1028,8 +1028,8 @@ package enum DarkenPolicy {
         package static func footnoteOn(onlyAway: Bool, keysLock: Bool, wait: Double = HostConfig.standard.darkenWait.seconds,
                                        lock: Bool = false, drops: Bool = false) -> String {
             (onlyAway
-                ? "This Mac’s displays turn black while an iPhone or iPad uses it from away from home (through a VPN or over the internet), so people near it see nothing."
-                : "This Mac’s displays turn black while an iPhone or iPad is connected, so people near it see nothing.")
+                ? "This Mac’s displays turn black while a device uses it from away from home (through a VPN or over the internet), so people near it see nothing."
+                : "This Mac’s displays turn black while a device is connected, so people near it see nothing.")
                 + " They come back \(PrivacyPolicy.Words.seconds(wait)) after the last one leaves"
                 + (drops && wait < DarkenPolicy.lockGrace ? " (\(PrivacyPolicy.Words.seconds(DarkenPolicy.lockGrace)) if its connection drops), " : ", ")
                 + (lock ? "or, when this Mac locks then, once its lock screen shows." : "or at once with a key or click on this Mac.")

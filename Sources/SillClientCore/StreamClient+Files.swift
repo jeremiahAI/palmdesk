@@ -33,7 +33,7 @@ import StreamProtocol
 //
 // Everything here is main thread.
 extension StreamClient {
-    private var macWord: String { macName.isEmpty ? "the Mac" : macName }
+    private var macWord: String { macName.isEmpty ? HostWords.the(hostOS) : macName }
 
     /// What the Files rows and the share sheet's question offer now.
     public var filesOffering: FilePolicy.Offering { filesOffering(ignoringLocal: false) }
@@ -57,7 +57,8 @@ extension StreamClient {
     public func updateFilesContext() {
         let away = remoteRoute != nil
         let behind = settings.host?.link.map { $0.state == LinkReport.behind || $0.state == LinkReport.stalled } ?? false
-        deviceFiles.update(DeviceFiles.Context(away: away, linkBehind: behind, askBefore: Self.askBeforeReceivingOn, mac: macName))
+        let name = macName.isEmpty ? HostWords.displayName(hostOS) : macName
+        deviceFiles.update(DeviceFiles.Context(away: away, linkBehind: behind, askBefore: Self.askBeforeReceivingOn, mac: name))
     }
 
     // MARK: Files from the Mac

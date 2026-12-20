@@ -133,7 +133,7 @@ struct PrivacyPane: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text("Require pairing")
-                        InfoButton("Each iPhone or iPad pairs once: over the USB cable by itself, or on Wi\u{2011}Fi with a code this Mac shows when the device asks. Everything devices send and receive is encrypted.")
+                        InfoButton("Each device pairs once: an iPhone or iPad over the USB cable by itself, or any device on Wi\u{2011}Fi with a code this Mac shows when the device asks. Everything devices send and receive is encrypted.")
                     }
                     Text("Only devices you pair can connect.")
                 }
@@ -388,7 +388,7 @@ struct PairedDevicesSection: View {
                 }
                 InfoButton("A paired device can see and control this Mac on your network, nearby, and from afar while Remote Access is on. Disconnect ends its session; Remove takes its access away.")
                 Spacer()
-                Button("Pair iPhone or iPad…") { actions.pair() }
+                Button("Pair a Device…") { actions.pair() }
                     .disabled(unavailable != nil)
             }
             if unavailable != nil {

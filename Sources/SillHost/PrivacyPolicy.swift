@@ -441,7 +441,7 @@ package enum PrivacyPolicy {
         /// `drop`: a dropped connection's wait, said when it is longer.
         package static func footnoteOn(_ wait: Double, drop: Double? = nil, sleeps: Bool = true, onlyAway: Bool = false,
                                        unlockHere: Bool = false) -> String {
-            "This Mac locks \(seconds(wait)) after the last iPhone or iPad leaves"
+            "This Mac locks \(seconds(wait)) after the last device leaves"
                 + (longer(drop, than: wait).map { " (\(seconds($0)) if its connection drops, so one that comes back by then doesn’t lock it)" }
                     ?? " (a connection that drops and comes back within that time doesn’t lock it)")
                 + (sleeps ? ", and its display goes to sleep." : ".")

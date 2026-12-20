@@ -317,7 +317,7 @@ import StreamProtocol
         case .wrongMac:
             return "This isn’t the \(mac) this \(device) paired with. If Palmdesk was set up again on it, forget it here and pair again."
         case .revoked:
-            return "\(mac) no longer accepts this \(device). Pair it again from Palmdesk’s Settings on the Mac."
+            return "\(mac) no longer accepts this \(device). Pair it again from Palmdesk’s Settings on \(mac)."
         case .remoteOff:
             return "\(mac) turned off Remote Access."
         case .busy:
@@ -338,9 +338,9 @@ import StreamProtocol
             return "Something answered at \(at), but it isn’t Palmdesk. Your home’s internet address may have changed."
         case .noAnswer:
             if let c = candidate, c.kind == MacAddress.internet, !c.isName {
-                return "\(mac) didn’t answer at \(at). If your home’s internet address changed, connect at home once to update it, or add an address name on the Mac."
+                return "\(mac) didn’t answer at \(at). If your home’s internet address changed, connect at home once to update it, or add an address name on \(mac)."
             }
-            return vpnName.map { "\(mac) didn’t answer. It may be asleep, or \($0) may be off on the Mac." } ?? "\(mac) didn’t answer. It may be asleep."
+            return vpnName.map { "\(mac) didn’t answer. It may be asleep, or \($0) may be off on \(mac)." } ?? "\(mac) didn’t answer. It may be asleep."
         }
     }
 

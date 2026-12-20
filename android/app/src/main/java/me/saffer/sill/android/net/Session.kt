@@ -140,12 +140,15 @@ class Session(
     private fun end(why: String?, closeSocket: Boolean) {
         synchronized(lock) {
             if (!ended.compareAndSet(false, true)) return
-            timer.shutdownNow()
         }
-        outbox.put(POISON)
+        // Not put: the silence check calls this on the timer thread, and shutdownNow interrupts it, so a put
+        // threw InterruptedException here and the session never closed or said it ended (2026-12-20: the
+        // phone sat on a dead link with the lock pill up, and its Unlock went nowhere).
+        outbox.offer(POISON)
         if (closeSocket) runCatching { conn.socket.close() }
         Log.i(TAG, "session to ${conn.host} ended: ${why ?: "closed"}")
         listener.onEnded(this, why)
+        timer.shutdownNow()
     }
 
     val isEnded get() = ended.get()

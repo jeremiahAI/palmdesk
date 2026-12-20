@@ -367,7 +367,7 @@ struct PortraitStreamScreen: View {
                keyboardShown: keyboardShown,
                send: { client.sendFromKeyRow($0) },
                toggleKeyboard: { overlay.toggleKeyboard() },
-               showSpotlight: client.active == .desktop)
+               hostOS: client.hostOS, showSpotlight: client.hostOS == "macos" && client.active == .desktop)
     }
 
     /// The Keyboard toggle (Noah, 2026-11-10): the bar's look, lit, the key row's Keyboard symbol; a tap puts
@@ -735,7 +735,7 @@ struct PortraitStreamScreen: View {
         .overlay { RecordingLight(client: client, linkLineShown: linkLine != nil) }
         .overlay(alignment: .top) { LinkLineView(text: linkLine, lines: linkLineLines) }
         // Full screen: the picture as one element for VoiceOver, Switch Control and Voice Control.
-        .overlay { HiddenPictureElement(hidden: hidden, mac: client.macName.isEmpty ? "The Mac" : client.macName, show: showChrome) }
+        .overlay { HiddenPictureElement(hidden: hidden, mac: client.macName.isEmpty ? HostWords.sentence(client.hostOS) : client.macName, show: showChrome) }
         .clipShape(streamShape)
         .overlay(streamShape.strokeBorder(Color.white.opacity(hidden ? 0 : 0.09), lineWidth: 1))
         .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { if measured { onPanelSize($0) } })
@@ -755,7 +755,7 @@ struct PortraitStreamScreen: View {
         KeyRow(metrics: metrics, keys: keys, latched: $latched, locked: $locked, keyboardShown: keyboardShown,
                send: { client.sendFromKeyRow($0) },
                toggleKeyboard: { overlay.toggleKeyboard() },
-               showSpotlight: client.active == .desktop, hidden: hidden)
+               hostOS: client.hostOS, showSpotlight: client.hostOS == "macos" && client.active == .desktop, hidden: hidden)
             .tourTarget(.keys)
     }
 
@@ -820,7 +820,7 @@ struct PortraitStreamScreen: View {
     /// Leave's old slot: Disconnect is the Settings panel's pinned last row now.
     private func settingsButton(width: CGFloat? = nil) -> some View {
         barButton(open: settingsOpen, symbol: "gearshape", label: "Settings", width: width,
-                  accessibilityLabel: settingsOpen ? "Close settings" : "Settings for \(client.macName.isEmpty ? "the Mac" : client.macName)",
+                  accessibilityLabel: settingsOpen ? "Close settings" : "Settings for \(client.macName.isEmpty ? HostWords.the(client.hostOS) : client.macName)",
                   action: { setSettings(!settingsOpen, true) })
             .tourTarget(.settings)
     }
@@ -1072,6 +1072,7 @@ struct KeyRow: View {
     let toggleKeyboard: () -> Void
     /// Spotlight's panel is its own Mac window, so it only shows up in the stream while the whole
     /// desktop is the source. Anywhere else the key would be a cap that does something invisible.
+    var hostOS: String = "macos"
     let showSpotlight: Bool
     /// Out of sight and touch under another row (the halves' key row while the laptop pose's key row
     /// stands alone above the software keyboard, #215): a cap held as that happens comes up at once, as
@@ -1113,11 +1114,21 @@ struct KeyRow: View {
     ]
 
     private var shown: [Key] {
+        let caps: [Key]
         switch keys {
         // The six that name a key, and with Arrow Keys on the four arrows after them: never Keyboard or
         // Spotlight, which a phone has elsewhere.
-        case .phone: return Array(Self.all.prefix(PhoneKeyRow.capCount(arrowKeys: arrowKeys)))
-        case .full: return showSpotlight ? Self.all : Self.all.filter { if case .spotlight = $0 { return false } else { return true } }
+        case .phone: caps = Array(Self.all.prefix(PhoneKeyRow.capCount(arrowKeys: arrowKeys)))
+        case .full: caps = showSpotlight ? Self.all : Self.all.filter { if case .spotlight = $0 { return false } else { return true } }
+        }
+        guard hostOS == "windows" else { return caps }
+        // The Windows host aliases the iOS client's Command to Ctrl. Keep the existing Ctrl cap.
+        return caps.compactMap { key in
+            switch key {
+            case .modifier(_, .option, _): return .modifier("alt", .option, "Alt")
+            case .modifier(_, .command, _): return nil
+            default: return key
+            }
         }
     }
 
@@ -1126,7 +1137,8 @@ struct KeyRow: View {
     /// out of width.
     private var rows: [[Key]] {
         guard metrics.splitKeys else { return [shown] }
-        return [Array(shown.prefix(6)), Array(shown.dropFirst(6))]
+        let firstCount = hostOS == "windows" ? 5 : 6
+        return [Array(shown.prefix(firstCount)), Array(shown.dropFirst(firstCount))]
     }
 
     var body: some View {

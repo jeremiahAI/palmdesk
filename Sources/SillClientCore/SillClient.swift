@@ -543,7 +543,7 @@ public final class SillClient: ObservableObject {
                      hosts: c.macs.filter { c.excludedHostID == nil || $0.savedID != c.excludedHostID }.map { Host(id: $0.id, name: $0.name, savedID: $0.savedID, route: $0.route.rawValue, os: $0.os) },
                      windows: c.windows, apps: c.apps, activeSource: c.active, videoSize: c.videoSize,
                      hostSettings: c.settings.host, hostInfo: c.macInfo,
-                     hostOS: c.macInfo?.os ?? c.settings.host?.os ?? "macos", pairing: pairing, pairingHost: c.homeAsk?.name, stats: stats, reconnect: reconnect)
+                     hostOS: c.hostOS, pairing: pairing, pairingHost: c.homeAsk?.name, stats: stats, reconnect: reconnect)
         state.soundMuted = c.soundMuted
         state.hostSound = HostSound(hasSound: c.macHasSound, sendAudio: c.settings.displayed?.sendAudio)
         state.hostTakesClipboard = ClipboardPolicy.hostTakes(c.hostClipboard)

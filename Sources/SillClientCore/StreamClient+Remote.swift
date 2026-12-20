@@ -75,17 +75,17 @@ import StreamProtocol
         case .address: return "That doesn’t look like an address. Try 100.101.102.103 or mac.example.net."
         case .zone: return "Remove the part after %: it only works on this network."
         case .codeLength: return "A code has 12 digits."
-        case .codeTypo: return "That code has a typo. Check it against your Mac."
+        case .codeTypo: return "That code has a typo. Check it against your computer."
         case .wrongCode(let left):
             // A no-break space keeps the count with its word when the line wraps ("4 / tries left").
-            return "That code didn’t work. Check the code on your Mac. \(left)\u{00A0}tr\(left == 1 ? "y" : "ies") left."
-        case .notPairing(let mac): return "\(mac) isn’t pairing right now. On your Mac, choose Pair iPhone or iPad… first."
+            return "That code didn’t work. Check the code on your computer. \(left)\u{00A0}tr\(left == 1 ? "y" : "ies") left."
+        case .notPairing(let mac): return "\(mac) isn’t pairing right now. Open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions) on it first."
         case .stopped(let mac):
-            return "\(mac) stopped pairing after too many wrong codes. Choose Pair iPhone or iPad… on your Mac for a new code."
-        case .expired: return "This code expired. Choose Pair iPhone or iPad… on your Mac for a new one."
+            return "\(mac) stopped pairing after too many wrong codes. Open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions) on it for a new code."
+        case .expired: return "This code expired. Open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions) on your computer for a new one."
         case .proofFailed(let host):
-            return "Pairing didn’t finish: the Mac at \(host) couldn’t show it knows the code. Pair from the same network as your Mac, or scan the code instead."
-        case .nothingAnswered(let host): return "Nothing answered at \(host). Check the address, and that Palmdesk or Sill is open on your Mac."
+            return "Pairing didn’t finish: the computer at \(host) couldn’t show it knows the code. Pair from the same network as your computer, or scan the code instead."
+        case .nothingAnswered(let host): return "Nothing answered at \(host). Check the address, and that Palmdesk or Sill is open on your computer."
         case .notSill(let host): return "Something answered at \(host), but it isn’t running a compatible version of Palmdesk or Sill."
         case .localNetwork(let host): return "To reach \(host), allow Local Network for Palmdesk in Settings."
         case .notALink: return "That’s not a pairing code from Palmdesk or Sill."
@@ -126,7 +126,8 @@ extension StreamClient {
 
     /// "Mac mini", or "Mac mini (2)" for the second of that name.
     public func displayName(_ macID: String) -> String {
-        SavedMacs.displayNames(savedMacs)[macID] ?? savedMac(macID)?.name ?? "Mac"
+        let name = SavedMacs.displayNames(savedMacs)[macID] ?? savedMac(macID)?.name ?? ""
+        return name.isEmpty ? HostWords.displayName(savedMac(macID) != nil ? "macos" : nil) : name
     }
 
     /// Writes the list, except in a DEBUG run seeded with `-Palmdesk.savedMacs` (for that run alone), and
@@ -149,7 +150,8 @@ extension StreamClient {
     /// Forget: the record only. The Mac lists this device until it is removed there, and the
     /// status line says so.
     public func forget(_ macID: String) {
-        let name = savedMac(macID) != nil ? displayName(macID) : (macs.first { $0.macID == macID }?.name ?? "the Mac")
+        let row = macs.first { $0.macID == macID }
+        let name = savedMac(macID) != nil ? displayName(macID) : (row?.name ?? HostWords.the(nil))
         if reconnect?.macID == macID { reconnect = nil }
         savedMacs.removeAll { $0.macID == macID }
         savedSightings.since[macID] = nil
@@ -157,7 +159,7 @@ extension StreamClient {
         setGroup(nil, for: macID)
         removePreview(for: macID)
         persistSavedMacs()
-        status = "Forgot \(name). It still lists this \(Self.deviceWord) until you remove it in the host app’s settings on your Mac."
+        status = "Forgot \(name). It still lists this \(Self.deviceWord) until you remove it in the host app’s settings on \(name)."
     }
 
     // MARK: Connection groups and preview pictures (ConnectionList)
@@ -1056,7 +1058,7 @@ extension StreamClient {
             return
         }
         pairingDial?.cancel()
-        let shown = macName ?? candidates.first?.display ?? "your Mac"
+        let shown = macName ?? candidates.first?.display ?? "your computer"
         pairing = .working("Pairing with \(shown)…")
         #if DEBUG
         print("remote: pairing with \(shown) (\(method)) at \(candidates.map(\.key))")
@@ -1088,7 +1090,7 @@ extension StreamClient {
                         }
                         self.pairing = .failed(Self.problem(for: r, mac: macName ?? w.candidate.display))
                     case .notPairing:
-                        self.pairing = .failed(.notPairing(macName ?? "The Mac at \(w.candidate.display)"))
+                        self.pairing = .failed(.notPairing(macName ?? "The computer at \(w.candidate.display)"))
                     case .noProof:
                         self.pairing = .failed(.proofFailed(w.candidate.display))
                     }
@@ -1104,7 +1106,7 @@ extension StreamClient {
                 case .refused, .revoked:
                     // Nothing listening (Remote Access off and no pairing window), or a door that
                     // turned the pairing away in its handshake.
-                    self.pairing = .failed(.notPairing(macName ?? "The Mac at \(host)"))
+                    self.pairing = .failed(.notPairing(macName ?? "The computer at \(host)"))
                 case .notSill, .wrongMac: self.pairing = .failed(.notSill(host))
                 case .localNetwork: self.pairing = .failed(.localNetwork(host))
                 default: self.pairing = .failed(.nothingAnswered(host))
@@ -1198,7 +1200,8 @@ extension StreamClient {
     private func paired(_ r: PairResult, key: SymmetricKey, winner w: RemoteConnector.Winner, identity: RemoteIdentity, method: String,
                         linkName: String?, port: Int, addresses: [MacAddress], typed: MacAddress?, overlay: Bool) {
         guard let macID = r.macID, let recognition = r.recognitionKey else { return }
-        let name = SafeText.label(r.name ?? linkName ?? "Mac").isEmpty ? "Mac" : SafeText.label(r.name ?? linkName ?? "Mac")
+        let label = SafeText.label(r.name ?? linkName ?? "")
+        let name = label.isEmpty ? HostWords.displayName("macos") : label
         var mac = SavedMac(macID: macID, fingerprint: Base64URL.encode(w.fingerprint), name: name, recognitionKey: recognition,
                            remotePort: port, addresses: SavedMacs.filtered(addresses, allowLoopback: Self.keepsLoopback),
                            typedAddresses: typed.map { SavedMacs.filtered([$0], allowLoopback: Self.keepsLoopback) },

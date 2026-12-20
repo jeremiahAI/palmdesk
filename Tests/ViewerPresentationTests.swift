@@ -103,7 +103,7 @@ final class ViewerPresentationTests: XCTestCase {
         }
     }
     func testEndedLine() {
-        XCTAssertEqual(ViewerDevices.endedLine(status: "Looking for Macs on this network", name: "terra"), "Disconnected from terra.")
+        XCTAssertEqual(ViewerDevices.endedLine(status: "Looking for computers on this network", name: "terra"), "Disconnected from terra.")
         XCTAssertEqual(ViewerDevices.endedLine(status: "", name: "terra"), "Disconnected from terra.")
         XCTAssertEqual(ViewerDevices.endedLine(status: "Connection refused", name: "terra"), "Connection refused")
     }

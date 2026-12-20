@@ -319,7 +319,7 @@ extension StreamClient {
             Platform.Application.shared.endBackgroundTask(task)
             task = .invalid
         }
-        let mac = macName.isEmpty ? nil : macName
+        let mac = macName.isEmpty ? HostWords.the(hostOS) : macName
         let takesAsks = RecordingPolicy.macTakesKeyframeAsks(hostVersion: hostVersion)
         #if DEBUG
         print("recording: stop: \(ending)")

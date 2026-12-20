@@ -46,6 +46,7 @@ import me.saffer.sill.android.protocol.Kind
 import me.saffer.sill.android.protocol.LockedMac
 import me.saffer.sill.android.protocol.ScrollDirection
 import me.saffer.sill.android.protocol.TextFocus
+import me.saffer.sill.android.protocol.HostWords
 import me.saffer.sill.android.protocol.MacInfo
 import me.saffer.sill.android.protocol.MacMenu
 import me.saffer.sill.android.protocol.MacMenuItem
@@ -91,7 +92,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     var status by mutableStateOf<String?>(null); private set
     var savedMacs by mutableStateOf(store.all()); private set
     var currentMac by mutableStateOf<SavedMac?>(null); private set
-    var macName by mutableStateOf("Mac"); private set
+    var macName by mutableStateOf("Computer"); private set
+    val hostOS get() = HostWords.effectiveOS(currentMac?.os ?: currentMac?.let { homeOf(it)?.os })
     var windows by mutableStateOf(listOf<WindowInfo>()); private set
     var active by mutableStateOf<StreamSource>(StreamSource.None); private set
     var desktopDisplays by mutableStateOf<Int?>(null); private set
@@ -99,7 +101,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     var desktopDisplayNames by mutableStateOf<List<String>?>(null); private set
     var desktopVirtual by mutableStateOf<Int?>(null); private set
     val desktopButton get() = DesktopDisplays.button(desktopDisplays, desktopDisplay, desktopDisplayNames,
-        active == StreamSource.Desktop, desktopVirtual)
+        active == StreamSource.Desktop, desktopVirtual, macName)
     val thumbnails = mutableStateMapOf<Long, ImageBitmap>()
     val icons = mutableStateMapOf<String, ImageBitmap>()
     var apps by mutableStateOf(listOf<AppInfo>()); private set
@@ -286,12 +288,12 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     // MARK: pairing
 
     fun pairWithCode(address: String, code: String) {
-        val endpoint = Endpoint.parse(address, 7455) ?: run { pairError = "Enter the Mac’s address, as its pairing window shows it."; return }
+        val endpoint = Endpoint.parse(address, 7455) ?: run { pairError = "Enter the computer’s address, as its pairing window shows it."; return }
         val check = me.saffer.sill.android.crypto.PairingCode.check(code)
         val digits = when (check) {
             is me.saffer.sill.android.crypto.PairingCode.Check.Ok -> check.code
             me.saffer.sill.android.crypto.PairingCode.Check.Length -> { pairError = "A code has 12 digits."; return }
-            me.saffer.sill.android.crypto.PairingCode.Check.Typo -> { pairError = "That code has a typo. Check it against your Mac."; return }
+            me.saffer.sill.android.crypto.PairingCode.Check.Typo -> { pairError = "That code has a typo. Check it against your computer."; return }
         }
         runPairing { Pairer.byCode(endpoint, digits, deviceName, Build.MODEL, store) }
     }
@@ -343,7 +345,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** A tap on an unpaired Mac at home: ask it to show its code (or connect, on an open door). */
     fun tapHome(found: me.saffer.sill.android.net.HomeMac) {
         when (found.door) {
-            me.saffer.sill.android.net.HomeMac.Door.PLAIN -> { status = "${found.serviceName} runs an older host app. Update Palmdesk or Sill on the Mac to connect."; return }
+            me.saffer.sill.android.net.HomeMac.Door.PLAIN -> { status = "${found.serviceName} runs an older host app. Update Palmdesk or Sill on ${found.serviceName} to connect."; return }
             me.saffer.sill.android.net.HomeMac.Door.OPEN -> { connectOpen(found); return }
             me.saffer.sill.android.net.HomeMac.Door.PAIRING_REQUIRED -> Unit
         }
@@ -367,9 +369,9 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         val digits = when (val c = me.saffer.sill.android.crypto.PairingCode.check(code)) {
             is me.saffer.sill.android.crypto.PairingCode.Check.Ok -> c.code
             me.saffer.sill.android.crypto.PairingCode.Check.Length -> { pairError = "A code has 12 digits."; return }
-            me.saffer.sill.android.crypto.PairingCode.Check.Typo -> { pairError = "That code has a typo. Check it against your Mac."; return }
+            me.saffer.sill.android.crypto.PairingCode.Check.Typo -> { pairError = "That code has a typo. Check it against ${ask.found.serviceName}."; return }
         }
-        runPairing { Pairer.byCode(ask.found.endpoint, digits, deviceName, Build.MODEL, store, pin = ask.macFingerprint) }
+        runPairing { Pairer.byCode(ask.found.endpoint, digits, deviceName, Build.MODEL, store, pin = ask.macFingerprint, name = ask.found.serviceName, os = ask.found.effectiveOS) }
         homeAsk = null
     }
 
@@ -381,7 +383,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     fun pairHomeLink(link: PairLink) {
         val ask = homeAsk ?: return
         if (!java.security.MessageDigest.isEqual(link.fingerprint, ask.macFingerprint)) return
-        runPairing { Pairer.byLink(link, deviceName, Build.MODEL, store, also = ask.found.endpoint) }
+        runPairing { Pairer.byLink(link, deviceName, Build.MODEL, store, also = ask.found.endpoint, discoveredOS = ask.found.os) }
         homeAsk = null
     }
 
@@ -403,7 +405,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         val transient = SavedMac(
             macID = MacId.make(ByteArray(32)), fingerprint = ByteArray(32), name = found.serviceName, recognitionKey = null,
             remotePort = found.port, addresses = emptyList(), typedAddresses = listOf(found.endpoint.toString()),
-            infoIssuedAt = 0.0, lastWorked = null, pairedAt = 0.0, lastConnectedAt = null,
+            infoIssuedAt = 0.0, lastWorked = null, pairedAt = 0.0, lastConnectedAt = null, os = found.os,
         )
         connect(transient, anyKey = true)
     }
@@ -455,8 +457,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         // A live session replaced (a pairing link confirmed while streaming): nothing of it carries over.
         session?.let { it.close("another connection"); session = null; endSessionState() }
         val gen = ++generation
-        currentMac = mac
-        macName = mac.name
+        currentMac = mac.copy(os = mac.os ?: homeOf(mac)?.os)
+        macName = HostWords.displayName(mac.name, hostOS)
         userClosed = false
         goodbye = null
         sessionReady = false
@@ -470,6 +472,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         status = if (reconnecting) "Reconnecting to ${mac.name}…" else "Connecting to ${mac.name}…"
         // A pairing that finished after the app left the screen: the session still lets go after its grace.
         if (!foreground) main.post { onBackground() }
+        val dialOS = hostOS
         val endpoints = (listOfNotNull(if (anyKey) null else homeOf(mac)?.endpoint) + DialOrder.endpoints(mac)).distinctBy { it.key }
         if (endpoints.isEmpty()) {
             phase = Phase.Idle; status = "No address is saved for ${mac.name}. Pair it again."
@@ -477,7 +480,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         }
         Thread({
             try {
-                val conn = Dialer.dial(endpoints, Tls.SESSION_ALPN, pin)
+                val conn = Dialer.dial(endpoints, Tls.SESSION_ALPN, pin, name = mac.name, os = dialOS)
                 val hello = Payloads.hello(
                     BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString(), deviceLabel,
                     audio = sound?.codecs?.takeIf { it.isNotEmpty() }, offConsoleView = LockedMac.VIEW_GENERATION,
@@ -767,7 +770,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             this.stats = stats
             val now = SystemClock.uptimeMillis()
             if (ledger.expire(now, timeoutMs())) { notice("$macName didn’t answer. Try again."); refreshSettings() }
-            if (menuState.expire(now, timeoutMs())) menuRevision++
+            if (menuState.expire(now, timeoutMs(), macName)) menuRevision++
         }
     }
 
@@ -809,7 +812,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     private fun windowList(session: Session, list: WindowList) {
         val first = !sessionReady
         windows = list.windows
-        macName = SafeText.label(list.macName, 64).ifEmpty { currentMac?.name ?: "Mac" }
+        macName = SafeText.label(list.macName, 64).ifEmpty { HostWords.displayName(currentMac?.name, hostOS) }
         hostGestures = list.gestures ?: 0
         hostVersion = list.hostVersion
         hostClipboard = list.clipboard ?: 0
@@ -838,7 +841,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             status = null
             endReconnect()
             currentMac?.let { mac ->
-                store.update(mac.macID) { it.copy(lastWorked = Endpoint(session.conn.host, session.conn.port).key, lastConnectedAt = me.saffer.sill.android.protocol.Wire.now()) }
+                store.update(mac.macID) { it.copy(lastWorked = Endpoint(session.conn.host, session.conn.port).key, lastConnectedAt = me.saffer.sill.android.protocol.Wire.now(), os = it.os ?: mac.os) }
                 savedMacs = store.all()
             }
             // The menus' subscription, then what this device wants: its viewport.
@@ -878,7 +881,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             }
         }
         previousActive = was
-        clipboard?.onWindowList(list) { bytes -> if (this.session === session) session.send(Kind.CLIPBOARD, bytes) }
+        clipboard?.onWindowList(list.copy(macName = macName)) { bytes -> if (this.session === session) session.send(Kind.CLIPBOARD, bytes) }
         reviewIdle()
     }
 
@@ -916,7 +919,10 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         if (!java.security.MessageDigest.isEqual(fp, session.conn.macFingerprint)) return
         val info = MacInfo.parse(signed.info) ?: return
         if (info.macID != MacId.make(fp)) return
-        val mac = store.byID(info.macID) ?: return
+        val mac = store.byID(info.macID) ?: run {
+            currentMac = currentMac?.copy(os = info.os ?: currentMac?.os)
+            return
+        }
         if (!java.security.MessageDigest.isEqual(mac.fingerprint, fp) || info.issuedAt <= mac.infoIssuedAt) return
         // Never link-local (169.254/16, all of fe80::/10, a scope) or loopback (SavedMacs.keepable).
         val usable = info.addresses.filter { a -> SavedMacs.keepable(a.host, allowLoopback = false) }
@@ -926,6 +932,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 remotePort = if (info.remotePort in 1..65535) info.remotePort else m.remotePort,
                 addresses = if (info.remoteAccess && usable.isNotEmpty()) usable else m.addresses,
                 infoIssuedAt = info.issuedAt,
+                os = info.os ?: m.os,
             )
         }
         store.byID(info.macID)?.let { retire(ConnectionList.retiredBy(it, store.all())) }
@@ -1039,7 +1046,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         val shown = ledger.shown
         if (shown == null) { unsupportedSize = width to height; return }
         if (shown.captureScale > 1.0) {
-            notice("This device can’t decode ${width}×$height, so the Mac streams at Standard resolution.")
+            notice("This device can’t decode ${width}×$height, so $macName streams at Standard resolution.")
             changeSettings(SettingsChange(captureScale = 1.0))
         } else {
             notice("The stream is ${width}×$height, more than this device can decode. Pick a smaller window.")

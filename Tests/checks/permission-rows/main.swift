@@ -38,7 +38,7 @@ for access in [P.Access.allowed, .denied, .notAsked, .unknown] {
 // Its words, in the form of Screen Recording's and Accessibility's: the name macOS gives it, one line
 // of what it is for, sentence case, typographic quotes and the ellipsis character.
 same(P.title, "Removable Volumes", "title (Files & Folders' own name)")
-same(P.explanation, "Lets Palmdesk show the apps on your external drives on your iPhone or iPad, and save files from devices to a folder on one. macOS asks the first time Palmdesk needs it.", "explanation")
+same(P.explanation, "Lets Palmdesk show the apps on your external drives on your phone or tablet, and save files from devices to a folder on one. macOS asks the first time Palmdesk needs it.", "explanation")
 check(P.explanation.hasPrefix("Lets Palmdesk "), "the explanation starts as the other rows' do")
 same(P.allowed, "Allowed", "allowed word (PermissionRow's)")
 same(P.openSettings, "Open System Settings…", "button (PermissionRow's once asked)")

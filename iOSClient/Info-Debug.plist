@@ -16,7 +16,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Finds your Mac on the local network.</string>
+	<string>Finds your computer on the local network.</string>
 	<!-- DEBUG ONLY: Info.plist (the Release configuration's) plus `_silltest._tcp`, which the Debug
 	     build browses for with -SillServiceType _silltest._tcp: the simulator refuses a browse for
 	     a type this list does not declare (-65555 NoAuth, docs/home-pairing-plan.md, H0's P5). A
@@ -36,7 +36,7 @@
 	</array>
 	<!-- Add a Mac: the embedded scanner reads the pairing code the Mac shows. -->
 	<key>NSCameraUsageDescription</key>
-	<string>Palmdesk scans the code on your Mac to pair with it.</string>
+	<string>Palmdesk scans the code on your computer to pair with it.</string>
 	<!-- sill://pair links from the Camera or Messages. Never acted on without a confirmation, since
 	     another app could claim the scheme too; the in-app scanner is the main path. -->
 	<key>CFBundleURLTypes</key>
@@ -77,6 +77,6 @@
 	<true/>
 	<!-- Save to Photos (PhotoSaver): add-only access, never read access, asked the first time. -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Palmdesk saves photos and videos from your Mac to your library.</string>
+	<string>Palmdesk saves photos and videos from your computer to your library.</string>
 </dict>
 </plist>

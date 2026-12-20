@@ -30,7 +30,7 @@ struct ReachabilitySections: View {
             } label: {
                 HStack(spacing: 4) {
                     Text("Remote access")
-                    InfoButton("Lets the iPhone and iPad you pair connect to this Mac from other networks: through a VPN such as Tailscale, or through a port you forward on your router (Settings › Privacy & Security). Palmdesk turns away every device you haven’t paired, and encrypts everything the paired ones send and receive.")
+                    InfoButton("Lets the devices you pair connect to this Mac from other networks: through a VPN such as Tailscale, or through a port you forward on your router (Settings › Privacy & Security). Palmdesk turns away every device you haven’t paired, and encrypts everything the paired ones send and receive.")
                 }
                 Text("Reach this Mac from other networks.")
             }
@@ -97,7 +97,7 @@ struct ReachabilitySections: View {
             if !rows.contains(where: { $0.vpn }) && status.vpnDown.isEmpty {
                 HStack(spacing: 4) {
                     Text("No VPN running").foregroundStyle(.secondary)
-                    InfoButton("Install one such as Tailscale on this Mac and on your iPhone or iPad, or allow connections from the internet in Settings › Privacy & Security.")
+                    InfoButton("Install one such as Tailscale on this Mac and on your phone or tablet, or allow connections from the internet in Settings › Privacy & Security.")
                 }
             }
             portRow

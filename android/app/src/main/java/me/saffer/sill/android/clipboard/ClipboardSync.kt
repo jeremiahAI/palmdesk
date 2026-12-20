@@ -102,7 +102,7 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     private var subscribed = false
     private var streaming = false
     private var macName = ""
-    private val macWord: String get() = macName.ifEmpty { "the Mac" }
+    private val macWord: String get() = macName.ifEmpty { "the computer" }
     private var lastSent: ClipboardPolicy.Sent? = null
 
     /** A Paste waiting for its receipt: the ping's random payload, the clip's time when the text went. */

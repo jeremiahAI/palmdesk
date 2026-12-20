@@ -30,7 +30,7 @@ struct CodeScanner: View {
     /// A scan failed and the same code is held: the caption says a tap on it tries again.
     var retryNeedsTap = false
     /// The Mac whose code it reads, for the caption and VoiceOver: the home card's names it
-    /// ("Point at the code on Mac mini", docs/home-pairing-plan.md §7.7); nil for "your Mac".
+    /// ("Point at the code on Mac mini", docs/home-pairing-plan.md §7.7); nil for "your computer".
     var mac: String? = nil
     @State private var notSill = false
     @State private var notSillToken = 0
@@ -87,10 +87,10 @@ struct CodeScanner: View {
                 }
             }
             .accessibilityElement(children: denied ? .contain : .ignore)
-            .accessibilityLabel(denied ? "" : mac.map(DiscoveryPolicy.HomeCopy.viewfinderLabel) ?? "Camera. Point it at the code on your Mac.")
+            .accessibilityLabel(denied ? "" : mac.map(DiscoveryPolicy.HomeCopy.viewfinderLabel) ?? "Camera. Point it at the code on your computer.")
             if !denied {
                 Text(notSill ? "That’s not a pairing code from Palmdesk or Sill." : retryNeedsTap ? "Tap the code to try again."
-                     : mac.map(DiscoveryPolicy.HomeCopy.viewfinderCaption) ?? "Point at the code on your Mac")
+                     : mac.map(DiscoveryPolicy.HomeCopy.viewfinderCaption) ?? "Point at the code on your computer")
                     .font(.system(size: 13))
                     .foregroundStyle(notSill ? Color.orange : Palette.muted)
                     .accessibilityHidden(!notSill && !retryNeedsTap)

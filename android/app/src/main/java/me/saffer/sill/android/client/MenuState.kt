@@ -92,13 +92,13 @@ class MenuState {
     }
 
     /** Requests unanswered past the timeout settle as failed; returns whether anything changed. */
-    fun expire(now: Long, timeoutMs: Long): Boolean {
+    fun expire(now: Long, timeoutMs: Long, name: String = "The computer"): Boolean {
         var changed = false
         val it = waiting.entries.iterator()
         while (it.hasNext()) {
             val e = it.next()
             if (now - e.value.second > timeoutMs) {
-                menus[e.value.first] = Menu.Failed("The Mac didn’t answer in time.")
+                menus[e.value.first] = Menu.Failed("$name didn’t answer in time.")
                 it.remove(); changed = true
             }
         }

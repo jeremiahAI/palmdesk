@@ -1056,9 +1056,9 @@ func with(_ base: TourFeatures = allOn, _ change: (inout TourFeatures) -> Void) 
     change(&f)
     return f
 }
-func words(_ t: TourTopic, _ layout: TourLayout, mac: String = "Mac mini", device: String = "iPad", voiceOver: Bool = false,
+func words(_ t: TourTopic, _ layout: TourLayout, mac: String = "Mac mini", device: String = "iPad", hostOS: String? = nil, voiceOver: Bool = false,
            first: Bool = false, onItsSide: Bool = false, thumbnails: Bool = true, features: TourFeatures = allOn) -> TourCopy {
-    TourPolicy.copy(t, layout, mac: mac, device: device, voiceOver: voiceOver, firstOfRun: first, keysOnItsSide: onItsSide,
+    TourPolicy.copy(t, layout, mac: mac, device: device, hostOS: hostOS, voiceOver: voiceOver, firstOfRun: first, keysOnItsSide: onItsSide,
                     thumbnails: thumbnails, features: features)
 }
 func texts(_ c: TourCopy) -> [String] { c.rows.map(\.text) }
@@ -1127,8 +1127,24 @@ check(words(.touch, P).hint == "The picture of Mac mini fills the top half of th
       "touch's hint upright and on a phone")
 check(texts(words(.touch, L, device: "iPhone")) == [T1, T2drag, T3], "no Pencil row on iPhone")
 check(texts(words(.touch, L, features: with { $0.holdThenDrag = false })) == [T1, T2, T3, T4], "Hold, Then Drag off: the scroll alone")
-check(words(.touch, L, mac: "").subtitle == "What you do here happens on your Mac." && words(.touch, P, mac: "").hint == "The picture of your Mac fills the top half of the screen.",
-      "the “your Mac” fallback")
+check(HostWords.kind(nil) == "computer" && HostWords.displayName(nil) == "Computer"
+      && HostWords.your(nil) == "your computer" && HostWords.the(nil) == "the computer"
+      && HostWords.sentence(nil) == "The computer", "host words before connection")
+check(HostWords.kind("macos") == "Mac" && HostWords.displayName("macos") == "Mac"
+      && HostWords.your("macos") == "your Mac" && HostWords.the("macos") == "the Mac"
+      && HostWords.sentence("macos") == "The Mac", "host words for macOS, including legacy hosts")
+check(HostWords.kind("windows") == "PC" && HostWords.displayName("windows") == "PC"
+      && HostWords.your("windows") == "your PC" && HostWords.the("windows") == "the PC"
+      && HostWords.sentence("windows") == "The PC", "host words for Windows")
+check(HostWords.kind("other") == "computer" && HostWords.displayName("other") == "Computer", "unknown OS")
+check(words(.touch, L, mac: "").subtitle == "What you do here happens on your computer." && words(.touch, P, mac: "").hint == "The picture of your computer fills the top half of the screen.",
+      "the “your computer” fallback")
+check(words(.touch, L, mac: "", hostOS: "windows").subtitle == "What you do here happens on your PC."
+      && words(.touch, L, mac: "", hostOS: "macos").subtitle == "What you do here happens on your Mac."
+      && words(.touch, L, mac: "Studio", hostOS: "windows").subtitle == "What you do here happens on Studio.",
+      "tour prefers a name and otherwise uses the connected host's OS")
+check(texts(words(.laptop, L, mac: "", hostOS: "windows")).first == "ctrl, alt and shift stay on for the next key or click: tap ctrl, then C, to copy.",
+      "Windows tour names the available modifier caps and Ctrl+C")
 // Pinch's Zoom on ‹Mac› (PinchRouting, PR #261; set-070-b brings it to this tour): the pinch row says what a pinch does
 // there, and with Rotate on ‹Mac› a turn too; Rotate alone, or a Mac that cannot take the pinch (StreamScreen.withPinch
 // passes neither), keeps the picture's row. Not in everyFeatures: the row is the only thing they change.
@@ -1165,7 +1181,7 @@ check(texts(words(.touch, P, device: "iPhone", features: trackpadMode)) == [R1, 
 check(texts(words(.touch, P, features: trackpadMode)) == [R1, R2, R3, R5], "trackpad mode on an iPad upright: the same card")
 check(touchTrackpad.hint == touchPad.hint && words(.touch, P, features: trackpadMode).hint == words(.touch, P).hint
       && words(.touch, F, device: "iPhone", features: trackpadMode).hint == words(.touch, F, device: "iPhone").hint, "trackpad mode: each layout's own hint")
-check(words(.touch, L, mac: "", features: trackpadMode).subtitle == "What you do here happens on your Mac.", "trackpad mode: the “your Mac” fallback")
+check(words(.touch, L, mac: "", features: trackpadMode).subtitle == "What you do here happens on your computer.", "trackpad mode: the “your computer” fallback")
 check(allOn.trackpadMode == false && words(.touch, L, features: with { $0.trackpadMode = nil }) == words(.touch, L), "Direct Touch unless Trackpad is chosen; not offered, direct touch's card")
 check(TourPolicy.trackpadCardTitle == "The Picture Is a Trackpad", "the card's title")
 for f in everyFeatures {
@@ -1327,7 +1343,7 @@ check(texts(words(.whatsNew, L, features: with(newPadOn) { $0.trackpadMode = nil
       "no Touch Mode here: Start Recording and Send Files")
 check(texts(words(.whatsNew, P, mac: "Studio", features: with(newPadOn) { $0.virtualDesktop = false })).first == "Virtual Desktop, in Settings, makes this iPad another screen for Studio.",
       "the Mac's name in What's New")
-check(texts(words(.whatsNew, L, mac: "", features: newPadOn)).last == "Darken your Mac’s screen while you use it: Palmdesk on your Mac, Settings › Privacy & Security.", "…and its fallback")
+check(texts(words(.whatsNew, L, mac: "", features: newPadOn)).last == "Darken your computer’s screen while you use it: Palmdesk on your computer, Settings › Privacy & Security.", "…and its fallback")
 // Every combination of what What's New follows, in every layout, on both devices, with and without VoiceOver.
 func expectedNew(_ f: TourFeatures, voiceOver: Bool) -> [String] {
     var rows: [String]

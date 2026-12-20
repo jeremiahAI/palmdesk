@@ -133,19 +133,19 @@ object LockedMac {
     /** A keyframe ends "Unlocking…"; nothing else does. */
     fun shadeAfterFrame(was: Shade?, keyframe: Boolean): Shade? = if (was == Shade.Unlocking && keyframe) null else was
 
-    const val VIEW_LINE = "Your account’s own desktop, not this Mac’s screen. Taps and keys reach it once your account is back on the screen."
-    const val VIEW_PANEL_LINE = "Another user is on this Mac’s screen. You’re seeing your account’s own desktop and windows, not the screen. Taps, keys and opening apps wait until your account is back on it."
+    fun viewLine(mac: String, os: String?) = "Your account’s own desktop, not ${HostWords.thisHost(mac, os)}’s screen. Taps and keys reach it once your account is back on the screen."
+    fun viewPanelLine(mac: String, os: String?) = "Another user is on ${HostWords.thisHost(mac, os)}’s screen. You’re seeing your account’s own desktop and windows, not the screen. Taps, keys and opening apps wait until your account is back on it."
     const val VIEW_TEXT_SCALE_HINT = "Available once your account is back on this Mac’s screen."
 
     /** The Apps drawer's and the Settings panel's line, where the Mac's windows would be. */
-    fun line(mac: String, why: Why): String = when (why) {
-        Why.SCREEN_LOCKED -> "${name(mac)} is locked. Unlock it to see its windows."
-        Why.OTHER_USER -> "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Palmdesk."
+    fun line(mac: String, why: Why, os: String? = null): String = when (why) {
+        Why.SCREEN_LOCKED -> "${name(mac, os)} is locked. Unlock it to see its windows."
+        Why.OTHER_USER -> "Another user started controlling ${HostWords.thisHost(mac, os)}. Log in to your account to reactivate screen sharing with Palmdesk."
     }
 
-    fun title(mac: String, shade: Shade): String = when (shade) {
-        Shade.Locked(Why.SCREEN_LOCKED) -> "${name(mac)} is locked"
-        Shade.Locked(Why.OTHER_USER) -> "Another user started controlling this Mac."
+    fun title(mac: String, shade: Shade, os: String? = null): String = when (shade) {
+        Shade.Locked(Why.SCREEN_LOCKED) -> "${name(mac, os)} is locked"
+        Shade.Locked(Why.OTHER_USER) -> "Another user started controlling ${HostWords.thisHost(mac, os)}."
         Shade.Unlocking -> "Unlocking…"
         else -> ""
     }
@@ -159,7 +159,7 @@ object LockedMac {
         else -> null
     }
 
-    private fun name(mac: String) = mac.ifEmpty { "The Mac" }
+    private fun name(mac: String, os: String?) = HostWords.subject(mac, os)
 }
 
 /**

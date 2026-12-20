@@ -752,10 +752,16 @@ import CoreGraphics
     /// support page: the three-finger swipes, Virtual Display and Aa, Keyboard and a hardware keyboard, the
     /// clipboard, Send Audio and Mute, Reverse Scrolling, Hold to Show Window Controls, Larger Picture.
     public static func copy(_ t: TourTopic, _ layout: TourLayout, mac: String, device: String,
-                     voiceOver: Bool, firstOfRun: Bool, keysOnItsSide: Bool = false, thumbnails: Bool = true,
+                     hostOS: String? = nil, voiceOver: Bool, firstOfRun: Bool, keysOnItsSide: Bool = false, thumbnails: Bool = true,
                      features: TourFeatures) -> TourCopy {
-        let mac = mac.isEmpty ? "your Mac" : mac
+        let mac = mac.isEmpty ? HostWords.your(hostOS) : mac
         let iPad = device == "iPad"
+        let windows = hostOS == "windows"
+        let caps = windows ? "ctrl, alt and shift" : "cmd, opt, ctrl and shift"
+        let capsSpoken = windows ? "Control, Alt and Shift" : "Command, Option, Control and Shift"
+        let copyKey = windows ? "ctrl" : "cmd"
+        let copyKeySpoken = windows ? "Control" : "Command"
+        let keySymbol = windows ? "keyboard" : "command"
         // The Settings button's place, which Settings and What's New light.
         let settingsHint = layout == .phone ? "The last button in the row under the picture." : "The last button in the bar."
         switch t {
@@ -855,19 +861,19 @@ import CoreGraphics
             // about the button that brings them back, and where the keys are meanwhile.
             let tap = voiceOver ? "Choose" : "Tap"
             let rows = [row("hand.point.up.left", [strong(PhonePortraitLayout.trackpadTitle), plain(" is off: the picture takes its room. \(tap) it to bring the trackpad and the keys back.")]),
-                        row("command", [strong("cmd, opt, ctrl and shift"), plain(" come up with the keyboard.")],
-                            spoken: "Command, Option, Control and Shift come up with the keyboard.")]
+                        row(keySymbol, [strong(caps), plain(" come up with the keyboard.")],
+                            spoken: "\(capsSpoken) come up with the keyboard.")]
             // Only a phone held upright turns its trackpad off.
             return TourCopy(title: "Keys and Trackpad", subtitle: firstOfRun ? "Upright, Palmdesk adds keys and a trackpad." : nil, rows: rows,
                             hint: "In the row of buttons under the picture, before Settings.")
         case .laptop:
             var rows: [TourRow]
             if voiceOver {
-                rows = [row("command", [strong("cmd, opt, ctrl and shift"), plain(" stay on for the next key: cmd, then C, copies.")],
-                            spoken: "Command, Option, Control and Shift stay on for the next key: Command, then C, copies.")]
+                rows = [row(keySymbol, [strong(caps), plain(" stay on for the next key: \(copyKey), then C, copies.")],
+                            spoken: "\(capsSpoken) stay on for the next key: \(copyKeySpoken), then C, copies.")]
             } else {
-                rows = [row("command", [strong("cmd, opt, ctrl and shift"), plain(" stay on for the next key or click: tap cmd, then C, to copy.")],
-                            spoken: "Command, Option, Control and Shift stay on for the next key or click: tap Command, then C, to copy."),
+                rows = [row(keySymbol, [strong(caps), plain(" stay on for the next key or click: tap \(copyKey), then C, to copy.")],
+                            spoken: "\(capsSpoken) stay on for the next key or click: tap \(copyKeySpoken), then C, to copy."),
                         row("cursorarrow.click.2", [strong("Tap with two fingers"), plain(" on the trackpad to right-click.")]),
                         row("hand.draw", [strong("Touch and hold"), plain(" the trackpad, "), strong("then drag"), plain(", to move a window or select text.")])]
             }
@@ -884,7 +890,7 @@ import CoreGraphics
             return TourCopy(title: "Keys and Trackpad", subtitle: firstOfRun ? subtitle : nil, rows: rows, hint: hint)
         case .whatsNew:
             return TourCopy(title: "What’s New in Palmdesk \(whatsNewRelease)", subtitle: nil,
-                            rows: whatsNewRows(mac: mac, device: device, voiceOver: voiceOver, features: features), hint: settingsHint)
+                            rows: whatsNewRows(mac: mac, device: device, hostOS: hostOS, voiceOver: voiceOver, features: features), hint: settingsHint)
         }
     }
 
@@ -899,7 +905,7 @@ import CoreGraphics
     /// to the basics (Hold, Then Drag on the picture's card, Arrow Keys on an iPhone's keys card) or to their own
     /// footnotes in Settings (Hide Thumbnails While Typing; Sill for Mac with no screen, and its lock when the last
     /// device leaves).
-    public static func whatsNewRows(mac: String, device: String, voiceOver: Bool, features f: TourFeatures) -> [TourRow] {
+    public static func whatsNewRows(mac: String, device: String, hostOS: String? = nil, voiceOver: Bool, features f: TourFeatures) -> [TourRow] {
         var rows: [TourRow] = []
         // StreamProtocol's VirtualDesktopWords.name, which the check holds it to: the app's TourPolicy imports no StreamProtocol.
         let vd = "Virtual Desktop"
@@ -927,7 +933,8 @@ import CoreGraphics
                 : row("hand.point.up.left", [strong(touchModeTitle), plain(", in Settings: choose \(TouchMode.trackpad.title) to use the picture as \(mac)’s trackpad.")]))
         }
         // Hold to Lock Modifiers (#268), off by default; VoiceOver locks a cap with its action instead of a hold.
-        let caps = "cmd, opt, ctrl or shift", capsSpoken = "Command, Option, Control or Shift"
+        let caps = hostOS == "windows" ? "ctrl, alt or shift" : "cmd, opt, ctrl or shift"
+        let capsSpoken = hostOS == "windows" ? "Control, Alt or Shift" : "Command, Option, Control or Shift"
         switch (f.holdToLock, voiceOver) {
         case (true, false):
             rows.append(row("lock.fill", [strong(holdToLockTitle), plain(" is on: hold \(caps) a second to keep it on.")],

@@ -1,6 +1,6 @@
 # Palmdesk
 
-Palmdesk is an unofficial remote desktop for small screens that works with Sill.
+Palmdesk is an unofficial remote desktop for small screens that connects to Mac and Windows hosts from iPhone, iPad, Android, Mac and Windows viewers. It also works with Sill.
 
 Palmdesk is an unofficial project built on Sill's open protocol. It is not made, endorsed or reviewed by Sill's author.
 
@@ -22,19 +22,19 @@ Mac and iOS also support wired and direct wireless connections.
 
 ## Requirements
 
-- A Mac with Apple silicon or an Intel processor, on macOS 14 or later.
-- An iPhone or iPad with iOS 17 or iPadOS 17 or later.
+- A host computer: a Mac with Apple silicon or an Intel processor, on macOS 14 or later, or a PC running Windows 10 or 11.
+- A client: an iPhone or iPad with iOS 17 or iPadOS 17 or later, an Android device (Android 10 or later), a Mac, or a Windows PC.
 - On your Mac, Palmdesk asks for Screen Recording, to show your windows, and
   Accessibility, to click, scroll and type for you and to move and size the
   window it shows. On macOS 15 or later, also allow Local Network. macOS may
   also ask once about removable volumes, so the Apps list can show the apps on
   your Mac's other disks, and Silence this Mac's speakers too asks for System
   Audio Recording. On your
-  iPhone or iPad, Palmdesk asks for Local Network, to find your Mac, and for the
-  camera when you scan your Mac's pairing code (you can type the code
+  iPhone or iPad, Palmdesk asks for Local Network, to find your computer, and for the
+  camera when you scan your computer's pairing code (you can type the code
   instead).
-- Your Mac and your device on the same network, joined by a USB cable, or near
-  each other with Direct Wireless Connection on. Away from home, your own VPN,
+- Your computer and your device on the same network. Mac and iOS can also connect over USB or
+  with Direct Wireless Connection. Away from home, your own VPN,
   such as Tailscale, with Remote Access on.
 
 ## How it works
@@ -44,7 +44,7 @@ Mac and iOS also support wired and direct wireless connections.
   HEVC with VideoToolbox, on the hardware video encoder in your Mac (or, while
   that is busy, in software). It captures nothing while no device is connected.
 - **The picture** goes over an encrypted connection (TLS 1.3) straight to the
-  Palmdesk app on your iPhone or iPad, which decodes and shows it. When the
+  Palmdesk client, which decodes and shows it. When the
   encoder or the link falls behind, Palmdesk drops frames rather than queue them,
   so the picture stays current.
 - **Your input** goes back the same way: taps and clicks, scrolls with
@@ -138,20 +138,20 @@ Mac and iOS also support wired and direct wireless connections.
   Palmdesk for Mac reads each menu from the app as you open it and chooses the
   item you pick, through Accessibility. When someone moves the mouse at your
   Mac, your device shows the pointer where it is.
-- **The connect screen** on your device shows each Mac as a tile, a paired Mac
+- **The connect screen** on iPhone and iPad shows each computer as a tile, a paired computer
   with its screen as your last session with it ended. The picture stays on
-  your device until you remove it or forget the Mac. The button beside
-  "Connect to a Mac" lists them instead, and Palmdesk remembers which you chose.
+  your device until you remove it or forget the computer. The button beside
+  "Connect to a computer" lists them instead, and Palmdesk remembers which you chose.
 - **A short tour** shows Palmdesk's controls the first time your device shows a
-  Mac's picture, one part of the screen at a time; after an update, What's New
+  computer's picture, one part of the screen at a time; after an update, What's New
   shows once what it adds and where to turn it on. Take the Tour and What's New,
   at the end of Settings, show them again.
-- **Nearby**, your device finds your Mac with Bonjour on your local network.
+- **Nearby**, your device finds your computer on your local network.
   Over a USB cable, your Mac shows as Wired and the connection uses the cable.
   With no shared network, Direct Wireless Connection (off by default) connects
   over peer-to-peer Wi-Fi, the way AirDrop does.
-- **Pairing**: you pair each iPhone or iPad with your Mac once. Tap your Mac on
-  the device, and your Mac shows a code: scan it, or type its 12 digits. Over
+- **Pairing**: you pair each device with your computer once. Open Pair a Device… in Palmdesk
+  on the computer, then scan its code or type its 12 digits. Between Mac and iOS, over
   a USB cable the device pairs by itself. From then on each end knows the
   other's key, and every connection, nearby or away, is pinned to those keys.
   In Palmdesk's Settings on your Mac, Devices lists the devices you paired, and
@@ -161,15 +161,15 @@ Mac and iOS also support wired and direct wireless connections.
   to screen sharing in the same place. It is off by default: while it is on,
   anyone who can see your Mac's screen remotely can read the code.
 - **Away from home**, Remote Access (off by default) lets the devices you
-  paired reach your Mac through your own VPN or a port you forward on your
+  paired reach your computer through your own VPN or a port you forward on your
   router; a device learns how the next time it connects at home with Remote
   Access on. A device away from home gets a quality of its own, Low at Standard
   resolution until you pick another there or in Palmdesk's settings, so a slow
   connection never starts at your home quality; your home quality comes back
-  as soon as a device at home connects. A device that reaches your Mac through
-  a relay or tunnel running on the Mac itself, such as a userspace Tailscale
+  as soon as a device at home connects. A device that reaches your computer through
+  a relay or tunnel running on the computer itself, such as a userspace Tailscale
   node or an SSH tunnel, counts as away too. When your device comes home and your
-  network lists your Mac, the session moves to your network by itself.
+  network lists your computer, the session moves to your network by itself.
 - **When the link can't keep up**, Palmdesk for Mac notices that it is holding
   frames back and tells your device, which says so over the picture and, in
   its Settings, offers a quality the link can carry.
@@ -192,14 +192,14 @@ Mac and iOS also support wired and direct wireless connections.
   a macOS update breaks it, Palmdesk streams the window where it is.
 
 Good to know: Palmdesk shows one window, or the whole desktop, at a time, and it
-plays your Mac's sound on your device as a beta, on by default. While the
+plays your computer's sound on your device as a beta, on by default. While the
 virtual display is on, the window your device shows isn't on your Mac's screen
 until you stop. The clipboard carries text up to 256 KB and, with Include Images on, images up to
 8 MB, 2 MB away from home (a bigger one is made smaller to fit), and only between apps that both
-have it. Your Mac needs to be awake, with Palmdesk
+have it. Your computer needs to be awake, with Palmdesk
 open. Palmdesk may not be able to wake it. After a restart Palmdesk opens only once
 someone logs in, with Launch at Login on.
-Only the iPhones and iPads you paired can connect, unless you turn off Require
+Only the devices you paired can connect, unless you turn off Require
 pairing in Settings › Devices; then any device on your network can, still
 encrypted. Palmdesk works with Sill hosts and viewers that support encrypted pairing.
 Pair each device again when switching from Sill to Palmdesk.

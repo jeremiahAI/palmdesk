@@ -274,6 +274,7 @@ check(note(.gaveUp, 0) == "Couldn’t start recording: Studio didn’t send a fu
 check(note(.gaveUp, 0, asks: false) == "Couldn’t start recording: Studio didn’t send a full picture. Update Palmdesk or Sill on Studio, then try again.",
       "gave up, an older Mac")
 check(C.mac(nil) == "the Mac" && C.mac("") == "the Mac" && C.macFirst(nil) == "The Mac" && C.macs("Studio") == "Studio’s", "the Mac's names")
+check(C.macFirst("the PC") == "The PC" && C.macFirst("theo’s iMac") == "theo’s iMac" && C.macFirst("Studio") == "Studio", "a sentence opens with a capital on a fallback name")
 
 // MARK: - SillDocuments
 

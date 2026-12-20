@@ -72,7 +72,7 @@ fn main() -> anyhow::Result<()> {
         if !required {
             rows.push(Row::Status { title: "Anyone on your network can connect", caption: "Devices on your network can see and control this PC without pairing.".into(), ok: false });
         }
-        rows.push(Row::Action { title: "Pair a device", caption: "Show a code for your Mac or phone".into(), button: "Pair…", confirm: None, run: Box::new(|| Ok(())) });
+        rows.push(Row::Action { title: "Pair a device", caption: "Show a code for a phone, tablet or computer".into(), button: "Pair…", confirm: None, run: Box::new(|| Ok(())) });
         for (i, (name, connected, paired)) in devices.borrow().iter().enumerate() {
             let (a, b, c) = (devices.clone(), devices.clone(), devices.clone());
             rows.push(Row::Device {
@@ -114,7 +114,7 @@ fn main() -> anyhow::Result<()> {
     let pages = vec![
         Page { title: "General", glyph: "\u{e713}", rows: vec![
             Row::Toggle { title: "Open the Palmdesk window when you sign in", caption: "Off: Palmdesk starts in the tray".into(), value: true, enabled: true, confirm: None, change: Box::new(ok::<_>) },
-            Row::Toggle { title: "Share files with devices", caption: "Send Files and Get Files on your iPhone and iPad".into(), value: share, enabled: true, confirm: None, change: Box::new(ok::<_>) },
+            Row::Toggle { title: "Share files with devices", caption: "Send Files and Get Files on your phones and tablets".into(), value: share, enabled: true, confirm: None, change: Box::new(ok::<_>) },
             Row::Folder { title: "Save files in", caption: "Get Files on a device opens here too".into(), path: r"C:\Users\Public\Downloads".into(), label: "Downloads \u{203a} Palmdesk".into(), needs: Some(1), choose: Box::new(|p| Ok(p.display().to_string())) },
         ]},
         Page { title: "Streaming", glyph: "\u{e714}", rows: vec![

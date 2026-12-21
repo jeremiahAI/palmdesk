@@ -199,8 +199,8 @@ fun VideoPanel(
             )
         }
         PointerSprite(client, rect, zoom)
-        val pictureTop = with(density) { (rect?.top ?: 0f).toDp() }
-        val pictureWidth = with(density) { (rect?.width() ?: panel.width.toFloat()).toDp() }
+        val pictureTop = with(density) { (rect?.top ?: 0f).coerceAtLeast(0f).toDp() }
+        val pictureWidth = with(density) { (rect?.width() ?: panel.width.toFloat()).coerceIn(0f, panel.width.toFloat()).toDp() }
         Hairline(draw.indicator == QuietLoading.Indicator.HAIRLINE,
             Modifier.align(Alignment.TopCenter).padding(top = pictureTop).size(width = pictureWidth, height = 2.dp))
         LoadingPill(

@@ -4,6 +4,10 @@ import android.graphics.RectF
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.ContentScale
+import me.saffer.sill.android.client.QuietLoading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,7 +94,13 @@ fun VideoPanel(
 ) {
     val density = LocalDensity.current
     var panel by remember { mutableStateOf(IntSize.Zero) }
-    val rect = fitRect(panel, client.videoSize)
+    val rect = fitRect(panel, client.pictureSize)
+    val draw = client.loadingDraw
+    val reduced = reduceMotion()
+    val oldAlpha by animateFloatAsState(if (draw.crossfade) 0f else 1f,
+        tween(if (reduced || !draw.crossfade) 0 else 220, easing = androidx.compose.animation.core.LinearOutSlowInEasing), label = "old picture")
+    val stale by animateFloatAsState(if (draw.picture == QuietLoading.Picture.STALE || draw.picture == QuietLoading.Picture.THUMBNAIL) 1f else 0f,
+        tween(if (reduced) 0 else 200), label = "stale")
     // Another source, whoever picked it: the whole picture again.
     val streaming = client.active
     LaunchedEffect(streaming) { zoom.follow(streaming) }
@@ -159,15 +169,29 @@ fun VideoPanel(
                             holder.addCallback(object : SurfaceHolder.Callback {
                                 override fun surfaceCreated(holder: SurfaceHolder) = client.decoder.setSurface(holder.surface).let { }
                                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = client.decoder.setSurface(holder.surface).let { }
-                                override fun surfaceDestroyed(holder: SurfaceHolder) = client.decoder.detachSurfaceNow()
+                                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                    client.decoder.detachSurfaceNow()
+                                }
                             })
                         }
                     },
                     modifier = Modifier.offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }.size(w, h),
                 )
+                val old = client.oldPicture
+                if (old != null) {
+                    val blur = when (draw.picture) {
+                        QuietLoading.Picture.TILE -> 12.dp
+                        QuietLoading.Picture.THUMBNAIL -> 3.dp
+                        else -> 0.dp
+                    }
+                    Image(old, null, Modifier.offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
+                        .size(w, h).graphicsLayer { alpha = oldAlpha }.clipToBounds().blur(blur),
+                        contentScale = ContentScale.FillBounds,
+                        colorFilter = if (draw.picture == QuietLoading.Picture.TILE) tileFilter() else staleFilter(stale))
+                }
             }
         }
-        if (touch) {
+        if (touch && draw.indicator != QuietLoading.Indicator.CARD) {
             AndroidView(
                 factory = { ctx -> DirectTouchView(ctx, client) },
                 update = { v -> v.videoRect = rect ?: RectF(); v.onTouchedPicture = onTouched; v.zoomState = zoom },
@@ -175,6 +199,23 @@ fun VideoPanel(
             )
         }
         PointerSprite(client, rect, zoom)
+        val pictureTop = with(density) { (rect?.top ?: 0f).coerceAtLeast(0f).toDp() }
+        val pictureWidth = with(density) { (rect?.width() ?: panel.width.toFloat()).coerceIn(0f, panel.width.toFloat()).toDp() }
+        Hairline(draw.indicator == QuietLoading.Indicator.HAIRLINE,
+            Modifier.align(Alignment.TopCenter).padding(top = pictureTop).size(width = pictureWidth, height = 2.dp))
+        LoadingPill(
+            if (draw.indicator == QuietLoading.Indicator.QUIET_PILL)
+                client.status ?: "${client.macName} isn’t answering. It may be asleep."
+            else "Reconnecting to ${client.macName}…",
+            quiet = draw.indicator == QuietLoading.Indicator.QUIET_PILL,
+            onTryNow = client::tryReconnectNow, onDisconnect = client::disconnect,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = pictureTop + 10.dp, start = 10.dp, end = 10.dp),
+            visible = draw.indicator == QuietLoading.Indicator.PILL || draw.indicator == QuietLoading.Indicator.QUIET_PILL,
+        )
+        if (draw.indicator == QuietLoading.Indicator.CARD) {
+            if (client.oldPicture == null) Box(Modifier.fillMaxSize().background(SillColors.surface))
+            BlockingCard(client.macName, "Waiting for the picture", client::disconnect, Modifier.align(Alignment.Center))
+        }
         }
         if (rect != null && composing != null) {
             // What the input method composes: the Mac has none of it until it is chosen.

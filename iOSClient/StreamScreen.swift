@@ -710,11 +710,20 @@ struct StreamScreen: View {
         .onReceive(HardwareKeyboardMonitor.shared.$attached) { overlay.update(attached: $0) }
         .onChange(of: keyboardTakers, initial: true) { _, takers in overlay.update(takers: takers) }
         // Rotation animates, and a Mac window resize restarts the stream, so let the size settle.
-        .onChange(of: panelSize) { _, _ in sendViewport(after: 0.25) }
+        .onChange(of: panelSize) { old, _ in
+            if old != .zero { client.prepareQuietViewport() }
+            sendViewport(after: 0.25)
+        }
         // The room with the controls hidden (a turn, a fold, a resized window): the Mac tells a turn from a tap by it.
-        .onChange(of: hiddenRoomSize) { _, _ in sendViewport(after: 0.25) }
+        .onChange(of: hiddenRoomSize) { old, _ in
+            if old != .zero { client.prepareQuietViewport() }
+            sendViewport(after: 0.25)
+        }
         // Same wait for Aa: cycling from Off to 0.8× passes three sizes nobody wants the Mac to try.
-        .onChange(of: textScale) { _, _ in sendViewport(after: 0.25) }
+        .onChange(of: textScale) { _, _ in
+            client.prepareQuietViewport()
+            sendViewport(after: 0.25)
+        }
         // Hold to Lock Modifiers turned off (Settings): every lock on the key row is let go, as a tap on its
         // cap lets it go; a modifier only latched stays for its one use (ModifierLock.switchedOff, #268).
         .onChange(of: holdToLock) { _, on in
@@ -828,6 +837,7 @@ struct StreamScreen: View {
     /// The line over the stream: the off-console view's while it lasts and nothing is open over the stream
     /// (LockedMac.viewLine; docs/off-console-plan.md), else the link's.
     private var streamLine: String? {
+        if client.quietLoading.wait == .reconnect { return nil }
         if client.lockView { return linkLineAllowed ? LockedMac.viewLine : nil }
         return shownLinkLine
     }
@@ -2244,6 +2254,7 @@ struct StreamScreen: View {
             // Full screen's letterbox is black, as a film's; the panel's own grey otherwise.
             .background(hidden ? Color.black : Palette.panel)
             // A locked Mac: its cover over the picture (LockedMac), under the link's line.
+            .overlay { QuietLoadingIndicator(client: client) }
             .overlay { LockedMacShade(client: client) }
             // A recording's count and light (#284), over the cover too: it records what the Mac sends.
             .overlay { RecordingLight(client: client, linkLineShown: streamLine != nil) }
@@ -2505,7 +2516,7 @@ private struct TopBar: View {
             // The Desktop on the Mac's stop it shows, and with two stops or more the next at a tap
             // (DesktopDisplays): "Desktop 2", a dot per stop while the Desktop streams.
             let desktop = client.desktopButton
-            button(open: client.active == .desktop, symbol: desktop.symbol, label: desktop.label,
+            button(open: client.quietSelection == .desktop, symbol: desktop.symbol, label: desktop.label,
                    accessibilityLabel: desktop.accessibilityLabel,
                    action: { client.tapDesktop() })
                 .desktopStops(desktop, inset: metrics.buttonHeight >= 60 ? 5 : 3.5)
@@ -2895,7 +2906,7 @@ struct WindowStrip: View {
                     WindowThumbnail(window: window,
                                     image: client.thumbnails[window.id],
                                     icon: client.icons[window.bundleID],
-                                    isActive: client.active == .window(window.id),
+                                    isActive: client.quietSelection == .window(window.id),
                                     width: width, height: height, radius: radius, badge: badge,
                                     menuOpen: menuFor == window.id,
                                     lifted: lifted == window.id,
@@ -3329,6 +3340,10 @@ struct AppDrawer: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
             .strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
         .shadow(color: .black.opacity(0.65), radius: 30, x: 0, y: 24)
+        .overlay(alignment: .top) {
+            DelayedLoadingHairline(waiting: !client.macLocked && (!client.quietAppsListed || !client.quietWindowsListed || client.quietLaunchBundle != nil))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
     }
 
     /// A locked Mac (`StreamClient.lockWhy`): one line in place of the search field and both lists, read
@@ -3477,7 +3492,7 @@ struct AppDrawer: View {
                 card(last: last) {
                     ForEach(apps.reversed()) { app in
                         DrawerRow(height: 50,
-                                  highlighted: app.bundleID == activeBundleID,
+                                  highlighted: app.bundleID == activeBundleID || app.bundleID == client.quietLaunchBundle,
                                   title: app.name,
                                   trailing: app.windows.count == 1 ? "1 window" : "\(app.windows.count) windows",
                                   action: { show(app) }) {
@@ -3497,7 +3512,7 @@ struct AppDrawer: View {
             Section {
                 card(last: last || openApps.isEmpty) {
                     ForEach(apps.reversed()) { app in
-                        DrawerRow(height: 46, highlighted: false, title: app.name, trailing: nil,
+                        DrawerRow(height: 46, highlighted: app.bundleID == client.quietLaunchBundle, title: app.name, trailing: nil,
                                   action: { launch(app.bundleID) }) {
                             AppIcon(image: client.icons[app.bundleID], name: app.name,
                                     size: 32, radius: 9, fontSize: 12)
@@ -3509,7 +3524,7 @@ struct AppDrawer: View {
     }
 
     private var activeBundleID: String? {
-        guard case .window(let id) = client.active else { return nil }
+        guard case .window(let id) = client.quietSelection else { return nil }
         return client.windows.first { $0.id == id }?.bundleID
     }
 
@@ -3607,3 +3622,162 @@ extension PhonePortraitLayout.Streaming {
 
 /// The keyboard slide's last value, kept across renders without being state that a render writes.
 final class SlideKept { var value: CGFloat = 0 }
+
+
+struct LoadingHairline: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var end = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            Rectangle()
+                .fill(Palette.accent)
+                .frame(width: geometry.size.width * 0.32)
+                .offset(x: reduceMotion ? geometry.size.width * 0.34 : (end ? geometry.size.width : -geometry.size.width * 0.32))
+        }
+        .frame(height: 2)
+        .clipped()
+        .onAppear {
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: false)) { end = true }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct DelayedLoadingHairline: View {
+    let waiting: Bool
+    @State private var loading = QuietLoading()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if loading.indicator != nil { LoadingHairline().transition(reduceMotion ? .identity : .opacity) }
+        }
+        .frame(height: 2)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: loading.indicator)
+        .task(id: waiting) {
+            let now = ProcessInfo.processInfo.systemUptime
+            if waiting { loading.begin(.panel, now: now) }
+            else { loading.displayed(now: now) }
+            // Lists can take longer than a viewport resize. Keep their pending indicator alive.
+            while !Task.isCancelled {
+                guard let next = loading.nextTick else { return }
+                try? await Task.sleep(for: .seconds(max(0, next - ProcessInfo.processInfo.systemUptime)))
+                guard !Task.isCancelled else { return }
+                if waiting, loading.indicator != nil { return }
+                loading.tick(now: ProcessInfo.processInfo.systemUptime)
+                if waiting, loading.indicator != nil { return }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+private struct LoadingArc: View {
+    var size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turning = false
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Palette.accent.opacity(0.25), lineWidth: 2)
+            Circle().trim(from: 0, to: 0.28)
+                .stroke(Palette.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(turning ? 360 : 0))
+        }
+        .frame(width: size, height: size)
+        .onAppear {
+            if !reduceMotion {
+                withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) { turning = true }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct QuietLoadingIndicator: View {
+    @ObservedObject var client: StreamClient
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            switch client.quietLoading.indicator {
+            case .reconnect:
+                pill
+                    .padding(.top, 10)
+                    .transition(reduceMotion ? .identity : .offset(y: -4).combined(with: .opacity))
+            case .firstPicture:
+                card
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(reduceMotion ? .identity : .opacity)
+            case .window, .desktop, .viewport, .launch, .panel:
+                LoadingHairline().transition(reduceMotion ? .identity : .opacity)
+            case nil:
+                EmptyView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: client.quietLoading.indicator)
+    }
+
+    private var pill: some View {
+        VStack(alignment: .trailing, spacing: 7) {
+            HStack(spacing: 8) {
+                if client.quietAsleep {
+                    Image(systemName: "moon.fill").font(.system(size: 12)).foregroundStyle(Palette.accent)
+                } else {
+                    LoadingArc(size: 12)
+                }
+                Text(client.quietAsleep ? "\(client.quietMacName) isn’t answering. It may be asleep." : "Reconnecting to \(client.quietMacName)")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.text)
+            }
+            if client.quietAsleep {
+                HStack(spacing: 8) {
+                    Button("Disconnect") { client.disconnect() }
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.muted)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                    Button("Try now") { client.tryQuietReconnect() }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(red: 11/255, green: 26/255, blue: 61/255))
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(Palette.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 7)
+        .padding(.leading, 10)
+        .padding(.trailing, 12)
+        .background(Palette.bar.opacity(0.94), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.08), lineWidth: 1))
+        .shadow(color: .black.opacity(0.35), radius: 18, y: 6)
+        .padding(.horizontal, 10)
+    }
+
+    private var card: some View {
+        VStack(spacing: 9) {
+            LoadingArc(size: 20)
+            Text("Connecting to \(client.quietMacName)")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.text)
+            Text("Waiting for the picture")
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.muted)
+            Button("Cancel") { client.disconnect() }
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.accent)
+                .buttonStyle(.plain)
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 20)
+        .background(Palette.bar.opacity(0.92), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.08), lineWidth: 1))
+    }
+}

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -155,8 +157,10 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
             }
             pinned?.let { h ->
                 // The group's own heading, held at the top edge: the card's top, so its rows slide under it.
+                // It takes its own taps, so one on the heading never opens the row hidden under it.
                 Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(SillColors.card)) { Header(h) }
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(SillColors.card)
+                    .pointerInput(Unit) { detectTapGestures { } }) { Header(h) }
             }
         }
         if (client.windows.isNotEmpty() || client.apps.isNotEmpty()) {

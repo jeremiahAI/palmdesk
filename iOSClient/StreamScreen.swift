@@ -3254,6 +3254,19 @@ struct AppDrawer: View {
     @State private var drawerFrame: CGRect = .zero
     private static let foot = "foot"
 
+    /// The top of a keyboard docked at the screen's foot, in the key window's space (the drawer's `.global`
+    /// frame): a floating or split iPad keyboard covers no foot, and in Stage Manager the window is not at
+    /// the screen's origin. nil for a keyboard that is away or not docked.
+    private static func dockedKeyboardTop(_ end: CGRect) -> CGFloat? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let window, !end.isEmpty else { return nil }
+        let screen = window.screen.bounds
+        guard end.minY < screen.height, end.maxY >= screen.height - 1, end.width >= screen.width - 1 else { return nil }
+        let inWindow = window.convert(end, from: window.screen.coordinateSpace)
+        return inWindow.minY < window.bounds.height ? inWindow.minY : nil
+    }
+
     /// The drawer's foot the keyboard covers, with 8 pt of air above it; measured outside this padding, so the
     /// padding never changes what it is measured from.
     private var keyboardOverlap: CGFloat {
@@ -3307,7 +3320,7 @@ struct AppDrawer: View {
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: { drawerFrame = $0 })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            withAnimation(.easeOut(duration: 0.25)) { keyboardTop = end.minY < UIScreen.main.bounds.height ? end.minY : nil }
+            withAnimation(.easeOut(duration: 0.25)) { keyboardTop = Self.dockedKeyboardTop(end) }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             withAnimation(.easeOut(duration: 0.25)) { keyboardTop = nil }

@@ -754,7 +754,7 @@ struct PortraitStreamScreen: View {
 
     /// A key row key keeps what the sprite shows (StreamClient.sendFromKeyRow).
     private var passwordAction: (() -> Void)? {
-        client.hostTakesSecrets && (client.macPrompt != nil || client.macTextFocus?.secure == true) ? openPassword : nil
+        client.hostTakesSecrets && (client.macPrompt?.takesPassword == true || client.macTextFocus?.secure == true) ? openPassword : nil
     }
 
     private func keyRow(_ keys: KeyRow.Keys, hidden: Bool = false) -> some View {

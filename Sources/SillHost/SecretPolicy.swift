@@ -104,4 +104,7 @@ enum SecretGate {
         guard r.secureInput, r.sheetUp || r.focusedSecure else { return .notPasswordField }
         return nil
     }
+
+    /// After closing a list over a website's field (Escape): a password field still has the keyboard.
+    static func stillField(_ r: Reading) -> Bool { r.secureInput && r.focusedSecure && !r.sheetUp && !r.lockScreen }
 }

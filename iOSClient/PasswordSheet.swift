@@ -166,7 +166,7 @@ final class PasswordFlow: ObservableObject {
             if client.sendSecret(text, pressReturn: enter, prompt: prompt) { done() }
             else { notice("The Mac isn't taking passwords right now."); pending = nil }
         }
-        guard save, let mac, client.pairedPasswordMacID == mac, let prompt, prompt.knownKind == .password else { transmit(); return }
+        guard save, let mac, client.pairedPasswordMacID == mac, let prompt, prompt.savesPassword else { transmit(); return }
         let context = LAContext()
         Task {
             let ok = (try? await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Save the Mac password")) ?? false
@@ -269,7 +269,8 @@ struct PasswordSheet: View {
                     .focused($focused)
                     .onSubmit(send)
                 Toggle("Press Return after it", isOn: $pressReturn)
-                if prompt?.knownKind == .password && client.pairedPasswordMacID != nil && PasswordFlow.biometricAvailable {
+                // Saved only from the lock screen, where the password asked for is this Mac's login password.
+                if prompt?.savesPassword == true && client.pairedPasswordMacID != nil && PasswordFlow.biometricAvailable {
                     Toggle(saved ? "Replace saved password" : (PasswordFlow.biometricIcon == "touchid" ? "Save for Touch ID unlock" : "Save for Face ID unlock"), isOn: $save)
                 }
                 if saved, let mac = client.pairedPasswordMacID, mac == macID, client.connection === connection {

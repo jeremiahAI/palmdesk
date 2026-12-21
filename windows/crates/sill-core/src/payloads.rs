@@ -739,6 +739,14 @@ impl SystemPrompt {
             _ => PromptKind::Other,
         })
     }
+    /// A password typed from the device can answer it: the Mac's password or a password field.
+    pub fn takes_password(&self) -> bool {
+        matches!(self.known_kind(), Some(PromptKind::Password | PromptKind::Field))
+    }
+    /// The device may keep the password it types here: only the lock screen's, the login password.
+    pub fn saves_password(&self) -> bool {
+        self.known_kind() == Some(PromptKind::Password) && self.lock_screen == Some(true)
+    }
     pub fn known_result(&self) -> Option<PromptResult> {
         Some(match self.result.as_deref()? {
             "typed" => PromptResult::Typed,

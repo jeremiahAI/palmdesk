@@ -10,6 +10,8 @@ import me.saffer.sill.android.protocol.PromptAction
 import me.saffer.sill.android.protocol.line
 import me.saffer.sill.android.protocol.primary
 import me.saffer.sill.android.protocol.acceptedPrompt
+import me.saffer.sill.android.protocol.savesPassword
+import me.saffer.sill.android.protocol.takesPassword
 import me.saffer.sill.android.protocol.Wire
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -78,6 +80,16 @@ class SecretsTest {
         assertEquals(tricky, o.getString("text"))
         assertFalse(o.has("enter"))
         assertFalse(JSONObject(String(SecretText.encode("x".toCharArray(), enter = false), Charsets.UTF_8)).getBoolean("enter"))
+    }
+
+    @Test fun whichPromptsTakeAndKeepAPassword() {
+        assertTrue(SystemPrompt(true, SystemPrompt.Kind.PASSWORD, lockScreen = true).savesPassword)
+        assertFalse(SystemPrompt(true, SystemPrompt.Kind.PASSWORD).savesPassword)
+        assertFalse(SystemPrompt(true, SystemPrompt.Kind.FIELD).savesPassword)
+        assertTrue(SystemPrompt(true, SystemPrompt.Kind.FIELD).takesPassword)
+        assertTrue(SystemPrompt(true, SystemPrompt.Kind.PASSWORD).takesPassword)
+        assertFalse(SystemPrompt(true, SystemPrompt.Kind.TOUCH_ID).takesPassword)
+        assertFalse(SystemPrompt(true, SystemPrompt.Kind.PASSKEY).takesPassword)
     }
 
     @Test fun redesignedPrompts() {

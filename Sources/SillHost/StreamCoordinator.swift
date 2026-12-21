@@ -970,14 +970,12 @@ package final class StreamCoordinator {
         // At the lock screen, while a device is connected: hold the display on (macOS turns it off after about
         // 30 seconds, and the device would watch a dark screen); each second, tell the devices whether it is off
         // after all (the lid shut), so a device covers its last picture until a live one comes.
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let atLock = self.lastShownPrompt?.lockScreen == true
-                self.lockDisplayHold.set(atLock && self.catalog.clientCount > 0)
-                if atLock { self.sendShownPrompt() }
-            }
-        }
+        // A main-queue source, not a run-loop Timer: the CLI's dispatchMain runs no run loop.
+        let lockTick = DispatchSource.makeTimerSource(queue: .main)
+        lockTick.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
+        lockTick.setEventHandler { [weak self] in self?.lockTick() }
+        lockTick.resume()
+        lockTickSource = lockTick
         prompts.onChange = { [weak self] up in
             if let up { print("System sheet up: \(up.kind.rawValue)") } else { print("System sheet gone") }
             self?.sendShownPrompt()
@@ -3987,6 +3985,13 @@ package final class StreamCoordinator {
     }
     private var lastShownPrompt: SystemPrompts.Up?
     private let lockDisplayHold = LockDisplayHold()
+    private var lockTickSource: DispatchSourceTimer?
+
+    private func lockTick() {
+        let atLock = lastShownPrompt?.lockScreen == true
+        lockDisplayHold.set(atLock && catalog.clientCount > 0)
+        if atLock { sendShownPrompt() }
+    }
 
     /// Tells every device that takes prompts when what is shown changed: a sheet came or went, or the screen
     /// locked or unlocked.
@@ -4028,19 +4033,32 @@ package final class StreamCoordinator {
             let rect = currentSourceRect() ?? .null
             // A browser's AutoFill list left open under a website's field takes the Return below as a pick of its
             // highlighted entry (Safari then asks Touch ID for that account): close it first.
-            if !lockScreen, live.shown?.kind == .field, SystemPromptWatcher.frontAppListOpen() {
-                print("Closed the front app's list before typing a password.")
-                deliver(.key(hidUsage: 0x29, down: true, modifiers: 0), in: rect, from: id)
-                deliver(.key(hidUsage: 0x29, down: false, modifiers: 0), in: rect, from: id)
+            let typeNow = { [weak self] in
+                guard let self else { return }
+                deliver(.text(secret.text), in: rect, from: id)
+                if secret.pressesReturn {
+                    deliver(.key(hidUsage: 0x28, down: true, modifiers: 0), in: rect, from: id)
+                    deliver(.key(hidUsage: 0x28, down: false, modifiers: 0), in: rect, from: id)
+                }
+                Stats.shared.bump("in.secret")
+                print("Password from \(deviceName(connection)) typed")
+                server.sendSystemPrompt(answer(.typed), to: connection)
             }
-            deliver(.text(secret.text), in: rect, from: id)
-            if secret.pressesReturn {
-                deliver(.key(hidUsage: 0x28, down: true, modifiers: 0), in: rect, from: id)
-                deliver(.key(hidUsage: 0x28, down: false, modifiers: 0), in: rect, from: id)
+            guard !lockScreen, live.shown?.kind == .field, SystemPromptWatcher.frontAppListOpen() else { typeNow(); return }
+            print("Closed the front app's list before typing a password.")
+            deliver(.key(hidUsage: 0x29, down: true, modifiers: 0), in: rect, from: id)
+            deliver(.key(hidUsage: 0x29, down: false, modifiers: 0), in: rect, from: id)
+            // Escape can also close a sign-in dialog or move the focus: type only if a password field still has it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self else { return }
+                let after = prompts.reading(lockScreen: false).reading
+                guard SecretGate.stillField(after) else {
+                    print("Password from \(deviceName(connection)) not typed: the password field lost focus")
+                    server.sendSystemPrompt(answer(.notPasswordField), to: connection)
+                    return
+                }
+                typeNow()
             }
-            Stats.shared.bump("in.secret")
-            print("Password from \(deviceName(connection)) typed")
-            server.sendSystemPrompt(answer(.typed), to: connection)
         }
         // The lock screen turns its display off 30 s after waking it, and while it is off the keys that
         // wake it are lost (measured 2026-12-20: three sends typed into a dark lock screen, none landed).

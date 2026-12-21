@@ -1,0 +1,5 @@
+# `secret-policy`
+
+**Checks:** where a password from a device may be typed on the Mac (`SecretGate`): never empty, too long or with a control character; never sooner than `SecretText.minInterval` after the last; at the lock screen, or with secure input on and a sheet up or a password field focused, never secure input alone; a password meant for the Mac's sheet only into a sheet or the lock screen, one meant for a website's field only into a focused secure field; after Escape closes a browser's AutoFill list, typed only if a password field still has the keyboard. What a device is shown (`SystemPrompts.shown`): the lock screen over any sheet behind it, a sheet over a field, `displayAsleep` only at the lock screen with its display off. Which prompts take a typed password (the Mac's password and a field, never Touch ID or a passkey) and which one a device may keep (only the lock screen's). When a device counts a sent password as accepted (`SystemPrompt.accepted`): typed, and the prompt gone or changed within six seconds.
+
+**Compiles:** the files `module.txt` lists, with `Sources/StreamProtocol/Secrets.swift`

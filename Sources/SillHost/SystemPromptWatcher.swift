@@ -21,7 +21,7 @@ final class SystemPromptWatcher {
             if running {
                 let t = DispatchSource.makeTimerSource(queue: .main)
                 t.schedule(deadline: .now(), repeating: 0.5, leeway: .milliseconds(100))
-                t.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.poll() } }
+                t.setEventHandler { [weak self] in self?.poll() }
                 t.resume()
                 timer = t
             } else {

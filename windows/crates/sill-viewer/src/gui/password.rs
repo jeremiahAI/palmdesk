@@ -137,7 +137,8 @@ impl App {
         }
     }
     pub(super) fn password_button_shows(&self) -> bool {
-        self.commands.is_some() && (self.password.secure || self.password.prompt.is_some())
+        self.commands.is_some()
+            && (self.password.secure || self.password.prompt.as_ref().is_some_and(SystemPrompt::takes_password))
     }
     pub(super) fn text_focus_event(&mut self, focus: TextFocus) -> Result<()> {
         let secure = focus.editable && focus.secure == Some(true);
@@ -513,12 +514,12 @@ impl App {
             && crate::secrets::remembered(&self.directory, &host);
         self.password.dialog_prompt = self.password.prompt.clone();
         self.password.dialog_host = Some(host.clone());
+        // Saved only from the lock screen: another sheet may ask for a different password.
         let can_save = self
             .password
             .prompt
             .as_ref()
-            .and_then(SystemPrompt::known_kind)
-            == Some(PromptKind::Password)
+            .is_some_and(SystemPrompt::saves_password)
             && self.paired_password_host().is_some();
         let dpi = self.theme.dpi;
         let Some(d) = self.dialog.as_mut() else {

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import me.saffer.sill.android.protocol.line
 import me.saffer.sill.android.protocol.primary
+import me.saffer.sill.android.protocol.savesPassword
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import me.saffer.sill.android.client.SavedSecrets
@@ -140,7 +141,8 @@ fun PasswordSheet(client: SillClient) {
     val paired = macID != null && client.pairedPasswordMacID == macID
     val secrets = client.savedSecrets
     val prompt = remember { client.systemPrompt }
-    val canSave = prompt?.kind == SystemPrompt.Kind.PASSWORD && remember { secrets.available() } && paired && activity != null
+    // Saved only from the lock screen: another sheet (a keychain, another user) may ask for a different password.
+    val canSave = prompt?.savesPassword == true && remember { secrets.available() } && paired && activity != null
     val hasSaved = paired && client.hasSavedPassword(macID)
     var save by remember { mutableStateOf(!hasSaved) }
     var field by remember { mutableStateOf<EditText?>(null) }

@@ -64,6 +64,11 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
 
     public var knownKind: Kind? { up ? kind.map { Kind(rawValue: $0) ?? .other } : nil }
     public var knownResult: Result? { result.flatMap(Result.init(rawValue:)) }
+    /// A password typed from the device can answer it: the Mac's password or a password field (Touch ID and
+    /// passkeys can't take one).
+    public var takesPassword: Bool { knownKind == .password || knownKind == .field }
+    /// The device may keep the password it types here: only the lock screen's, this Mac's login password.
+    public var savesPassword: Bool { knownKind == .password && lockScreen == true }
 
     public static func accepted(original: SystemPrompt, current: SystemPrompt?, typed: Bool, elapsed: Double) -> Bool {
         typed && (0...6).contains(elapsed) && (current == nil || current?.up == false || original.kind != current?.kind)

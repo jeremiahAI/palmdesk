@@ -2156,7 +2156,7 @@ struct StreamScreen: View {
                        send: { client.sendFromKeyRow($0) },
                        toggleKeyboard: { overlay.toggleKeyboard() },
                        hostOS: client.hostOS, showSpotlight: client.hostOS == "macos" && client.active == .desktop,
-                       passwordAction: client.hostTakesSecrets && (client.macPrompt != nil || client.macTextFocus?.secure == true) ? { passwordSheet = true } : nil)
+                       passwordAction: client.hostTakesSecrets && (client.macPrompt?.takesPassword == true || client.macTextFocus?.secure == true) ? { passwordSheet = true } : nil)
                 if fits == false {
                     Button { keysAsked = false } label: {
                         Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
@@ -2557,7 +2557,7 @@ private struct TopBar: View {
                 .allowsHitTesting(!scaleOpen)
                 .tourTarget(.desktop)
 
-            if client.hostTakesSecrets && (client.macPrompt != nil || client.macTextFocus?.secure == true) {
+            if client.hostTakesSecrets && (client.macPrompt?.takesPassword == true || client.macTextFocus?.secure == true) {
                 button(open: true, symbol: "key.fill", label: "Password", accessibilityLabel: "Password", action: openPassword)
             }
             // Leave's old slot: Disconnect is the Settings panel's pinned last row now.

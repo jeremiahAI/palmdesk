@@ -157,6 +157,11 @@ fn system_prompt_kinds() {
         prompt(json!({"up":true,"kind":"field","app":"Safari","site":"accounts.google.com"}));
     assert_eq!(field.known_kind(), Some(PromptKind::Field));
     assert_eq!(field.site.as_deref(), Some("accounts.google.com"));
+    assert!(field.takes_password() && !field.saves_password());
+    assert!(prompt(json!({"up":true,"kind":"password","lockScreen":true})).saves_password());
+    assert!(!prompt(json!({"up":true,"kind":"password"})).saves_password());
+    assert!(!prompt(json!({"up":true,"kind":"touchID"})).takes_password());
+    assert!(!prompt(json!({"up":true,"kind":"passkey"})).takes_password());
     assert_eq!(
         prompt(json!({"up":true,"kind":"password","lockScreen":true})).lock_screen,
         Some(true)

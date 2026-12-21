@@ -89,5 +89,14 @@ check(SystemPrompt.accepted(original: original, current: nil, typed: true, elaps
 check(SystemPrompt.accepted(original: original, current: SystemPrompt(up: true, kind: .field), typed: true, elapsed: 1), "typed and kind changed")
 check(!SystemPrompt.accepted(original: original, current: nil, typed: true, elapsed: 6.01), "late departure refused")
 
+check(SystemPrompt(up: true, kind: .password, lockScreen: true).savesPassword, "the lock screen's password is kept")
+check(!SystemPrompt(up: true, kind: .password).savesPassword, "another sheet's password is not kept")
+check(SystemPrompt(up: true, kind: .field).takesPassword && !SystemPrompt(up: true, kind: .field).savesPassword, "a field takes a password, never kept")
+check(!SystemPrompt(up: true, kind: .touchID).takesPassword && !SystemPrompt(up: true, kind: .passkey).takesPassword, "Touch ID and passkeys take no typed password")
+let afterEscape = SecretGate.Reading(secureInput: true, focusedSecure: true, sheetUp: false, lockScreen: false)
+check(SecretGate.stillField(afterEscape), "a password field that keeps the focus after Escape is typed into")
+check(!SecretGate.stillField(.init(secureInput: false, focusedSecure: false, sheetUp: false, lockScreen: false)), "focus that left the field after Escape is not typed into")
+check(!SecretGate.stillField(.init(secureInput: true, focusedSecure: false, sheetUp: false, lockScreen: false)), "secure input alone after Escape is not the field")
+
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

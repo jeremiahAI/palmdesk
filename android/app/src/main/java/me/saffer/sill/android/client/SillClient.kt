@@ -49,6 +49,7 @@ import me.saffer.sill.android.protocol.TextFocus
 import me.saffer.sill.android.protocol.SystemPrompt
 import me.saffer.sill.android.protocol.PromptAction
 import me.saffer.sill.android.protocol.acceptedPrompt
+import me.saffer.sill.android.protocol.takesPassword
 import me.saffer.sill.android.protocol.SecretText
 import me.saffer.sill.android.protocol.HostWords
 import me.saffer.sill.android.protocol.MacInfo
@@ -304,7 +305,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     val savedSecrets = SavedSecrets(app)
     var savedSecretsRevision by mutableIntStateOf(0); private set
     /** The Password key shows: the Mac takes passwords and its focus is a password field, or a sheet asks for one. */
-    val wantsPassword: Boolean get() = hostTakesSecrets && (macTextFocus?.secure == true || systemPrompt != null)
+    val wantsPassword: Boolean get() = hostTakesSecrets && (macTextFocus?.secure == true || systemPrompt?.takesPassword == true)
     var dismissedPrompt by mutableStateOf<SystemPrompt?>(null); private set
     val visiblePrompt: SystemPrompt? get() = systemPrompt?.takeUnless { it == dismissedPrompt }
     fun dismissPrompt() { dismissedPrompt = systemPrompt }

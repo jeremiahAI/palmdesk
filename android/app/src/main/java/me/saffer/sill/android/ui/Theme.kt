@@ -12,6 +12,8 @@ object SillColors {
     val background = Color(0xFF000000)
     val surface = Color(0xFF151618)
     val surfaceHigh = Color(0xFF1F2124)
+    /** A card on a panel (the Apps panel's groups): a step up from the panel's 0xFF1C1D20. */
+    val card = Color(0xFF26282D)
     val bar = Color(0xFF111214)
     val outline = Color(0x33FFFFFF)
     val secondaryText = Color(0x99FFFFFF)

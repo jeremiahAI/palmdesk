@@ -25,6 +25,7 @@ enum Palette {
     static let barLabel = Color(hex: 0xC4C9D1)     // the 11pt labels under the bar icons
     static let muted = Color(hex: 0xA4ABB5)        // section headers, window counts, placeholder
     static let panel = Color(hex: 0x1F2126)        // the stream panel behind the video
+    static let card = Color(hex: 0x1D1F24)         // a group of rows on a drawer (the app drawer's Open now, All apps)
     static let trackpad = Color(hex: 0x101215)     // the portrait trackpad's well
     static let thumbBody = Color(hex: 0x26282D)    // thumbnail placeholder
     static let thumbTitleBar = Color(hex: 0x34373D)
@@ -3258,6 +3259,31 @@ struct AppDrawer: View {
     /// The search field has the keyboard. Set only by DEBUG `-SillDrawerSearch` (ContentView's
     /// contract); a tap focuses the field as before.
     @FocusState private var searchFocused: Bool
+    /// The software keyboard's top on the screen while it is up, and the drawer's frame there: how much of the
+    /// drawer's foot the keyboard covers.
+    @State private var keyboardTop: CGFloat? = nil
+    @State private var drawerFrame: CGRect = .zero
+    private static let foot = "foot"
+
+    /// The top of a keyboard docked at the screen's foot, in the key window's space (the drawer's `.global`
+    /// frame): a floating or split iPad keyboard covers no foot, and in Stage Manager the window is not at
+    /// the screen's origin. nil for a keyboard that is away or not docked.
+    private static func dockedKeyboardTop(_ end: CGRect) -> CGFloat? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let window, !end.isEmpty else { return nil }
+        let screen = window.screen.bounds
+        guard end.minY < screen.height, end.maxY >= screen.height - 1, end.width >= screen.width - 1 else { return nil }
+        let inWindow = window.convert(end, from: window.screen.coordinateSpace)
+        return inWindow.minY < window.bounds.height ? inWindow.minY : nil
+    }
+
+    /// The drawer's foot the keyboard covers, with 8 pt of air above it; measured outside this padding, so the
+    /// padding never changes what it is measured from.
+    private var keyboardOverlap: CGFloat {
+        guard let top = keyboardTop else { return 0 }
+        return max(0, drawerFrame.maxY - top + 8)
+    }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -3270,38 +3296,46 @@ struct AppDrawer: View {
                 // The off-console view (docs/off-console-plan.md): what the picture is, above the open apps; nothing
                 // is launched then, so no All apps.
                 if client.lockView { viewLine }
-                searchField
-                ScrollView {
-                    VStack(spacing: 6) {
-                        if !openApps.isEmpty {
-                            header("Open now")
-                            ForEach(openApps) { app in
-                                DrawerRow(height: 50,
-                                          highlighted: app.bundleID == activeBundleID || app.bundleID == client.quietLaunchBundle,
-                                          title: app.name,
-                                          trailing: app.windows.count == 1 ? "1 window" : "\(app.windows.count) windows",
-                                          action: { show(app) }) {
-                                    AppIcon(image: client.icons[app.bundleID], name: app.name,
-                                            size: 32, radius: 9, fontSize: 12)
-                                }
+                // The list is drawn bottom-up from the search field, which sits at the drawer's foot under the
+                // thumb, like a chat: the frontmost app's row just above the field, older ones and All apps from A
+                // further up, a scroll up to reach them; while searching the best match nearest (AppSearch), and
+                // All apps nearest when its best beats Open now's. Each group is a card, 12 pt from the next, and
+                // the heading of the group at the list's top edge stays pinned there, so it always says which.
+                ScrollViewReader { reader in
+                    ScrollView {
+                        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                            if appsNearest { openSection(last: false); closedSection(last: true) }
+                            else { closedSection(last: false); openSection(last: true) }
+                            if nothingMatches {
+                                Text("Nothing matches \u{201C}\(search.trimmingCharacters(in: .whitespaces))\u{201D}")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(Palette.muted)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 12)
                             }
-                        }
-                        if !closedApps.isEmpty, !client.lockView {
-                            header("All apps").padding(.top, 2)
-                            ForEach(closedApps) { app in
-                                DrawerRow(height: 46, highlighted: app.bundleID == client.quietLaunchBundle, title: app.name, trailing: nil,
-                                          action: { launch(app.bundleID) }) {
-                                    AppIcon(image: client.icons[app.bundleID], name: app.name,
-                                            size: 32, radius: 9, fontSize: 12)
-                                }
-                            }
+                            Color.clear.frame(height: 0).id(Self.foot)
                         }
                     }
+                    .defaultScrollAnchor(.bottom)
+                    .onChange(of: search) { _, _ in reader.scrollTo(Self.foot, anchor: .bottom) }
                 }
                 .scrollIndicators(.hidden)
+                searchField
             }
         }
         .padding(14)
+        // The search field's own keyboard: the drawer's foot stays above it (the stream screens ignore the
+        // keyboard's safe area), so the field and its best matches stay in view while typing.
+        .padding(.bottom, searchFocused ? keyboardOverlap : 0)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: { drawerFrame = $0 })
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            withAnimation(.easeOut(duration: 0.25)) { keyboardTop = Self.dockedKeyboardTop(end) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.25)) { keyboardTop = nil }
+        }
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.bar))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
             .strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
@@ -3385,19 +3419,34 @@ struct AppDrawer: View {
     }
     #endif
 
+    /// A group's heading, the top of its card; pinned at the list's top edge while its rows scroll under it.
     private func header(_ title: String) -> some View {
         Text(title)
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(Palette.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 10)
-            .padding(.horizontal, 10)
-            .padding(.bottom, 2)
+            .padding(.top, 12)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 4)
+            .background(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16, style: .continuous)
+                .fill(Palette.card))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// A group's rows, the rest of its card; [last] is the card nearest the field, with no gap under it.
+    private func card<Rows: View>(last: Bool, @ViewBuilder _ rows: () -> Rows) -> some View {
+        VStack(spacing: 0, content: rows)
+            .padding(.horizontal, 4)
+            .padding(.bottom, 4)
+            .background(UnevenRoundedRectangle(bottomLeadingRadius: 16, bottomTrailingRadius: 16, style: .continuous)
+                .fill(Palette.card))
+            .padding(.bottom, last ? 0 : 12)
     }
 
     // MARK: Contents
 
-    /// Running apps, grouped from the window list and kept in its front-to-back order.
+    /// Running apps, grouped from the window list and kept in its front-to-back order (frontmost first, so it
+    /// is drawn nearest the field); while searching by name or window title, best first.
     private var openApps: [OpenApp] {
         var order: [String] = []
         var names: [String: String] = [:]
@@ -3409,25 +3458,74 @@ struct AppDrawer: View {
             }
             grouped[window.bundleID, default: []].append(window)
         }
-        return order.map { OpenApp(bundleID: $0, name: names[$0] ?? $0, windows: grouped[$0] ?? []) }
-            .filter { matches($0.name) }
+        let all = order.map { OpenApp(bundleID: $0, name: names[$0] ?? $0, windows: grouped[$0] ?? []) }
+        return AppSearch.ranked(all, search) { [$0.name] + $0.windows.map(\.title) }
     }
 
+    /// Apps not running, from A (drawn nearest Open now); while searching, best first.
     private var closedApps: [AppInfo] {
         let running = Set(client.windows.map(\.bundleID))
-        return client.apps
-            .filter { !running.contains($0.bundleID) && matches($0.name) }
+        let all = client.apps
+            .filter { !running.contains($0.bundleID) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return AppSearch.ranked(all, search) { [$0.name] }
+    }
+
+    private var nothingMatches: Bool {
+        !search.trimmingCharacters(in: .whitespaces).isEmpty && openApps.isEmpty && (closedApps.isEmpty || client.lockView)
+    }
+
+    /// While searching, All apps goes nearest the field when its best match beats Open now's.
+    private var appsNearest: Bool {
+        guard !search.trimmingCharacters(in: .whitespaces).isEmpty, !client.lockView,
+              let app = closedApps.first.flatMap({ AppSearch.score($0.name, search) }) else { return false }
+        guard let open = openApps.first else { return true }
+        let openBest = ([open.name] + open.windows.map(\.title)).compactMap { AppSearch.score($0, search) }.min() ?? 99
+        return app < openBest
+    }
+
+    /// Open now, top to bottom: its heading, then the oldest app down to the frontmost, which sits nearest.
+    @ViewBuilder private func openSection(last: Bool) -> some View {
+        let apps = openApps
+        if !apps.isEmpty {
+            Section {
+                card(last: last) {
+                    ForEach(apps.reversed()) { app in
+                        DrawerRow(height: 50,
+                                  highlighted: app.bundleID == activeBundleID || app.bundleID == client.quietLaunchBundle,
+                                  title: app.name,
+                                  trailing: app.windows.count == 1 ? "1 window" : "\(app.windows.count) windows",
+                                  action: { show(app) }) {
+                            AppIcon(image: client.icons[app.bundleID], name: app.name,
+                                    size: 32, radius: 9, fontSize: 12)
+                        }
+                    }
+                }
+            } header: { header("Open now") }
+        }
+    }
+
+    /// All apps, top to bottom: its heading, then the list from its last down to its first, which sits nearest.
+    @ViewBuilder private func closedSection(last: Bool) -> some View {
+        let apps = closedApps
+        if !apps.isEmpty, !client.lockView {
+            Section {
+                card(last: last || openApps.isEmpty) {
+                    ForEach(apps.reversed()) { app in
+                        DrawerRow(height: 46, highlighted: app.bundleID == client.quietLaunchBundle, title: app.name, trailing: nil,
+                                  action: { launch(app.bundleID) }) {
+                            AppIcon(image: client.icons[app.bundleID], name: app.name,
+                                    size: 32, radius: 9, fontSize: 12)
+                        }
+                    }
+                }
+            } header: { header("All apps") }
+        }
     }
 
     private var activeBundleID: String? {
         guard case .window(let id) = client.quietSelection else { return nil }
         return client.windows.first { $0.id == id }?.bundleID
-    }
-
-    private func matches(_ name: String) -> Bool {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        return query.isEmpty || name.range(of: query, options: .caseInsensitive) != nil
     }
 
     /// While the Mac opens apps on its Virtual Desktop (HostSettingsState.opensAppsOnVirtualDesktop) and this device streams

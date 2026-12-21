@@ -482,7 +482,6 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 Icon(Icons.Filled.Lock, null, tint = SillColors.secondaryText, modifier = Modifier.size(44.dp))
                 Spacer(Modifier.height(12.dp))
                 Text("${client.macName} is locked", fontSize = 18.sp, color = Color.White)
-                Text("Its screen shows here once it's unlocked.", fontSize = 14.sp, color = SillColors.secondaryText)
             }
         }
         if (overlay == Overlay.NONE) {

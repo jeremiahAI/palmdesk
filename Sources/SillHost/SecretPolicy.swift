@@ -20,6 +20,9 @@ enum SystemPrompts {
         var site: String? = nil
         var lockScreen: Bool? = nil
         var displayAsleep: Bool? = nil
+        /// An app's own sheet (SystemPromptWatcher.inAppTouchID), not macOS's.
+        var inApp = false
+        var web: Bool { kind == .field || inApp }
     }
 
     /// The processes that draw macOS's own sheets, measured on macOS 27.2 (2026-12-18): SecurityAgent for an

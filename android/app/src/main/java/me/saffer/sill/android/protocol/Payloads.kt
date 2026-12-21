@@ -460,6 +460,8 @@ data class SystemPrompt(val up: Boolean, val kind: Kind? = null, val display: Lo
     enum class Result(val wire: String) { TYPED("typed"), NOT_PASSWORD_FIELD("notPasswordField"), INVALID("invalid"), TOO_SOON("tooSoon"), LOCKED("locked") }
 
     companion object {
+        /** A hello's `secrets` at least this asks the host for website and app password fields too. */
+        const val WEB_GENERATION = 2
         /** The generation of kind 65 and 66 this build speaks (the hello's `secrets`). */
         const val GENERATION = 1
         fun parse(bytes: ByteArray): SystemPrompt? = runCatching {

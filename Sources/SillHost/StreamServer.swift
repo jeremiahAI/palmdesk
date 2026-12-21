@@ -193,6 +193,7 @@ final class StreamServer {
         var lastTextFocus: TextFocus?
         /// Its hello said it shows macOS's password sheets (Hello.secrets): it is sent kind 65. Network queue only.
         var takesPrompts = false
+        var takesWebPrompts = false
         /// One part of a file of the Mac's on its way to it (kind 34, from FileHub): it waits here, never more
         /// than one, until the connection holds little and the picture needs nothing (`pumpFileSlot`).
         var fileSlot: Data?
@@ -1379,6 +1380,7 @@ final class StreamServer {
         client.takesFiles = (hello.files ?? 0) >= FilePolicy.deviceTakes
         client.takesTextFocus = TextFocusPolicy.takesTextFocus(hello)
         client.takesPrompts = SystemPrompts.takesPrompts(hello)
+        client.takesWebPrompts = (hello.secrets ?? 0) >= SystemPrompt.webGeneration
         updateAudioListeners()
         onClientHello?(c, hello)
     }
@@ -1662,10 +1664,15 @@ final class StreamServer {
         let target = connection.map(ObjectIdentifier.init)
         let data = StreamMessage(kind: .systemPrompt, timestamp: Date().timeIntervalSince1970,
                                  isKeyframe: false, payload: Wire.encode(prompt)).serialized()
+        // A device that did not ask for website prompts hears nothing is up (and the answer, if one is meant for it).
+        var hidden = SystemPrompt(up: false)
+        hidden.result = prompt.result
+        let hiddenData = StreamMessage(kind: .systemPrompt, timestamp: Date().timeIntervalSince1970,
+                                       isKeyframe: false, payload: Wire.encode(hidden)).serialized()
         queue.async { [self] in
             for (id, client) in clients where target == nil || target == id {
                 guard client.takesPrompts, !client.revoked, !client.evicted, client.connection.state == .ready else { continue }
-                send(data, to: client)
+                send(prompt.web == true && !client.takesWebPrompts ? hiddenData : data, to: client)
             }
         }
     }

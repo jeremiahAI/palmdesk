@@ -6,6 +6,8 @@ import Foundation
 /// kind 66; a device sends kind 66 only to a host it has heard a kind 65 from. No text crosses in it.
 public struct SystemPrompt: Codable, Sendable, Equatable {
     public static let generation = 1
+    /// A device whose hello's `secrets` is at least this also takes `web` prompts (experimental on the device).
+    public static let webGeneration = 2
 
     /// A sheet is up on the Mac.
     public var up: Bool
@@ -20,6 +22,9 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
     public var lockScreen: Bool?
     /// At the lock screen: the Mac's display is off, so no picture comes until it wakes.
     public var displayAsleep: Bool?
+    /// A password field in an app or on a website, or an app's own Touch ID sheet (Safari's AutoFill), not macOS's
+    /// own password: sent only to a device that asked for these (`webGeneration`).
+    public var web: Bool?
 
     public enum Kind: String, Sendable, CaseIterable {
         /// SecurityAgent: an administrator's name and password, a keychain's password.
@@ -45,7 +50,7 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
         case locked
     }
 
-    public init(up: Bool, kind: Kind? = nil, display: UInt32? = nil, result: Result? = nil, app: String? = nil, site: String? = nil, lockScreen: Bool? = nil, displayAsleep: Bool? = nil) {
+    public init(up: Bool, kind: Kind? = nil, display: UInt32? = nil, result: Result? = nil, app: String? = nil, site: String? = nil, lockScreen: Bool? = nil, displayAsleep: Bool? = nil, web: Bool? = nil) {
         self.up = up
         self.kind = up ? kind?.rawValue : nil
         self.display = up ? display : nil
@@ -54,6 +59,7 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
         self.site = up ? site : nil
         self.lockScreen = up ? lockScreen : nil
         self.displayAsleep = up && lockScreen == true ? displayAsleep : nil
+        self.web = up && web == true ? true : nil
     }
 
     public var knownKind: Kind? { up ? kind.map { Kind(rawValue: $0) ?? .other } : nil }

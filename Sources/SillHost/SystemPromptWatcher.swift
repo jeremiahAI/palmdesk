@@ -127,7 +127,7 @@ final class SystemPromptWatcher {
         guard let window = inAppSheet(list) else { return nil }
         var remaining = 60
         guard passwordButton(window, remaining: &remaining) != nil else { return nil }
-        return SystemPrompts.Up(kind: .touchID, display: nil, app: NSWorkspace.shared.frontmostApplication?.localizedName)
+        return SystemPrompts.Up(kind: .touchID, display: nil, app: NSWorkspace.shared.frontmostApplication?.localizedName, inApp: true)
     }
 
     private static func inAppSheet(_ list: [[String: Any]]? = nil) -> AXUIElement? {

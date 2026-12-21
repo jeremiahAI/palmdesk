@@ -166,7 +166,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     fun changeShakeShowsControls(on: Boolean) { noteAction(); shakeShowsControls = on; prefs.edit().putBoolean("shakeToShowControls", on).apply() }
     /** Show Controls Handle in Full Screen: on unless turned off. */
     var controlsHandle by mutableStateOf(prefs.getBoolean("controlsHandle", true)); private set
-    /** Experimental: the Password sheet offers this device's password manager for a website's password field. */
+    /** Experimental: password fields in apps and websites on the Mac come here as prompts (the hello asks the host
+     *  for them, so it applies from the next connection), with this device's password manager's suggestions. */
     var passwordAutofill by mutableStateOf(prefs.getBoolean("passwordAutofill", false)); private set
     fun changePasswordAutofill(on: Boolean) { noteAction(); passwordAutofill = on; prefs.edit().putBoolean("passwordAutofill", on).apply() }
     fun changeControlsHandle(on: Boolean) { noteAction(); controlsHandle = on; prefs.edit().putBoolean("controlsHandle", on).apply() }
@@ -612,7 +613,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 val hello = Payloads.hello(
                     BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString(), deviceLabel,
                     audio = sound?.codecs?.takeIf { it.isNotEmpty() }, offConsoleView = LockedMac.VIEW_GENERATION,
-                    textFocus = TextFocus.GENERATION, secrets = SystemPrompt.GENERATION,
+                    textFocus = TextFocus.GENERATION, secrets = if (passwordAutofill) SystemPrompt.WEB_GENERATION else SystemPrompt.GENERATION,
                 )
                 val s = Session(conn, deviceLabel, hello, this, soundStats = { sound?.takeSecond() })
                 main.post {

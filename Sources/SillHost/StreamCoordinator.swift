@@ -3976,7 +3976,7 @@ package final class StreamCoordinator {
 
     static func systemPrompt(_ up: SystemPrompts.Up?) -> SystemPrompt {
         SystemPrompt(up: up != nil, kind: up?.kind, display: up?.display, app: up?.app, site: up?.site, lockScreen: up?.lockScreen,
-                     displayAsleep: up?.displayAsleep)
+                     displayAsleep: up?.displayAsleep, web: up?.web)
     }
 
     /// The sheet up, or the lock screen's password (SystemPrompts.shown).

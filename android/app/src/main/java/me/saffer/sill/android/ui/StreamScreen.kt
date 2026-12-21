@@ -1,5 +1,6 @@
 package me.saffer.sill.android.ui
 
+import androidx.compose.material.icons.filled.LaptopMac
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.graphics.BlendMode
@@ -476,12 +477,25 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         }
         // macOS lets nothing capture its lock screen, so the last picture would stay up looking live: cover it.
         if (client.visiblePrompt?.lockScreen == true) {
-            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().height((maxHeight - promptBottom).coerceAtLeast(0.dp))
-                .background(Color(0xFF0E0F11)).padding(bottom = 72.dp),
-                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.Lock, null, tint = SillColors.secondaryText, modifier = Modifier.size(44.dp))
-                Spacer(Modifier.height(12.dp))
-                Text("${client.macName} is locked", fontSize = 18.sp, color = Color.White)
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height((maxHeight - promptBottom).coerceAtLeast(0.dp))
+                .background(androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(Color(0xFF1C2230), Color(0xFF0E0F11)), radius = with(density) { 420.dp.toPx() })),
+                contentAlignment = Alignment.Center) {
+                // The pill below says it in words and holds the action; this is only the picture of it.
+                Column(Modifier.padding(bottom = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(112.dp)) {
+                        Box(Modifier.size(104.dp).align(Alignment.Center).clip(CircleShape).background(Color(0x14FFFFFF)),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.LaptopMac, null, tint = Color(0xD9FFFFFF), modifier = Modifier.size(52.dp))
+                        }
+                        Box(Modifier.align(Alignment.BottomEnd).size(36.dp).clip(CircleShape).background(Color(0xFF0E0F11)).padding(3.dp)
+                            .clip(CircleShape).background(SillColors.accent), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Lock, null, tint = Color(0xFF0B1A3D), modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(client.macName, fontSize = 17.sp, color = Color(0xE6FFFFFF))
+                }
             }
         }
         if (overlay == Overlay.NONE) {

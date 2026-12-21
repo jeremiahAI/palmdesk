@@ -34,7 +34,7 @@ struct ContentView: View {
     private var app: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if client.connected {
+            if client.connected || client.keepsStreamForReconnect {
                 StreamScreen(client: client)
             } else {
                 ConnectScreen(client: client)

@@ -38,6 +38,16 @@ extension StreamClient {
             #endif
             return
         }
+        #if os(iOS)
+        if let old = lastViewport, quietHasFrame,
+           old.width != v.width || old.height != v.height || old.scale != v.scale || old.room != v.room || old.screen != v.screen {
+            if quietLoading.wait == .viewport {
+                queue.async { [display] in display.awaitDisplayedFrame() }
+            } else {
+                beginQuietWait(.viewport)
+            }
+        }
+        #endif
         lastViewport = v
         send(.viewport, payload: Wire.encode(v))
     }

@@ -224,6 +224,16 @@ extension StreamClient {
     /// at once (ConnectionList.previewPlan). The files of Macs no longer saved go either way. Nothing when
     /// `style` is the one the shown pictures already follow, so a connect screen that comes back keeps
     /// pictures that landed meanwhile (and the harness's mock keeps its own).
+    #if os(iOS)
+    func savedQuietPreview(_ macID: String) -> Platform.Image? {
+        if let image = macPreviews[macID] { return image }
+        guard let name = ConnectionList.previewFileName(for: macID),
+              let url = Self.previewsDirectory?.appendingPathComponent(name),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return Platform.Image(data: data)
+    }
+    #endif
+
     public func syncPreviews(to style: ConnectionList.Style) {
         guard style != previewStyle else { return }
         previewStyle = style

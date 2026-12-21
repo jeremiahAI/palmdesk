@@ -181,3 +181,71 @@ struct TypedAddressDialPolicyTests {
     #expect(ViewerReconnectPolicy.line(lost: lost, dialing: false) == lost)
     #expect(ViewerReconnectPolicy.line(lost: lost, dialing: true) == "")
 }
+
+final class QuietLoadingTests: XCTestCase {
+    func testQuickWaitNeverShows() {
+        var loading = QuietLoading()
+        loading.begin(.reconnect, now: 1)
+        loading.displayed(now: 1.39)
+        XCTAssertNil(loading.indicator)
+        XCTAssertTrue(loading.fading)
+        loading.finishFade()
+        XCTAssertFalse(loading.fading)
+    }
+
+    func testPillDelayAndMinimumVisibleTime() {
+        var loading = QuietLoading()
+        loading.begin(.reconnect, now: 0)
+        loading.tick(now: 0.399)
+        XCTAssertNil(loading.indicator)
+        loading.tick(now: 0.4)
+        XCTAssertEqual(loading.indicator, .reconnect)
+        loading.displayed(now: 0.45)
+        loading.tick(now: 0.89)
+        XCTAssertEqual(loading.indicator, .reconnect)
+        loading.tick(now: 0.9)
+        XCTAssertNil(loading.indicator)
+    }
+
+    func testResizeAndSourceTimeouts() {
+        var loading = QuietLoading()
+        loading.begin(.viewport, now: 0)
+        loading.tick(now: 0.3)
+        XCTAssertEqual(loading.indicator, .viewport)
+        loading.tick(now: 3)
+        XCTAssertNil(loading.wait)
+        XCTAssertNil(loading.indicator)
+        XCTAssertEqual(loading.pictureKind, .viewport)
+        loading.begin(.window, now: 4)
+        loading.tick(now: 4.3)
+        XCTAssertEqual(loading.indicator, .window)
+        loading.tick(now: 8)
+        XCTAssertNil(loading.wait)
+    }
+
+    func testFirstPictureAndChangingWaitKeepMinimum() {
+        var loading = QuietLoading()
+        loading.begin(.firstPicture, now: 0)
+        XCTAssertEqual(loading.indicator, .firstPicture)
+        loading.begin(.reconnect, now: 0.1)
+        loading.tick(now: 0.49)
+        XCTAssertEqual(loading.indicator, .firstPicture)
+        loading.tick(now: 0.5)
+        XCTAssertEqual(loading.indicator, .reconnect)
+        loading.displayed(now: 0.55)
+        loading.tick(now: 0.99)
+        XCTAssertEqual(loading.indicator, .reconnect)
+        loading.tick(now: 1.0)
+        XCTAssertNil(loading.indicator)
+    }
+
+    func testPanelWaitsUntilListsArrive() {
+        var loading = QuietLoading()
+        loading.begin(.panel, now: 0)
+        loading.tick(now: 0.3)
+        loading.tick(now: 20)
+        XCTAssertEqual(loading.indicator, .panel)
+        loading.displayed(now: 21)
+        XCTAssertNil(loading.indicator)
+    }
+}

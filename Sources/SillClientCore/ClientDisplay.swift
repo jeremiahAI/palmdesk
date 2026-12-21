@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import StreamProtocol
 
 /// Rendering adapter. The application owns its native view and layer; the core owns the callbacks.
@@ -7,6 +8,12 @@ import StreamProtocol
     var onVideoSize: ((CGSize) -> Void)? { get set }
     var onNeedsKeyframe: (() -> Void)? { get set }
     var onPictureBack: (() -> Void)? { get set }
+    var onQuietInterruption: ((CGImage?, CGSize) -> Void)? { get set }
+    var onFrameDisplayed: (() -> Void)? { get set }
+    var hasDisplayedPicture: Bool { get }
+    func captureQuietPicture() -> CGImage?
+    func awaitDisplayedFrame()
+    func cancelDisplayedFrame()
     var sceneObject: AnyObject? { get }
     var sceneInFront: Bool? { get }
     func acceptsActivation(_ notification: Notification) -> Bool
@@ -37,6 +44,12 @@ private final class EmptyClientDisplay: ClientDisplay {
     var onVideoSize: ((CGSize) -> Void)?
     var onNeedsKeyframe: (() -> Void)?
     var onPictureBack: (() -> Void)?
+    var onQuietInterruption: ((CGImage?, CGSize) -> Void)?
+    var onFrameDisplayed: (() -> Void)?
+    var hasDisplayedPicture: Bool { false }
+    func captureQuietPicture() -> CGImage? { nil }
+    func awaitDisplayedFrame() {}
+    func cancelDisplayedFrame() {}
     var sceneObject: AnyObject? { nil }
     var sceneInFront: Bool? { nil }
     func acceptsActivation(_ notification: Notification) -> Bool { true }

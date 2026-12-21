@@ -12,9 +12,6 @@ import androidx.compose.foundation.horizontalScroll
 import me.saffer.sill.android.ui.input.KeyboardSlide
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
@@ -431,7 +428,11 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             .clickable(interactionSource = null, indication = null) { overlay = Overlay.NONE })
         Box(Modifier.fillMaxSize().padding(top = panelTop)) {
             when (overlay) {
-                Overlay.APPS -> AppsPanel(client, Modifier.align(Alignment.TopStart), onDone = { overlay = Overlay.NONE })
+                Overlay.APPS -> Box(Modifier.align(Alignment.TopStart)) {
+                    AppsPanel(client, Modifier, onDone = { overlay = Overlay.NONE })
+                    Hairline(delayedVisible(client.appsLoading),
+                        Modifier.align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 8.dp).widthIn(max = 380.dp))
+                }
                 Overlay.SETTINGS -> SettingsPanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE }, onDisconnect = { overlay = Overlay.NONE; client.disconnect() }, onFullScreen = { overlay = Overlay.NONE; onFullScreen(true) })
                 Overlay.MENUS -> MenusPanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE })
                 Overlay.SCALE -> ScalePanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE })
@@ -461,16 +462,6 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp, start = 24.dp, end = 24.dp)
                 .clip(RoundedCornerShape(14.dp)).background(Color(0xE6202226)).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text(n, fontSize = 14.sp)
-            }
-        }
-        val reconnecting = client.phase as? SillClient.Phase.Connecting
-        AnimatedVisibility(reconnecting != null, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(enabled = true) {}, contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    CircularProgressIndicator()
-                    Text(client.status ?: "Reconnecting…", fontSize = 16.sp)
-                    TextButton(onClick = { client.disconnect() }) { Text("Disconnect") }
-                }
             }
         }
         if (!fullScreen && client.showHud) client.stats?.let { s ->
@@ -511,7 +502,7 @@ private fun LandscapeBar(a: BarActions) {
         if (a.client.hasMenus) BarButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         ScaleButton(a.client, a.overlay == Overlay.SCALE, a.onScale)
         BarButton(Icons.Filled.Keyboard, if (a.keyboardUp) "Hide the keyboard" else "Show the keyboard", a.keyboardUp, a.onKeyboard)
-        BarButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, a.client.active == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
+        BarButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, (a.client.optimisticSource ?: a.client.active) == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         BarButton(Icons.Filled.Tune, "Settings", a.overlay == Overlay.SETTINGS, a.onSettings)
     }
 }
@@ -524,7 +515,7 @@ private fun PhoneButtons(a: BarActions, withMenus: Boolean = false, trackpad: Bo
         if (withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         WideButton(null, "Aa", a.overlay == Overlay.SCALE, a.onScale, label = scaleTitle(a.client), enabled = TextScale.selectable(a.client.active))
         WideButton(Icons.Filled.Keyboard, "Keyboard", a.keyboardUp, a.onKeyboard)
-        WideButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, a.client.active == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
+        WideButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, (a.client.optimisticSource ?: a.client.active) == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         if (!withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         // Lit while the trackpad shows; a tap turns it off and the picture grows into its room, or back on.
         if (trackpad) WideButton(Icons.Outlined.TouchApp, PhoneArrangement.BUTTON, a.client.trackpadShown, a.onTrackpad)
@@ -635,7 +626,7 @@ fun Strip(client: SillClient, modifier: Modifier) {
 private fun Thumb(client: SillClient, w: WindowInfo) {
     val haptics = LocalHapticFeedback.current
     var lights by remember { mutableStateOf(false) }
-    val active = (client.active as? StreamSource.Window)?.id == w.id
+    val active = ((client.optimisticSource ?: client.active) as? StreamSource.Window)?.id == w.id
     // Hold to Show Window Controls (ThumbnailHold): this device's own length, 0.5 s unless changed.
     val holdMs = (client.holdToShowControls * 1000).toLong()
     Box {

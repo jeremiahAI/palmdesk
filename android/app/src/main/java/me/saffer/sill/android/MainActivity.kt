@@ -81,10 +81,21 @@ class MainActivity : ComponentActivity() {
         (client.clipboard as? me.saffer.sill.android.clipboard.ClipboardSync)?.onFocusChanged(hasFocus)
     }
 
+    override fun onResume() {
+        super.onResume()
+        client.onResuming()
+    }
+
+    override fun onPause() {
+        client.onPausing()
+        super.onPause()
+    }
+
     override fun onStop() {
         fullScreenControls.stop()
         super.onStop()
         if (!isChangingConfigurations) client.onStopped()
+        else client.onConfigurationLeaving()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

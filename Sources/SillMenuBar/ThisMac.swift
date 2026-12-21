@@ -102,7 +102,7 @@ private struct ConnectedNowSection: View {
                         .foregroundStyle(Color.indigo.opacity(0.6))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("No devices connected")
-                        Text("Open Palmdesk on an iPhone or iPad to stream a window.")
+                        Text("Open Palmdesk on a phone or tablet to stream a window.")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
@@ -148,12 +148,12 @@ struct ReadinessSection: View {
         Section {
             PermissionRow(title: "Screen Recording", allowed: permissions.screenRecording,
                           // Not "on this network": a device connected over Direct Wireless shares none.
-                          explanation: "Lets Palmdesk capture the windows you pick on your iPhone or iPad, and their sound when Send Audio is on. Nothing is recorded or saved; frames and sound go straight to your devices.",
+                          explanation: "Lets Palmdesk capture the windows you pick on your phone or tablet, and their sound when Send Audio is on. Nothing is recorded or saved; frames and sound go straight to your devices.",
                           button: model.settings.askedScreenRecording ? "Open System Settings…" : "Allow…") {
                 permissions.requestScreenRecording()
             }
             PermissionRow(title: "Accessibility", allowed: permissions.accessibility,
-                          explanation: "Lets your iPhone or iPad click, scroll and type on this Mac, and lets Palmdesk move and size the window it streams, and move windows off the Virtual Desktop and back.",
+                          explanation: "Lets your phone or tablet click, scroll and type on this Mac, and lets Palmdesk move and size the window it streams, and move windows off the Virtual Desktop and back.",
                           button: model.settings.askedAccessibility ? "Open System Settings…" : "Allow…") {
                 permissions.requestAccessibility()
             }
@@ -181,7 +181,7 @@ struct ReadinessSection: View {
                     HStack(spacing: 4) {
                         Label("Local Network", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
-                        InfoButton("If your iPhone or iPad can’t find this Mac, allow Palmdesk in Privacy & Security › Local Network.")
+                        InfoButton("If your phone or tablet can’t find this Mac, allow Palmdesk in Privacy & Security › Local Network.")
                     }
                 }
             }

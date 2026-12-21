@@ -117,7 +117,7 @@ class VirtualDesktopTest {
         assertEquals("Shows the next display.", b.accessibilityHint); assertTrue(b.steps)
         val window = DesktopDisplays.button(3, 2, null, false, 3)
         assertEquals("Desktop 2", window.label); assertEquals(0, window.dots); assertFalse(window.steps)
-        assertEquals("Shows the Mac’s desktop.", window.accessibilityHint)
+        assertEquals("Shows the computer’s desktop.", window.accessibilityHint)
         assertFalse(DesktopDisplays.tapSendsNext(false, 3, 2)); assertTrue(DesktopDisplays.tapSendsNext(true, 3, 2))
         assertEquals("Display 2 of 3", DesktopDisplays.value(2, 3, listOf("Main")))
         assertEquals("Display 2 of 3", DesktopDisplays.value(2, 3, listOf("Main", " \n", "Virtual Desktop")))

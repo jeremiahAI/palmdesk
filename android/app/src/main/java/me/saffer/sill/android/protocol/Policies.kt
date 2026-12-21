@@ -42,6 +42,21 @@ object TextScale {
     /** Where `scale` sits on the ruler: its own value, Off's place for nil when offered, else 1×. */
     fun position(scale: Double?, offered: Boolean): Double = scale ?: if (offered) OFF else 1.0
 
+    /** How long Aa waits for the next session to the same Mac: a dropped network's reconnect, a short trip to another app. */
+    const val KEEP_FOR_MS = 5L * 60 * 1000
+
+    /**
+     * Aa for a session that starts `idleMs` after the last one ended at `previous`: kept for a quick return to the
+     * same Mac (the auto-reconnect after a dropped network, the app back from the background, where ScreenResume
+     * brings the window back too), otherwise none, so the ruler sits where an untouched Aa does (1× on the
+     * virtual display, Off where the window streams in place). Kept for the app's life, a scale chosen once
+     * became every later session's default: the S25 opened at 0.5× fifty minutes after the last session ended
+     * there (Palmdesk.log, 2026-12-20 09:04: the new session's first window asked 735×459 pt, a 368-point panel
+     * at 0.5×). A Disconnect the person chose drops it at once (SillClient.disconnect).
+     */
+    fun nextSession(previous: Double?, sameMac: Boolean, idleMs: Long): Double? =
+        if (sameMac && idleMs in 0..KEEP_FOR_MS) previous else null
+
     /** The scale a detent stands for: nil for Off. */
     fun scaleAt(position: Double): Double? = if (position == OFF) null else position
 
@@ -118,19 +133,19 @@ object LockedMac {
     /** A keyframe ends "Unlocking…"; nothing else does. */
     fun shadeAfterFrame(was: Shade?, keyframe: Boolean): Shade? = if (was == Shade.Unlocking && keyframe) null else was
 
-    const val VIEW_LINE = "Your account’s own desktop, not this Mac’s screen. Taps and keys reach it once your account is back on the screen."
-    const val VIEW_PANEL_LINE = "Another user is on this Mac’s screen. You’re seeing your account’s own desktop and windows, not the screen. Taps, keys and opening apps wait until your account is back on it."
+    fun viewLine(mac: String, os: String?) = "Your account’s own desktop, not ${HostWords.thisHost(mac, os)}’s screen. Taps and keys reach it once your account is back on the screen."
+    fun viewPanelLine(mac: String, os: String?) = "Another user is on ${HostWords.thisHost(mac, os)}’s screen. You’re seeing your account’s own desktop and windows, not the screen. Taps, keys and opening apps wait until your account is back on it."
     const val VIEW_TEXT_SCALE_HINT = "Available once your account is back on this Mac’s screen."
 
     /** The Apps drawer's and the Settings panel's line, where the Mac's windows would be. */
-    fun line(mac: String, why: Why): String = when (why) {
-        Why.SCREEN_LOCKED -> "${name(mac)} is locked. Unlock it to see its windows."
-        Why.OTHER_USER -> "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Palmdesk."
+    fun line(mac: String, why: Why, os: String? = null): String = when (why) {
+        Why.SCREEN_LOCKED -> "${name(mac, os)} is locked. Unlock it to see its windows."
+        Why.OTHER_USER -> "Another user started controlling ${HostWords.thisHost(mac, os)}. Log in to your account to reactivate screen sharing with Palmdesk."
     }
 
-    fun title(mac: String, shade: Shade): String = when (shade) {
-        Shade.Locked(Why.SCREEN_LOCKED) -> "${name(mac)} is locked"
-        Shade.Locked(Why.OTHER_USER) -> "Another user started controlling this Mac."
+    fun title(mac: String, shade: Shade, os: String? = null): String = when (shade) {
+        Shade.Locked(Why.SCREEN_LOCKED) -> "${name(mac, os)} is locked"
+        Shade.Locked(Why.OTHER_USER) -> "Another user started controlling ${HostWords.thisHost(mac, os)}."
         Shade.Unlocking -> "Unlocking…"
         else -> ""
     }
@@ -144,7 +159,7 @@ object LockedMac {
         else -> null
     }
 
-    private fun name(mac: String) = mac.ifEmpty { "The Mac" }
+    private fun name(mac: String, os: String?) = HostWords.subject(mac, os)
 }
 
 /**

@@ -143,6 +143,9 @@ import StreamProtocol
     @Published public var connected = false {
         didSet {
             guard connected != oldValue else { return }
+            #if os(iOS)
+            if connected { quietConnected() }
+            #endif
             ClientUIHooks.idleUpdate()          // auto-lock (PR #230)
             ClientUIHooks.pictureUpdate()      // Picture in Picture's offer (#291)
         }
@@ -235,12 +238,15 @@ import StreamProtocol
 
     /// The connect screen's idle status lines: only these follow the nearby search and Local Network
     /// access (updateDiscovery); any other status (a disconnect, a failure) stays as it was set.
-    public static let lookingOnNetwork = "Looking for Macs on this network"
-    public static let lookingNearby = "Looking for Macs on this network and nearby"
-    public static let allowLocalNetwork = "To find your Mac, allow Local Network for Palmdesk in Settings."
+    public static let lookingOnNetwork = "Looking for computers on this network"
+    public static let lookingNearby = "Looking for computers on this network and nearby"
+    public static let allowLocalNetwork = "To find your computer, allow Local Network for Palmdesk in Settings."
 
     // Switcher catalog, as the host sends it. Published on main.
     @Published public var macName = ""
+    public var hostOS: String {
+        macInfo?.os ?? settings.host?.os ?? macs.first { $0.id == session?.row?.id }?.os ?? "macos"
+    }
     @Published public var windows: [WindowInfo] = []          // front to back, in the host's order
     /// The device's own arrangement of the bar (press, hold and drag), persisted per Mac. Windows
     /// the user has not arranged follow in the host's order.
@@ -484,6 +490,9 @@ import StreamProtocol
     /// reconnect made it: the tour's decision and the device's auto-lock hold both carry the session
     /// before it then, and start afresh for a session the person started. Main thread.
     public func sessionConnected(reconnected: Bool) {
+        #if os(iOS)
+        quietReconnected = reconnected
+        #endif
         startTourSession(reconnected: reconnected)
         personSessionAt = DeviceIdlePolicy.sessionStart(previous: personSessionAt, reconnected: reconnected,
                                                         now: ProcessInfo.processInfo.systemUptime)
@@ -602,6 +611,237 @@ import StreamProtocol
     /// out, when its keyframe is overdue. Main thread.
     private var keyframeAskWork: DispatchWorkItem?
 
+    #if os(iOS)
+    public struct QuietPicture {
+        public let image: UIImage
+        public let size: CGSize
+    }
+
+    @Published public private(set) var quietLoading = QuietLoading()
+    @Published public private(set) var quietPicture: QuietPicture?
+    @Published public private(set) var quietHasFrame = false
+    @Published public private(set) var quietPicked: StreamSource?
+    @Published public private(set) var quietLaunchBundle: String?
+    @Published public private(set) var quietAppsListed = false
+    @Published public private(set) var quietWindowsListed = false
+    private var quietHadSession = false
+    private var quietMacKey: String?
+    private var quietMacPictures: [String: QuietPicture] = [:]
+    private var quietGeneration = 0
+    private var quietTick: DispatchWorkItem?
+    private var quietFade: DispatchWorkItem?
+    private var quietReceivedFrame = false
+    private var quietReconnected = false
+    private var quietLaunchStaysDesktop = false
+
+    public var keepsStreamForReconnect: Bool {
+        quietHadSession && (reconnect != nil || reconnectAtReturn != nil)
+            && !status.hasPrefix("Stopped trying to reach ")
+    }
+
+    public var quietMacName: String { reconnect?.name ?? reconnectAtReturn?.name ?? (macName.isEmpty ? hostName : macName) }
+    public var quietSelection: StreamSource { quietPicked ?? active }
+    public var quietAsleep: Bool {
+        reconnect != nil && status.contains("may be asleep.")
+    }
+
+    public func tryQuietReconnect() {
+        guard var attempt = reconnect else { return }
+        attempt.rowDials = 0
+        attempt.lastRowDialAt = nil
+        attempt.remoteFailures = 0
+        attempt.nextRemoteAt = 0
+        attempt.lostAt = ProcessInfo.processInfo.systemUptime
+        reconnect = attempt
+        cancelRemoteDial()
+        if let current = connection, !connected {
+            connection = nil
+            current.cancel()
+            tearDown(status: "Reconnecting to \(attempt.name)…", restartSearch: false)
+        }
+        reconnectIfListed()
+    }
+
+    private func quietConnected() {
+        let key = session?.macID ?? session?.bonjourName ?? hostName
+        #if DEBUG
+        if mockDiscovery {
+            quietHasFrame = true
+            quietAppsListed = true
+            quietWindowsListed = true
+            return
+        }
+        #endif
+        let returning = quietHadSession && quietReconnected && quietLoading.wait == .reconnect
+        quietReconnected = false
+        if !returning {
+            resetQuietLoading()
+            quietMacKey = key
+            quietPicture = quietMacPictures[key]
+            let hasOldPicture = quietPicture != nil
+            if !hasOldPicture, let id = session?.macID, let preview = savedQuietPreview(id) {
+                quietPicture = QuietPicture(image: preview, size: preview.size)
+            }
+            _ = display
+            beginQuietWait(hasOldPicture ? .reconnect : .firstPicture, capture: false, arm: false)
+        } else {
+            quietHasFrame = false
+            quietMacKey = key
+        }
+        quietHadSession = true
+    }
+
+    private func resetQuietLoading() {
+        quietGeneration += 1
+        quietTick?.cancel()
+        quietFade?.cancel()
+        quietLoading = QuietLoading()
+        quietPicture = nil
+        quietHasFrame = false
+        quietHadSession = false
+        quietPicked = nil
+        quietLaunchBundle = nil
+        quietReceivedFrame = false
+    }
+
+    public func prepareQuietViewport() {
+        guard connected, quietHasFrame, quietLoading.wait == nil || quietLoading.wait == .viewport else { return }
+        beginQuietWait(.viewport, arm: false)
+    }
+
+    public func beginQuietWait(_ kind: QuietLoading.Wait, capture: Bool = true, arm: Bool = true) {
+        guard connected || kind == .reconnect else { return }
+        #if DEBUG
+        guard !mockDiscovery else { quietPicked = nil; quietLaunchBundle = nil; return }
+        #endif
+        if quietLoading.wait == .reconnect, kind != .reconnect { return }
+        if quietLoading.wait == .firstPicture, kind != .reconnect && kind != .firstPicture { return }
+        if kind == .viewport, quietPicked != nil || quietLaunchBundle != nil { return }
+        if kind == .reconnect {
+            quietPicked = nil
+            quietLaunchBundle = nil
+            if let key = quietMacKey, let picture = quietMacPictures[key] { quietPicture = picture }
+        }
+        quietGeneration += 1
+        let generation = quietGeneration
+        quietFade?.cancel()
+        quietReceivedFrame = false
+        let wasFading = quietLoading.fading
+        quietLoading.begin(kind, now: ProcessInfo.processInfo.systemUptime)
+        if capture, quietHasFrame, quietPicture == nil || wasFading || kind == .reconnect {
+            let size = videoSize
+            if let picture = display.captureQuietPicture() {
+                storeQuietPicture(picture, size: size)
+            } else if quietPicture == nil {
+                decodeQuietFallback(generation: generation, size: size)
+            }
+        }
+        if kind == .window, case .window(let id) = quietPicked, let thumb = thumbnails[id] {
+            quietPicture = QuietPicture(image: thumb, size: videoSize == .zero ? thumb.size : videoSize)
+        }
+        if arm { queue.async { [display] in display.awaitDisplayedFrame() } }
+        scheduleQuietTick()
+    }
+
+    private func storeQuietPicture(_ picture: CGImage, size: CGSize, show: Bool = true) {
+        let old = QuietPicture(image: Platform.image(picture, scale: 1),
+                               size: size == .zero ? CGSize(width: picture.width, height: picture.height) : size)
+        if show { quietPicture = old }
+        if let key = quietMacKey { quietMacPictures[key] = old }
+    }
+
+    private func decodeQuietFallback(generation: Int, size: CGSize) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            let finish: (Result<CGImage, KeyframePicture.Failure>) -> Void = { result in
+                DispatchQueue.main.async {
+                    guard self.quietGeneration == generation, !self.quietLoading.fading else { return }
+                    if case .success(let image) = result {
+                        self.storeQuietPicture(image, size: size, show: self.quietPicture == nil)
+                    } else if self.quietPicture == nil, let id = self.quietMacKey, let preview = self.savedQuietPreview(id) {
+                        self.quietPicture = QuietPicture(image: preview, size: size == .zero ? preview.size : size)
+                    }
+                }
+            }
+            if let kept = self.lastKeyframe {
+                KeyframePicture.make(frame: kept.frame, parameterSets: kept.parameterSets, bound: ConnectionList.decodeBound, done: finish)
+            } else {
+                finish(.failure(.image))
+            }
+        }
+    }
+
+    private func quietInterrupted(_ image: CGImage?, size: CGSize) {
+        guard connected, lockShade == nil else { return }
+        if quietLoading.wait == nil, quietHasFrame {
+            beginQuietWait(.viewport, capture: false, arm: false)
+        }
+        if quietPicture == nil, let image { storeQuietPicture(image, size: size) }
+        if quietPicture == nil, quietHasFrame { decodeQuietFallback(generation: quietGeneration, size: size) }
+    }
+
+    private func quietFrameDisplayed() {
+        guard connected, pictureActive else { return }
+        if lockShade == .unlocking { lockShadeChanged(nil) }
+        guard lockShade == nil else { return }
+        quietHasFrame = true
+        guard quietLoading.wait != nil || quietPicture != nil || quietPicked != nil || quietLaunchBundle != nil else { return }
+        quietReceivedFrame = true
+        quietSourceConfirmed()
+    }
+
+    private func quietSourceConfirmed() {
+        guard quietReceivedFrame, active != .none else { return }
+        if let pick = quietPicked, active != pick { return }
+        if let bundle = quietLaunchBundle {
+            if quietLaunchStaysDesktop {
+                guard active == .desktop else { return }
+            } else {
+                guard case .window(let id) = active, windows.contains(where: { $0.id == id && $0.bundleID == bundle }) else { return }
+            }
+        }
+        quietPicked = nil
+        quietLaunchBundle = nil
+        quietReceivedFrame = false
+        quietLoading.displayed(now: ProcessInfo.processInfo.systemUptime)
+        let generation = quietGeneration
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.quietGeneration == generation else { return }
+            self.quietPicture = nil
+            if let key = self.quietMacKey { self.quietMacPictures[key] = nil }
+            self.quietLoading.finishFade()
+        }
+        quietFade = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: work)
+        scheduleQuietTick()
+    }
+
+    private func scheduleQuietTick() {
+        quietTick?.cancel()
+        guard let time = quietLoading.nextTick else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let waiting = self.quietLoading.wait
+            self.quietLoading.tick(now: ProcessInfo.processInfo.systemUptime)
+            if waiting != nil, self.quietLoading.wait == nil {
+                self.quietPicked = nil
+                self.quietLaunchBundle = nil
+                if let key = self.quietMacKey, let picture = self.quietMacPictures[key] {
+                    self.quietPicture = picture
+                }
+                // A failed selection can leave the previous source streaming.
+                if self.connected, self.display.hasDisplayedPicture {
+                    self.quietReceivedFrame = true
+                }
+                self.quietSourceConfirmed()
+            }
+            self.scheduleQuietTick()
+        }
+        quietTick = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.001, time - ProcessInfo.processInfo.systemUptime), execute: work)
+    }
+    #endif
+
     /// The one display view for the whole session. Landscape and portrait both host it, so a
     /// rotation reparents the same layer (and its last decoded image) instead of creating a fresh
     /// view that would sit black until the next keyframe, up to 4 s later. Main thread.
@@ -627,6 +867,14 @@ import StreamProtocol
                 self.keyframeAskWork?.cancel(); self.keyframeAskWork = nil
             }
         }
+        #if os(iOS)
+        view.onQuietInterruption = { [weak self] image, size in
+            DispatchQueue.main.async { self?.quietInterrupted(image, size: size) }
+        }
+        view.onFrameDisplayed = { [weak self] in
+            DispatchQueue.main.async { self?.quietFrameDisplayed() }
+        }
+        #endif
         onParameterSets = { ps in view.apply(ps) }
         onFrame = { data, isKey in view.enqueue(data, isKeyframe: isKey) }
         onBlank = { view.blank() }
@@ -1041,11 +1289,11 @@ import StreamProtocol
             self.openKey = openKey
         }
     }
-    public var reconnect: Reconnect?
+    @Published public var reconnect: Reconnect?
     /// The reconnect of a session that ended because Picture in Picture ended with Sill in the background
     /// (`endSessionInBackground`, #379), held until Sill is back (`cameForward`): it becomes `reconnect`
     /// then, its loss counted from then. Main thread.
-    public var reconnectAtReturn: Reconnect?
+    @Published public var reconnectAtReturn: Reconnect?
     /// The key the last session at home under each Bonjour name saw on an open door (`p=0`), in
     /// memory: DiscoveryPolicy.reconnectKey's `earlier`. A tap clears the reconnect and dials any
     /// key, so a tap whose dial ended before its handshake (one the reconnect's own words invite
@@ -1434,6 +1682,12 @@ import StreamProtocol
                 // would show it. And an ask held back while away goes out.
                 let view = self.display
                 self.queue.async { view.checkPicture("as its window became active") }
+                #if os(iOS)
+                if self.connected, self.quietLoading.wait == .reconnect {
+                    self.queue.async { view.awaitDisplayedFrame() }
+                    self.sendKeyframeRequest()
+                }
+                #endif
                 self.considerKeyframeAsk()
                 // The person is at Sill again: the device's own pointer move and viewport held while Picture in
                 // Picture showed the picture elsewhere go now (#291), once the scene reads its new state.
@@ -1443,6 +1697,9 @@ import StreamProtocol
         for name in Platform.inactiveNotifications {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 guard let self, ours(note) else { return }
+                #if os(iOS)
+                if self.connected, self.quietHasFrame { self.beginQuietWait(.reconnect) }
+                #endif
                 self.keyframeRecovery.leftForeground()
                 self.keyframeAskWork?.cancel(); self.keyframeAskWork = nil
             }
@@ -2128,7 +2385,7 @@ import StreamProtocol
 
     /// What the status line calls the Mac we are connected to (or were, if it dropped): its Bonjour
     /// name, its saved name, or the address dialed.
-    public var hostName = "Mac"
+    public var hostName = "Computer"
 
     public static func serviceName(of result: NWBrowser.Result) -> String {
         if case .service(let name, _, _, _) = result.endpoint { return name }
@@ -2155,6 +2412,9 @@ import StreamProtocol
             }
             return
         }
+        #endif
+        #if os(iOS)
+        resetQuietLoading()
         #endif
         reconnect = nil      // a tap starts afresh
         cancelHomeAsk()      // …and so does an ask still under way
@@ -3916,12 +4176,16 @@ import StreamProtocol
     private func finishDisconnect() {
         freshPictureWait = nil
         reconnect = nil
+        reconnectAtReturn = nil
         cancelRemoteDial()
         let c = connection
         connection = nil
         c?.cancel()
         let (leftID, leftName) = (session?.macID, macName)
         tearDown(status: Self.lookingOnNetwork)
+        #if os(iOS)
+        resetQuietLoading()
+        #endif
         // The person left: the next connection to that Mac starts afresh (ScreenResume).
         screenMemory = ScreenResume.forget(screenMemory, macID: leftID, macName: leftName)
         updateDiscovery()
@@ -4096,6 +4360,18 @@ import StreamProtocol
     /// never delivered its window list: the connect screen never left, and its Remote rows must not
     /// vanish for another 3 s. Main thread.
     public func tearDown(status: String, restartSearch: Bool = true) {
+        #if os(iOS)
+        if connected {
+            if let id = session?.macID, id != quietMacKey {
+                if let oldKey = quietMacKey { quietMacPictures[oldKey] = nil }
+                quietMacKey = id
+            }
+            beginQuietWait(.reconnect)
+            quietHadSession = true
+        }
+        quietAppsListed = false
+        quietWindowsListed = false
+        #endif
         // What this session showed, for the next one to the same Mac (ScreenResume); a session that never
         // listed has nothing of its own, and the memory before it stays.
         if connected, sessionListed {
@@ -4213,7 +4489,12 @@ import StreamProtocol
         icons = [:]
         apps = []
         videoSize = .zero
+        #if os(iOS)
+        let clearedDisplay = display
+        queue.async { clearedDisplay.clear() }
+        #else
         display.clear()
+        #endif
         // Never frozen for the next session (its end stopped Picture in Picture, paused or not): on the
         // render queue, after a pause's freeze still queued there (#291).
         let view = display
@@ -4253,6 +4534,10 @@ import StreamProtocol
         lockShadeExpiry?.cancel()
         lockShadeExpiry = nil
         guard next == .unlocking else { return }
+        #if os(iOS)
+        // The display's ready signal lifts the cover.
+        return
+        #else
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.lockShade == .unlocking else { return }
             self.lockShade = nil
@@ -4263,6 +4548,7 @@ import StreamProtocol
         }
         lockShadeExpiry = work
         DispatchQueue.main.asyncAfter(deadline: .now() + LockedMac.unlockingTimeout, execute: work)
+        #endif
     }
 
     // MARK: - Client → host
@@ -4270,6 +4556,13 @@ import StreamProtocol
     /// The person's pick (a thumbnail, Desktop, the Apps list): the host streams this source and
     /// answers with a fresh window list. It counts for the tour as something happening.
     public func select(_ source: StreamSource) {
+        #if os(iOS)
+        if connected, source != active {
+            quietLaunchBundle = nil
+            quietPicked = source
+            beginQuietWait(source == .desktop ? .desktop : .window)
+        }
+        #endif
         noteAction()
         request(source)
     }
@@ -4286,6 +4579,9 @@ import StreamProtocol
         }
         noteAction()
         choicesSent += 1
+        #if os(iOS)
+        if connected { beginQuietWait(.desktop) }
+        #endif
         desktopStepSentFrom = (hostDesktopDisplay, Date())
         sendAfterInput(.nextDisplay, Data())
     }
@@ -4435,6 +4731,14 @@ import StreamProtocol
 
     /// Ask the host to launch an installed app; the host selects its first window itself.
     public func launch(bundleID: String) {
+        #if os(iOS)
+        if connected {
+            quietPicked = nil
+            quietLaunchBundle = bundleID
+            quietLaunchStaysDesktop = active == .desktop && settings.host?.opensAppsOnVirtualDesktop == true
+            beginQuietWait(.launch)
+        }
+        #endif
         noteAction()
         choicesSent += 1   // the host picks the launched app's window: a choice, like a pick
         onCaretMayMove?()
@@ -4997,7 +5301,9 @@ import StreamProtocol
             // The first keyframe after a locked Mac's unlock: its picture is back, the cover goes.
             if header.isKeyframe, unlockWaitsForKeyframe {
                 unlockWaitsForKeyframe = false
+                #if !os(iOS)
                 DispatchQueue.main.async { self.lockShadeChanged(LockedMac.shade(self.lockShade, frameIsKeyframe: true)) }
+                #endif
             }
             frameForSound(header)
             // The recording takes every frame as it came, before the display's own waits (Picture in Picture's
@@ -5085,6 +5391,24 @@ import StreamProtocol
                 let previous = self.active
                 self.windows = list.windows
                 self.active = list.active
+                #if os(iOS)
+                self.quietWindowsListed = true
+                if let bundle = self.quietLaunchBundle, !self.quietLaunchStaysDesktop,
+                   case .window(let id) = self.active, self.windows.contains(where: { $0.id == id && $0.bundleID == bundle }) {
+                    self.quietPicked = .window(id)
+                    if let thumb = self.thumbnails[id] {
+                        self.quietPicture = QuietPicture(image: thumb, size: self.videoSize == .zero ? thumb.size : self.videoSize)
+                    }
+                }
+                if previous != self.active, self.quietPicked == self.active || self.quietLaunchBundle != nil {
+                    if self.quietReceivedFrame {
+                        self.quietReceivedFrame = false
+                        self.queue.async { [display = self.display] in display.awaitDisplayedFrame() }
+                        self.sendKeyframeRequest()
+                    }
+                }
+                self.quietSourceConfirmed()
+                #endif
                 // Forget thumbnails for windows that are gone.
                 let live = Set(list.windows.map(\.id))
                 self.thumbnails = self.thumbnails.filter { live.contains($0.key) }
@@ -5151,14 +5475,26 @@ import StreamProtocol
         case .thumbnail:
             guard let (windowID, jpeg) = ImageBlob.decodeThumbnail(data),
                   let image = Platform.Image(data: jpeg) else { return }
-            DispatchQueue.main.async { self.thumbnails[windowID] = image }
+            DispatchQueue.main.async {
+                self.thumbnails[windowID] = image
+                #if os(iOS)
+                if self.quietPicked == .window(windowID), self.quietLoading.wait == .window || self.quietLoading.wait == .launch {
+                    self.quietPicture = QuietPicture(image: image, size: self.videoSize == .zero ? image.size : self.videoSize)
+                }
+                #endif
+            }
         case .appIcon:
             guard let (bundleID, png) = ImageBlob.decodeIcon(data),
                   let image = Platform.Image(data: png) else { return }
             DispatchQueue.main.async { self.icons[bundleID] = image }
         case .appList:
             guard let apps = Wire.decode([AppInfo].self, from: data) else { return }
-            DispatchQueue.main.async { self.apps = apps }
+            DispatchQueue.main.async {
+                self.apps = apps
+                #if os(iOS)
+                self.quietAppsListed = true
+                #endif
+            }
         case .cursorKind:
             // Kept until the kind 14 it comes before, so the shape and whether it is a standard cursor
             // change together (PointerPresence.cursorIsAppOwn).
@@ -5503,7 +5839,7 @@ extension StreamClient {
         if mockFrozen { return }
         #endif
         if settings.expire(now: ProcessInfo.processInfo.systemUptime, timeout: settingsTimeout) {
-            settingsProblem = "\(macName.isEmpty ? "The Mac" : macName) didn’t answer. Try again."
+            settingsProblem = "\(macName.isEmpty ? HostWords.sentence(hostOS) : macName) didn’t answer. Try again."
         }
         scheduleSettingsExpiry()   // a later pick, or a timeout that grew with the RTT
     }
@@ -5702,7 +6038,7 @@ extension StreamClient {
 
     /// A kind 24 from the Mac, on this connection. Main thread.
     private func receiveMenus(_ m: MacMenu) {
-        let (done, topChanged, refusal) = menus.receive(m, now: ProcessInfo.processInfo.systemUptime)
+        let (done, topChanged, refusal) = menus.receive(m, now: ProcessInfo.processInfo.systemUptime, mac: macName.isEmpty ? HostWords.the(hostOS) : macName)
         finishMenus(done)
         if topChanged {
             #if DEBUG
@@ -5766,7 +6102,7 @@ extension StreamClient {
 
     /// Menus the Mac never answered: "‹Mac› didn’t answer. Open the menu again."
     private func expireMenus() {
-        finishMenus(menus.expire(now: ProcessInfo.processInfo.systemUptime, timeout: menusTimeout, mac: macName))
+        finishMenus(menus.expire(now: ProcessInfo.processInfo.systemUptime, timeout: menusTimeout, mac: macName.isEmpty ? HostWords.sentence(hostOS) : macName))
         scheduleMenusExpiry()
     }
 

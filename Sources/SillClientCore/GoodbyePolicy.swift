@@ -63,7 +63,7 @@ import StreamProtocol
     public static func outcome(_ goodbye: Goodbye?, mac: String, device: String, saved: Bool) -> Outcome {
         guard let goodbye else {
             return Outcome(text: saved ? "\(mac) disconnected. Palmdesk will reconnect when it can reach it."
-                                       : "\(mac) disconnected. It will reconnect when the Mac is back.",
+                                       : "\(mac) disconnected. It will reconnect when \(mac) is back.",
                            reconnect: true, remoteAllowed: saved, isNotice: false)
         }
         switch goodbye.reason {

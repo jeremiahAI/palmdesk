@@ -284,7 +284,7 @@ class MacSound(context: Context) : SoundPlayer {
         playing = Playing(epoch, packetFrames, playable && decoder != null)
         val info = asc?.let { EldConfig.parse(it) }
         if (decoder != null) {
-            val what = f.app ?: when (f.source) { AudioFormat.SOURCE_DESKTOP -> "the whole Mac"; AudioFormat.SOURCE_TEST -> "a test tone"; else -> "?" }
+            val what = f.app ?: when (f.source) { AudioFormat.SOURCE_DESKTOP -> "the whole computer"; AudioFormat.SOURCE_TEST -> "a test tone"; else -> "?" }
             Log.i(TAG, "audio: format ${f.codec} ${f.sampleRate} Hz ${f.channels} ch, $packetFrames frames (priming $priming), " +
                 "epoch $epoch, $what${if (again) " (again, after a stop)" else ""}; config $info on $name")
             if (info != null && info.frameLength != packetFrames) Log.w(TAG, "audio: the config says ${info.frameLength} frames a packet, the format $packetFrames")

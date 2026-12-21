@@ -2682,7 +2682,7 @@ package final class StreamCoordinator {
         let asked = sized ? viewport.flatMap {
             AppZoom.asked(panel: CGSize(width: $0.width, height: $0.height), scale: $0.scale, onVirtualDisplay: staged)
         } : nil
-        appZoom.want(.init(windowID: id, pid: pid, appName: w.owningApplication?.applicationName ?? "?", title: w.title ?? ""),
+        appZoom.want(.init(windowID: id, pid: pid, appName: w.owningApplication?.applicationName ?? "?"),
                      asked: asked, took: took)
     }
 

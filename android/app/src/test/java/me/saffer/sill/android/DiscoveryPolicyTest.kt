@@ -125,7 +125,7 @@ class DiscoveryPolicyTest {
         assertEquals(listOf(0.0, 20.0, 280.0), asleep.lines.map { it.first })
         assertEquals(listOf(reconnecting, quiet, stopped), asleep.lines.map { it.second })
         assertTrue(asleep.dials.zipWithNext().all { (a, b) -> b - a >= 5 })
-        assertEquals("the connect screen from the quiet line on", 20.0, quietAt.single(), 0.0)
+        assertEquals("the quiet line starts here", 20.0, quietAt.single(), 0.0)
         assertNull(asleep.connectedAt)
     }
 
@@ -157,7 +157,7 @@ class DiscoveryPolicyTest {
         assertEquals(300.0, woke.connectedAt!!, 0.0)
     }
 
-    @Test fun theStreamStaysUpOnlyWhileTheReconnectIsABlip() {
+    @Test fun theStreamStaysUpUntilTheReconnectStops() {
         val clock = ReconnectClock("M1", "Mac mini", 0.0, onStream = true)
         assertTrue(clock.showsStream)
         repeat(3) { i ->
@@ -165,7 +165,13 @@ class DiscoveryPolicyTest {
             assertTrue("the dial under way is not counted", clock.showsStream)
             clock.dialFailed(i * 100.0 + 5)
         }
-        assertTrue(clock.quiet); assertFalse(clock.showsStream)
+        assertTrue(clock.quiet); assertTrue(clock.showsStream)
+        repeat(9) { i ->
+            assertTrue(clock.next(0.0, true, (i + 3) * 100.0) is ReconnectClock.Step.Dial)
+            assertTrue(clock.showsStream)
+            clock.dialFailed((i + 3) * 100.0 + 5)
+        }
+        assertFalse(clock.showsStream)
         assertFalse(ReconnectClock("M1", "Mac mini", 0.0, onStream = false).showsStream)
         val refused = ReconnectClock("M1", "Mac mini", 0.0, onStream = true).apply { answeredForGood() }
         assertTrue(refused.quiet)

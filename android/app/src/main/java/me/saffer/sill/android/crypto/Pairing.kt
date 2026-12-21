@@ -1,5 +1,7 @@
 package me.saffer.sill.android.crypto
 
+import me.saffer.sill.android.protocol.HostWords
+
 import java.math.BigInteger
 import java.security.AlgorithmParameters
 import java.security.KeyFactory
@@ -153,7 +155,7 @@ object RecognitionTag {
 
 /** The QR code's content: sill://pair?v=1&m=…&k=…&s=…&n=…&p=…&a=…  (PairLink). */
 data class PairLink(
-    val macID: String, val fingerprint: ByteArray, val secret: ByteArray, val name: String, val port: Int, val addresses: List<String>,
+    val macID: String, val fingerprint: ByteArray, val secret: ByteArray, val name: String, val port: Int, val addresses: List<String>, val os: String? = null,
 ) {
     companion object {
         sealed class Result { data class Ok(val link: PairLink) : Result(); data class Failed(val why: String) : Result() }
@@ -182,8 +184,9 @@ data class PairLink(
             val port = single("p")?.takeIf { it.length <= 5 && it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it in 1..65535 }
                 ?: return Result.Failed("The pairing link is damaged.")
             if (m != MacId.make(fp)) return Result.Failed("The pairing link is damaged.")
-            val name = SafeText.label(all("n").firstOrNull() ?: "", 64).ifEmpty { "Mac" }
-            return Result.Ok(PairLink(m, fp, secret, name, port, all("a").take(5)))
+            val os = single("os")
+            val name = HostWords.displayName(SafeText.label(all("n").firstOrNull() ?: "", 64), HostWords.effectiveOS(os))
+            return Result.Ok(PairLink(m, fp, secret, name, port, all("a").take(5), os))
         }
     }
 }

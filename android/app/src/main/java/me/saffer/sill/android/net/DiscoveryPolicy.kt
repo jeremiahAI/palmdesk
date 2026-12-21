@@ -127,9 +127,7 @@ object DiscoveryPolicy {
  * the client asks it at every loss, failed dial, discovery change, return to the screen and the time
  * it said to look again, and does what it says. Not thread-safe: the main thread's.
  *
- * `onStream`: the stream screen stays up while the reconnect is still a blip (a session that was
- * streaming); once the Mac looks asleep (`quiet`), or for a session let go in the background, the
- * connect screen shows the line and the reconnect goes on under it.
+ * `onStream`: the stream screen stays up until the reconnect stops dialing.
  */
 class ReconnectClock(val macID: String, val name: String, lostAt: Double, private val onStream: Boolean) {
     var lostAt = lostAt; private set
@@ -156,14 +154,16 @@ class ReconnectClock(val macID: String, val name: String, lostAt: Double, privat
 
     /**
      * The Mac looks asleep or out of reach (the dials of its row that did not connect, one under way
-     * not counted, reached RECONNECT_QUIET_AFTER; or the remote dials stopped): the connect screen, with
-     * the line.
+     * not counted, reached RECONNECT_QUIET_AFTER; or the remote dials stopped).
      */
     val quiet: Boolean
-        get() = rowDials - (if (dialing && lastWasRow) 1 else 0) >= DiscoveryPolicy.RECONNECT_QUIET_AFTER || !remoteAllowed
+        get() = failedRowDials >= DiscoveryPolicy.RECONNECT_QUIET_AFTER || !remoteAllowed
+
+    private val failedRowDials get() = rowDials - if (dialing && lastWasRow) 1 else 0
 
     /** Whether the stream screen stays up meanwhile (`Phase.Connecting(reconnecting = true)`). */
-    val showsStream: Boolean get() = onStream && !quiet
+    val showsStream: Boolean
+        get() = onStream && (if (rowListing != null) failedRowDials < DiscoveryPolicy.RECONNECT_DIALS else remoteAllowed)
 
     /** `listedSince`: when the Mac's home row now listed was first listed; null when no row lists it. */
     fun next(listedSince: Double?, foreground: Boolean, now: Double): Step {

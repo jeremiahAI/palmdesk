@@ -3541,5 +3541,29 @@ do {
     check(ModifierLock.Copy.capLabel("Command", latched: true, locked: true) == "Command, locked. Tap to release.", "a locked cap")
 }
 
+// A latched ⌘, ⌃ or ⌥ and one character from the software keyboard (ShortcutKey): the character's key on
+// a US keyboard, with shift when it is that key's shifted character. "⌃ then +" was typed as a + with the
+// latch spent (2026-12-20): + had no key in the table.
+do {
+    func key(_ c: Character) -> String {
+        guard let k = ShortcutKey.forCharacter(c) else { return "none" }
+        return String(format: "%02X", k.usage) + (k.modifiers == .shift ? "+shift" : k.modifiers.isEmpty ? "" : "+?")
+    }
+    check(key("a") == "04" && key("z") == "1D" && key("1") == "1E" && key("0") == "27", "letters and digits: \(key("a")) \(key("z")) \(key("1")) \(key("0"))")
+    check(key("A") == "04", "a capital is its letter's key, no shift (an automatic capital is not a ⌘⇧): \(key("A"))")
+    check(key("=") == "2E" && key("+") == "2E+shift", "+ is shift and the = key: \(key("+"))")
+    check(key("-") == "2D" && key("_") == "2D+shift", "_ is shift and the - key: \(key("_"))")
+    check(key("/") == "38" && key("?") == "38+shift", "? is shift and the / key: \(key("?"))")
+    check(key("!") == "1E+shift" && key("@") == "1F+shift" && key(")") == "27+shift", "the shifted digits: \(key("!")) \(key("@")) \(key(")"))")
+    check(key("{") == "2F+shift" && key("}") == "30+shift" && key("|") == "31+shift" && key(":") == "33+shift"
+          && key("\"") == "34+shift" && key("~") == "35+shift" && key("<") == "36+shift" && key(">") == "37+shift",
+          "the shifted punctuation")
+    check(key(" ") == "2C" && key("\n") == "28" && key("\t") == "2B" && key("\u{8}") == "2A", "space, return, tab, delete")
+    check(key("é") == "none" && key("😀") == "none" && key("£") == "none", "no US key: the text path")
+    // ⌘+ goes as a keyboard sends it: ⌘ down, shift down, = down and up carrying both, then the ups.
+    let plus = ShortcutKey.forCharacter("+") ?? (usage: 0, modifiers: [])
+    check(KeyChord.press(plus.usage, with: KeyModifiers.command.union(plus.modifiers)).count == 6, "⌘+ is ⌘, shift, = down and up, shift, ⌘")
+}
+
 print(failures == 0 ? "ok: \(checks) checks" : "FAILED: \(failures) of \(checks) checks")
 exit(failures == 0 ? 0 : 1)

@@ -52,7 +52,7 @@ class Sill06Test {
         assertEquals(LockedMac.Shade.Unlocking, LockedMac.shadeAfterFrame(unlocking, keyframe = false))
         assertNull(LockedMac.shadeAfterFrame(unlocking, keyframe = true))
         assertTrue(LockedMac.detail(LockedMac.Shade.Locked(LockedMac.Why.SCREEN_LOCKED), paired = true)!!.startsWith("To unlock it from here"))
-        assertEquals("The Mac is locked", LockedMac.title("", LockedMac.Shade.Locked(LockedMac.Why.SCREEN_LOCKED)))
+        assertEquals("The computer is locked", LockedMac.title("", LockedMac.Shade.Locked(LockedMac.Why.SCREEN_LOCKED)))
     }
 
     @Test fun settingsOf06() {
@@ -86,6 +86,25 @@ class Sill06Test {
         val o = JSONObject(Payloads.viewport(1e9, 0.5, 10.0, 60)!!)
         assertEquals(16384.0, o.getDouble("width"), 0.0); assertEquals(1.0, o.getDouble("height"), 0.0); assertEquals(4.0, o.getDouble("scale"), 0.0)
         assertFalse(JSONObject(Payloads.viewport(800.0, 600.0, -1.0, 60)!!).has("scale"))
+    }
+
+    /** Aa outlives a quick return to the same Mac, and nothing longer (Palmdesk.log, 2026-12-20 09:04: 0.5× fifty minutes on). */
+    @Test fun textScaleKeptOnlyForAQuickReturn() {
+        for (previous in listOf(0.5, 0.75, 1.25, 1.5)) {
+            assertEquals("reconnect after a drop", previous, TextScale.nextSession(previous, sameMac = true, idleMs = 3_000)!!, 0.0)
+            assertEquals("back from the background within the wait", previous,
+                TextScale.nextSession(previous, sameMac = true, idleMs = TextScale.KEEP_FOR_MS)!!, 0.0)
+            for (next in listOf(
+                TextScale.nextSession(previous, sameMac = true, idleMs = 50L * 60 * 1000),
+                TextScale.nextSession(previous, sameMac = true, idleMs = TextScale.KEEP_FOR_MS + 1),
+                TextScale.nextSession(previous, sameMac = false, idleMs = 3_000),
+                TextScale.nextSession(previous, sameMac = true, idleMs = -1),
+            )) {
+                assertEquals("after a session at $previous: 1× on the virtual display", 1.0, TextScale.position(next, offered = false), 0.0)
+                assertEquals("after a session at $previous: Off in place", TextScale.OFF, TextScale.position(next, offered = true), 0.0)
+            }
+        }
+        assertEquals(null, TextScale.nextSession(null, sameMac = true, idleMs = 0))
     }
 
     @Test fun textScale() {

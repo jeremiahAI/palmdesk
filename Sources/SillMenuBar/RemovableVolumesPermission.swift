@@ -43,7 +43,7 @@ enum RemovableVolumesPermission {
 
     // Sill › This Mac, the row in the form of Screen Recording's and Accessibility's
     static let title = "Removable Volumes"
-    static let explanation = "Lets Palmdesk show the apps on your external drives on your iPhone or iPad, and save files from devices to a folder on one. macOS asks the first time Palmdesk needs it."
+    static let explanation = "Lets Palmdesk show the apps on your external drives on your phone or tablet, and save files from devices to a folder on one. macOS asks the first time Palmdesk needs it."
     static let allowed = "Allowed"
     static let openSettings = "Open System Settings…"
     static let notAsked = "Not asked yet"

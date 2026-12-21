@@ -14,9 +14,6 @@ import androidx.compose.foundation.horizontalScroll
 import me.saffer.sill.android.ui.input.KeyboardSlide
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
@@ -380,10 +377,11 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // The keyboard covers the key row (a tall keyboard on a phone, a Fold opened flat): the row comes
         // up above the keyboard, with the arrows and a key that puts the keyboard away (DuoPosture). Half
         // open, a keyboard that leaves no room between it and the fold gets a Keyboard button at the
-        // picture's bottom left instead.
+        // picture's bottom left instead. Never while Apps is open: its search field has the keyboard, right
+        // above it, and the keys would only show through the dim under the field.
         val imeTopPx = constraints.maxHeight - WindowInsets.ime.getBottom(density)
         val rowPx = with(density) { KEY_ROW.toPx() }
-        if (!fullScreen && portrait && imeVisible && (padOff || keyRowBottom > imeTopPx)) {
+        if (!fullScreen && portrait && imeVisible && overlay != Overlay.APPS && (padOff || keyRowBottom > imeTopPx)) {
             val roomAboveKeyboard = fold == null || imeTopPx - rowPx >= fold.second
             if (roomAboveKeyboard) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().background(SillColors.bar)) {
@@ -411,7 +409,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 .clickable(onClickLabel = "Show esc, tab, the modifiers and the arrows") { keysAsked = true }
                 .semantics { contentDescription = "Keys" },
                 contentAlignment = Alignment.Center) {
-                Text("⌘", fontSize = 18.sp, color = Color.White)
+                Text(if (client.hostOS == "macos") "⌘" else "Ctrl", fontSize = 18.sp, color = Color.White)
             }
         }
 
@@ -439,7 +437,12 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             .clickable(interactionSource = null, indication = null) { overlay = Overlay.NONE })
         Box(Modifier.fillMaxSize().padding(top = panelTop)) {
             when (overlay) {
-                Overlay.APPS -> AppsPanel(client, Modifier.align(Alignment.TopStart), onDone = { overlay = Overlay.NONE })
+                // Apps stands on the screen's foot, its search field under the thumb and clear of the keyboard.
+                Overlay.APPS -> Box(Modifier.align(Alignment.BottomStart).navigationBarsPadding().imePadding()) {
+                    AppsPanel(client, Modifier, onDone = { overlay = Overlay.NONE })
+                    Hairline(delayedVisible(client.appsLoading),
+                        Modifier.align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 8.dp).widthIn(max = 380.dp))
+                }
                 Overlay.SETTINGS -> SettingsPanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE }, onDisconnect = { overlay = Overlay.NONE; client.disconnect() }, onFullScreen = { overlay = Overlay.NONE; onFullScreen(true) })
                 Overlay.MENUS -> MenusPanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE })
                 Overlay.SCALE -> ScalePanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE })
@@ -512,16 +515,6 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 Text(n, fontSize = 14.sp)
             }
         }
-        val reconnecting = client.phase as? SillClient.Phase.Connecting
-        AnimatedVisibility(reconnecting != null, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(enabled = true) {}, contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    CircularProgressIndicator()
-                    Text(client.status ?: "Reconnecting…", fontSize = 16.sp)
-                    TextButton(onClick = { client.disconnect() }) { Text("Disconnect") }
-                }
-            }
-        }
         if (!fullScreen && client.showHud) client.stats?.let { s ->
             Text(
                 "${s.fps} fps · age ${s.frameAgeMs} ms · dec ${client.decoder.decodeLatencyMs} ms · rtt ${s.rttMs}/${s.rttMaxMs} ms · ${client.videoSize?.let { "${it.first}×${it.second}" } ?: "–"}",
@@ -561,7 +554,7 @@ private fun LandscapeBar(a: BarActions) {
         ScaleButton(a.client, a.overlay == Overlay.SCALE, a.onScale)
         if (a.client.wantsPassword) BarButton(Icons.Filled.Password, "Password", true, a.client::openPasswordSheet)
         BarButton(Icons.Filled.Keyboard, if (a.keyboardUp) "Hide the keyboard" else "Show the keyboard", a.keyboardUp, a.onKeyboard)
-        BarButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, a.client.active == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
+        BarButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, (a.client.optimisticSource ?: a.client.active) == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         BarButton(Icons.Filled.Tune, "Settings", a.overlay == Overlay.SETTINGS, a.onSettings)
     }
 }
@@ -575,7 +568,7 @@ private fun PhoneButtons(a: BarActions, withMenus: Boolean = false, trackpad: Bo
         WideButton(null, "Aa", a.overlay == Overlay.SCALE, a.onScale, label = scaleTitle(a.client), enabled = TextScale.selectable(a.client.active))
         WideButton(Icons.Filled.Keyboard, "Keyboard", a.keyboardUp, a.onKeyboard)
         if (trackpad && !a.client.trackpadShown && a.client.wantsPassword) WideButton(Icons.Filled.Password, "Password", true, a.client::openPasswordSheet)
-        WideButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, a.client.active == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
+        WideButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, (a.client.optimisticSource ?: a.client.active) == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         if (!withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         // Lit while the trackpad shows; a tap turns it off and the picture grows into its room, or back on.
         if (trackpad) WideButton(Icons.Outlined.TouchApp, PhoneArrangement.BUTTON, a.client.trackpadShown, a.onTrackpad)
@@ -686,7 +679,7 @@ fun Strip(client: SillClient, modifier: Modifier) {
 private fun Thumb(client: SillClient, w: WindowInfo) {
     val haptics = LocalHapticFeedback.current
     var lights by remember { mutableStateOf(false) }
-    val active = (client.active as? StreamSource.Window)?.id == w.id
+    val active = ((client.optimisticSource ?: client.active) as? StreamSource.Window)?.id == w.id
     // Hold to Show Window Controls (ThumbnailHold): this device's own length, 0.5 s unless changed.
     val holdMs = (client.holdToShowControls * 1000).toLong()
     Box {
@@ -785,7 +778,7 @@ private fun StreamPicture(
                 Column(Modifier.padding(24.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (shade == LockedMac.Shade.Unlocking) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Text(LockedMac.title(client.macName, shade), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    Text(LockedMac.title(client.macName, shade, client.hostOS), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     LockedMac.detail(shade, client.sessionPaired)?.let {
                         Text(it, fontSize = 14.sp, color = SillColors.secondaryText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -794,7 +787,7 @@ private fun StreamPicture(
             }
         } else if (client.offConsoleView) {
             Text(
-                LockedMac.VIEW_LINE, fontSize = 13.sp, maxLines = 3,
+                LockedMac.viewLine(client.macName, client.hostOS), fontSize = 13.sp, maxLines = 3,
                 modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).clip(RoundedCornerShape(10.dp))
                     .background(Color(0xE6202226)).padding(horizontal = 12.dp, vertical = 8.dp)
                     .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
@@ -815,9 +808,11 @@ private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: 
         Cap("esc", w) { client.press(Keys.ESCAPE, latch.mods); latch.spend() }
         Cap("tab", w) { client.press(Keys.TAB, latch.mods); latch.spend() }
         if (client.wantsPassword) CapIcon(Icons.Filled.Password, "Password", lit = true) { client.openPasswordSheet() }
+        // A Windows host gets ctrl and alt only: its Exact keys mode sends Command as the Windows key.
+        val windows = client.hostOS == "windows"
         Cap("ctrl", w, lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
-        Cap("opt", w, lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
-        Cap("cmd", w, lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
+        Cap(if (windows) "alt" else "opt", w, lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
+        if (!windows) Cap("cmd", w, lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
         Cap("shift", w, lit = latch.mods and KeyMods.SHIFT != 0L) { latch.toggle(KeyMods.SHIFT) }
         if (full) {
             CapIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Left") { client.press(Keys.LEFT, latch.mods); latch.spend() }
@@ -825,7 +820,7 @@ private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: 
             CapIcon(Icons.Filled.KeyboardArrowUp, "Up") { client.press(Keys.UP, latch.mods); latch.spend() }
             CapIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Right") { client.press(Keys.RIGHT, latch.mods); latch.spend() }
             CapIcon(Icons.Filled.Keyboard, if (keyboardUp) "Hide the keyboard" else "Show the keyboard", lit = keyboardUp, onClick = onKeyboard)
-            if (client.active == StreamSource.Desktop) CapIcon(Icons.Filled.Search, "Spotlight") { client.press(Keys.SPACE, KeyMods.COMMAND); latch.spend() }
+            if (client.hostOS == "macos" && client.active == StreamSource.Desktop) CapIcon(Icons.Filled.Search, "Spotlight") { client.press(Keys.SPACE, KeyMods.COMMAND); latch.spend() }
         }
     }
 }
@@ -861,9 +856,10 @@ private fun KeyStrip(client: SillClient, latch: Latch, onKeyboard: () -> Unit, o
         StripCap("tab", onClick = press(Keys.TAB))
         if (client.wantsPassword) StripCap(icon = Icons.Filled.Password, label = "Password", lit = true) { client.openPasswordSheet() }
         Spacer(Modifier.width(6.dp))
+        val windows = client.hostOS == "windows"
         StripCap("ctrl", lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
-        StripCap("opt", lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
-        StripCap("cmd", lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
+        StripCap(if (windows) "alt" else "opt", lit = latch.mods and KeyMods.OPTION != 0L) { latch.toggle(KeyMods.OPTION) }
+        if (!windows) StripCap("cmd", lit = latch.mods and KeyMods.COMMAND != 0L) { latch.toggle(KeyMods.COMMAND) }
         StripCap("shift", lit = latch.mods and KeyMods.SHIFT != 0L) { latch.toggle(KeyMods.SHIFT) }
         Spacer(Modifier.width(6.dp))
         StripCap(icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft, label = "Left", onClick = press(Keys.LEFT))

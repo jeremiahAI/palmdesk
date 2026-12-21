@@ -160,6 +160,23 @@ object Keys {
         put(51, 0x36); put(52, 0x37); put(53, 0x38)     // , . /
     }
 
+    /**
+     * The key a latched ⌃, ⌥ or ⌘ presses for one typed character, on a US keyboard (ShortcutKey on iOS):
+     * its usage, and [KeyMods.SHIFT] when the character is that key's shifted one. ⌃+ is ⌃⇧= (the + is
+     * the = key with shift), as a keyboard sends it; before, + had no key here and was typed as text, the
+     * latch spent on it. A letter is its key whatever its case (an automatic capital is not ⌘⇧).
+     */
+    fun shortcutKey(ch: Char): Pair<Int, Long>? {
+        usage(ch)?.let { return it to 0L }
+        val i = SHIFTED.indexOf(ch)
+        if (i < 0) return null
+        return usage(UNSHIFTED[i])?.let { it to KeyMods.SHIFT }
+    }
+
+    /** A US keyboard's shifted characters, each over its key's own in [UNSHIFTED]. */
+    private const val SHIFTED = "!@#$%^&*()_+{}|:\"~<>?"
+    private const val UNSHIFTED = "1234567890-=[]\\;'`,./"
+
     /** A typed character's key on a US keyboard, for a latched ⌃, ⌥ or ⌘ (HIDKey.usage(for:)). */
     fun usage(ch: Char): Int? {
         val c = ch.lowercaseChar()

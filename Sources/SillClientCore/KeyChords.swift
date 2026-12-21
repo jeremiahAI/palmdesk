@@ -540,3 +540,40 @@ import StreamProtocol
     /// The modifier flags of the modifier keys down on the Mac.
     private var held: UInt64 { down.reduce(0) { $0 | (KeyModifiers.flag(forKey: $1)?.rawValue ?? 0) } }
 }
+
+/// The key a latched ⌘, ⌃ or ⌥ presses for one character from the software keyboard, on a US keyboard:
+/// its usage, and shift when the character is that key's shifted one. ⌃+ is ⌃⇧= (the + is the = key
+/// with shift), as a keyboard sends it; before, a character with shift on its key had no usage here and
+/// was typed as text, the latch spent on it. Letters are named by their key whatever their case (⌘S, not
+/// ⌘⇧S, after an automatic capital): a shifted letter takes the key row's shift. Nil for a character a US
+/// keyboard has no key for (accented letters, emoji), which stays on the text path.
+@_spi(iOSApp) public enum ShortcutKey {
+    public static func forCharacter(_ character: Character) -> (usage: UInt16, modifiers: KeyModifiers)? {
+        let lowered = character.lowercased()
+        guard lowered.count == 1, let ascii = lowered.first?.asciiValue else { return nil }
+        if let usage = unshifted[ascii] { return (usage, []) }
+        if let usage = shifted[ascii] { return (usage, .shift) }
+        return nil
+    }
+
+    private static let unshifted: [UInt8: UInt16] = {
+        var table: [UInt8: UInt16] = [:]
+        for a in UInt8(0x61)...0x7A { table[a] = 0x04 + UInt16(a - 0x61) }   // a–z
+        for d in UInt8(0x31)...0x39 { table[d] = 0x1E + UInt16(d - 0x31) }   // 1–9
+        table[0x30] = 0x27                                                    // 0
+        for (c, u) in zip(Array(" \n\r\t\u{8}-=[]\\;'`,./".utf8),
+                          [0x2C, 0x28, 0x28, 0x2B, 0x2A, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38] as [UInt16]) {
+            table[c] = u
+        }
+        return table
+    }()
+
+    /// The shifted characters of a US keyboard's keys: ! is shift-1, + shift-=, ? shift-/.
+    private static let shifted: [UInt8: UInt16] = {
+        var table: [UInt8: UInt16] = [:]
+        for (c, base) in zip(Array("!@#$%^&*()_+{}|:\"~<>?".utf8), Array("1234567890-=[]\\;'`,./".utf8)) {
+            table[c] = unshifted[base]
+        }
+        return table
+    }()
+}

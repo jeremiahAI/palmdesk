@@ -22,7 +22,7 @@ let package = Package(
         .testTarget(
             name: "WireFixtureTests", dependencies: ["StreamProtocol", "SillClientCore", "SillViewerKit"], path: "Tests",
             exclude: ["checks", "duorig", "keyrig", "touchrig", "update-harness"],
-            sources: ["WireFixtureTests.swift", "ClientCoreTests.swift", "ViewerInputTests.swift", "ViewerPresentationTests.swift", "AppPresenceTests.swift", "ViewerSyncTests.swift", "SourcePickerTests.swift", "ViewerSettingsTests.swift", "ViewerFilesTests.swift", "ViewerLinkStatusTests.swift", "ViewerTextSizeTests.swift", "ViewerGroupsTests.swift", "ViewerRecordingTests.swift"], resources: [.copy("Fixtures/wire")]
+            sources: ["WireFixtureTests.swift", "ClientCoreTests.swift", "ViewerInputTests.swift", "ViewerPresentationTests.swift", "AppPresenceTests.swift", "ViewerSyncTests.swift", "SourcePickerTests.swift", "ViewerSettingsTests.swift", "ViewerFilesTests.swift", "ViewerLinkStatusTests.swift", "ViewerTextSizeTests.swift", "ViewerGroupsTests.swift", "ViewerRecordingTests.swift", "AppSearchTests.swift"], resources: [.copy("Fixtures/wire")]
         ),
         .target(name: "SillViewerKit", dependencies: ["SillClientCore", "StreamProtocol"]),
         .executableTarget(name: "SillViewer", dependencies: ["SillViewerKit", "SillClientCore", "StreamProtocol"]),

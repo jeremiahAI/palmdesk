@@ -194,7 +194,7 @@ data class WindowList(
                 WindowInfo(w.optLong("id"), w.optString("title"), w.optString("appName"), w.optString("bundleID"), w.optInt("width"), w.optInt("height"))
             }
             WindowList(
-                macName = o.optString("macName", "Mac"),
+                macName = o.optStringOrNull("macName") ?: "",
                 windows = windows,
                 active = StreamSource.parse(o.optJSONObject("active")),
                 launchID = o.optStringOrNull("launchID"),
@@ -562,7 +562,7 @@ data class MacAddress(val host: String, val port: Int?, val kind: String, val vi
 
 data class MacInfo(
     val macID: String, val name: String, val issuedAt: Double, val remoteAccess: Boolean, val remotePort: Int,
-    val internet: Boolean, val addresses: List<MacAddress>,
+    val internet: Boolean, val addresses: List<MacAddress>, val os: String? = null,
 ) {
     companion object {
         fun parse(bytes: ByteArray): MacInfo? = runCatching {
@@ -573,8 +573,8 @@ data class MacInfo(
                 MacAddress(a.getString("host"), a.optIntOrNull("port"), a.optString("kind"), a.optString("via"))
             }
             MacInfo(
-                o.getString("macID"), o.optString("name", "Mac"), o.optDouble("issuedAt", 0.0), o.optBoolean("remoteAccess"),
-                o.optInt("remotePort", 7455), o.optBoolean("internet"), addresses,
+                o.getString("macID"), HostWords.displayName(o.optStringOrNull("name"), HostWords.effectiveOS(o.optStringOrNull("os"))), o.optDouble("issuedAt", 0.0), o.optBoolean("remoteAccess"),
+                o.optInt("remotePort", 7455), o.optBoolean("internet"), addresses, o.optStringOrNull("os"),
             )
         }.getOrNull()
     }

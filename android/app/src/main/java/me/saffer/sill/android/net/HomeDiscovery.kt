@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import me.saffer.sill.android.protocol.HostWords
 import java.net.Inet4Address
 import java.util.ArrayDeque
 
@@ -18,11 +19,28 @@ import java.util.ArrayDeque
  * same for as long as the name stays listed, a rebuilt browser included; a new value is the Mac
  * listed afresh, which the automatic reconnect dials at once (DiscoveryPolicy.redialRow).
  */
-data class HomeMac(val serviceName: String, val host: String, val port: Int, val door: Door, val tag: String?, val since: Double = 0.0) {
+data class HomeMac(val serviceName: String, val host: String, val port: Int, val door: Door, val tag: String?, val since: Double = 0.0, val os: String? = null) {
     /** HomeDoorTXT: no `p` is a plain door (a Palmdesk from before pairing at home), "0" open, anything else pairing required. */
     enum class Door { PLAIN, PAIRING_REQUIRED, OPEN }
 
+    val effectiveOS get() = HostWords.effectiveOS(os)
     val endpoint get() = Endpoint(host, port)
+}
+
+/** The TXT fields kept together when a resolution omits its record. */
+internal data class HomeRecord(val door: HomeMac.Door, val tag: String?, val os: String?) {
+    companion object {
+        fun parse(attrs: Map<String, ByteArray?>): HomeRecord {
+            val p = attrs["p"] ?: attrs["P"]
+            val door = when {
+                !attrs.containsKey("p") && !attrs.containsKey("P") -> HomeMac.Door.PLAIN
+                p != null && String(p, Charsets.UTF_8) == "0" -> HomeMac.Door.OPEN
+                else -> HomeMac.Door.PAIRING_REQUIRED
+            }
+            return HomeRecord(door, attrs["r"]?.let { String(it, Charsets.UTF_8) },
+                (attrs["os"] ?: attrs["OS"])?.let { String(it, Charsets.UTF_8) })
+        }
+    }
 }
 
 /**
@@ -49,8 +67,8 @@ class HomeDiscovery(context: Context, private val onChange: (List<HomeMac>) -> U
     /** The replaced browser's results, shown beside `fresh` until `settleEnds`. */
     private var kept: List<HomeMac> = emptyList()
     private var settleEnds: Double? = null
-    /** The TXT record this browser last read for each name it lists (door, tag). */
-    private val records = HashMap<String, Pair<HomeMac.Door, String?>>()
+    /** The TXT record this browser last read for each name it lists (door, tag, OS). */
+    private val records = HashMap<String, HomeRecord>()
     /** When each name shown was first listed. */
     private val since = HashMap<String, Double>()
 
@@ -230,22 +248,16 @@ class HomeDiscovery(context: Context, private val onChange: (List<HomeMac>) -> U
         val attrs = s.attributes
         // A result with no TXT entry at all reads with the record this browser last read for its name
         // (none: a plain door, as before); a record that comes replaces it, whatever it says.
-        val record: Pair<HomeMac.Door, String?> = if (attrs.isEmpty()) {
-            records[s.serviceName] ?: (HomeMac.Door.PLAIN to null)
+        val record = if (attrs.isEmpty()) {
+            records[s.serviceName] ?: HomeRecord(HomeMac.Door.PLAIN, null, null)
         } else {
-            val p = attrs["p"] ?: attrs["P"]
-            val door = when {
-                !attrs.containsKey("p") && !attrs.containsKey("P") -> HomeMac.Door.PLAIN
-                p != null && String(p, Charsets.UTF_8) == "0" -> HomeMac.Door.OPEN
-                else -> HomeMac.Door.PAIRING_REQUIRED
-            }
-            (door to attrs["r"]?.let { String(it, Charsets.UTF_8) }).also { records[s.serviceName] = it }
+            HomeRecord.parse(attrs).also { records[s.serviceName] = it }
         }
         // A link-local IPv6 address keeps its scope ("%wlan0"): without it the address names nothing.
         val host = address.hostAddress ?: return
         val o = endpointOverride
         val first = since.getOrPut(s.serviceName) { now() }
-        fresh[s.serviceName] = HomeMac(s.serviceName, o?.host ?: host, o?.port ?: s.port, record.first, record.second, first)
+        fresh[s.serviceName] = HomeMac(s.serviceName, o?.host ?: host, o?.port ?: s.port, record.door, record.tag, first, record.os)
         publish()
     }
 

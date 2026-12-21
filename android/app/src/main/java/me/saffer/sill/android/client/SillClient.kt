@@ -247,7 +247,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 // Refused (not a password field, too soon, locked): its own notice already says why.
                 else -> Unit
             }
-        }, 4000)
+        }, if (prompt.lockScreen == true) 9000 else 4000)  // the lock screen wakes its display first, then unlocks
     }
     fun openPasswordSheet() { if (hostTakesSecrets) { noteAction(); passwordSheet = true } }
     fun closePasswordSheet() { passwordSheet = false }
@@ -288,6 +288,12 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         if (next != systemPrompt) {
             dismissedPrompt = null
             savedAttempt++
+            // What it asked for is gone (the Mac unlocked, the sheet closed): so is the Password sheet for it,
+            // and any "didn't work" that beat the Mac's answer.
+            if (systemPrompt != null && next == null) {
+                passwordSheet = false
+                if (isPasswordNotice) { notice = null; isPasswordNotice = false }
+            }
         }
         systemPrompt = next
         if (p.result != null) { secretAnswers++; lastSecretResult = p.result }

@@ -1,5 +1,6 @@
 package me.saffer.sill.android.ui
 
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -472,6 +473,17 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             padOff -> with(density) { WindowInsets.navigationBars.getBottom(density).toDp() } + 124.dp
             keyRowBottom > 0f -> maxHeight - with(density) { keyRowBottom.toDp() } + KEY_ROW
             else -> 0.dp
+        }
+        // macOS lets nothing capture its lock screen, so the last picture would stay up looking live: cover it.
+        if (client.visiblePrompt?.lockScreen == true) {
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().height((maxHeight - promptBottom).coerceAtLeast(0.dp))
+                .background(Color(0xFF0E0F11)).padding(bottom = 72.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.Lock, null, tint = SillColors.secondaryText, modifier = Modifier.size(44.dp))
+                Spacer(Modifier.height(12.dp))
+                Text("${client.macName} is locked", fontSize = 18.sp, color = Color.White)
+                Text("Its screen shows here once it's unlocked.", fontSize = 14.sp, color = SillColors.secondaryText)
+            }
         }
         if (overlay == Overlay.NONE) {
             SystemPromptBanner(client, Modifier.align(Alignment.BottomCenter)

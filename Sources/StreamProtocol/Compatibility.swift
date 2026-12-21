@@ -132,15 +132,20 @@ public struct Hello: Codable, Sendable, Equatable {
     /// a host sends it no kind 64.
     public var textFocus: Int?
 
+    /// 1 from a device that shows macOS's password sheets and sends a password as kind 66 (SystemPrompt,
+    /// Secrets.swift). Nil from every older device: a host sends it no kind 65.
+    public var secrets: Int?
+
     public init(appVersion: String? = nil, build: String? = nil, protocol: Int? = nil, device: String? = nil,
                 audio: [String]? = nil, offConsoleView: Int? = nil, files: Int? = nil, platform: String? = nil, keys: String? = nil,
-                textFocus: Int? = nil) {
+                textFocus: Int? = nil, secrets: Int? = nil) {
         self.platform = platform; self.keys = keys
         self.appVersion = appVersion; self.build = build; self.protocol = `protocol`; self.device = device
         self.audio = audio
         self.offConsoleView = offConsoleView
         self.files = files
         self.textFocus = textFocus
+        self.secrets = secrets
     }
 }
 

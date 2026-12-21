@@ -59,6 +59,12 @@ object Kind {
     // Host → device: whether the Mac's focused element takes text (TextFocus.swift), only to a device whose
     // hello says `textFocus` ≥ 1, on a change.
     const val TEXT_FOCUS = 64
+    // Host → device: a macOS password, Touch ID or passkey sheet up or gone, and the answer to a kind 66
+    // (Secrets.swift), only to a device whose hello says `secrets` ≥ 1.
+    const val SYSTEM_PROMPT = 65
+    // Device → host: a password typed once (Secrets.swift), only to a host this device heard a kind 65 from.
+    const val SECRET_TEXT = 66
+    const val PROMPT_ACTION = 67
 }
 
 class Message(val kind: Int, val timestamp: Double, val isKeyframe: Boolean, val payload: ByteArray)

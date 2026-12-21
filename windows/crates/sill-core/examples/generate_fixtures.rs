@@ -139,6 +139,100 @@ async fn main() {
         "Signed inner os=windows; P-256 test scalar is 32 bytes of 01.",
     )
     .await;
+    for (name, prompt, note) in [
+        (
+            "system-prompt-baseline",
+            SystemPrompt::default(),
+            "Kind 65 baseline after a hello with secrets 1: this host takes kind 66.",
+        ),
+        (
+            "system-prompt-touch-id",
+            SystemPrompt {
+                up: true,
+                kind: Some("touchID".into()),
+                display: Some(1),
+                ..Default::default()
+            },
+            "A Touch ID sheet up on display 1.",
+        ),
+        (
+            "system-prompt-app",
+            SystemPrompt {
+                up: true,
+                kind: Some("password".into()),
+                app: Some("Terminal".into()),
+                ..Default::default()
+            },
+            "A password sheet identifies the asking app.",
+        ),
+        (
+            "system-prompt-field",
+            SystemPrompt {
+                up: true,
+                kind: Some("field".into()),
+                app: Some("Safari".into()),
+                site: Some("accounts.google.com".into()),
+                ..Default::default()
+            },
+            "A secure web field with its asking app and site.",
+        ),
+        (
+            "system-prompt-lock",
+            SystemPrompt {
+                up: true,
+                kind: Some("password".into()),
+                lock_screen: Some(true),
+                ..Default::default()
+            },
+            "The Mac lock screen asks for a password.",
+        ),
+        (
+            "system-prompt-result",
+            SystemPrompt {
+                result: Some("notPasswordField".into()),
+                ..Default::default()
+            },
+            "The answer to a kind 66 that nothing took.",
+        ),
+    ] {
+        json_case(name, kind::SYSTEM_PROMPT, &prompt, note).await;
+    }
+    json_case(
+        "prompt-action",
+        kind::PROMPT_ACTION,
+        &PromptAction {
+            action: Some("usePassword".into()),
+        },
+        "Ask Touch ID to use a password.",
+    )
+    .await;
+    for (name, enter, note) in [
+        (
+            "secret-text",
+            true,
+            "A password sent once; enter absent means press Return.",
+        ),
+        (
+            "secret-text-no-enter",
+            false,
+            "A password sent without Return.",
+        ),
+    ] {
+        json_case(
+            name,
+            kind::SECRET_TEXT,
+            &SecretText::new("correct horse".into(), enter),
+            note,
+        )
+        .await;
+    }
+    json_case(
+        "secret-text-prompt",
+        kind::SECRET_TEXT,
+        &SecretText::new("correct horse".into(), true).bound("password"),
+        "A password bound to the Mac password prompt.",
+    )
+    .await;
     json_case(
         "text-focus",
         kind::TEXT_FOCUS,

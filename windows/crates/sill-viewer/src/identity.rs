@@ -98,7 +98,7 @@ fn protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {
     }
 }
 #[cfg(windows)]
-fn seal(bytes: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn seal(bytes: &[u8]) -> Result<Vec<u8>> {
     protect(bytes, true)
 }
 #[cfg(windows)]
@@ -106,7 +106,7 @@ fn unseal(bytes: &[u8]) -> Result<Vec<u8>> {
     protect(bytes, false)
 }
 #[cfg(not(windows))]
-fn seal(bytes: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn seal(bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(bytes.to_vec())
 }
 #[cfg(not(windows))]

@@ -712,6 +712,23 @@ pub unsafe extern "system" fn surface_proc(hwnd: HWND, msg: u32, w: WPARAM, l: L
         WM_DRAWITEM => {
             let d = unsafe { &*(l.0 as *const DRAWITEMSTRUCT) };
             fill(d.hDC, d.rcItem, p.bg);
+            if d.CtlID == super::password::FORGET as u32 {
+                s.theme.text(
+                    d.hDC,
+                    &text(d.hwndItem),
+                    d.rcItem,
+                    12.,
+                    400,
+                    p.muted,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                );
+                if d.itemState.0 & ODS_FOCUS.0 != 0 {
+                    unsafe {
+                        let _ = DrawFocusRect(d.hDC, &d.rcItem);
+                    }
+                }
+                return LRESULT(1);
+            }
             button(
                 &s.theme,
                 d,

@@ -1,0 +1,12 @@
+{
+  "keyframe": false,
+  "kind": 65,
+  "note": "A secure web field with its asking app and site.",
+  "payload": {
+    "app": "Safari",
+    "kind": "field",
+    "site": "accounts.google.com",
+    "up": true
+  },
+  "timestamp": 1765300000.5
+}

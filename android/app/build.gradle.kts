@@ -66,6 +66,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.window:window:1.5.1")
+    // A Mac's saved password: BiometricPrompt over a Keystore key (SavedSecrets), which needs a FragmentActivity.
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
     // The QR scanner: CameraX for the camera, ZXing's core reader for the code. No Google Play services.
     val camerax = "1.5.1"
     implementation("androidx.camera:camera-camera2:$camerax")

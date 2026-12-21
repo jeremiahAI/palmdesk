@@ -363,6 +363,10 @@ pub enum Command {
     ChangeSettings(serde_json::Value),
     /// Kind 27 (fetch a host menu) or 25 (press a host menu item), as `host_menus` made it.
     Menu(u8, serde_json::Value),
+    /// Kind 66: a password for the Mac. Sent only once this connection has heard a kind 65;
+    /// its text is zeroed once it has gone.
+    SecretText(sill_core::payloads::SecretText),
+    PromptAction(sill_core::payloads::PromptAction),
     /// Send Files: the picker's or a drop's paths.
     SendFiles(Vec<PathBuf>),
     /// Get Files: the host shows its Open dialog.
@@ -412,6 +416,10 @@ pub enum Event {
     Files(crate::transfer::State),
     /// Kind 24: the host's menus, a top level or an answer.
     Menu(serde_json::Value),
+    /// Kind 64: what has the keyboard on the host.
+    TextFocus(sill_core::payloads::TextFocus),
+    /// Kind 65: a password sheet on the Mac, or the answer to a kind 66.
+    SystemPrompt(sill_core::payloads::SystemPrompt),
     /// The recording's count or light, at each change and once a second.
     Recording(crate::recording::Shown),
     /// A recording ended (or couldn't start): its note and its movies.
@@ -597,6 +605,8 @@ where
     let mut decoder_resets = 0;
     let mut keyframe_requests = 0;
     let mut settings_token: u64 = 1 << 20;
+    // A host takes kind 66 only once it has sent a kind 65 on this connection.
+    let mut heard_prompt = false;
     let mut transfers = crate::transfer::Transfers::new(crate::transfer::downloads());
     transfers.host_name(&host.name);
     let mut files_shown: Option<crate::transfer::State> = None;
@@ -676,6 +686,14 @@ where
                         send(&tx,Message::new(kind::CLIPBOARD,payload)).await?;
                         if let Some(r)=receipt {send(&tx,Message::new(kind::PING,r.to_vec())).await?;}
                     },
+                    Some(Command::PromptAction(action))=>if ready && heard_prompt {
+                        send(&tx,Message::json(kind::PROMPT_ACTION,&action)?).await?;
+                    },
+                    Some(Command::SecretText(mut secret))=>{
+                        if ready && heard_prompt {send(&tx,Message::json(kind::SECRET_TEXT,&secret)?).await?;}
+                        else {tracing::info!("password held: this host has sent no kind 65");}
+                        zeroize::Zeroize::zeroize(&mut secret.text);
+                    },
                     Some(Command::Menu(k,payload))=>if ready && (k==kind::FETCH_MENU || k==kind::PRESS_MENU_ITEM) {send(&tx,Message::json(k,&payload)?).await?;},
                     Some(Command::SendFiles(paths))=>if ready {transfers.send(paths,elapsed);},
                     Some(Command::GetFiles)=>if ready {transfers.get(elapsed);},
@@ -754,6 +772,11 @@ where
                     kind::APP_LIST=>if let Some(ui)=interactive.as_mut() && let Ok(apps)=serde_json::from_slice::<Vec<crate::source_picker::App>>(&m.payload) {ui.observer.event(Event::Apps(apps))?;},
                     kind::PING=>send(&tx,Message::new(kind::PONG,m.payload)).await?,
                     kind::CLIPBOARD=>if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Clipboard(m.payload))?;},
+                    kind::TEXT_FOCUS=>if let Some(ui)=interactive.as_mut() && let Ok(focus)=serde_json::from_slice(&m.payload) {ui.observer.event(Event::TextFocus(focus))?;},
+                    kind::SYSTEM_PROMPT=>if let Ok(prompt)=serde_json::from_slice::<sill_core::payloads::SystemPrompt>(&m.payload) {
+                        heard_prompt=true;
+                        if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::SystemPrompt(prompt))?;}
+                    },
                     kind::MAC_MENU=>{if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&m.payload) {
                         if interactive.is_none() {tracing::info!(version=%v["version"], menus=v["menus"].as_array().map(Vec::len), answering=%v["answering"], "host menus");}
                         if let Some(ui)=interactive.as_mut(){ui.observer.event(Event::Menu(v))?;}}},
@@ -914,6 +937,7 @@ fn hello(plays: bool) -> Hello {
         platform: Some("windows".into()),
         keys: Some("exact".into()),
         text_focus: Some(1),
+        secrets: Some(1),
         audio: (cfg!(windows) && plays).then(|| crate::sound::CODECS.iter().map(|c| (*c).into()).collect()),
         files: Some(sill_core::files::TAKES),
         ..Default::default()

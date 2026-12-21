@@ -447,6 +447,9 @@ package final class StreamCoordinator {
     /// The Mac's cursor shape, streamed to the clients that draw the pointer themselves.
     let cursorShapes = CursorShapeWatcher()
     private let textFocus = TextFocusWatcher()
+    /// macOS's password sheets (kind 65) and when a device's password (kind 66) last came, per connection.
+    private let prompts = SystemPromptWatcher()
+    private var lastSecret: [ObjectIdentifier: CFAbsoluteTime] = [:]
     /// Aa made up with an Electron app's own zoom where its window kept a larger minimum (AppZoom).
     private let appZoom = AppZoomer()
     private let macName = Host.current().localizedName ?? "Mac"
@@ -878,6 +881,8 @@ package final class StreamCoordinator {
                 self.routes[id] = nil
                 self.lastPairingWanted[id] = nil
                 self.connections[id] = nil
+                self.lastSecret[id] = nil
+                if self.connections.isEmpty { self.prompts.running = false }
                 self.appsAndIconsSent.remove(id)
                 self.lastPublished[id] = nil
                 self.linkReports[id] = nil
@@ -960,7 +965,21 @@ package final class StreamCoordinator {
         }
         appZoom.mayAct = { [weak self] in self?.lockAllowed.actsOnWindows == true }
         textFocus.pictureRect = { [weak self] in self?.currentSourceRect().flatMap { $0.isNull ? nil : $0 } }
+        prompts.mayReadField = { [weak self] in self?.lockAllowed.pointer == true && self?.synthetic == false }
         textFocus.onChange = { [weak self] focus in self?.server.sendTextFocus(focus) }
+        // At the lock screen, while a device is connected: hold the display on (macOS turns it off after about
+        // 30 seconds, and the device would watch a dark screen); each second, tell the devices whether it is off
+        // after all (the lid shut), so a device covers its last picture until a live one comes.
+        // A main-queue source, not a run-loop Timer: the CLI's dispatchMain runs no run loop.
+        let lockTick = DispatchSource.makeTimerSource(queue: .main)
+        lockTick.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
+        lockTick.setEventHandler { [weak self] in self?.lockTick() }
+        lockTick.resume()
+        lockTickSource = lockTick
+        prompts.onChange = { [weak self] up in
+            if let up { print("System sheet up: \(up.kind.rawValue)") } else { print("System sheet gone") }
+            self?.sendShownPrompt()
+        }
         cursorShapes.onChange = { [weak self] blob, standard in
             // Whether it is a standard cursor goes first (kind 50), so a device applies both together.
             let now = Date().timeIntervalSince1970
@@ -1063,6 +1082,15 @@ package final class StreamCoordinator {
             // here too; the server deduplicates the catalog path and enforces the first hello's opt-in.
             if TextFocusPolicy.takesTextFocus(hello) {
                 Task { @MainActor in self?.sendTextFocus(to: connection) }
+            }
+            // A device that shows macOS's password sheets hears the state now ({"up":false} at the least),
+            // which also tells it this host takes kind 66; the watcher runs while one is connected.
+            if SystemPrompts.takesPrompts(hello) {
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.prompts.running = true
+                    self.server.sendSystemPrompt(Self.systemPrompt(self.shownPrompt), to: connection)
+                }
             }
             // A device that shows the off-console view (docs/off-console-plan.md): its hello is read after its first
             // window list went out (the plain one: the server knew no better yet), so while the view applies it is
@@ -1890,6 +1918,7 @@ package final class StreamCoordinator {
             if let pen { deliver(pen: pen, in: .null, from: sender) }
             return
         case .refuse(let why):
+            if message.kind == .secretText { server.sendSystemPrompt(answer(.locked), to: connection) }
             refusedWhileLocked(why, message, from: connection)
             return
         }
@@ -2167,6 +2196,10 @@ package final class StreamCoordinator {
             if !clipboard.received(clip, from: connection, who: deviceName(connection), away: routes[sender]?.isAway ?? false) {
                 refusedWhileLocked(.clipboard, message, from: connection)
             }
+        case .promptAction:
+            if let action = Wire.decode(PromptAction.self, from: message.payload) { prompts.usePassword(action) }
+        case .secretText:
+            typeSecret(message, from: connection, lockScreen: SessionLock.shared.immediateReading == .screenLocked)
         case .pressMenuItem:
             guard let r = Wire.decode(PressMenuItem.self, from: message.payload) else { return }
             // One of the Mac's menu items chosen from a device acts as a click on it would, and may
@@ -2259,6 +2292,8 @@ package final class StreamCoordinator {
         privacy.readingChanged()
         // Darken this Mac's screen: a lock, the device's unlock or the Mac's own (taken back, rule 8).
         darken.readingChanged()
+        // The lock screen asks for the login password: devices that take prompts hear it like a sheet.
+        sendShownPrompt()
         let now = lockReading
         guard lockGate.established else { return }
         let was = lockActedOn, wasView = lockActedView
@@ -2455,6 +2490,9 @@ package final class StreamCoordinator {
             request = .gesture
         case .clipboard:
             request = LockPolicy.clipboardRequest(clip)
+        case .secretText, .promptAction:
+            // A password is typing: only from whom the lock lets type, and never only "let go".
+            request = .input(letsGo: false)
         default:
             return .take
         }
@@ -3931,6 +3969,115 @@ package final class StreamCoordinator {
     }
 
     // MARK: Text focus (kind 64)
+
+    // MARK: Passwords (kinds 65 and 66)
+
+    static func systemPrompt(_ up: SystemPrompts.Up?) -> SystemPrompt {
+        SystemPrompt(up: up != nil, kind: up?.kind, display: up?.display, app: up?.app, site: up?.site, lockScreen: up?.lockScreen,
+                     displayAsleep: up?.displayAsleep, web: up?.web)
+    }
+
+    /// The sheet up, or the lock screen's password (SystemPrompts.shown).
+    private var shownPrompt: SystemPrompts.Up? {
+        let locked = lockGate.established && lockReading == .screenLocked
+        return SystemPrompts.shown(sheet: prompts.current, lockScreen: locked, field: prompts.field,
+                                   displayAsleep: locked && CGDisplayIsAsleep(CGMainDisplayID()) != 0)
+    }
+    private var lastShownPrompt: SystemPrompts.Up?
+    private let lockDisplayHold = LockDisplayHold()
+    private var lockTickSource: DispatchSourceTimer?
+
+    private func lockTick() {
+        let atLock = lastShownPrompt?.lockScreen == true
+        lockDisplayHold.set(atLock && catalog.clientCount > 0)
+        if atLock { sendShownPrompt() }
+    }
+
+    /// Tells every device that takes prompts when what is shown changed: a sheet came or went, or the screen
+    /// locked or unlocked.
+    private func sendShownPrompt() {
+        let up = shownPrompt
+        guard up != lastShownPrompt else { return }
+        lastShownPrompt = up
+        server.sendSystemPrompt(Self.systemPrompt(up))
+    }
+
+    private func answer(_ result: SystemPrompt.Result) -> SystemPrompt {
+        var p = Self.systemPrompt(shownPrompt)
+        p.result = result.rawValue
+        return p
+    }
+
+    /// A device's password (kind 66), which the lock already let through: typed once where SecretGate says a
+    /// password goes, then Return unless the device said not to; answered with kind 65's result. The text is
+    /// never printed, logged or kept: only `in.secret` is counted.
+    private func typeSecret(_ message: StreamMessage, from connection: NWConnection, lockScreen: Bool) {
+        let id = ObjectIdentifier(connection)
+        guard let secret = Wire.decode(SecretText.self, from: message.payload) else {
+            server.sendSystemPrompt(answer(.invalid), to: connection)
+            return
+        }
+        let now = CFAbsoluteTimeGetCurrent()
+        let since = lastSecret[id].map { now - $0 }
+        let live = prompts.reading(lockScreen: lockScreen)
+        let result = SecretGate.decide(secret.text, sinceLast: since, reading: live.reading,
+                                       prompt: secret.prompt, shown: shownPrompt?.kind == live.shown?.kind ? live.shown : nil)
+        if result != .tooSoon { lastSecret[id] = now }
+        guard result == nil else {
+            print("Password from \(deviceName(connection)) not typed: \(result!.rawValue)")
+            server.sendSystemPrompt(answer(result!), to: connection)
+            return
+        }
+        let type = { [weak self] in
+            guard let self else { return }
+            let rect = currentSourceRect() ?? .null
+            // A browser's AutoFill list left open under a website's field takes the Return below as a pick of its
+            // highlighted entry (Safari then asks Touch ID for that account): close it first.
+            let typeNow = { [weak self] in
+                guard let self else { return }
+                deliver(.text(secret.text), in: rect, from: id)
+                if secret.pressesReturn {
+                    deliver(.key(hidUsage: 0x28, down: true, modifiers: 0), in: rect, from: id)
+                    deliver(.key(hidUsage: 0x28, down: false, modifiers: 0), in: rect, from: id)
+                }
+                Stats.shared.bump("in.secret")
+                print("Password from \(deviceName(connection)) typed")
+                server.sendSystemPrompt(answer(.typed), to: connection)
+            }
+            guard !lockScreen, live.shown?.kind == .field, SystemPromptWatcher.frontAppListOpen() else { typeNow(); return }
+            print("Closed the front app's list before typing a password.")
+            deliver(.key(hidUsage: 0x29, down: true, modifiers: 0), in: rect, from: id)
+            deliver(.key(hidUsage: 0x29, down: false, modifiers: 0), in: rect, from: id)
+            // Escape can also close a sign-in dialog or move the focus: type only if a password field still has it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self else { return }
+                let after = prompts.reading(lockScreen: false).reading
+                guard SecretGate.stillField(after) else {
+                    print("Password from \(deviceName(connection)) not typed: the password field lost focus")
+                    server.sendSystemPrompt(answer(.notPasswordField), to: connection)
+                    return
+                }
+                typeNow()
+            }
+        }
+        // The lock screen turns its display off 30 s after waking it, and while it is off the keys that
+        // wake it are lost (measured 2026-12-20: three sends typed into a dark lock screen, none landed).
+        // Wake it first and type once it reads on and the password field has drawn.
+        guard lockScreen, CGDisplayIsAsleep(CGMainDisplayID()) != 0 else { type(); return }
+        displayActivity.declare(for: deviceName(connection), .input)
+        func waitForDisplay(_ tries: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                if CGDisplayIsAsleep(CGMainDisplayID()) == 0 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: type)
+                } else if tries > 0 {
+                    waitForDisplay(tries - 1)
+                } else {
+                    type()
+                }
+            }
+        }
+        waitForDisplay(30)
+    }
 
     private func textFocusFollow() {
         // Synthetic checks must never inspect the person's focused field, and the lock's placeholder

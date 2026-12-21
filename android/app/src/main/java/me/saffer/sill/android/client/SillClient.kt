@@ -46,6 +46,11 @@ import me.saffer.sill.android.protocol.Kind
 import me.saffer.sill.android.protocol.LockedMac
 import me.saffer.sill.android.protocol.ScrollDirection
 import me.saffer.sill.android.protocol.TextFocus
+import me.saffer.sill.android.protocol.SystemPrompt
+import me.saffer.sill.android.protocol.PromptAction
+import me.saffer.sill.android.protocol.acceptedPrompt
+import me.saffer.sill.android.protocol.takesPassword
+import me.saffer.sill.android.protocol.SecretText
 import me.saffer.sill.android.protocol.HostWords
 import me.saffer.sill.android.protocol.MacInfo
 import me.saffer.sill.android.protocol.MacMenu
@@ -196,6 +201,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     var hostVersion by mutableStateOf<String?>(null); private set
     var stats by mutableStateOf<LinkStats?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
+    var isPasswordNotice by mutableStateOf(false); private set
     var pairing by mutableStateOf(false); private set
     var pairError by mutableStateOf<String?>(null); private set
     var hasSettings by mutableStateOf(false); private set
@@ -249,6 +255,10 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     fun changeShakeShowsControls(on: Boolean) { noteAction(); shakeShowsControls = on; prefs.edit().putBoolean("shakeToShowControls", on).apply() }
     /** Show Controls Handle in Full Screen: on unless turned off. */
     var controlsHandle by mutableStateOf(prefs.getBoolean("controlsHandle", true)); private set
+    /** Experimental: password fields in apps and websites on the Mac come here as prompts (the hello asks the host
+     *  for them, so it applies from the next connection), with this device's password manager's suggestions. */
+    var passwordAutofill by mutableStateOf(prefs.getBoolean("passwordAutofill", false)); private set
+    fun changePasswordAutofill(on: Boolean) { noteAction(); passwordAutofill = on; prefs.edit().putBoolean("passwordAutofill", on).apply() }
     fun changeControlsHandle(on: Boolean) { noteAction(); controlsHandle = on; prefs.edit().putBoolean("controlsHandle", on).apply() }
     /** Where this device keeps the handle: its edge and how far along it (ControlsHandlePolicy). */
     var controlsHandleSpot by mutableStateOf(me.saffer.sill.android.ui.ControlsHandlePolicy.decode(prefs.getString("controlsHandleSpot", null))); private set
@@ -283,6 +293,132 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** The Mac's last kind 64, and a count of them: a click in a field sends the same focus again, which counts. */
     var macTextFocus by mutableStateOf<TextFocus?>(null); private set
     var textFocusCount by mutableIntStateOf(0); private set
+    /** The Mac's last kind 65 while a sheet is up; nil when none is. */
+    var systemPrompt by mutableStateOf<SystemPrompt?>(null); private set
+    /** This session's Mac sent a kind 65, so it takes kind 66 (Secrets.swift). */
+    var hostTakesSecrets by mutableStateOf(false); private set
+    /** The Password sheet is open. */
+    var passwordSheet by mutableStateOf(false); private set
+    /** At the lock screen, the Mac's display is off: no picture comes until it wakes. */
+    var lockDisplayAsleep by mutableStateOf(false); private set
+    /** Passwords kept on this phone, one per Mac; `savedSecretsRevision` changes with them. */
+    val savedSecrets = SavedSecrets(app)
+    var savedSecretsRevision by mutableIntStateOf(0); private set
+    /** The Password key shows: the Mac takes passwords and its focus is a password field, or a sheet asks for one. */
+    val wantsPassword: Boolean get() = hostTakesSecrets && (macTextFocus?.secure == true || systemPrompt?.takesPassword == true)
+    var dismissedPrompt by mutableStateOf<SystemPrompt?>(null); private set
+    val visiblePrompt: SystemPrompt? get() = systemPrompt?.takeUnless { it == dismissedPrompt }
+    fun dismissPrompt() { dismissedPrompt = systemPrompt }
+    fun usePassword() { if (systemPrompt?.kind == SystemPrompt.Kind.TOUCH_ID) session?.send(Kind.PROMPT_ACTION, PromptAction.usePassword()) }
+
+    private data class PendingSave(val mac: String, val prompt: SystemPrompt, val sealed: String, val sent: Long, val answer: Long, var typed: Boolean = false)
+    private var pendingSave: PendingSave? = null
+    private var savedAttempt = 0
+    val passwordSessionGeneration: Int get() = generation
+    private var secretSends = 0L
+    private var secretAnswers = 0L
+    private var lastSecretResult: SystemPrompt.Result? = null
+    val pairedPasswordMacID: String? get() = currentMac?.macID?.takeIf { id ->
+        !openSession && sessionPaired != false && savedMacs.any { it.macID == id }
+    }
+    fun awaitPasswordAcceptance(mac: String, prompt: SystemPrompt, sealed: String) {
+        if (pairedPasswordMacID != mac) return
+        val pending = PendingSave(mac, prompt, sealed, android.os.SystemClock.elapsedRealtime(), secretSends)
+        pendingSave = pending
+        main.postDelayed({ if (pendingSave === pending) pendingSave = null }, 6000)
+    }
+    fun watchSavedPassword(prompt: SystemPrompt) {
+        val attempt = ++savedAttempt
+        val answersBefore = secretAnswers
+        main.postDelayed({
+            if (attempt != savedAttempt || systemPrompt != prompt || !hostTakesSecrets) return@postDelayed
+            when {
+                // No answer at all: the connection, not the password (a session gone quiet looks like this).
+                secretAnswers == answersBefore -> notice("$macName didn't answer. Check the connection and try again.", password = true)
+                lastSecretResult == SystemPrompt.Result.TYPED -> {
+                    notice("The saved password didn't work", password = true)
+                    openPasswordSheet()
+                }
+                // Refused (not a password field, too soon, locked): its own notice already says why.
+                else -> Unit
+            }
+        }, if (prompt.lockScreen == true) 9000 else 4000)  // the lock screen wakes its display first, then unlocks
+    }
+    fun openPasswordSheet() { if (hostTakesSecrets) { noteAction(); passwordSheet = true } }
+    fun closePasswordSheet() { passwordSheet = false }
+    fun hasSavedPassword(macID: String?): Boolean {
+        savedSecretsRevision
+        return macID != null && savedMacs.any { it.macID == macID } && savedSecrets.has(macID)
+    }
+    fun forgetSavedPassword(macID: String) {
+        if (pendingSave?.mac == macID) pendingSave = null
+        val removed = savedSecrets.has(macID)
+        savedSecrets.forget(macID)
+        savedSecretsRevision++
+        if (removed) notice("Saved password removed", password = true)
+    }
+    fun savedSecretsChanged() { savedSecretsRevision++ }
+
+    /**
+     * Kind 66: types `secret` once into the Mac's password field or sheet, Return after it unless `enter`
+     * is false. Wipes `secret` and the bytes it went out as. False when this Mac does not take it.
+     */
+    fun sendSecret(secret: CharArray, enter: Boolean, prompt: SystemPrompt?): Boolean {
+        val s = session
+        if (s == null || !hostTakesSecrets || secret.isEmpty() || systemPrompt != prompt) { secret.fill('\u0000'); return false }
+        pendingSave = null
+        savedAttempt++
+        val bytes = SecretText.encode(secret, enter, prompt?.kind ?: SystemPrompt.Kind.FIELD)
+        secretSends++
+        secret.fill('\u0000')
+        noteAction()
+        s.send(Kind.SECRET_TEXT, bytes)
+        bytes.fill(0)
+        return true
+    }
+
+    private fun systemPromptArrived(p: SystemPrompt) {
+        hostTakesSecrets = true
+        // The lock screen's display turning off or on is not a new prompt: kept apart, so a send stays good.
+        lockDisplayAsleep = p.up && p.lockScreen == true && p.displayAsleep == true
+        val next = p.takeIf { it.up }?.copy(result = null, displayAsleep = null)
+        if (next != systemPrompt) {
+            dismissedPrompt = null
+            savedAttempt++
+            // What it asked for is gone (the Mac unlocked, the sheet closed): so is the Password sheet for it,
+            // and any "didn't work" that beat the Mac's answer.
+            if (systemPrompt != null && next == null) {
+                passwordSheet = false
+                if (isPasswordNotice) { notice = null; isPasswordNotice = false }
+            }
+        }
+        systemPrompt = next
+        if (p.result != null) { secretAnswers++; lastSecretResult = p.result }
+        pendingSave?.let { pending ->
+            if (p.result != null && secretAnswers == pending.answer) {
+                pending.typed = p.result == SystemPrompt.Result.TYPED
+                if (!pending.typed) pendingSave = null
+            }
+            if (acceptedPrompt(pending.prompt, next, android.os.SystemClock.elapsedRealtime() - pending.sent, pending.typed)) {
+                pendingSave = null
+                if (pairedPasswordMacID == pending.mac) {
+                    val replaced = hasSavedPassword(pending.mac)
+                    savedSecrets.commit(pending.mac, pending.sealed)
+                    savedSecretsChanged()
+                    notice(if (replaced) "Saved password updated" else "Password saved", password = true)
+                    return
+                }
+            }
+        }
+        when (p.result) {
+            null -> Unit
+            SystemPrompt.Result.TYPED -> notice("Typed on $macName.")
+            SystemPrompt.Result.NOT_PASSWORD_FIELD -> notice("Nothing on $macName is asking for a password.")
+            SystemPrompt.Result.INVALID -> notice("That password is empty or too long.")
+            SystemPrompt.Result.TOO_SOON -> notice("Wait a moment, then send it again.")
+            SystemPrompt.Result.LOCKED -> notice("$macName is locked, and this phone can't type there.")
+        }
+    }
     /** A count of the person's presses (left or right button down) sent to the Mac. */
     var pressCount by mutableIntStateOf(0); private set
     /** Hold to Show Window Controls, in seconds (0.2 to 2; 0.5 by default). */
@@ -527,6 +663,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         if (currentMac?.macID == mac.macID) disconnect()
         oldPictures.remove(mac.macID)
         store.remove(mac.macID)
+        forgetSavedPassword(mac.macID)
         savedMacs = store.all()
     }
 
@@ -582,7 +719,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 val hello = Payloads.hello(
                     BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString(), deviceLabel,
                     audio = sound?.codecs?.takeIf { it.isNotEmpty() }, offConsoleView = LockedMac.VIEW_GENERATION,
-                    textFocus = TextFocus.GENERATION,
+                    textFocus = TextFocus.GENERATION, secrets = if (passwordAutofill) SystemPrompt.WEB_GENERATION else SystemPrompt.GENERATION,
                 )
                 val s = Session(conn, deviceLabel, hello, this, soundStats = { sound?.takeSecond() })
                 main.post {
@@ -684,7 +821,15 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** Whether the app is on screen (onStart … onStop). */
     private var foreground = true
 
+    /**
+     * How many of the app's screens are started. A second MainActivity can start before the first one
+     * stops (a relaunch beside an old task, 2026-12-20): with only a flag, the old one's stop marked the
+     * app as in the background while the new one was on screen, and every session went after 15 s.
+     */
+    private var startedScreens = 0
+
     fun onForeground() {
+        startedScreens++
         foreground = true
         frontAt = uptime()
         suspendTask?.let(main::removeCallbacks); suspendTask = null
@@ -705,7 +850,9 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     }
 
     /** The app left the screen: stop browsing (the session itself goes after its grace). */
-    fun onStopped() {
+    fun onStopped(changingConfigurations: Boolean = false) {
+        startedScreens = maxOf(0, startedScreens - 1)
+        if (changingConfigurations || startedScreens > 0) return
         foreground = false
         discovery.stop()
         recovery.leftForeground()
@@ -790,6 +937,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         hostClipboard = 0; hostKeyRepeat = 0
         lockWhy = null; offConsoleView = false; setShade(null)
         macTextFocus = null
+        systemPrompt = null; lockDisplayAsleep = false; hostTakesSecrets = false; passwordSheet = false; pendingSave = null; dismissedPrompt = null; savedAttempt++; secretSends = 0; secretAnswers = 0
         lastPress = null
         sound?.stop()
         clipboard?.onSessionEnded()
@@ -899,6 +1047,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             Kind.GOODBYE -> goodbye = Goodbye.parse(msg.payload) ?: Goodbye("", null, null, null)
             Kind.CLIPBOARD -> clipboard?.onMessage(msg.payload)
             Kind.TEXT_FOCUS -> TextFocus.parse(msg.payload)?.let { macTextFocus = it; textFocusCount++ }
+            Kind.SYSTEM_PROMPT -> SystemPrompt.parse(msg.payload)?.let { systemPromptArrived(it) }
             Kind.PONG -> (clipboard as? me.saffer.sill.android.clipboard.ClipboardSync)?.onReceipt(msg.payload)
             Kind.MAC_MENU -> MacMenu.parse(msg.payload)?.let { m ->
                 when (val o = menuState.receive(m)) {
@@ -1418,7 +1567,10 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** Where the trackpad's cursor carries on from: the Mac's last position while it had the pointer. */
     fun pointerAnchor(): Offset = if (!pointerHere) macPointer ?: ownPointer else ownPointer
 
-    fun notice(text: String) {
+    fun notice(text: String) = notice(text, password = false)
+
+    fun notice(text: String, password: Boolean) {
+        isPasswordNotice = password
         notice = text
         main.removeCallbacks(clearNotice)
         main.postDelayed(clearNotice, 5_000)

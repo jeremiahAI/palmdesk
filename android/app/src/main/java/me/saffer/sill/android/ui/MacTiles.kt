@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HideImage
@@ -120,6 +121,8 @@ internal class MacMenuActions(
     val toggleStyle: () -> Unit,
     val removePicture: (String) -> Unit,
     val forget: (SavedMac) -> Unit,
+    val hasSavedPassword: (String) -> Boolean = { false },
+    val forgetPassword: (String) -> Unit = {},
 )
 
 /** The picture a tile shows: the Mac's kept one, read off the main thread, again whenever it changes. */
@@ -282,6 +285,13 @@ private fun MacMenu(mac: SavedMac, expanded: Boolean, hasPicture: Boolean, actio
                     text = { Text("Remove Preview Picture", color = SillColors.danger) },
                     leadingIcon = { Icon(Icons.Filled.HideImage, null, tint = SillColors.danger) },
                     onClick = { close(); actions.removePicture(mac.macID) },
+                )
+            }
+            if (actions.hasSavedPassword(mac.macID)) {
+                DropdownMenuItem(
+                    text = { Text("Forget Saved Password") },
+                    leadingIcon = { Icon(Icons.Filled.Password, null) },
+                    onClick = { close(); actions.forgetPassword(mac.macID) },
                 )
             }
             DropdownMenuItem(

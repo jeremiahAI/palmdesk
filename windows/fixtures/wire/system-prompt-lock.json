@@ -1,0 +1,11 @@
+{
+  "keyframe": false,
+  "kind": 65,
+  "note": "The Mac lock screen asks for a password.",
+  "payload": {
+    "kind": "password",
+    "lockScreen": true,
+    "up": true
+  },
+  "timestamp": 1765300000.5
+}

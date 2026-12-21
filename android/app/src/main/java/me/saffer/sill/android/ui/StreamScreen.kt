@@ -1,5 +1,7 @@
 package me.saffer.sill.android.ui
 
+import androidx.compose.material.icons.filled.LaptopMac
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -53,6 +55,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,6 +77,8 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Password
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.TouchApp
@@ -266,6 +271,9 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // Where the in-flow key row ends (root px): a keyboard over it brings a row up above the keyboard.
         var keyRowBottom by remember { mutableStateOf(0f) }
         val trackKeyRow = Modifier.onGloballyPositioned { keyRowBottom = it.positionInRoot().y + it.size.height }
+        // The top of the buttons under the picture: the password pill sits just above them.
+        var barTop by remember { mutableStateOf(0f) }
+        val trackBar = Modifier.onGloballyPositioned { barTop = it.positionInRoot().y }
         // A phone upright: the standard rows, Larger Picture (the switch on, a window streaming, room for six
         // buttons) or the trackpad off (PhoneArrangement).
         val arrangement = PhoneArrangement.kind(client.trackpadShown, client.largerPicture, client.active is StreamSource.Window, maxWidth.value.toDouble())
@@ -321,13 +329,13 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 // Half open: the picture fills the top half, nothing interactive sits on the fold.
                 StreamPicture(client, Modifier.height(foldTop).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
                 Spacer(Modifier.height(foldHeight ?: 0.dp))
-                LandscapeBar(bar)
+                Box(trackBar) { LandscapeBar(bar) }
                 KeyRow(client, latch, full = true, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 Trackpad(client, latch, zoom, Modifier.weight(1f).fillMaxWidth().padding(8.dp), span = null)
             }
             wide -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
-                LandscapeBar(bar)
+                Box(trackBar) { LandscapeBar(bar) }
                 KeyRow(client, latch, full = true, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 Trackpad(client, latch, zoom, Modifier.weight(1f).fillMaxWidth().padding(8.dp), span = null)
             }
@@ -339,7 +347,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp)
                     .onGloballyPositioned { pictureBottom = it.positionInRoot().y + it.size.height },
                     onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText, keyboard = padOffCover)
-                PhoneButtons(bar, trackpad = true)
+                Box(trackBar) { PhoneButtons(bar, trackpad = true) }
                 Strip(client, Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp))
             }
             larger -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
@@ -347,7 +355,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 // above the buttons and the key row, and the trackpad is the keyboard's footprint, so
                 // nothing moves when the keyboard comes up.
                 StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
-                PhoneButtons(bar, withMenus = true)
+                Box(trackBar) { PhoneButtons(bar, withMenus = true) }
                 KeyRow(client, latch, full = false, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 BoxWithConstraints(Modifier.height(keyboardHeight).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
                     Trackpad(client, latch, zoom, Modifier.fillMaxSize(), span = maxWidth / pictureShape(client))
@@ -356,7 +364,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             else -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
                 // The picture in a fixed 16:10 pane: nothing below it moves when windows change.
                 StreamPicture(client, Modifier.fillMaxWidth().padding(8.dp).aspectRatio(1.6f), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
-                PhoneButtons(bar, trackpad = trackpadButton)
+                Box(trackBar) { PhoneButtons(bar, trackpad = trackpadButton) }
                 Strip(client, Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp))
                 KeyRow(client, latch, full = false, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
@@ -459,8 +467,49 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             }
         }
 
+        // A password, Touch ID or passkey sheet up on the Mac: what asks, and a tap opens the Password sheet.
+        val rowDisplaced = !fullScreen && portrait && imeVisible && (padOff || keyRowBottom > imeTopPx)
+        val promptBottom = when {
+            keysOnKeyboard -> imeHeight + KEY_STRIP
+            rowDisplaced -> imeHeight + if (fold == null || imeTopPx - rowPx >= fold.second) KEY_ROW else 0.dp
+            fullScreen || !portrait -> maxOf(imeHeight, with(density) { WindowInsets.navigationBars.getBottom(density).toDp() })
+            barTop > 0f -> maxHeight - with(density) { barTop.toDp() }
+            padOff -> with(density) { WindowInsets.navigationBars.getBottom(density).toDp() } + 124.dp
+            keyRowBottom > 0f -> maxHeight - with(density) { keyRowBottom.toDp() } + KEY_ROW
+            else -> 0.dp
+        }
+        // The lock screen streams live; once its display goes off nothing new comes, and the last picture
+        // would stay up looking live: cover it until the display wakes.
+        if (client.visiblePrompt?.lockScreen == true && client.lockDisplayAsleep) {
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height((maxHeight - promptBottom).coerceAtLeast(0.dp))
+                .background(androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(Color(0xFF1C2230), Color(0xFF0E0F11)), radius = with(density) { 420.dp.toPx() })),
+                contentAlignment = Alignment.Center) {
+                // The pill below says it in words and holds the action; this is only the picture of it.
+                Column(Modifier.padding(bottom = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(112.dp)) {
+                        Box(Modifier.size(104.dp).align(Alignment.Center).clip(CircleShape).background(Color(0x14FFFFFF)),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.LaptopMac, null, tint = Color(0xD9FFFFFF), modifier = Modifier.size(52.dp))
+                        }
+                        Box(Modifier.align(Alignment.BottomEnd).size(36.dp).clip(CircleShape).background(Color(0xFF0E0F11)).padding(3.dp)
+                            .clip(CircleShape).background(SillColors.accent), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Lock, null, tint = Color(0xFF0B1A3D), modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(client.macName, fontSize = 17.sp, color = Color(0xE6FFFFFF))
+                }
+            }
+        }
+        if (overlay == Overlay.NONE) {
+            SystemPromptBanner(client, Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = promptBottom.coerceAtLeast(0.dp) + 6.dp, start = 12.dp, end = 12.dp))
+        }
+        if (client.passwordSheet) PasswordSheet(client)
+
         // The Mac's notices, the reconnect, the HUD.
-        if (!fullScreen) client.notice?.let { n ->
+        if (!fullScreen || client.isPasswordNotice) client.notice?.let { n ->
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp, start = 24.dp, end = 24.dp)
                 .clip(RoundedCornerShape(14.dp)).background(Color(0xE6202226)).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text(n, fontSize = 14.sp)
@@ -503,6 +552,7 @@ private fun LandscapeBar(a: BarActions) {
         Strip(a.client, Modifier.weight(1f).fillMaxHeight().padding(vertical = 5.dp))
         if (a.client.hasMenus) BarButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         ScaleButton(a.client, a.overlay == Overlay.SCALE, a.onScale)
+        if (a.client.wantsPassword) BarButton(Icons.Filled.Password, "Password", true, a.client::openPasswordSheet)
         BarButton(Icons.Filled.Keyboard, if (a.keyboardUp) "Hide the keyboard" else "Show the keyboard", a.keyboardUp, a.onKeyboard)
         BarButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, (a.client.optimisticSource ?: a.client.active) == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         BarButton(Icons.Filled.Tune, "Settings", a.overlay == Overlay.SETTINGS, a.onSettings)
@@ -517,6 +567,7 @@ private fun PhoneButtons(a: BarActions, withMenus: Boolean = false, trackpad: Bo
         if (withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         WideButton(null, "Aa", a.overlay == Overlay.SCALE, a.onScale, label = scaleTitle(a.client), enabled = TextScale.selectable(a.client.active))
         WideButton(Icons.Filled.Keyboard, "Keyboard", a.keyboardUp, a.onKeyboard)
+        if (trackpad && !a.client.trackpadShown && a.client.wantsPassword) WideButton(Icons.Filled.Password, "Password", true, a.client::openPasswordSheet)
         WideButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, (a.client.optimisticSource ?: a.client.active) == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         if (!withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         // Lit while the trackpad shows; a tap turns it off and the picture grows into its room, or back on.
@@ -713,7 +764,7 @@ private fun StreamPicture(
         // The clipboard's chip in the picture's corner (ClipboardPolicy.chipCorner: under the bar
         // sideways, at the picture's bottom upright), only while nothing is open over the stream.
         val clipboard = client.clipboard as? ClipboardSync
-        if (clipboard != null && chipShown && client.lockShade == null) ClipboardChip(
+        if (clipboard != null && chipShown && client.lockShade == null && client.visiblePrompt == null) ClipboardChip(
             mac = client.macName, device = deviceWord(LocalContext.current), chip = clipboard.chip, note = clipboard.note,
             rightAway = clipboard.pasteRightAway, onPaste = { client.pasteClipboard() },
             onDismiss = clipboard::dismissChip, onChipShown = clipboard::chipShown, modifier = Modifier.align(chipCorner).padding(8.dp),
@@ -756,6 +807,7 @@ private fun KeyRow(client: SillClient, latch: Latch, full: Boolean, onKeyboard: 
         val w = if (full) 1.3f else 1f
         Cap("esc", w) { client.press(Keys.ESCAPE, latch.mods); latch.spend() }
         Cap("tab", w) { client.press(Keys.TAB, latch.mods); latch.spend() }
+        if (client.wantsPassword) CapIcon(Icons.Filled.Password, "Password", lit = true) { client.openPasswordSheet() }
         // A Windows host gets ctrl and alt only: its Exact keys mode sends Command as the Windows key.
         val windows = client.hostOS == "windows"
         Cap("ctrl", w, lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }
@@ -802,6 +854,7 @@ private fun KeyStrip(client: SillClient, latch: Latch, onKeyboard: () -> Unit, o
         val press = { key: Int -> { client.press(key, latch.mods); latch.spend() } }
         StripCap("esc", onClick = press(Keys.ESCAPE))
         StripCap("tab", onClick = press(Keys.TAB))
+        if (client.wantsPassword) StripCap(icon = Icons.Filled.Password, label = "Password", lit = true) { client.openPasswordSheet() }
         Spacer(Modifier.width(6.dp))
         val windows = client.hostOS == "windows"
         StripCap("ctrl", lit = latch.mods and KeyMods.CONTROL != 0L) { latch.toggle(KeyMods.CONTROL) }

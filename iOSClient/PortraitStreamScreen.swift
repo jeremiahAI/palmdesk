@@ -198,6 +198,7 @@ struct PortraitStreamScreen: View {
     var chromeTransition: AnyTransition = .identity
     /// The hidden picture's Show Controls (HiddenPictureElement).
     var showChrome: () -> Void = {}
+    var openPassword: () -> Void = {}
 
     private var streamShape: RoundedRectangle { RoundedRectangle(cornerRadius: hidden ? 0 : 12, style: .continuous) }
     /// The Duo's fold across this screen (StreamScreen, iOS 27.1): where the halves split.
@@ -367,7 +368,7 @@ struct PortraitStreamScreen: View {
                keyboardShown: keyboardShown,
                send: { client.sendFromKeyRow($0) },
                toggleKeyboard: { overlay.toggleKeyboard() },
-               hostOS: client.hostOS, showSpotlight: client.hostOS == "macos" && client.active == .desktop)
+               hostOS: client.hostOS, showSpotlight: client.hostOS == "macos" && client.active == .desktop, passwordAction: passwordAction)
     }
 
     /// The Keyboard toggle (Noah, 2026-11-10): the bar's look, lit, the key row's Keyboard symbol; a tap puts
@@ -752,11 +753,15 @@ struct PortraitStreamScreen: View {
     }
 
     /// A key row key keeps what the sprite shows (StreamClient.sendFromKeyRow).
+    private var passwordAction: (() -> Void)? {
+        client.hostTakesSecrets && (client.macPrompt?.takesPassword == true || client.macTextFocus?.secure == true) ? openPassword : nil
+    }
+
     private func keyRow(_ keys: KeyRow.Keys, hidden: Bool = false) -> some View {
         KeyRow(metrics: metrics, keys: keys, latched: $latched, locked: $locked, keyboardShown: keyboardShown,
                send: { client.sendFromKeyRow($0) },
                toggleKeyboard: { overlay.toggleKeyboard() },
-               hostOS: client.hostOS, showSpotlight: client.hostOS == "macos" && client.active == .desktop, hidden: hidden)
+               hostOS: client.hostOS, showSpotlight: client.hostOS == "macos" && client.active == .desktop, hidden: hidden, passwordAction: passwordAction)
             .tourTarget(.keys)
     }
 
@@ -1035,13 +1040,14 @@ private enum Key {
     case keyboard
     /// Spotlight on the Mac: always exactly ⌘Space, whatever is latched.
     case spotlight
+    case password
 
     #if DEBUG
     /// What the cap says, for `-SillInputTest` to find it by.
     var title: String? {
         switch self {
         case .press(let title, _, _), .modifier(let title, _, _): return title
-        case .arrow, .keyboard, .spotlight: return nil
+        case .arrow, .keyboard, .spotlight, .password: return nil
         }
     }
     #endif
@@ -1079,6 +1085,7 @@ struct KeyRow: View {
     /// stands alone above the software keyboard, #215): a cap held as that happens comes up at once, as
     /// it would leaving the screen, not when the finger that held it lifts.
     var hidden: Bool = false
+    var passwordAction: (() -> Void)? = nil
     /// Escape, tab or an arrow held down (HeldCap): its key is down on the Mac until the finger leaves.
     @State private var heldCap = HeldCap()
     /// Hold to Lock Modifiers (Settings › This iPad › Keys; ModifierLock.switchKey): off unless turned on.
@@ -1122,15 +1129,18 @@ struct KeyRow: View {
         case .phone: caps = Array(Self.all.prefix(PhoneKeyRow.capCount(arrowKeys: arrowKeys)))
         case .full: caps = showSpotlight ? Self.all : Self.all.filter { if case .spotlight = $0 { return false } else { return true } }
         }
-        guard hostOS == "windows" else { return caps }
         // The Windows host aliases the iOS client's Command to Ctrl. Keep the existing Ctrl cap.
-        return caps.compactMap { key in
+        let base: [Key] = hostOS != "windows" ? caps : caps.compactMap { key in
             switch key {
             case .modifier(_, .option, _): return .modifier("alt", .option, "Alt")
             case .modifier(_, .command, _): return nil
             default: return key
             }
         }
+        guard passwordAction != nil else { return base }
+        var result = base
+        result.insert(.password, at: 2)
+        return result
     }
 
     /// One row, or the compact halves' split: the six that name a key, then the four arrows, the
@@ -1138,13 +1148,13 @@ struct KeyRow: View {
     /// out of width.
     private var rows: [[Key]] {
         guard metrics.splitKeys else { return [shown] }
-        let firstCount = hostOS == "windows" ? 5 : 6
+        let firstCount = (hostOS == "windows" ? 5 : 6) + (passwordAction != nil ? 1 : 0)
         return [Array(shown.prefix(firstCount)), Array(shown.dropFirst(firstCount))]
     }
 
     var body: some View {
         Group {
-            if keys == .phone && PhoneKeyRow.scrolls(arrowKeys: arrowKeys) {
+            if keys == .phone && (passwordAction != nil || PhoneKeyRow.scrolls(arrowKeys: arrowKeys)) {
                 PhoneKeyStrip(count: shown.count, gap: metrics.keyGap, height: metrics.capHeight) { index in
                     key(shown[index])
                 }
@@ -1196,6 +1206,10 @@ struct KeyRow: View {
                     .font(.system(size: 20))
                     .foregroundStyle(keyboardShown ? Palette.accent : Palette.text)
             }
+        case .password:
+            cap(open: true, label: "Password", action: { passwordAction?() }) {
+                Image(systemName: "key.fill").foregroundStyle(Palette.accent)
+            }
         case .spotlight:
             cap(open: false, label: "Open Spotlight on the Mac", action: { tap(key) }) {
                 Image(systemName: Spotlight.symbol)
@@ -1236,6 +1250,8 @@ struct KeyRow: View {
             (latched, locked) = ModifierLock.tapped(flag, latched: latched, locked: locked)
         case .keyboard:
             toggleKeyboard()
+        case .password:
+            passwordAction?()
         case .spotlight:
             // Latched modifiers do not join ⌘Space, but the tap still spends them.
             Spotlight.press(send: send)

@@ -1,0 +1,9 @@
+{
+  "keyframe": false,
+  "kind": 67,
+  "note": "Ask Touch ID to use a password.",
+  "payload": {
+    "action": "usePassword"
+  },
+  "timestamp": 1765300000.5
+}

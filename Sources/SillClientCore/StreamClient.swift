@@ -1341,6 +1341,19 @@ import StreamProtocol
     /// shows or hides the keyboard on it). Nil from a Mac that does not send it, and after a session.
     @Published public var macTextFocus: TextFocus?
     @Published public var textFocusCount = 0
+    /// macOS's password sheet up on the Mac (kind 65), nil when none is. `hostTakesSecrets`: this Mac sent a
+    /// kind 65, so it takes a password as kind 66 (`sendSecret`). `secretAnswer` is its last answer to one, with
+    /// a count that rises with each. All cleared with the session.
+    @Published public var macPrompt: SystemPrompt?
+    @Published public var hostTakesSecrets = false
+    @Published public var secretAnswer: SystemPrompt.Result?
+    @Published public var secretAnswerCount = 0
+    public private(set) var secretSendCount = 0
+    public var pairedPasswordMacID: String? {
+        guard let id = session?.macID, savedMac(id) != nil, settings.host?.sessionPaired != false else { return nil }
+        if case .open? = session?.home { return nil }
+        return id
+    }
     /// A count of the person's presses (a left or right button down, or the Pencil touching) sent to the Mac.
     @Published public private(set) var pressCount = 0
     /// Where this device last pressed the Mac's left button, as fractions of the picture: the line full
@@ -2813,7 +2826,8 @@ import StreamProtocol
         // (asked about here first, unless Ask Before Receiving Files is off) and answers its Get Files.
         return Wire.encode(Hello(appVersion: version, build: build, protocol: SillProtocol.current, device: Platform.statsDeviceName,
                                  audio: AudioCodec.devicePlays, offConsoleView: LockedMac.viewGeneration, files: FilePolicy.deviceTakes, platform: Platform.wireName, keys: Platform.wireName == "macos" ? "exact" : nil,
-                                 textFocus: Platform.wireName == "macos" ? nil : TextFocus.generation))
+                                 textFocus: Platform.wireName == "macos" ? nil : TextFocus.generation,
+                                 secrets: Platform.wireName == "ios" ? SystemPrompt.generation : nil))
     }()
 
     /// The hello, the first thing on every session connection, written straight to `c` before
@@ -4415,6 +4429,11 @@ import StreamProtocol
         hostProtocol = nil
         hostGestures = nil
         macTextFocus = nil
+        macPrompt = nil
+        hostTakesSecrets = false
+        secretAnswer = nil
+        secretSendCount = 0
+        secretAnswerCount = 0
         lastPress = nil
         hostPinch = nil
         hostPencil = nil
@@ -4742,6 +4761,21 @@ import StreamProtocol
     }
 
     public func sendInput(_ event: InputEvent) { sendInput(event, byPerson: true) }
+
+    public func usePassword() {
+        guard hostTakesSecrets, macPrompt?.knownKind == .touchID else { return }
+        send(.promptAction, payload: Wire.encode(PromptAction()))
+    }
+
+    /// A password typed once on the Mac (kind 66), to a Mac that takes it (`hostTakesSecrets`); false when
+    /// not sent. Its answer comes as `secretAnswer`.
+    @discardableResult
+    public func sendSecret(_ text: String, pressReturn: Bool, prompt: SystemPrompt?) -> Bool {
+        guard hostTakesSecrets, !text.isEmpty, macPrompt == prompt else { return false }
+        secretSendCount += 1
+        send(.secretText, payload: Wire.encode(SecretText(text: text, enter: pressReturn, prompt: prompt?.kind ?? "field")))
+        return true
+    }
 
     /// `byPerson` false: the device's own input (its pointer's move to a new frame's middle), which
     /// the device's auto-lock hold does not count as the person's use.
@@ -5482,6 +5516,19 @@ import StreamProtocol
             DispatchQueue.main.async {
                 self.macTextFocus = focus
                 self.textFocusCount &+= 1
+            }
+        case .systemPrompt:
+            guard let prompt = Wire.decode(SystemPrompt.self, from: data) else { return }
+            let from = connection
+            DispatchQueue.main.async {
+                guard self.connection === from else { return }
+                self.hostTakesSecrets = true
+                let sheet = prompt.up ? SystemPrompt(up: true, kind: prompt.knownKind, display: prompt.display, app: prompt.app, site: prompt.site, lockScreen: prompt.lockScreen) : nil
+                if self.macPrompt != sheet { self.macPrompt = sheet }
+                if let answer = prompt.knownResult {
+                    self.secretAnswer = answer
+                    self.secretAnswerCount &+= 1
+                }
             }
         case .audio:
             // The Mac's sound: a format, or packets (StreamClient+Audio, AudioOutput).

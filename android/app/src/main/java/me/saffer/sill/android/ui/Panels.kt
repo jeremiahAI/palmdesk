@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,56 +106,65 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
             return@PanelFrame
         }
-        // One search, above both lists (as the iOS drawer has it): it filters the open windows by title or app
-        // and All apps by name, so a long Open now list no longer hides the field.
-        val q = query.trim()
-        fun hit(text: String) = q.isEmpty() || text.contains(q, ignoreCase = true)
-        val windows = client.windows.filter { hit(it.title) || hit(it.appName) }
-        val apps = client.apps.filter { hit(it.name) }
-        if (client.windows.isNotEmpty() || client.apps.isNotEmpty()) {
-            OutlinedTextField(query, { query = it }, placeholder = { Text("Search windows and apps") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp))
-        }
-        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        // One search, at the panel's foot under the thumb: it filters the open windows by title or app and All
+        // apps by name. The list is drawn bottom-up from it, like a chat (AppsList): the Desktop and the frontmost
+        // windows just above the field, older ones and All apps further up, the best match nearest while searching.
+        val rows = AppsList.rows(client.windows, client.apps, query)
+        val list = rememberLazyListState()
+        LaunchedEffect(query) { list.scrollToItem(0) }
+        LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), state = list, reverseLayout = true) {
+            items(rows, key = { r ->
+                when (r) {
+                    is AppsList.Row.Window -> "w${r.window.id}"
+                    is AppsList.Row.App -> "a${r.app.bundleID}"
+                    is AppsList.Row.Header -> "h${r.text}"
+                    else -> r.toString()
+                }
+            }) { r ->
+                when (r) {
+                    AppsList.Row.Desktop -> Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Desktop); onDone() }.padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.DesktopMac, null, Modifier.size(28.dp), tint = SillColors.accent)
+                        Spacer(Modifier.size(14.dp))
+                        Text("Desktop", fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        if (client.active == StreamSource.Desktop) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
+                    }
+                    is AppsList.Row.Header -> Header(r.text)
+                    is AppsList.Row.Window -> { val w = r.window
+                        Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Window(w.id)); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            AppIcon(client, w.bundleID)
+                            Spacer(Modifier.size(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(w.title.ifEmpty { w.appName }, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(w.appName, fontSize = 12.sp, color = SillColors.secondaryText, maxLines = 1)
+                            }
+                            if ((client.active as? StreamSource.Window)?.id == w.id) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
+                        }
+                    }
+                    is AppsList.Row.App -> { val a = r.app
+                        Row(Modifier.fillMaxWidth().clickable { client.launch(a); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            AppIcon(client, a.bundleID)
+                            Spacer(Modifier.size(14.dp))
+                            Text(a.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    is AppsList.Row.NoMatch -> Text("Nothing matches \u201c${r.query}\u201d", fontSize = 14.sp, color = SillColors.secondaryText,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
+                }
+            }
+            // The off-console view's line tops the list: what the picture is, read before the rows.
             if (client.offConsoleView) item {
                 Text(LockedMac.viewPanelLine(client.macName, client.hostOS), fontSize = 13.sp, color = SillColors.secondaryText,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
             }
-            if (hit("Desktop")) item {
-                Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Desktop); onDone() }.padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.DesktopMac, null, Modifier.size(28.dp), tint = SillColors.accent)
-                    Spacer(Modifier.size(14.dp))
-                    Text("Desktop", fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (client.active == StreamSource.Desktop) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
-                }
-            }
-            if (windows.isNotEmpty()) item { Header("Open now") }
-            items(windows, key = { "w${it.id}" }) { w ->
-                Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Window(w.id)); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(client, w.bundleID)
-                    Spacer(Modifier.size(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(w.title.ifEmpty { w.appName }, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(w.appName, fontSize = 12.sp, color = SillColors.secondaryText, maxLines = 1)
-                    }
-                    if ((client.active as? StreamSource.Window)?.id == w.id) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
-                }
-            }
-            if (apps.isNotEmpty()) item { Header("All apps") }
-            items(apps, key = { "a${it.bundleID}" }) { a ->
-                Row(Modifier.fillMaxWidth().clickable { client.launch(a); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(client, a.bundleID)
-                    Spacer(Modifier.size(14.dp))
-                    Text(a.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (q.isNotEmpty() && !hit("Desktop") && windows.isEmpty() && apps.isEmpty()) item {
-                Text("Nothing matches \u201c$q\u201d", fontSize = 14.sp, color = SillColors.secondaryText,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
-            }
+        }
+        if (client.windows.isNotEmpty() || client.apps.isNotEmpty()) {
+            OutlinedTextField(query, { query = it }, placeholder = { Text("Search windows and apps") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, null, tint = SillColors.secondaryText) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp))
         }
     }
 }

@@ -431,7 +431,8 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             .clickable(interactionSource = null, indication = null) { overlay = Overlay.NONE })
         Box(Modifier.fillMaxSize().padding(top = panelTop)) {
             when (overlay) {
-                Overlay.APPS -> AppsPanel(client, Modifier.align(Alignment.TopStart), onDone = { overlay = Overlay.NONE })
+                // Apps stands on the screen's foot, its search field under the thumb and clear of the keyboard.
+                Overlay.APPS -> AppsPanel(client, Modifier.align(Alignment.BottomStart).navigationBarsPadding().imePadding(), onDone = { overlay = Overlay.NONE })
                 Overlay.SETTINGS -> SettingsPanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE }, onDisconnect = { overlay = Overlay.NONE; client.disconnect() }, onFullScreen = { overlay = Overlay.NONE; onFullScreen(true) })
                 Overlay.MENUS -> MenusPanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE })
                 Overlay.SCALE -> ScalePanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE })

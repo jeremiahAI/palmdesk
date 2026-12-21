@@ -372,10 +372,11 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // The keyboard covers the key row (a tall keyboard on a phone, a Fold opened flat): the row comes
         // up above the keyboard, with the arrows and a key that puts the keyboard away (DuoPosture). Half
         // open, a keyboard that leaves no room between it and the fold gets a Keyboard button at the
-        // picture's bottom left instead.
+        // picture's bottom left instead. Never while Apps is open: its search field has the keyboard, right
+        // above it, and the keys would only show through the dim under the field.
         val imeTopPx = constraints.maxHeight - WindowInsets.ime.getBottom(density)
         val rowPx = with(density) { KEY_ROW.toPx() }
-        if (!fullScreen && portrait && imeVisible && (padOff || keyRowBottom > imeTopPx)) {
+        if (!fullScreen && portrait && imeVisible && overlay != Overlay.APPS && (padOff || keyRowBottom > imeTopPx)) {
             val roomAboveKeyboard = fold == null || imeTopPx - rowPx >= fold.second
             if (roomAboveKeyboard) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().background(SillColors.bar)) {

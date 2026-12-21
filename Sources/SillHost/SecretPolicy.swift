@@ -19,6 +19,7 @@ enum SystemPrompts {
         var app: String? = nil
         var site: String? = nil
         var lockScreen: Bool? = nil
+        var displayAsleep: Bool? = nil
     }
 
     /// The processes that draw macOS's own sheets, measured on macOS 27.2 (2026-12-18): SecurityAgent for an
@@ -36,8 +37,8 @@ enum SystemPrompts {
     /// What a device is told is up: the lock screen's login password (loginwindow draws it, which the window
     /// list does not name as a sheet; a sheet left open behind it is not what the screen asks for), else a
     /// sheet, else a focused password field, else nothing.
-    static func shown(sheet: Up?, lockScreen: Bool, field: Up? = nil) -> Up? {
-        lockScreen ? Up(kind: .password, display: nil, lockScreen: true) : (sheet ?? field)
+    static func shown(sheet: Up?, lockScreen: Bool, field: Up? = nil, displayAsleep: Bool = false) -> Up? {
+        lockScreen ? Up(kind: .password, display: nil, lockScreen: true, displayAsleep: displayAsleep ? true : nil) : (sheet ?? field)
     }
 
     static func askingApp(_ text: String) -> String? {

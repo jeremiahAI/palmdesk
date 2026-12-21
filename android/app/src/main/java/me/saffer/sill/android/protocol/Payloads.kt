@@ -455,7 +455,7 @@ data class TextFocus(val editable: Boolean, val secure: Boolean, val field: Fram
  * Kind 65 (Secrets.swift): a macOS sheet asking for a password, Touch ID or a passkey came up or went, and
  * the answer to this device's last kind 66. A kind this build does not know reads as OTHER.
  */
-data class SystemPrompt(val up: Boolean, val kind: Kind? = null, val display: Long? = null, val result: Result? = null, val app: String? = null, val site: String? = null, val lockScreen: Boolean? = null) {
+data class SystemPrompt(val up: Boolean, val kind: Kind? = null, val display: Long? = null, val result: Result? = null, val app: String? = null, val site: String? = null, val lockScreen: Boolean? = null, val displayAsleep: Boolean? = null) {
     enum class Kind(val wire: String) { PASSWORD("password"), TOUCH_ID("touchID"), PASSKEY("passkey"), FIELD("field"), OTHER("other") }
     enum class Result(val wire: String) { TYPED("typed"), NOT_PASSWORD_FIELD("notPasswordField"), INVALID("invalid"), TOO_SOON("tooSoon"), LOCKED("locked") }
 
@@ -471,7 +471,8 @@ data class SystemPrompt(val up: Boolean, val kind: Kind? = null, val display: Lo
             val result = o.optStringOrNull("result")?.let { r -> Result.entries.firstOrNull { it.wire == r } }
             SystemPrompt(up, kind, display, result,
                 if (up) o.optStringOrNull("app") else null, if (up) o.optStringOrNull("site") else null,
-                if (up && o.has("lockScreen") && !o.isNull("lockScreen")) o.getBoolean("lockScreen") else null)
+                if (up && o.has("lockScreen") && !o.isNull("lockScreen")) o.getBoolean("lockScreen") else null,
+                if (up && o.has("displayAsleep") && !o.isNull("displayAsleep")) o.getBoolean("displayAsleep") else null)
         }.getOrNull()
     }
 }

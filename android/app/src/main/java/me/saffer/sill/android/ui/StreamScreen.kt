@@ -475,8 +475,9 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             keyRowBottom > 0f -> maxHeight - with(density) { keyRowBottom.toDp() } + KEY_ROW
             else -> 0.dp
         }
-        // macOS lets nothing capture its lock screen, so the last picture would stay up looking live: cover it.
-        if (client.visiblePrompt?.lockScreen == true) {
+        // The lock screen streams live; once its display goes off nothing new comes, and the last picture
+        // would stay up looking live: cover it until the display wakes.
+        if (client.visiblePrompt?.lockScreen == true && client.lockDisplayAsleep) {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height((maxHeight - promptBottom).coerceAtLeast(0.dp))
                 .background(androidx.compose.ui.graphics.Brush.radialGradient(
                     listOf(Color(0xFF1C2230), Color(0xFF0E0F11)), radius = with(density) { 420.dp.toPx() })),

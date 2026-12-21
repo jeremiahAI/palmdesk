@@ -18,6 +18,8 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
     public var app: String?
     public var site: String?
     public var lockScreen: Bool?
+    /// At the lock screen: the Mac's display is off, so no picture comes until it wakes.
+    public var displayAsleep: Bool?
 
     public enum Kind: String, Sendable, CaseIterable {
         /// SecurityAgent: an administrator's name and password, a keychain's password.
@@ -43,7 +45,7 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
         case locked
     }
 
-    public init(up: Bool, kind: Kind? = nil, display: UInt32? = nil, result: Result? = nil, app: String? = nil, site: String? = nil, lockScreen: Bool? = nil) {
+    public init(up: Bool, kind: Kind? = nil, display: UInt32? = nil, result: Result? = nil, app: String? = nil, site: String? = nil, lockScreen: Bool? = nil, displayAsleep: Bool? = nil) {
         self.up = up
         self.kind = up ? kind?.rawValue : nil
         self.display = up ? display : nil
@@ -51,6 +53,7 @@ public struct SystemPrompt: Codable, Sendable, Equatable {
         self.app = up ? app : nil
         self.site = up ? site : nil
         self.lockScreen = up ? lockScreen : nil
+        self.displayAsleep = up && lockScreen == true ? displayAsleep : nil
     }
 
     public var knownKind: Kind? { up ? kind.map { Kind(rawValue: $0) ?? .other } : nil }

@@ -967,6 +967,17 @@ package final class StreamCoordinator {
         textFocus.pictureRect = { [weak self] in self?.currentSourceRect().flatMap { $0.isNull ? nil : $0 } }
         prompts.mayReadField = { [weak self] in self?.lockAllowed.pointer == true && self?.synthetic == false }
         textFocus.onChange = { [weak self] focus in self?.server.sendTextFocus(focus) }
+        // At the lock screen, while a device is connected: hold the display on (macOS turns it off after about
+        // 30 seconds, and the device would watch a dark screen); each second, tell the devices whether it is off
+        // after all (the lid shut), so a device covers its last picture until a live one comes.
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let atLock = self.lastShownPrompt?.lockScreen == true
+                self.lockDisplayHold.set(atLock && self.catalog.clientCount > 0)
+                if atLock { self.sendShownPrompt() }
+            }
+        }
         prompts.onChange = { [weak self] up in
             if let up { print("System sheet up: \(up.kind.rawValue)") } else { print("System sheet gone") }
             self?.sendShownPrompt()
@@ -3964,14 +3975,18 @@ package final class StreamCoordinator {
     // MARK: Passwords (kinds 65 and 66)
 
     static func systemPrompt(_ up: SystemPrompts.Up?) -> SystemPrompt {
-        SystemPrompt(up: up != nil, kind: up?.kind, display: up?.display, app: up?.app, site: up?.site, lockScreen: up?.lockScreen)
+        SystemPrompt(up: up != nil, kind: up?.kind, display: up?.display, app: up?.app, site: up?.site, lockScreen: up?.lockScreen,
+                     displayAsleep: up?.displayAsleep)
     }
 
     /// The sheet up, or the lock screen's password (SystemPrompts.shown).
     private var shownPrompt: SystemPrompts.Up? {
-        SystemPrompts.shown(sheet: prompts.current, lockScreen: lockGate.established && lockReading == .screenLocked, field: prompts.field)
+        let locked = lockGate.established && lockReading == .screenLocked
+        return SystemPrompts.shown(sheet: prompts.current, lockScreen: locked, field: prompts.field,
+                                   displayAsleep: locked && CGDisplayIsAsleep(CGMainDisplayID()) != 0)
     }
     private var lastShownPrompt: SystemPrompts.Up?
+    private let lockDisplayHold = LockDisplayHold()
 
     /// Tells every device that takes prompts when what is shown changed: a sheet came or went, or the screen
     /// locked or unlocked.

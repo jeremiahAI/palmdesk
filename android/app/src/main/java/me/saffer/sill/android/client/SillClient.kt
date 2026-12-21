@@ -206,6 +206,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     var hostTakesSecrets by mutableStateOf(false); private set
     /** The Password sheet is open. */
     var passwordSheet by mutableStateOf(false); private set
+    /** At the lock screen, the Mac's display is off: no picture comes until it wakes. */
+    var lockDisplayAsleep by mutableStateOf(false); private set
     /** Passwords kept on this phone, one per Mac; `savedSecretsRevision` changes with them. */
     val savedSecrets = SavedSecrets(app)
     var savedSecretsRevision by mutableIntStateOf(0); private set
@@ -284,7 +286,9 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
 
     private fun systemPromptArrived(p: SystemPrompt) {
         hostTakesSecrets = true
-        val next = p.takeIf { it.up }?.copy(result = null)
+        // The lock screen's display turning off or on is not a new prompt: kept apart, so a send stays good.
+        lockDisplayAsleep = p.up && p.lockScreen == true && p.displayAsleep == true
+        val next = p.takeIf { it.up }?.copy(result = null, displayAsleep = null)
         if (next != systemPrompt) {
             dismissedPrompt = null
             savedAttempt++
@@ -814,7 +818,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         hostClipboard = 0; hostKeyRepeat = 0
         lockWhy = null; offConsoleView = false; setShade(null)
         macTextFocus = null
-        systemPrompt = null; hostTakesSecrets = false; passwordSheet = false; pendingSave = null; dismissedPrompt = null; savedAttempt++; secretSends = 0; secretAnswers = 0
+        systemPrompt = null; lockDisplayAsleep = false; hostTakesSecrets = false; passwordSheet = false; pendingSave = null; dismissedPrompt = null; savedAttempt++; secretSends = 0; secretAnswers = 0
         lastPress = null
         sound?.stop()
         clipboard?.onSessionEnded()

@@ -3,6 +3,7 @@ import UIKit
 import AVFoundation
 import Combine
 import CoreMedia
+import VideoToolbox
 import SwiftUI
 import StreamProtocol
 
@@ -47,6 +48,72 @@ final class HEVCDisplayView: UIView {
     /// When a keyframe last ended a wait (`CACurrentMediaTime`): a decode failure posted before then
     /// is about a frame from before the picture came back. On `renderQueue`.
     private var resumedAt: CFTimeInterval = 0
+
+    var onQuietInterruption: ((CGImage?, CGSize) -> Void)?
+    var onFrameDisplayed: (() -> Void)?
+    private var displayGeneration = 0
+    private var awaitsDisplayedFrame = true
+    private var pollStarted = false
+    private var previousPixel: CVPixelBuffer?
+
+    var hasDisplayedPicture: Bool {
+        if #available(iOS 17.4, *) { return displayLayer.isReadyForDisplay }
+        return displayLayer.status == .rendering
+    }
+
+    func captureQuietPicture() -> CGImage? {
+        guard #available(iOS 17.4, *),
+              let pixel = displayLayer.sampleBufferRenderer.displayedPixelBuffer() else { return nil }
+        var image: CGImage?
+        guard VTCreateCGImageFromCVPixelBuffer(pixel, options: nil, imageOut: &image) == noErr else { return nil }
+        return image
+    }
+
+    // On renderQueue. A retained pixel distinguishes a replacement from a still displayed old frame.
+    func awaitDisplayedFrame() {
+        displayGeneration += 1
+        awaitsDisplayedFrame = true
+        pollStarted = false
+        if #available(iOS 17.4, *) {
+            previousPixel = displayLayer.sampleBufferRenderer.displayedPixelBuffer()
+        }
+    }
+
+    func cancelDisplayedFrame() {
+        displayGeneration += 1
+        awaitsDisplayedFrame = false
+        pollStarted = false
+        previousPixel = nil
+    }
+
+    private func interruptPicture() {
+        let size = formatDescription.map { CMVideoFormatDescriptionGetDimensions($0) }
+        onQuietInterruption?(captureQuietPicture(),
+                             size.map { CGSize(width: Int($0.width), height: Int($0.height)) } ?? .zero)
+        awaitDisplayedFrame()
+    }
+
+    private func pollDisplayedFrame(generation: Int, enqueuedAt: CFTimeInterval) {
+        guard generation == displayGeneration, awaitsDisplayedFrame else { return }
+        let ready: Bool
+        if #available(iOS 17.4, *) {
+            let pixel = displayLayer.sampleBufferRenderer.displayedPixelBuffer()
+            ready = displayLayer.isReadyForDisplay && (previousPixel == nil || (pixel != nil && pixel !== previousPixel))
+        } else {
+            // Before 17.4 the layer says nothing about what it shows: rendering, two display ticks after the keyframe.
+            ready = displayLayer.status == .rendering && CACurrentMediaTime() - enqueuedAt >= 0.033
+        }
+        if ready {
+            cancelDisplayedFrame()
+            onFrameDisplayed?()
+        } else if CACurrentMediaTime() - enqueuedAt < 10 {
+            renderQueue?.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                self?.pollDisplayedFrame(generation: generation, enqueuedAt: enqueuedAt)
+            }
+        } else {
+            pollStarted = false
+        }
+    }
 
     // MARK: The pointer sprite
     //
@@ -317,6 +384,7 @@ final class HEVCDisplayView: UIView {
             parameterSetSizes: sizes, nalUnitHeaderLength: Int32(ps.nalUnitHeaderLength),
             extensions: nil, formatDescriptionOut: &desc)
         guard status == noErr, let desc else { print("format description failed: \(status)"); return }
+        interruptPicture()
         formatDescription = desc
         waitingForKeyframe = true
         let dimensions = CMVideoFormatDescriptionGetDimensions(desc)
@@ -328,8 +396,7 @@ final class HEVCDisplayView: UIView {
             self.placeCursor()
             self.onVideoSizeForPointer?(size)
         }
-        // Remove the last frame too: switching sources should show black until the new keyframe,
-        // not the previous window frozen in place.
+        // The overlay holds the previous picture while the new format is decoded.
         displayLayer.flushAndRemoveImage()
     }
 
@@ -351,6 +418,7 @@ final class HEVCDisplayView: UIView {
     /// A locked Mac (docs/locked-mac-plan.md): the picture removed at once, nothing shown until the next
     /// keyframe, the format kept. On `renderQueue` (the client's network queue), as `apply` and `enqueue`.
     func blank() {
+        interruptPicture()
         waitingForKeyframe = true
         displayLayer.flushAndRemoveImage()
     }
@@ -358,6 +426,7 @@ final class HEVCDisplayView: UIView {
     /// Session over: drop the picture and forget the format so the next Mac starts clean. (A frozen picture
     /// is let go by the client on `renderQueue`, after any freeze still queued: `setFrozen(false)`.)
     func clear() {
+        awaitDisplayedFrame()
         formatDescription = nil
         lastParameterSets = nil
         waitingForKeyframe = true
@@ -417,6 +486,14 @@ final class HEVCDisplayView: UIView {
         if checkLayer("at a frame", failedToDecode: lost, droppingKeyframe: resuming) { return }
         if resuming { resumedAt = CACurrentMediaTime() }
         displayLayer.enqueue(sample)
+        if awaitsDisplayedFrame, isKeyframe, !pollStarted {
+            pollStarted = true
+            let generation = displayGeneration
+            let at = CACurrentMediaTime()
+            renderQueue?.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                self?.pollDisplayedFrame(generation: generation, enqueuedAt: at)
+            }
+        }
         if resuming {
             #if DEBUG
             if let at = interruptedAt {
@@ -455,6 +532,7 @@ final class HEVCDisplayView: UIView {
               + (droppingKeyframe ? " with the keyframe it waited for" : "") + ", waiting for a keyframe")
         if interruptedAt == nil { interruptedAt = CACurrentMediaTime() }
         #endif
+        interruptPicture()
         displayLayer.flush()
         waitingForKeyframe = true
         if droppingKeyframe { onPictureBack?() }    // first: both reach the client in this order
@@ -611,11 +689,12 @@ final class StreamZoomModel: ObservableObject {
 /// Desktop): then it is the picture's own size at the pane's top-left, so the layer draws it one for one,
 /// never scaled by a hair; the zoom still scales the whole pane about its middle.
 struct ZoomedStreamView: View {
-    let client: StreamClient
+    @ObservedObject var client: StreamClient
     @ObservedObject var zoom: StreamZoomModel
     /// The streamed frame's pixel size (StreamClient.videoSize, which the stream screen reads).
     var videoSize: CGSize = .zero
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { pane in
@@ -625,6 +704,28 @@ struct ZoomedStreamView: View {
             StreamView(client: client, zoom: zoom.zoom)
                 .frame(width: fit.width, height: fit.height)
                 .frame(width: pane.size.width, height: pane.size.height, alignment: .topLeading)
+                .overlay {
+                    if let old = client.quietPicture {
+                        let rect = PictureFit.rect(in: bounds, videoSize: old.size, screenScale: displayScale)
+                        let kind = client.quietLoading.pictureKind
+                        let thumbnail = kind == .window || (kind == .launch && client.quietPicked != nil)
+                        let stale = kind == .reconnect || thumbnail
+                        let first = kind == .firstPicture
+                        Image(uiImage: old.image)
+                            .resizable()
+                            .frame(width: rect.width, height: rect.height)
+                            .blur(radius: first ? 12 : thumbnail ? 3 : 0)
+                            .colorMultiply(Color(white: first ? 0.45 : stale ? 0.62 : 1))
+                            .saturation(stale ? 0.6 : 1)
+                            .clipped()
+                            .position(x: rect.midX, y: rect.midY)
+                            .opacity(client.quietLoading.fading ? 0 : 1)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: client.quietLoading.fading)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: stale)
+                    } else if !client.quietHasFrame && client.quietLoading.wait != nil {
+                        Palette.panel
+                    }
+                }
         }
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { zoom.paneResized(to: $0) }
         .scaleEffect(zoom.zoom.scale)

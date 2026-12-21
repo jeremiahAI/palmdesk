@@ -730,6 +730,7 @@ struct PortraitStreamScreen: View {
         // Full screen's letterbox is black, as a film's; the panel's own grey otherwise.
         .background(hidden ? Color.black : Palette.panel)
         // A locked Mac: its cover over the picture (LockedMac), under the link's line.
+        .overlay { QuietLoadingIndicator(client: client) }
         .overlay { LockedMacShade(client: client) }
         // A recording's count and light (#284), over the cover too: it records what the Mac sends.
         .overlay { RecordingLight(client: client, linkLineShown: linkLine != nil) }
@@ -809,7 +810,7 @@ struct PortraitStreamScreen: View {
     /// (DesktopDisplays): "Desktop 2", a dot per stop while the Desktop streams, in each bar's bottom margin.
     private func desktopButton(width: CGFloat? = nil) -> some View {
         let desktop = client.desktopButton
-        return barButton(open: client.active == .desktop, symbol: desktop.symbol, label: desktop.label, width: width,
+        return barButton(open: client.quietSelection == .desktop, symbol: desktop.symbol, label: desktop.label, width: width,
                          accessibilityLabel: desktop.accessibilityLabel,
                          action: { client.tapDesktop() })
             .desktopStops(desktop, inset: metrics.phone ? 1.5 : metrics.buttonHeight >= 58 ? 3.5 : 2.5,

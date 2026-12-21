@@ -115,11 +115,10 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     private var switchThumbnail by mutableStateOf<ImageBitmap?>(null)
     private var pendingSource: StreamSource? = null
     private var sourceConfirmed = true
-    var appLaunching by mutableStateOf(false); private set
     private var waitingInBackground = false
     private var appsReceived by mutableStateOf(false)
     private var windowsReceived by mutableStateOf(false)
-    val appsLoading get() = !appsReceived || !windowsReceived || appLaunching
+    val appsLoading get() = !appsReceived || !windowsReceived
     val oldPicture get() = when (loadingDraw.picture) {
         QuietLoading.Picture.NONE -> null
         QuietLoading.Picture.THUMBNAIL -> switchThumbnail ?: shownOld ?: tile
@@ -137,7 +136,6 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         if (loading.wait != QuietLoading.Wait.SOURCE) optimisticSource = null
         if (loading.wait == null) { pendingSource = null; sourceConfirmed = true }
         if (loadingDraw.picture == QuietLoading.Picture.NONE) shownOld = null
-        appLaunching = loading.wait == QuietLoading.Wait.APP
         main.removeCallbacks(loadingTick)
         if (loading.needsTick(now) || loading.wait == null && loadingDraw.indicator != QuietLoading.Indicator.NONE)
             main.postDelayed(loadingTick, 30)
@@ -160,14 +158,6 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                     refreshLoading()
                 }
             }
-        }
-    }
-
-    override fun onScreenPicture(bitmap: android.graphics.Bitmap) {
-        val expected = session ?: return
-        main.post {
-            val id = currentMac?.macID ?: return@post
-            if (session === expected && loading.wait == null) oldPictures[id] = bitmap.asImageBitmap()
         }
     }
 
@@ -1102,11 +1092,12 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     override fun onFrameRendered() {
         val expected = session ?: return
         main.post {
-            if (waitingInBackground || session !== expected || !sourceConfirmed ||
-                lockShade != null && lockShade != LockedMac.Shade.Unlocking) return@post
+            if (session !== expected) return@post
+            // The unlocked Mac's picture is back: the cover goes, whatever source is still settling.
+            if (lockShade == LockedMac.Shade.Unlocking) setShade(null)
+            if (waitingInBackground || !sourceConfirmed || lockShade != null) return@post
             loading.firstFrame(SystemClock.elapsedRealtime())
             refreshLoading()
-            if (lockShade == LockedMac.Shade.Unlocking) setShade(null)
         }
     }
 
@@ -1233,7 +1224,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
 
     fun launch(app: AppInfo) {
         // The Mac picks its window, or opens it on the shown Virtual Desktop and keeps the stream there.
-        // Never follow this with a window pick.
+        // Never follow this with a window pick or wait for one before closing the Apps drawer.
         onCaretMayMove?.invoke()
         lastUserPickAt = SystemClock.uptimeMillis(); noteAction()
         captureOldPicture()

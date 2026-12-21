@@ -103,6 +103,6 @@ class QuietLoading {
     }
 
     companion object {
-        private val pictureWaits = setOf(Wait.SOURCE, Wait.SCALE, Wait.INTERRUPTED)
+        private val pictureWaits = setOf(Wait.SOURCE, Wait.SCALE, Wait.INTERRUPTED, Wait.APP)
     }
 }

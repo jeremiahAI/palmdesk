@@ -93,7 +93,7 @@ private fun PanelFrame(modifier: Modifier, title: String, onDone: () -> Unit, ba
 
 /** The Apps drawer: windows, Desktop and installed apps. A launch on the Virtual Desktop stays there. */
 @Composable
-fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, onLaunch: () -> Unit = onDone) {
+fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
     var query by remember { mutableStateOf("") }
     PanelFrame(modifier, "Apps", onDone) {
         val why = client.lockWhy
@@ -142,7 +142,7 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, onLaun
             }
             if (apps.isNotEmpty()) item { Header("All apps") }
             items(apps, key = { "a${it.bundleID}" }) { a ->
-                Row(Modifier.fillMaxWidth().clickable { client.launch(a); onLaunch() }.padding(horizontal = 18.dp, vertical = 8.dp),
+                Row(Modifier.fillMaxWidth().clickable { client.launch(a); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(client, a.bundleID)
                     Spacer(Modifier.size(14.dp))

@@ -429,13 +429,8 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         Box(Modifier.fillMaxSize().padding(top = panelTop)) {
             when (overlay) {
                 Overlay.APPS -> Box(Modifier.align(Alignment.TopStart)) {
-                    var closeAfterLaunch by remember { mutableStateOf(false) }
-                    val panelLoading = delayedVisible(client.appsLoading)
-                    LaunchedEffect(closeAfterLaunch, client.appLaunching, panelLoading) {
-                        if (closeAfterLaunch && !client.appLaunching && !panelLoading) overlay = Overlay.NONE
-                    }
-                    AppsPanel(client, Modifier, onDone = { overlay = Overlay.NONE }, onLaunch = { closeAfterLaunch = true })
-                    Hairline(panelLoading,
+                    AppsPanel(client, Modifier, onDone = { overlay = Overlay.NONE })
+                    Hairline(delayedVisible(client.appsLoading),
                         Modifier.align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 8.dp).widthIn(max = 380.dp))
                 }
                 Overlay.SETTINGS -> SettingsPanel(client, Modifier.align(Alignment.TopEnd), onDone = { overlay = Overlay.NONE }, onDisconnect = { overlay = Overlay.NONE; client.disconnect() }, onFullScreen = { overlay = Overlay.NONE; onFullScreen(true) })

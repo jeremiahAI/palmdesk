@@ -687,9 +687,7 @@ struct StreamScreen: View {
             // Another source, whoever picked it: the whole picture again (a new frame size of the same
             // source keeps the zoom where it is on the pane).
             zoom.reset()
-            if source != .none, client.quietLaunchBundle == nil {
-                withAnimation(.easeOut(duration: 0.18)) { drawerOpen = false }
-            }
+            if source != .none { withAnimation(.easeOut(duration: 0.18)) { drawerOpen = false } }
             // Another source, whoever picked it: the Mac's caret is in another window (#138). A pick or a
             // launch from this device has let go of what was typed already, before it went out.
             overlay.caretMayHaveMoved()
@@ -697,11 +695,6 @@ struct StreamScreen: View {
             // is for a host that restarted, or a window that was picked from the Mac's side.
             sendViewport()
             restoreFullScreenIfOwed()
-        }
-        .onChange(of: client.quietLaunchBundle) { previous, pending in
-            guard let previous, pending == nil, case .window(let id) = client.active,
-                  client.windows.contains(where: { $0.id == id && $0.bundleID == previous }) else { return }
-            withAnimation(.easeOut(duration: 0.18)) { drawerOpen = false }
         }
         .background(screenResumeWatch)
         .onChange(of: client.connected) { _, up in

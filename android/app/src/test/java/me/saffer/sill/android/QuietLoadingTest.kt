@@ -31,6 +31,14 @@ class QuietLoadingTest {
         assertEquals(Picture.NONE, state.draw(1320).picture)
     }
 
+    @Test fun appLaunchShowsHairlineOverLivePictureAfterDrawerCloses() {
+        val state = QuietLoading()
+        state.start(Wait.APP, 0, true)
+        assertEquals(QuietLoading.Draw(Indicator.NONE, Picture.SHARP, false), state.draw(299))
+        assertEquals(QuietLoading.Draw(Indicator.HAIRLINE, Picture.SHARP, false), state.draw(300))
+        assertEquals(QuietLoading.Draw(Indicator.NONE, Picture.NONE, false), state.draw(4000))
+    }
+
     @Test fun firstConnectionUsesCardAndTileUntilFrame() {
         val state = QuietLoading()
         state.start(Wait.FIRST, 0, false)

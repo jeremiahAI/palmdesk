@@ -29,7 +29,6 @@ class VideoDecoder(private val events: Events) {
         /** The codec cannot take this size; the client asks the Mac for Standard resolution. */
         fun onUnsupportedSize(width: Int, height: Int)
         fun onFrameRendered() {}
-        fun onScreenPicture(bitmap: android.graphics.Bitmap) {}
         /** A picture that was showing is lost until a keyframe (KeyframeRecovery): decoder thread. */
         fun onPictureInterrupted() {}
         /** A keyframe was rendered: the picture is back. Decoder thread. */
@@ -53,7 +52,6 @@ class VideoDecoder(private val events: Events) {
     private var shownSinceConfig = false
     private var firstScreenFrame = true
     private var screenFrameFloor = 0L
-    private var lastScreenCapture = 0L
     private var screenHasFrame = false
 
     /** Ignore outputs already queued when the client starts waiting for a new picture. */
@@ -77,11 +75,6 @@ class VideoDecoder(private val events: Events) {
         if (first) {
             firstScreenFrame = false
             events.onFrameRendered()
-        }
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (!firstScreenFrame && (first || now - lastScreenCapture >= 1000)) {
-            lastScreenCapture = now
-            capture(960) { bitmap -> bitmap?.let(events::onScreenPicture) }
         }
     }
     /** Presentation times of keyframes queued and not yet rendered. */

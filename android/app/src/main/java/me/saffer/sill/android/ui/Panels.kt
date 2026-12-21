@@ -93,7 +93,7 @@ private fun PanelFrame(modifier: Modifier, title: String, onDone: () -> Unit, ba
 
 /** The Apps drawer: windows, Desktop and installed apps. A launch on the Virtual Desktop stays there. */
 @Composable
-fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
+fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, onLaunch: () -> Unit = onDone) {
     var query by remember { mutableStateOf("") }
     PanelFrame(modifier, "Apps", onDone) {
         val why = client.lockWhy
@@ -142,7 +142,7 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
             }
             if (apps.isNotEmpty()) item { Header("All apps") }
             items(apps, key = { "a${it.bundleID}" }) { a ->
-                Row(Modifier.fillMaxWidth().clickable { client.launch(a); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
+                Row(Modifier.fillMaxWidth().clickable { client.launch(a); onLaunch() }.padding(horizontal = 18.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(client, a.bundleID)
                     Spacer(Modifier.size(14.dp))
@@ -220,7 +220,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                     var expanded by remember { mutableStateOf(false) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Quality", fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        if (client.ledger.isPending(me.saffer.sill.android.client.SettingsLedger.Field.BITRATE)) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        if (delayedVisible(client.ledger.isPending(me.saffer.sill.android.client.SettingsLedger.Field.BITRATE))) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                         Box {
                             TextButton(onClick = { expanded = true }) {
                                 Text(QualityPreset.entries.firstOrNull { it.bitrate == s.bitrate }?.title ?: "${QualityPreset.mbps(s.bitrate)} Mbps")
@@ -421,7 +421,7 @@ private fun FullScreenRows(client: SillClient, onFullScreen: () -> Unit) {
 private fun Toggle(label: String, on: Boolean, enabled: Boolean = true, pending: Boolean = false, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SillColors.surfaceHigh).padding(horizontal = 12.dp, vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f), color = if (enabled) Color.White else SillColors.tertiaryText)
-        if (pending) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp)
+        if (delayedVisible(pending)) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp)
         Switch(checked = on, onCheckedChange = onChange, enabled = enabled)
     }
 }
@@ -487,40 +487,41 @@ fun MenusPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
     val path = remember { mutableStateListOf<MacMenuItem>() }
     val state = client.menuState
     val current = path.lastOrNull()
-    PanelFrame(modifier, current?.title ?: (state.app ?: "Menus"), onDone, back = if (path.isEmpty()) null else ({ path.removeAt(path.lastIndex) })) {
-        val opened = current?.id?.let { state.menus[it] }
-        // A menu this panel shows that the client no longer holds (a reconnect): ask for it again.
-        androidx.compose.runtime.LaunchedEffect(current, opened == null) { if (current != null && opened == null) client.openMenu(current) }
-        val items = opened as? MenuState.Menu.Items
-        val rows: List<MacMenuItem>? = if (current == null) state.top else items?.items
-        val note = if (current == null) state.topNote else (opened as? MenuState.Menu.Failed)?.why ?: items?.note
-        // A stale read (the app did not answer in time): shown, never chosen from.
-        val stale = if (current == null) state.topStale else items?.stale == true
-        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-            note?.let { n -> item { Text(n, fontSize = 13.sp, color = SillColors.secondaryText, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) } }
-            if (rows == null && note == null) item {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
-            }
-            items(rows ?: emptyList()) { item ->
-                if (item.separator) { HorizontalDivider(color = SillColors.outline, modifier = Modifier.padding(vertical = 4.dp)); return@items }
-                val enabled = item.enabled && !(stale && current != null && !item.submenu)
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = enabled || current == null) {
-                        if (current == null || item.submenu) { path.add(item); client.openMenu(item) }
-                        else { client.chooseMenuItem(item); onDone() }
-                    }.padding(horizontal = 18.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.width(22.dp)) { item.mark?.let { Text(it, color = SillColors.accent, fontSize = 14.sp) } }
-                    Text(item.title ?: "", fontSize = 15.sp, color = if (enabled) Color.White else SillColors.tertiaryText,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    item.key?.let { Text(it, fontSize = 13.sp, color = SillColors.secondaryText) }
-                    if (current == null || item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = SillColors.secondaryText)
+    val opened = current?.id?.let { state.menus[it] }
+    // A menu this panel shows that the client no longer holds (a reconnect): ask for it again.
+    androidx.compose.runtime.LaunchedEffect(current, opened == null) { if (current != null && opened == null) client.openMenu(current) }
+    val items = opened as? MenuState.Menu.Items
+    val rows: List<MacMenuItem>? = if (current == null) state.top else items?.items
+    val note = if (current == null) state.topNote else (opened as? MenuState.Menu.Failed)?.why ?: items?.note
+    // A stale read (the app did not answer in time): shown, never chosen from.
+    val stale = if (current == null) state.topStale else items?.stale == true
+    Box(modifier) {
+        PanelFrame(Modifier, current?.title ?: (state.app ?: "Menus"), onDone, back = if (path.isEmpty()) null else ({ path.removeAt(path.lastIndex) })) {
+            LazyColumn(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                note?.let { n -> item { Text(n, fontSize = 13.sp, color = SillColors.secondaryText, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) } }
+                items(rows ?: emptyList()) { item ->
+                    if (item.separator) { HorizontalDivider(color = SillColors.outline, modifier = Modifier.padding(vertical = 4.dp)); return@items }
+                    val enabled = item.enabled && !(stale && current != null && !item.submenu)
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = enabled || current == null) {
+                            if (current == null || item.submenu) { path.add(item); client.openMenu(item) }
+                            else { client.chooseMenuItem(item); onDone() }
+                        }.padding(horizontal = 18.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.width(22.dp)) { item.mark?.let { Text(it, color = SillColors.accent, fontSize = 14.sp) } }
+                        Text(item.title ?: "", fontSize = 15.sp, color = if (enabled) Color.White else SillColors.tertiaryText,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        item.key?.let { Text(it, fontSize = 13.sp, color = SillColors.secondaryText) }
+                        if (current == null || item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = SillColors.secondaryText)
+                    }
+                }
+                (current?.id?.let { state.menus[it] } as? MenuState.Menu.Items)?.more?.let { more ->
+                    item { Note("…and $more more on ${client.macName}.") }
                 }
             }
-            (current?.id?.let { state.menus[it] } as? MenuState.Menu.Items)?.more?.let { more ->
-                item { Note("…and $more more on ${client.macName}.") }
-            }
         }
+        Hairline(delayedVisible(rows == null && note == null),
+            Modifier.align(Alignment.TopCenter).padding(8.dp).widthIn(max = 380.dp))
     }
 }

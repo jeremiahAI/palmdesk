@@ -29,6 +29,7 @@ class VideoDecoder(private val events: Events) {
         /** The codec cannot take this size; the client asks the Mac for Standard resolution. */
         fun onUnsupportedSize(width: Int, height: Int)
         fun onFrameRendered() {}
+        fun onScreenPicture(bitmap: android.graphics.Bitmap) {}
         /** A picture that was showing is lost until a keyframe (KeyframeRecovery): decoder thread. */
         fun onPictureInterrupted() {}
         /** A keyframe was rendered: the picture is back. Decoder thread. */
@@ -50,6 +51,39 @@ class VideoDecoder(private val events: Events) {
     private var configuredSize: Pair<Int, Int>? = null
     /** A frame of this codec's stream was rendered: losing it now is an interruption. */
     private var shownSinceConfig = false
+    private var firstScreenFrame = true
+    private var screenFrameFloor = 0L
+    private var lastScreenCapture = 0L
+    private var screenHasFrame = false
+
+    /** Ignore outputs already queued when the client starts waiting for a new picture. */
+    private var waitForScreenKeyframe = false
+
+    fun awaitScreenFrame(requireKeyframe: Boolean = false) = handler.post {
+        armScreenFrame()
+        waitForScreenKeyframe = requireKeyframe
+    }
+
+    private fun armScreenFrame() {
+        firstScreenFrame = true
+        waitForScreenKeyframe = false
+        screenFrameFloor = lastPts + 1
+    }
+
+    private fun rendered(c: MediaCodec, pts: Long) {
+        if (c !== codec || screen == null || output !== screen || pts < screenFrameFloor || pts == Long.MAX_VALUE) return
+        screenHasFrame = true
+        val first = firstScreenFrame && !waitForScreenKeyframe
+        if (first) {
+            firstScreenFrame = false
+            events.onFrameRendered()
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!firstScreenFrame && (first || now - lastScreenCapture >= 1000)) {
+            lastScreenCapture = now
+            capture(960) { bitmap -> bitmap?.let(events::onScreenPicture) }
+        }
+    }
     /** Presentation times of keyframes queued and not yet rendered. */
     private val keyframePts = HashSet<Long>()
 
@@ -75,6 +109,8 @@ class VideoDecoder(private val events: Events) {
         screen = surface?.takeIf { it.isValid }
         val target = screen ?: parkSurface()
         if (target !== output) {
+            armScreenFrame()
+            screenHasFrame = false
             val c = codec
             if (c != null) {
                 try {
@@ -158,9 +194,10 @@ class VideoDecoder(private val events: Events) {
     fun capture(width: Int, done: (android.graphics.Bitmap?) -> Unit) = handler.post {
         val surface = screen?.takeIf { it.isValid }
         val size = configuredSize
-        if (surface == null || size == null || !shownSinceConfig || size.first <= 0) { done(null); return@post }
-        val h = (width.toLong() * size.second / size.first).toInt().coerceAtLeast(1)
-        val bmp = android.graphics.Bitmap.createBitmap(width, h, android.graphics.Bitmap.Config.ARGB_8888)
+        if (surface == null || size == null || !screenHasFrame || size.first <= 0) { done(null); return@post }
+        val actualWidth = minOf(width, size.first)
+        val h = (actualWidth.toLong() * size.second / size.first).toInt().coerceAtLeast(1)
+        val bmp = android.graphics.Bitmap.createBitmap(actualWidth, h, android.graphics.Bitmap.Config.ARGB_8888)
         try {
             android.view.PixelCopy.request(surface, bmp, { result ->
                 done(if (result == android.view.PixelCopy.SUCCESS) bmp else null)
@@ -179,6 +216,8 @@ class VideoDecoder(private val events: Events) {
 
     /** Forget the stream (a session ended): the next one starts from its parameter sets. */
     fun reset() = handler.post {
+        armScreenFrame()
+        screenHasFrame = false
         teardown()
         sets = null
         configuredSize = null
@@ -204,12 +243,18 @@ class VideoDecoder(private val events: Events) {
     private fun pictureLost() {
         if (!shownSinceConfig) return
         shownSinceConfig = false
+        armScreenFrame()
         events.onPictureInterrupted()
     }
 
     /** `interrupted`: a codec that was showing this stream is rebuilt (an error, a surface), not a new stream. */
     private fun rebuild(interrupted: Boolean = false) {
-        if (interrupted) pictureLost() else shownSinceConfig = false
+        if (interrupted) pictureLost() else {
+            if (screenHasFrame) events.onPictureInterrupted()
+            shownSinceConfig = false
+        }
+        armScreenFrame()
+        screenHasFrame = false
         teardown()
         val ps = sets ?: return
         if (me.saffer.sill.android.BuildConfig.DEBUG) {
@@ -263,6 +308,7 @@ class VideoDecoder(private val events: Events) {
                 c.configure(format, target, null, 0)
             }
             c.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+            c.setOnFrameRenderedListener({ codec, pts, _ -> rendered(codec, pts) }, handler)
             c.start()
             output = target
             codec = c
@@ -293,8 +339,13 @@ class VideoDecoder(private val events: Events) {
             noteOutput(info.presentationTimeUs)
             decodedFrames++
             shownSinceConfig = true
-            if (keyframePts.remove(info.presentationTimeUs)) events.onKeyframeShown()
-            events.onFrameRendered()
+            if (keyframePts.remove(info.presentationTimeUs)) {
+                events.onKeyframeShown()
+                if (waitForScreenKeyframe && info.presentationTimeUs >= screenFrameFloor) {
+                    screenFrameFloor = info.presentationTimeUs
+                    waitForScreenKeyframe = false
+                }
+            }
         }
         override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
             Log.w(TAG, "codec error: ${e.diagnosticInfo} recoverable=${e.isRecoverable} transient=${e.isTransient}")

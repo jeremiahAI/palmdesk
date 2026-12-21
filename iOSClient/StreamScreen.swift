@@ -25,6 +25,7 @@ enum Palette {
     static let barLabel = Color(hex: 0xC4C9D1)     // the 11pt labels under the bar icons
     static let muted = Color(hex: 0xA4ABB5)        // section headers, window counts, placeholder
     static let panel = Color(hex: 0x1F2126)        // the stream panel behind the video
+    static let card = Color(hex: 0x1D1F24)         // a group of rows on a drawer (the app drawer's Open now, All apps)
     static let trackpad = Color(hex: 0x101215)     // the portrait trackpad's well
     static let thumbBody = Color(hex: 0x26282D)    // thumbnail placeholder
     static let thumbTitleBar = Color(hex: 0x34373D)
@@ -3274,11 +3275,13 @@ struct AppDrawer: View {
                 // The list is drawn bottom-up from the search field, which sits at the drawer's foot under the
                 // thumb, like a chat: the frontmost app's row just above the field, older ones and All apps from A
                 // further up, a scroll up to reach them; while searching the best match nearest (AppSearch), and
-                // All apps nearest when its best beats Open now's. Each header stays above its rows.
+                // All apps nearest when its best beats Open now's. Each group is a card, 12 pt from the next, and
+                // the heading of the group at the list's top edge stays pinned there, so it always says which.
                 ScrollViewReader { reader in
                     ScrollView {
-                        VStack(spacing: 6) {
-                            if appsNearest { openSection; closedSection } else { closedSection; openSection }
+                        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                            if appsNearest { openSection(last: false); closedSection(last: true) }
+                            else { closedSection(last: false); openSection(last: true) }
                             if nothingMatches {
                                 Text("Nothing matches \u{201C}\(search.trimmingCharacters(in: .whitespaces))\u{201D}")
                                     .font(.system(size: 15))
@@ -3388,14 +3391,28 @@ struct AppDrawer: View {
     }
     #endif
 
+    /// A group's heading, the top of its card; pinned at the list's top edge while its rows scroll under it.
     private func header(_ title: String) -> some View {
         Text(title)
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(Palette.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 10)
-            .padding(.horizontal, 10)
-            .padding(.bottom, 2)
+            .padding(.top, 12)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 4)
+            .background(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16, style: .continuous)
+                .fill(Palette.card))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// A group's rows, the rest of its card; [last] is the card nearest the field, with no gap under it.
+    private func card<Rows: View>(last: Bool, @ViewBuilder _ rows: () -> Rows) -> some View {
+        VStack(spacing: 0, content: rows)
+            .padding(.horizontal, 4)
+            .padding(.bottom, 4)
+            .background(UnevenRoundedRectangle(bottomLeadingRadius: 16, bottomTrailingRadius: 16, style: .continuous)
+                .fill(Palette.card))
+            .padding(.bottom, last ? 0 : 12)
     }
 
     // MARK: Contents
@@ -3439,36 +3456,42 @@ struct AppDrawer: View {
         return app < openBest
     }
 
-    /// Open now, top to bottom: its header, then the oldest app down to the frontmost, which sits nearest.
-    @ViewBuilder private var openSection: some View {
+    /// Open now, top to bottom: its heading, then the oldest app down to the frontmost, which sits nearest.
+    @ViewBuilder private func openSection(last: Bool) -> some View {
         let apps = openApps
         if !apps.isEmpty {
-            header("Open now").padding(.top, 2)
-            ForEach(apps.reversed()) { app in
-                DrawerRow(height: 50,
-                          highlighted: app.bundleID == activeBundleID,
-                          title: app.name,
-                          trailing: app.windows.count == 1 ? "1 window" : "\(app.windows.count) windows",
-                          action: { show(app) }) {
-                    AppIcon(image: client.icons[app.bundleID], name: app.name,
-                            size: 32, radius: 9, fontSize: 12)
+            Section {
+                card(last: last) {
+                    ForEach(apps.reversed()) { app in
+                        DrawerRow(height: 50,
+                                  highlighted: app.bundleID == activeBundleID,
+                                  title: app.name,
+                                  trailing: app.windows.count == 1 ? "1 window" : "\(app.windows.count) windows",
+                                  action: { show(app) }) {
+                            AppIcon(image: client.icons[app.bundleID], name: app.name,
+                                    size: 32, radius: 9, fontSize: 12)
+                        }
+                    }
                 }
-            }
+            } header: { header("Open now") }
         }
     }
 
-    /// All apps, top to bottom: its header, then the list from its last down to its first, which sits nearest.
-    @ViewBuilder private var closedSection: some View {
+    /// All apps, top to bottom: its heading, then the list from its last down to its first, which sits nearest.
+    @ViewBuilder private func closedSection(last: Bool) -> some View {
         let apps = closedApps
         if !apps.isEmpty, !client.lockView {
-            header("All apps").padding(.top, 2)
-            ForEach(apps.reversed()) { app in
-                DrawerRow(height: 46, highlighted: false, title: app.name, trailing: nil,
-                          action: { launch(app.bundleID) }) {
-                    AppIcon(image: client.icons[app.bundleID], name: app.name,
-                            size: 32, radius: 9, fontSize: 12)
+            Section {
+                card(last: last || openApps.isEmpty) {
+                    ForEach(apps.reversed()) { app in
+                        DrawerRow(height: 46, highlighted: false, title: app.name, trailing: nil,
+                                  action: { launch(app.bundleID) }) {
+                            AppIcon(image: client.icons[app.bundleID], name: app.name,
+                                    size: 32, radius: 9, fontSize: 12)
+                        }
+                    }
                 }
-            }
+            } header: { header("All apps") }
         }
     }
 

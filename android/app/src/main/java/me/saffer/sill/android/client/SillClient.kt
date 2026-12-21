@@ -166,6 +166,9 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     fun changeShakeShowsControls(on: Boolean) { noteAction(); shakeShowsControls = on; prefs.edit().putBoolean("shakeToShowControls", on).apply() }
     /** Show Controls Handle in Full Screen: on unless turned off. */
     var controlsHandle by mutableStateOf(prefs.getBoolean("controlsHandle", true)); private set
+    /** Experimental: the Password sheet offers this device's password manager for a website's password field. */
+    var passwordAutofill by mutableStateOf(prefs.getBoolean("passwordAutofill", false)); private set
+    fun changePasswordAutofill(on: Boolean) { noteAction(); passwordAutofill = on; prefs.edit().putBoolean("passwordAutofill", on).apply() }
     fun changeControlsHandle(on: Boolean) { noteAction(); controlsHandle = on; prefs.edit().putBoolean("controlsHandle", on).apply() }
     /** Where this device keeps the handle: its edge and how far along it (ControlsHandlePolicy). */
     var controlsHandleSpot by mutableStateOf(me.saffer.sill.android.ui.ControlsHandlePolicy.decode(prefs.getString("controlsHandleSpot", null))); private set

@@ -360,6 +360,9 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
             Toggle("Fit Window Above Keyboard", client.fitAboveKeyboard) { client.changeFitAboveKeyboard(it) }
             Note(if (client.fitAboveKeyboard) "Held sideways with the keyboard up, ${client.macName}’s window fits the room above it, so text keeps its size."
                 else "With the keyboard up, the picture slides up just enough to keep the text field you’re typing in above it. Turn this on to resize a window to the room above the keyboard instead.")
+            Group("Experimental")
+            Toggle("Autofill Website Passwords", client.passwordAutofill) { client.changePasswordAutofill(it) }
+            Note("Your password manager will offer saved passwords when ${client.macName} asks for a website’s password.")
             Group("Diagnostics")
             Toggle("Show Stream Stats", client.showHud) { client.setHud(it) }
             Note("Palmdesk ${me.saffer.sill.android.BuildConfig.VERSION_NAME} (${me.saffer.sill.android.BuildConfig.VERSION_CODE})")

@@ -4026,6 +4026,13 @@ package final class StreamCoordinator {
         let type = { [weak self] in
             guard let self else { return }
             let rect = currentSourceRect() ?? .null
+            // A browser's AutoFill list left open under a website's field takes the Return below as a pick of its
+            // highlighted entry (Safari then asks Touch ID for that account): close it first.
+            if !lockScreen, live.shown?.kind == .field, SystemPromptWatcher.frontAppListOpen() {
+                print("Closed the front app's list before typing a password.")
+                deliver(.key(hidUsage: 0x29, down: true, modifiers: 0), in: rect, from: id)
+                deliver(.key(hidUsage: 0x29, down: false, modifiers: 0), in: rect, from: id)
+            }
             deliver(.text(secret.text), in: rect, from: id)
             if secret.pressesReturn {
                 deliver(.key(hidUsage: 0x28, down: true, modifiers: 0), in: rect, from: id)

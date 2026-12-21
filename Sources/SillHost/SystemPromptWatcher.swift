@@ -52,7 +52,7 @@ final class SystemPromptWatcher {
                   let bounds = CGRect(dictionaryRepresentation: b) else { return nil }
             return SystemPrompts.Window(owner: owner, layer: layer, bounds: bounds)
         }
-        guard !windows.isEmpty else { return nil }
+        guard !windows.isEmpty else { return inAppTouchID(list) }
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
         var count: UInt32 = 0
         CGGetActiveDisplayList(16, &ids, &count)
@@ -120,7 +120,65 @@ final class SystemPromptWatcher {
         return text.flatMap(SystemPrompts.askingApp)
     }
 
+    /// A Touch ID sheet an app draws in its own window, not coreautha's: Safari's AutoFill asks this way (measured
+    /// 2026-12-21: Safari's window, layer 0, 260 by 268, "Enter Password…" and "Cancel"). Read only when the front
+    /// app has a window that size, then confirmed by its button.
+    static func inAppTouchID(_ list: [[String: Any]]) -> SystemPrompts.Up? {
+        guard let window = inAppSheet(list) else { return nil }
+        var remaining = 60
+        guard passwordButton(window, remaining: &remaining) != nil else { return nil }
+        return SystemPrompts.Up(kind: .touchID, display: nil, app: NSWorkspace.shared.frontmostApplication?.localizedName)
+    }
+
+    private static func inAppSheet(_ list: [[String: Any]]? = nil) -> AXUIElement? {
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
+              let list = list ?? CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
+              list.contains(where: { w in
+                  guard w[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier,
+                        w[kCGWindowLayer as String] as? Int == 0,
+                        let b = w[kCGWindowBounds as String] as? NSDictionary,
+                        let r = CGRect(dictionaryRepresentation: b) else { return false }
+                  return (200...340).contains(r.width) && (200...480).contains(r.height)
+              }) else { return nil }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.1)
+        guard let focused = element(attribute(root, kAXFocusedWindowAttribute)) else { return nil }
+        var remaining = 20
+        return descendants(focused, role: kAXSheetRole, remaining: &remaining)
+    }
+
+    private static func passwordButton(_ node: AXUIElement, remaining: inout Int) -> AXUIElement? {
+        guard remaining > 0 else { return nil }
+        remaining -= 1
+        if attribute(node, kAXRoleAttribute) as? String == kAXButtonRole,
+           let title = attribute(node, kAXTitleAttribute) as? String,
+           title.hasPrefix("Enter Password") || title.hasPrefix("Use Password") { return node }
+        for child in attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            if let found = passwordButton(child, remaining: &remaining) { return found }
+        }
+        return nil
+    }
+
+    /// Whether the front app shows a list over its window (a browser's AutoFill suggestions): a window of its own
+    /// above the normal level and below the system's sheets.
+    static func frontAppListOpen() -> Bool {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return false }
+        return list.contains { w in
+            guard w[kCGWindowOwnerPID as String] as? pid_t == pid, let layer = w[kCGWindowLayer as String] as? Int else { return false }
+            return layer > 0 && layer < SystemPrompts.minLayer
+        }
+    }
+
     func usePassword(_ action: PromptAction) {
+        if SystemPrompts.allows(action, sheet: Self.read()), let sheet = Self.inAppSheet() {
+            var remaining = 60
+            if let button = Self.passwordButton(sheet, remaining: &remaining) {
+                AXUIElementPerformAction(button, kAXPressAction as CFString)
+                return
+            }
+        }
         guard SystemPrompts.allows(action, sheet: Self.read()), let window = Self.sheetWindow("coreautha") else { return }
         var remaining = 40
         func press(_ node: AXUIElement) -> Bool {

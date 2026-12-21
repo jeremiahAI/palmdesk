@@ -33,6 +33,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -193,29 +196,30 @@ fun PasswordSheet(client: SillClient) {
     }
 
     // Opens all the way (no half-open step that leaves Send under the navigation bar), one surface.
+    // Experimental (Settings): only a paired device, only a website's field, only with the setting on.
+    val autofill = client.passwordAutofill && paired && prompt?.site != null
     ModalBottomSheet(
         onDismissRequest = { field?.text?.let { e -> e.replace(0, e.length, " ".repeat(e.length)); e.clear() }; client.closePasswordSheet() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SillColors.surface,
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            // Above the keyboard, and scrolls when the two do not fit, so the field stays in sight as it is typed in.
+            Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(if (prompt?.kind == SystemPrompt.Kind.FIELD) "Password for ${prompt.site ?: prompt.app ?: mac}" else "Password for $mac", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-            Text(
-                client.systemPrompt?.let { it.line(mac) + "." }
-                    ?: "Typed once into the password field on $mac.",
-                fontSize = 14.sp, color = SillColors.secondaryText,
-            )
             if (client.isPasswordNotice) client.notice?.let { Text(it, color = SillColors.secondaryText, fontSize = 14.sp) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 AndroidView(
                     factory = { ctx ->
-                        SitePasswordEdit(ctx, prompt?.site?.takeIf { paired }).apply {
+                        SitePasswordEdit(ctx, prompt?.site?.takeIf { autofill }).apply {
                             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                            setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
-                            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+                            if (autofill) {
+                                setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
+                                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+                            } else importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                             hint = "Password"
                             setSingleLine()
                             // setSingleLine swaps in its own transformation, which shows the text: mask it again.
@@ -240,7 +244,7 @@ fun PasswordSheet(client: SillClient) {
                     modifier = Modifier.weight(1f).height(56.dp),
                 )
                 // The keyboard's account chips come only sometimes, so a key that always asks the password manager.
-                if (paired && prompt?.site != null) IconButton(onClick = {
+                if (autofill) IconButton(onClick = {
                     field?.let { f -> f.requestFocus(); f.context.getSystemService(AutofillManager::class.java)?.requestAutofill(f) }
                 }) { Icon(Icons.Filled.Key, "Fill from password manager", tint = SillColors.secondaryText) }
                 IconButton(onClick = { shown = !shown }) {

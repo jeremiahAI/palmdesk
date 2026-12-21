@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -117,15 +118,20 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
         val entries = appsEntries(AppsList.groups(client.windows, client.apps, query))
         val list = rememberLazyListState()
         LaunchedEffect(query) { list.scrollToItem(0) }
+        val headingPx = with(LocalDensity.current) { 40.dp.roundToPx() }
         val pinned by remember(entries) {
             derivedStateOf {
-                val visible = list.layoutInfo.visibleItemsInfo
-                val top = visible.maxByOrNull { it.index } ?: return@derivedStateOf null
-                val group = entries.getOrNull(top.index)?.group ?: return@derivedStateOf null
+                // The group under the pinned heading's foot (offsets run up from the field: reverseLayout), so a
+                // sliver of a group at the very top never gets a heading over nothing. None while that group's own
+                // heading is fully in view, or it would show twice.
+                val info = list.layoutInfo
+                val at = info.viewportEndOffset - headingPx
+                val item = info.visibleItemsInfo.firstOrNull { at >= it.offset && at < it.offset + it.size } ?: return@derivedStateOf null
+                val group = entries.getOrNull(item.index)?.group ?: return@derivedStateOf null
                 val heading = group.kind.heading ?: return@derivedStateOf null
                 val header = entries.indexOfFirst { it.group == group && it.heading }
-                val headerShown = visible.any { it.index == header } && (header != top.index || !list.canScrollForward)
-                if (headerShown) null else heading
+                val shown = info.visibleItemsInfo.any { it.index == header && it.offset + it.size <= info.viewportEndOffset }
+                if (shown) null else heading
             }
         }
         Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {

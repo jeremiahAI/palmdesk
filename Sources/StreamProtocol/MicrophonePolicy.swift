@@ -92,17 +92,28 @@ public enum MicrophonePolicy {
         offers(d) && pause(d) == nil && d.state?.wanted == true && codec(d) != nil
     }
 
-    /// A button belongs to one stream. Manual sharing is app-wide. A stop on the
-    /// button silences this stream even if another window has enabled manual sharing.
+    /// The device records now: the whole time Mic is on (`on`), through a lost connection too, so the first word is
+    /// kept (`PreRoll`); never in the background or during a call.
+    public static func captures(_ d: Device, on: Bool) -> Bool {
+        on && d.permission == .granted && d.chosen && pause(d) == nil
+    }
+
+    /// What it records goes to the Mac now: an app there listens.
+    public static func sends(_ d: Device, on: Bool) -> Bool {
+        var d = d
+        d.switchOn = on
+        return captures(d, on: on) && records(d)
+    }
+
+    /// The Mic button of one stream: the tap that turned it on, and the permission it may first ask for.
     public struct InputButton: Equatable, Sendable {
         public private(set) var tap: InputTap?
-        public private(set) var manualPaused = false
         public private(set) var permissionID: UUID?
         private var answered = false
 
         public init() {}
 
-        public func sharing(manual: Bool) -> Bool { tap != nil || (manual && !manualPaused) }
+        public var on: Bool { tap != nil }
 
         public mutating func ask() -> UUID {
             let mark = UUID()
@@ -125,32 +136,78 @@ public enum MicrophonePolicy {
 
         public mutating func begin(_ input: InputTap) { tap = input }
 
-        public mutating func stop(manual: Bool) {
+        public mutating func stop() {
             permissionID = nil
             answered = false
-            if tap != nil { manualPaused = manual }
             tap = nil
         }
-
-        public mutating func resumeManual() { manualPaused = false }
     }
 
-    /// A tap belongs to just this foreground stream. Selection and recording are different:
-    /// the Mac can confirm the input before any app has opened it.
+    /// A tap on Mic, from the tap until it is off. Being the Mac's input and recording are different: the Mac
+    /// can confirm the input before any app has opened it. A short gap (the connection lost, Palmdesk not in front)
+    /// is held for `Host.grace`, as the Mac holds it; anything else ends it, and only a new tap starts another.
     public struct InputTap: Equatable, Sendable {
+        /// Why it went off: turned off here or on the Mac, another device took it, a call or no microphone here,
+        /// the Mac locked, a gap too long (or the Mac no longer knows this tap), this device not paired.
+        public enum Why: Equatable, Sendable { case off, another, busy, macLocked, lost, notPaired }
+        public enum Outcome: Equatable, Sendable { case keep, hold, stop(Why), failed }
+
         public let token = UUID()
+        /// The Mac has said this tap is its input.
         public private(set) var selected = false
+        /// When the gap it is in began.
+        public private(set) var heldSince: Double?
+        /// The connection is not the one the Mac confirmed it on, and the Mac has not confirmed it since.
+        private var renewing = false
+        private var ended: Why?
+
         public init() {}
 
-        public enum Outcome { case keep, stop, failed }
-        public mutating func update(_ d: Device, streaming: Bool) -> Outcome {
-            guard streaming, offers(d), pause(d) == nil, codec(d) != nil,
-                  let state = d.state, let active = state.defaultInput else { return .stop }
+        /// The session moved to a new connection: the Mac's next word may come before it reads the renewal.
+        public mutating func moved() { renewing = true }
+
+        public mutating func update(_ d: Device, streaming: Bool, at now: Double) -> Outcome {
+            if let ended { return .stop(ended) }
+            let next = judge(d, streaming: streaming)
+            switch next {
+            case .keep: heldSince = nil
+            case .hold:
+                let since = heldSince ?? now
+                heldSince = since
+                if now - since >= Host.grace { ended = .lost; return .stop(.lost) }
+            case .stop(let why): ended = why
+            case .failed: ended = .off
+            }
+            return next
+        }
+
+        private mutating func judge(_ d: Device, streaming: Bool) -> Outcome {
+            if !d.switchOn || d.permission != .granted || !d.chosen { return .stop(.off) }
+            if d.interrupted || !d.inputAvailable { return .stop(.busy) }
+            if d.locked { return .stop(.macLocked) }
+            guard d.connected, let state = d.state else {
+                guard selected else { return .stop(.lost) }
+                renewing = true
+                return .hold
+            }
+            guard macTakes(d) else { return .stop(.off) }
+            switch state.knownState {
+            case MicrophoneState.unpaired: return .stop(.notPaired)
+            case MicrophoneState.off, MicrophoneState.notReady: return .stop(.off)
+            case MicrophoneState.refused: return .stop(.lost)
+            case MicrophoneState.another where selected: return .stop(.another)
+            default: break
+            }
+            guard codec(d) != nil, let active = state.defaultInput else { return .stop(.lost) }
             if state.inputRequest == token {
-                guard active else { return selected ? .stop : .failed }
+                // The Mac's input is another now: someone chose it there.
+                guard active else { return selected ? .stop(.off) : .failed }
                 selected = true
-            } else if selected { return .stop }
-            return .keep
+                renewing = false
+            } else if selected, !renewing {
+                return .stop(.lost)
+            }
+            return d.foreground && streaming && !renewing ? .keep : .hold
         }
     }
 
@@ -181,10 +238,13 @@ public enum MicrophonePolicy {
                 endedInUse = false; endedRequest = nil
                 let pause = MicrophonePolicy.pause(d)
                 guard !offered || pause != pauseSent || claimOwed else { return ([], false) }
+                let first = !offered
                 offered = true
                 pauseSent = pause
                 var f = MicrophoneFormat(claim: claimOwed ? true : nil, pause: pause)
-                if claimOwed, pause == nil, d.state?.defaultInput != nil { f.inputRequest = inputRequest }
+                // A tap asks with its claim. On a new connection the same tap goes with the first offer, without
+                // one: the Mac goes on with it if it still holds it, and never takes it back from another device.
+                if claimOwed ? pause == nil && d.state?.defaultInput != nil : first { f.inputRequest = inputRequest }
                 return ([.format(f)], claimOwed)
             }
             var send: [MicrophoneMessage] = []
@@ -454,10 +514,14 @@ public enum MicrophonePolicy {
         public private(set) var sessions: [Int: Session] = [:]
         public private(set) var offers: [String: Offer] = [:]
         public private(set) var holder: String?
-        /// Independent of appUses. The default has to change before a client of the system input will listen.
+        /// The device whose tap made it the Mac's input. Independent of appUses: the default has to change before a
+        /// client of the system input will listen. A gap (its session gone, or Palmdesk not in front there) is held
+        /// for `grace`; the same device goes on with the same tap on a new session meanwhile.
         public struct InputRequest: Equatable, Sendable {
-            public let session: Int
+            public let key: String
+            public var session: Int?
             public let token: UUID
+            public var heldSince: Double?
         }
         public private(set) var inputRequest: InputRequest?
         /// What the playout plays: the holder's offering session and the epoch it records.
@@ -556,6 +620,10 @@ public enum MicrophonePolicy {
                 if let key = sessions[id]?.key, offers[key]?.session == id {
                     offers[key]?.session = nil
                     offers[key]?.leftAt = now
+                }
+                if let r = inputRequest, r.session == id {
+                    inputRequest?.session = nil
+                    inputRequest?.heldSince = r.heldSince ?? now
                 }
                 sessions[id] = nil
             case .format(let id, let f):
@@ -661,7 +729,15 @@ public enum MicrophonePolicy {
             o.pause = f.knownPause
             if f.claim == true {
                 o.since = now
-                inputRequest = f.inputRequest.map { InputRequest(session: id, token: $0) }
+                inputRequest = f.inputRequest.map { InputRequest(key: key, session: id, token: $0) }
+            }
+            if let r = inputRequest, r.key == key, r.session == id || f.inputRequest == r.token {
+                inputRequest?.session = id
+                switch f.knownPause {
+                case nil: inputRequest?.heldSince = nil
+                case MicrophoneFormat.background?: inputRequest?.heldSince = r.heldSince ?? now
+                default: inputRequest = nil     // a call, no microphone: the Mac's own back at once
+                }
             }
             offers[key] = o
             if holder == nil || (f.claim == true && holder != key) {
@@ -748,13 +824,9 @@ public enum MicrophonePolicy {
         /// device's sound becomes Palmdesk Microphone's.
         private mutating func settle(_ before: Snapshot, at now: Double) -> [Effect] {
             var out: [Effect] = []
-            // The microphone offer has a reconnect grace. A system input change does not.
-            if let request = inputRequest {
-                let offer = holder.flatMap { offers[$0] }
-                if !available || offer?.session != request.session || offer?.pause != nil
-                    || refusal(request.session, at: now) != nil {
-                    inputRequest = nil
-                }
+            if let r = inputRequest, !available || holder != r.key || now - (r.heldSince ?? now) >= Self.grace
+                || r.session.map({ refusal($0, at: now) != nil }) == true {
+                inputRequest = nil
             }
             for id in sessions.keys.sorted() {
                 if !wanted(id, at: now) { sessions[id]?.epoch = nil }

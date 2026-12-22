@@ -216,7 +216,7 @@ extension StreamClient {
     var microphoneInputs: MicrophonePolicy.Device {
         var d = MicrophonePolicy.Device()
         let sw = MicrophoneSwitch.shared
-        d.switchOn = micButton.sharing(manual: sw.on)
+        d.switchOn = micButton.on
         d.permission = sw.permission
         d.connected = connected
         d.list = hostMicrophone
@@ -279,12 +279,12 @@ extension StreamClient {
         var d = microphoneInputs
         d.switchOn = true
         var tap = MicrophonePolicy.InputTap()
-        guard tap.update(d, streaming: active != .none) == .keep else {
+        guard tap.update(d, streaming: active != .none, at: ProcessInfo.processInfo.systemUptime) == .keep else {
             micTapError = "The microphone isn’t available. Try again with Palmdesk in front."
             return
         }
         micButton.begin(tap)
-        // Only this user action claims the default. Even an existing manual offer needs a new claim.
+        // Only this claims the Mac's microphone.
         microphoneUpdate(tapped: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, token = tap.token] in
             guard let self, self.micTap?.token == token, self.micTap?.selected == false else { return }
@@ -297,7 +297,7 @@ extension StreamClient {
     /// Cancel before clearing the button so resuming the same link cannot send it.
     private func clearMicTap() {
         if micTap != nil { sessionLink.cancelWaitingMicTap() }
-        micButton.stop(manual: MicrophoneSwitch.shared.on)
+        micButton.stop()
     }
 
     public func endMicTap() {
@@ -312,7 +312,6 @@ extension StreamClient {
     func microphoneChosen(_ chosen: Bool, otherWindow: Bool) {
         if micChosen != chosen { micChosen = chosen }
         if micOtherWindow != otherWindow { micOtherWindow = otherWindow }
-        if !MicrophoneSwitch.shared.on, micButton.manualPaused { micButton.resumeManual() }
         // Consume the reply on the first foreground activation, even if another
         // window won the microphone. A later click must not spend an earlier tap.
         finishMicPermission()
@@ -347,7 +346,6 @@ extension StreamClient {
     /// recording's epoch when one runs (the Mac goes on with it); kind 16 stays as the last connection said until
     /// the new one says, so the recording goes on through the move.
     func microphoneMoved() {
-        // A hand-over is not a new tap. Keep manual sharing, but release a borrowed input.
         clearMicTap()
         micDeviceLink = MicrophonePolicy.DeviceLink()
         #if DEBUG
@@ -371,8 +369,8 @@ extension StreamClient {
     func microphoneUpdate(tapped: Bool = false) {
         var d = microphoneInputs
         if var tap = micTap {
-            switch tap.update(d, streaming: active != .none) {
-            case .keep:
+            switch tap.update(d, streaming: active != .none, at: ProcessInfo.processInfo.systemUptime) {
+            case .keep, .hold:
                 if tap != micTap { micButton.begin(tap) }
             case .failed, .stop:
                 if d.state?.inputRequest == tap.token, !tap.selected, d.state?.defaultInput == false {
@@ -382,9 +380,8 @@ extension StreamClient {
                 d = microphoneInputs
             }
         }
-        let claim = tapped || (micTap == nil && MicrophoneSwitch.shared.claimOwed)
-        let step = micDeviceLink.step(d, claimOwed: claim, inputRequest: tapped ? micTap?.token : nil)
-        if step.claimed { MicrophoneSwitch.shared.claimSpent() }
+        let claim = tapped
+        let step = micDeviceLink.step(d, claimOwed: claim, inputRequest: micTap?.token)
         for m in step.send { sendMicrophone(m) }
         let records = MicrophonePolicy.records(d)
         if records, !micRecording {

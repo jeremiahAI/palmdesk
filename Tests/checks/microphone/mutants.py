@@ -3,17 +3,35 @@
 mutation, compiles it with the check and expects it to fail.
 usage: mutants.py WORKTREE"""
 import os, shutil, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 WT = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 MP = "MicrophonePolicy.swift"
 MW = "Microphone.swift"
 MUTANTS = [
-    ("old host gets an input request", MP, "pause == nil, d.state?.defaultInput != nil", "pause == nil"),
-    ("a lock keeps the input", MP, "if !available || offer?.session", "if offer?.session"),
-    ("a pause keeps the input", MP, " || offer?.pause != nil", ""),
+    ("old host gets an input request", MP, "pause == nil && d.state?.defaultInput != nil : first", "pause == nil : first"),
+    ("a lock keeps the input", MP, "let r = inputRequest, !available || holder", "let r = inputRequest, holder"),
+    ("a call keeps the input", MP, "default: inputRequest = nil     //", "default: break //"),
+    ("the background drops the input", MP, "case MicrophoneFormat.background?: inputRequest?.heldSince = r.heldSince ?? now", "case MicrophoneFormat.background?: inputRequest = nil"),
+    ("a second gap starts the ten seconds again", MP, "case MicrophoneFormat.background?: inputRequest?.heldSince = r.heldSince ?? now", "case MicrophoneFormat.background?: inputRequest?.heldSince = now"),
+    ("held for good", MP, " || now - (r.heldSince ?? now) >= Self.grace", ""),
+    ("the input stays the last device's", MP, "!available || holder != r.key || now", "!available || now"),
+    ("a new session never goes on", MP, "r.session == id || f.inputRequest == r.token {", "r.session == id {"),
+    ("any new session goes on", MP, "r.key == key, r.session == id || f.inputRequest == r.token {", "r.key == key {"),
+    ("a renewal claims", MP, "if claimOwed ? pause == nil && d.state?.defaultInput != nil : first {", "if claimOwed {"),
+    ("the tap held for good", MP, "if now - since >= Host.grace { ended", "if false { ended"),
+    ("a stopped tap starts again", MP, "if let ended { return .stop(ended) }", ""),
+    ("idle before the renewal ends it", MP, "} else if selected, !renewing {", "} else if selected {"),
+    ("a move is not a renewal", MP, "public mutating func moved() { renewing = true }", "public mutating func moved() {}"),
+    ("another device's is not told", MP, "case MicrophoneState.another where selected: return .stop(.another)\n", ""),
+    ("records only while wanted", MP, "on && d.permission == .granted && d.chosen && pause(d) == nil", "on && records(d)"),
+    ("kept past a gap", "PreRoll.swift", "if abs(hostTime - end) > Self.gap { samples.removeAll(keepingCapacity: true) }", ""),
+    ("kept twice", "PreRoll.swift", "        defer { clear() }\n", ""),
+    ("the oldest kept", "PreRoll.swift", "samples.suffix(", "samples.prefix("),
+    ("stamped at its end", "PreRoll.swift", "end - Double(taken.count) / Self.rate", "end"),
+    ("kept sound skipped", "PreRoll.swift", "kept ? nil : maxUnsentMessages", "maxUnsentMessages"),
     ("lost input request", MW, "try c.encodeIfPresent(inputRequest, forKey: .inputRequest)", ""),
     ("grant while inactive", MP, "guard answered, foreground else", "guard answered else"),
-    ("manual overrides tap off", MP, "manual && !manualPaused", "manual"),
     ("late permission starts", MP, "if permissionID == mark { answered = true }", "answered = true"),
     ("idle input never released", MP, " || d.state?.defaultInput == true || request != nil", ""),
     # The wire.
@@ -78,29 +96,36 @@ MUTANTS = [
     ("the list says 1 with Palmdesk Microphone not set up", MP, "public var advertised: Int { switchOn && ready ? MicrophoneCodec.generation : 0 }", "public var advertised: Int { switchOn ? MicrophoneCodec.generation : 0 }"),
     ("refusal lines every time", MP, "if r != .refused, now - (s.refusalLineAt[r] ?? -.infinity) >= Self.refusalLineSpacing {", "if r != .refused {"),
 ]
-caught = 0
-for name, file, old, new in MUTANTS:
+CHECK = open(os.path.join(HERE, "main.swift")).read()    # as it is now: an edit during a long run changes nothing
+ONLY = sys.argv[2:]                                       # names, to try those alone
+if ONLY: MUTANTS = [m for m in MUTANTS if m[0] in ONLY]
+def tried(mutant):
+    """Whether the check caught it, and its line."""
+    name, file, old, new = mutant
     with tempfile.TemporaryDirectory() as t:
         src = os.path.join(t, "StreamProtocol"); shutil.copytree(os.path.join(WT, "Sources/StreamProtocol"), src)
         path = os.path.join(src, file); text = open(path).read()
         if text.count(old) != 1:
-            print(f"{name}: NOT APPLIED (pattern found {text.count(old)} times)"); continue
+            return False, f"{name}: NOT APPLIED (pattern found {text.count(old)} times)"
         open(path, "w").write(text.replace(old, new, 1))
         files = [os.path.join(src, f) for f in sorted(os.listdir(src)) if f.endswith(".swift")]
-        exe = os.path.join(t, "check")
-        c = subprocess.run(["swiftc", "-O", *files, os.path.join(HERE, "main.swift"), "-o", exe], capture_output=True, text=True)
+        exe, check = os.path.join(t, "check"), os.path.join(t, "main.swift")
+        open(check, "w").write(CHECK)
+        c = subprocess.run(["swiftc", "-O", *files, check, "-o", exe], capture_output=True, text=True)
         if c.returncode != 0:
-            print(f"{name}: did not compile\n{c.stderr[:400]}"); continue
+            return False, f"{name}: did not compile\n{c.stderr[:400]}"
         try:
             r = subprocess.run([exe], capture_output=True, text=True, timeout=300)
             code, out = r.returncode, r.stdout
         except subprocess.TimeoutExpired:
             code, out = -1, "FAIL timed out"
         failed = [l for l in out.splitlines() if l.startswith("FAIL")]
-        if code != 0:
-            caught += 1
-            print(f"{name}: caught ({failed[0][:100] if failed else f'exit status {code}'})")
-        else:
-            print(f"{name}: NOT CAUGHT")
+        if code == 0: return False, f"{name}: NOT CAUGHT"
+        return True, f"{name}: caught ({failed[0][:100] if failed else f'exit status {code}'})"
+caught = 0
+with ThreadPoolExecutor(4) as pool:
+    for ok, line in pool.map(tried, MUTANTS):
+        caught += ok
+        print(line, flush=True)
 print(f"mutants caught: {caught} of {len(MUTANTS)}")
 sys.exit(0 if caught == len(MUTANTS) else 1)

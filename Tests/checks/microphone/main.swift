@@ -769,37 +769,27 @@ do {
     button.answer(second)
     check(button.takeAnswer(foreground: true), "already active when answer arrives")
     let stale = button.ask()
-    button.stop(manual: false)
+    button.stop()
     button.answer(stale)
     check(!button.takeAnswer(foreground: true), "no permission callback after disconnect")
-    let tap = P.InputTap()
     var other = P.InputButton()
-    button.begin(tap)
+    button.begin(P.InputTap())
+    check(button.on && !other.on, "a tap is one window's")
     var d = P.Device()
     d.connected = true; d.list = 1; d.permission = .granted
-    d.switchOn = button.sharing(manual: false)
+    d.switchOn = button.on
     d.state = S(state: S.inUse, codecs: MicrophoneCodec.hostTakes)
     d.state?.defaultInput = false
     var link = P.DeviceLink()
-    _ = link.step(d, claimOwed: true, inputRequest: tap.token)
-    button.stop(manual: true)
-    d.switchOn = button.sharing(manual: true)
-    check(!P.records(d) && link.step(d, claimOwed: false).send == [.end], "tap off ends even with another manual window")
-    check(other.sharing(manual: true), "other window keeps its setting")
-    button.resumeManual()
-    check(button.sharing(manual: true), "explicit re-enable works")
-    button.begin(tap)
-    button.stop(manual: true)
-    var moved = P.DeviceLink()
-    d.switchOn = button.sharing(manual: true)
-    d.state?.state = S.idle
-    check(button.tap == nil && moved.step(d, claimOwed: false).send.isEmpty, "a move never renews a tap")
-    other.stop(manual: true)
-    d.switchOn = other.sharing(manual: true)
-    check(moved.step(d, claimOwed: false).send == [.format(F())], "manual share survives a move without claiming")
+    _ = link.step(d, claimOwed: true, inputRequest: button.tap?.token)
+    button.stop()
+    d.switchOn = button.on
+    check(!button.on && !P.records(d) && link.step(d, claimOwed: false).send == [.end], "tap off ends")
+    other.stop()
+    check(!other.on, "nothing to stop")
 }
 
-// A normal offer, including a manual claim, never changes the system input.
+// A plain offer, even with a claim, never changes the system input.
 do {
     let token = tapped.inputRequest!
     var d = P.Device()
@@ -822,26 +812,98 @@ do {
     check(link.step(d, claimOwed: false, inputRequest: token).send.isEmpty, "no repeated input change")
     var tap = P.InputTap()
     d.state?.inputRequest = token
-    check(tap.update(d, streaming: true) == .keep && !tap.selected, "late reply to another tap ignored")
+    check(tap.update(d, streaming: true, at: 0) == .keep && !tap.selected, "late reply to another tap ignored")
     d.state?.inputRequest = tap.token
-    check(tap.update(d, streaming: true) == .failed, "selection refused")
+    var refused = tap
+    check(refused.update(d, streaming: true, at: 0) == .failed, "selection refused")
     d.state?.defaultInput = true
-    check(tap.update(d, streaming: true) == .keep && tap.selected, "selection confirmed without a listener")
-    check(tap.update(d, streaming: false) == .stop, "no stream")
-    for change: (inout P.Device) -> Void in [{ $0.chosen = false }, { $0.locked = true }, { $0.interrupted = true },
-            { $0.permission = .denied }, { $0.foreground = false }, { $0.state?.defaultInput = false },
-            { $0.state?.inputRequest = nil }, { $0.inputAvailable = false }, { $0.connected = false }] {
-        var other = d
-        change(&other)
-        check(tap.update(other, streaming: true) == .stop, "inactive or superseded tap releases")
+    check(tap.update(d, streaming: true, at: 0) == .keep && tap.selected, "selection confirmed without a listener")
+    // What stops it at once, and why; and nothing starts it again but a new tap.
+    let stops: [(P.InputTap.Why, (inout P.Device) -> Void)] = [
+        (.off, { $0.switchOn = false }), (.off, { $0.chosen = false }), (.off, { $0.permission = .denied }),
+        (.macLocked, { $0.locked = true }), (.busy, { $0.interrupted = true }), (.busy, { $0.inputAvailable = false }),
+        (.busy, { $0.interrupted = true; $0.foreground = false }), (.busy, { $0.interrupted = true; $0.connected = false }),
+        (.another, { $0.state = S(state: S.another, codecs: MicrophoneCodec.hostTakes, device: "B") }),
+        (.notPaired, { $0.state = S(state: S.unpaired) }), (.off, { $0.state = S(state: S.off) }),
+        (.off, { $0.state = S(state: S.notReady) }), (.off, { $0.list = 0 }), (.lost, { $0.state = S(state: S.refused) }),
+        (.off, { $0.state?.defaultInput = false }), (.lost, { $0.state?.inputRequest = nil })]
+    for (n, (why, change)) in stops.enumerated() {
+        var gone = d, t = tap
+        change(&gone)
+        check(t.update(gone, streaming: true, at: 1) == .stop(why), "stop \(n): \(why)")
+        check(t.update(d, streaming: true, at: 2) == .stop(why), "stop \(n): only a new tap turns it on")
     }
+    // What is held for ten seconds: the connection gone, no stream, Palmdesk not in front.
+    let gaps: [(inout P.Device) -> Void] = [{ $0.connected = false; $0.list = nil; $0.state = nil }, { $0.state = nil }, { $0.foreground = false }]
+    for (n, change) in gaps.enumerated() {
+        var gone = d, t = tap
+        change(&gone)
+        check(t.update(gone, streaming: true, at: 100) == .hold && t.update(gone, streaming: true, at: 109.9) == .hold, "gap \(n): held")
+        var back = t
+        check(t.update(gone, streaming: true, at: 110) == .stop(.lost), "gap \(n): off at 10 s")
+        check(t.update(d, streaming: true, at: 111) == .stop(.lost), "gap \(n): off for good")
+        check(back.update(d, streaming: true, at: 109.95) == .keep, "gap \(n): back in time")
+        check(back.update(gone, streaming: true, at: 115) == .hold && back.update(gone, streaming: true, at: 124.9) == .hold, "gap \(n): the next gap has its own ten seconds")
+    }
+    var unseen = tap
+    check(unseen.update(d, streaming: false, at: 1) == .hold && unseen.update(d, streaming: true, at: 2) == .keep, "no stream for a moment")
+    // A new connection hears `idle` before the Mac has read the offer that renews it.
+    var renewed = d
+    renewed.connected = false; renewed.state = nil
+    var t = tap
+    check(t.update(renewed, streaming: true, at: 1) == .hold, "the connection drops")
+    renewed.connected = true; renewed.state = S(state: S.idle, codecs: MicrophoneCodec.hostTakes); renewed.state?.defaultInput = false
+    check(t.update(renewed, streaming: true, at: 4) == .hold, "connected, not confirmed yet")
+    check(t.update(d, streaming: true, at: 4.2) == .keep, "confirmed")
+    check(t.update(renewed, streaming: true, at: 5) == .stop(.lost), "then dropped by the Mac")
+    var movedTap = tap
+    movedTap.moved()
+    check(movedTap.update(renewed, streaming: true, at: 1) == .hold && movedTap.update(d, streaming: true, at: 1.1) == .keep, "a move renews it too")
+    var taken = renewed
+    taken.state = S(state: S.another, codecs: MicrophoneCodec.hostTakes, device: "B")
+    var beaten = tap
+    beaten.moved()
+    check(beaten.update(taken, streaming: true, at: 1) == .stop(.another), "back after B took over: B keeps it")
+    var fresh = P.InputTap()
+    check(fresh.update(taken, streaming: true, at: 0) == .stop(.lost), "an older Mac takes no tap")
+    taken.state?.defaultInput = false
+    fresh = P.InputTap()
+    check(fresh.update(taken, streaming: true, at: 0) == .keep, "a tap may take it from another")
+    var early = P.InputTap()
+    var gone = d; gone.connected = false; gone.state = nil
+    check(early.update(gone, streaming: true, at: 0) == .stop(.lost), "never confirmed: nothing to hold")
+    // The same tap on the new connection's first offer, without a claim; paused too.
+    var again = P.DeviceLink()
+    var newcomer = d
+    newcomer.state = nil
+    var renewal = F(); renewal.inputRequest = tap.token
+    check(again.step(newcomer, claimOwed: false, inputRequest: tap.token).send == [.format(renewal)], "renewed without a claim")
+    check(again.step(newcomer, claimOwed: false, inputRequest: tap.token).send.isEmpty, "once")
+    again = P.DeviceLink()
+    newcomer.foreground = false
+    renewal.pause = F.background
+    check(again.step(newcomer, claimOwed: false, inputRequest: tap.token).send == [.format(renewal)], "renewed from the background")
+    newcomer.foreground = true
+    check(again.step(newcomer, claimOwed: false, inputRequest: tap.token).send == [.format(F())], "back in front: a plain offer")
+    // It records the whole time Mic is on, and sends only while the Mac wants it.
+    var idle = d
+    idle.state?.state = S.idle
+    check(P.captures(idle, on: true) && !P.sends(idle, on: true) && !P.captures(idle, on: false), "records before an app listens")
+    idle.connected = false
+    check(P.captures(idle, on: true), "records on through a lost connection")
+    idle.foreground = false
+    check(!P.captures(idle, on: true), "never in the background")
+    idle = d; idle.state?.state = S.inUse
+    check(P.sends(idle, on: true) && !P.sends(idle, on: false), "sends once wanted")
+    idle.interrupted = true
+    check(!P.captures(idle, on: true) && !P.sends(idle, on: true), "nothing during a call")
     d.foreground = false
     check(link.step(d, claimOwed: true, inputRequest: token).send == [.format(F(claim: true, pause: F.background))], "no request while paused")
     var host = H()
     ready(&host)
     _ = host.handle(.joined(1, key: "a", paired: true, name: "A"), at: 1)
     _ = host.handle(.format(1, offer), at: 2)
-    check(host.inputRequest == nil, "manual share leaves the default alone")
+    check(host.inputRequest == nil, "a claim without a tap leaves the default alone")
     _ = host.handle(.format(1, tapped), at: 3)
     check(host.inputRequest?.token == token && host.inputRequest?.session == 1 && !host.wanted(1, at: 3), "select before demand")
     _ = host.handle(.appChanged(true), at: 4)
@@ -852,8 +914,8 @@ do {
     _ = host.handle(.format(2, tapped), at: 8)
     check(host.inputRequest?.session == 1, "unpaired request ignored")
     _ = host.handle(.paired(2, true), at: 9)
-    for event: H.Event in [.left(1), .end(1), .paired(1, false), .removed(key: "a"), .unlockedChanged(false),
-                           .switchChanged(false), .readyChanged(false), .format(2, offer), .format(1, F(pause: F.background))] {
+    for event: H.Event in [.end(1), .paired(1, false), .removed(key: "a"), .unlockedChanged(false),
+                           .switchChanged(false), .readyChanged(false), .format(2, offer), .format(1, F(pause: F.busy)), .format(1, F(pause: F.unavailable))] {
         var x = host
         _ = x.handle(event, at: 10)
         check(x.inputRequest == nil, "release on \(event)")
@@ -861,6 +923,108 @@ do {
         _ = x.handle(.format(1, F()), at: 12)
         check(x.inputRequest == nil, "no automatic reclaim")
     }
+    // A short gap is held for ten seconds: its session gone, or Palmdesk not in front.
+    var renew = F(); renew.inputRequest = token
+    for event: H.Event in [.left(1), .format(1, F(pause: F.background))] {
+        var x = host
+        _ = x.handle(event, at: 10)
+        check(x.inputRequest?.token == token && x.inputRequest?.heldSince == 10, "held on \(event)")
+        _ = x.handle(.tick, at: 19.9)
+        check(x.inputRequest != nil, "still held at 9.9 s")
+        var y = x
+        _ = x.handle(.tick, at: 20)
+        check(x.inputRequest == nil, "gone at 10 s")
+        _ = y.handle(.joined(3, key: "a", paired: true, name: "A"), at: 19.9)
+        _ = y.handle(.format(3, renew), at: 19.95)
+        check(y.inputRequest?.session == 3 && y.inputRequest?.heldSince == nil, "back on a new session")
+        _ = y.handle(.tick, at: 60)
+        check(y.inputRequest?.token == token, "and kept")
+        _ = x.handle(.joined(3, key: "a", paired: true, name: "A"), at: 21)
+        _ = x.handle(.format(3, renew), at: 21)
+        check(x.inputRequest == nil, "too late: only a tap")
+        // Palmdesk started again there, or another of its windows: it does not know this tap.
+        var other = renew; other.inputRequest = UUID()
+        for offer in [F(), other] {
+            var z = host
+            _ = z.handle(event, at: 10)
+            _ = z.handle(.joined(3, key: "a", paired: true, name: "A"), at: 11)
+            _ = z.handle(.format(3, offer), at: 11)
+            check(z.inputRequest?.session != 3 && z.inputRequest?.heldSince == 10, "a session without the tap does not go on with it")
+        }
+    }
+    do {
+        var x = host
+        _ = x.handle(.format(1, F(pause: F.background)), at: 10)
+        _ = x.handle(.left(1), at: 13)
+        check(x.inputRequest?.heldSince == 10, "the first of the two starts the ten seconds")
+        _ = x.handle(.joined(3, key: "a", paired: true, name: "A"), at: 14)
+        var paused = renew; paused.pause = F.background
+        _ = x.handle(.format(3, paused), at: 14)
+        check(x.inputRequest?.session == 3 && x.inputRequest?.heldSince == 10, "back, still not in front")
+        _ = x.handle(.format(3, F()), at: 15)
+        check(x.inputRequest?.heldSince == nil, "in front again")
+        // The new connection comes before the old one is seen to drop.
+        _ = x.handle(.joined(4, key: "a", paired: true, name: "A"), at: 20)
+        _ = x.handle(.format(4, renew), at: 20)
+        _ = x.handle(.end(3), at: 22)
+        _ = x.handle(.left(3), at: 23)
+        check(x.inputRequest?.session == 4 && x.inputRequest?.heldSince == nil, "the old connection's late goodbye changes nothing")
+        for (n, event) in [H.Event.removed(key: "a"), .unlockedChanged(false), .switchChanged(false)].enumerated() {
+            var z = x
+            _ = z.handle(.left(4), at: 24)
+            _ = z.handle(event, at: 25)
+            check(z.inputRequest == nil, "held, then gone at once \(n)")
+        }
+        // Another phone takes over while the first is away.
+        _ = x.handle(.left(4), at: 30)
+        let b = UUID()
+        var claim = F(claim: true); claim.inputRequest = b
+        _ = x.handle(.format(2, claim), at: 31)
+        check(x.inputRequest?.token == b && x.inputRequest?.key == "b", "B's now")
+        _ = x.handle(.joined(5, key: "a", paired: true, name: "A"), at: 32)
+        _ = x.handle(.format(5, renew), at: 32)
+        check(x.inputRequest?.token == b && x.holder == "b" && x.state(of: 5, at: 32)?.state == S.another, "B keeps it; A hears why")
+    }
+}
+
+// The last second kept, so the first word survives the moment an app opens the microphone.
+do {
+    var kept = P.PreRoll()
+    check(kept.drain() == nil, "nothing kept yet")
+    for i in 0..<30 { kept.push((0..<4_800).map { Float(i * 4_800 + $0) }, hostTime: 50 + Double(i) / 10) }
+    let got = kept.drain()
+    check(got?.samples.count == 28_800 && got?.samples.first == Float(144_000 - 28_800) && got?.samples.last == Float(143_999), "the newest 0.6 s")
+    check(abs((got?.hostTime ?? 0) - 52.4) < 1e-6, "from when it was said: \(got?.hostTime ?? 0)")
+    check(kept.drain() == nil, "once")
+    for i in 0..<30 { kept.push([Float](repeating: 1, count: 4_800), hostTime: Double(i) / 10) }
+    check(kept.drain(last: 5)?.samples.count == 48_000, "a second at most")
+    kept.push([1, 2, 3], hostTime: 7)
+    let few = kept.drain()
+    check(few?.samples == [1, 2, 3] && few?.hostTime == 7, "less than asked: all of it")
+    kept.push([Float](repeating: 1, count: 4_800), hostTime: 1)
+    kept.push([Float](repeating: 2, count: 4_800), hostTime: 3)
+    let after = kept.drain()
+    check(after?.samples.count == 4_800 && after?.samples.first == 2 && after?.hostTime == 3, "nothing from before a gap")
+    kept.push([1], hostTime: 1)
+    kept.clear()
+    check(kept.drain() == nil, "cleared")
+    check(P.unsentAtMost(kept: true) == nil && P.unsentAtMost(kept: false) == P.maxUnsentMessages, "what was kept is never skipped, live sound is")
+}
+// The kept 0.6 s at once, then live sound with jitter: never refused, nothing dropped.
+for seed in 1...20 {
+    var h = H(); ready(&h); _ = h.handle(.appChanged(true), at: 0)
+    _ = h.handle(.joined(1, key: "k", paired: true, name: "phone"), at: 0)
+    _ = h.handle(.format(1, F(claim: true)), at: 0); _ = h.handle(.format(1, epoch(1)), at: 0)
+    var noise = Rand(state: UInt64(seed))
+    var arrival = 10.0
+    var lost = 0
+    for i in 0..<106 {
+        let stamp = 9.4 + Double(i) / 10
+        if i >= 6 { arrival = max(arrival, stamp + 0.1 + 0.06 + Double(noise.int(-60...60)) / 1000) }
+        let got = h.takesPackets(1, epoch: 1, packets: 10, framesPerPacket: 480, capturedAt: stamp, at: arrival)
+        if !got.take || got.effects.contains(.count("mic.dropped.stale")) { lost += 1 }
+    }
+    check(lost == 0 && h.refusal(1, at: arrival) == nil, "seed \(seed): the start-up burst lost \(lost)")
 }
 
 // MARK: - Random sessions of devices and a Mac
@@ -885,13 +1049,14 @@ struct Dev {
     var paired = true
     var chosen: Int?
     var nextEpoch = 0
+    var tap: UUID?
 }
 enum Up: Equatable { case msg(MicrophoneMessage), packets(epoch: Int, count: Int) }
 
 var rng = Rand(state: 0x5111_0048)
 var runs = 0
 var everAnotherAfterClaim = true
-var coverage = (taken: 0, takeovers: 0, moves: 0, movesRecording: 0, refusedTaken: 0, ends: 0, selfHeals: 0, lockedDrops: 0)
+var coverage = (taken: 0, takeovers: 0, moves: 0, movesRecording: 0, refusedTaken: 0, ends: 0, selfHeals: 0, lockedDrops: 0, requests: 0, held: 0)
 for run in 0..<3000 {
     runs += 1
     var mac = H()
@@ -905,6 +1070,7 @@ for run in 0..<3000 {
     var pendingDown: [(at: Double, conn: Int, state: MicrophoneState?)] = []
     var connOf: [Int: Int] = [:]            // connection → window index
     var lockedNow = true
+    var seen: [String: Double] = [:]        // per key, when a session of it was last here
     func key(_ dev: Int) -> String { "k\(dev)" }
     func apply(_ fx: [H.Effect]) {
         for e in fx {
@@ -913,6 +1079,7 @@ for run in 0..<3000 {
     }
     for _ in 0..<rng.int(40...160) {
         now += Double(rng.int(1...400)) / 1000
+        for s in mac.sessions.values { if let k = s.key { seen[k] = now } }
         // Something happens.
         switch rng.int(0...19) {
         case 0: apply(mac.handle(.switchChanged(rng.bool(0.85)), at: now))
@@ -922,9 +1089,9 @@ for run in 0..<3000 {
         case 5, 6:
             let i = rng.int(0...devs.count - 1)
             let on = rng.bool(0.7)
-            if on && !devs[i].switchOn { devs[i].claimOwed = true }
+            if on && !devs[i].switchOn { devs[i].claimOwed = true; devs[i].tap = UUID() }
             devs[i].switchOn = on
-            if !on { devs[i].claimOwed = false }
+            if !on { devs[i].claimOwed = false; devs[i].tap = nil }
         case 7:
             let i = rng.int(0...wins.count - 1)
             if let c = wins[i].conn {
@@ -966,7 +1133,7 @@ for run in 0..<3000 {
         pendingDown.sort { $0.at < $1.at }
         while let first = pendingDown.first, first.at <= now {
             pendingDown.removeFirst()
-            if let i = connOf[first.conn] { wins[i].d.state = first.state }
+            if let i = connOf[first.conn] { wins[i].d.state = first.state; if first.state?.takesOffers == true { wins[i].d.state?.defaultInput = false } }
             downState[first.conn] = first.state
         }
         // Each device chooses its window, and each window steps.
@@ -988,7 +1155,7 @@ for run in 0..<3000 {
             d.interrupted = devs[dv].interrupted
             wins[i].d = d
             guard let c = wins[i].conn else { continue }
-            let step = wins[i].link.step(d, claimOwed: devs[dv].claimOwed)
+            let step = wins[i].link.step(d, claimOwed: devs[dv].claimOwed, inputRequest: devs[dv].tap)
             if step.claimed { devs[dv].claimOwed = false }
             for m in step.send { upQueue[c, default: []].append(.msg(m)) }
             let rec = P.records(d)
@@ -1044,6 +1211,15 @@ for run in 0..<3000 {
             }
         }
         // The Mac's invariants.
+        for s in mac.sessions.values { if let k = s.key { seen[k] = now } }
+        apply(mac.handle(.tick, at: now))
+        if let q = mac.inputRequest {
+            check(q.key == mac.holder && mac.available, "run \(run): the input is the holder's")
+            check(now - (seen[q.key] ?? -.infinity) < 10, "run \(run): the input outlives its device by 10 s at most")
+            check(q.session != nil || q.heldSince != nil, "run \(run): without a session it is held")
+            if let h = q.heldSince { check(now - h < 10, "run \(run): held 10 s at most"); coverage.held += 1 }
+            coverage.requests += 1
+        }
         let wanted = mac.sessions.keys.filter { mac.wanted($0, at: now) }
         check(wanted.count <= 1, "run \(run): at most one session wanted (\(wanted))")
         for id in wanted {
@@ -1075,7 +1251,8 @@ for run in 0..<3000 {
 }
 check(everAnotherAfterClaim, "a takeover always tells the previous holder's session")
 print("random sessions: \(coverage.taken) packet messages taken, \(coverage.takeovers) takeovers, \(coverage.moves) moves (\(coverage.movesRecording) while recording), \(coverage.ends) ends (\(coverage.selfHeals) with the switch on), \(coverage.lockedDrops) refused while locked")
-check(coverage.taken > 5_000 && coverage.takeovers > 100 && coverage.movesRecording > 100 && coverage.selfHeals > 50 && coverage.lockedDrops > 30,
+check(coverage.taken > 5_000 && coverage.takeovers > 100 && coverage.movesRecording > 100 && coverage.selfHeals > 50 && coverage.lockedDrops > 30
+      && coverage.requests > 1_000 && coverage.held > 300,
       "the random sessions reach every part: \(coverage)")
 check(runs == 3000, "3,000 random sessions")
 

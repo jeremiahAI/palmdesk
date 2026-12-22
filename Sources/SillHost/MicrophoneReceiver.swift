@@ -288,8 +288,8 @@ final class MicrophoneReceiver: @unchecked Sendable {
             let selected = inputRoute.update(request?.token, at: now)
             if request != lastRequest || selected != lastSelection {
                 for owner in [lastRequest, request].compactMap({ $0 }) {
-                    if let oid = oids[owner.session] {
-                        states[oid] = .some(policy.state(of: owner.session, at: now))
+                    if let session = owner.session, let oid = oids[session] {
+                        states[oid] = .some(policy.state(of: session, at: now))
                     }
                 }
                 lastRequest = request

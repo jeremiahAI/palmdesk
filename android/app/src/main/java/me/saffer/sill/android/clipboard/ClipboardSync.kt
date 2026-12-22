@@ -189,13 +189,13 @@ class ClipboardSync(context: Context) : ClipboardBridge {
         val image = ClipboardPolicy.deviceWritesImage(clip, enabled, imagesOn, hostClipboard)
         if (clip.text.isNullOrEmpty() && image != null) { writeImage(image); return }
         val text = clip.text ?: return
+        val sensitive = clip.sensitive == true
         val now = glance()
         val one = Clipboard(text = text).encode()
         if (ClipboardPolicy.deviceWrites(one, enabled, hostClipboard, lastSent, now?.stamp ?: UNKNOWN) == null) return
         val b = board ?: return
         val writtenAt = System.currentTimeMillis()
         val clip = ClipData.newPlainText(LABEL, text)
-        val sensitive = Clipboard.decode(payload)?.sensitive == true
         clip.description.extras = PersistableBundle().apply {
             putLong(MARKER, writtenAt)
             if (Build.VERSION.SDK_INT >= 33) {

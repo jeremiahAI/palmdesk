@@ -22,7 +22,12 @@ object Shares {
 
     /**
      * Whether an activity's launch intent is a share made just now. A restored activity and one opened from
-     * Recents carry the intent they first had, whose files were sent then.
+     * Recents carry the intent they first had, whose files were sent then. Android restores nothing when it killed
+     * the process before the activity's state was saved, so the last share acted on is remembered too (`key`).
      */
-    fun isNew(restored: Boolean, flags: Int): Boolean = !restored && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+    fun isNew(restored: Boolean, flags: Int, key: String, handled: String?): Boolean =
+        !restored && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 && key != handled
+
+    /** A launch share by its task and files: the same files shared afresh start a new task, with a new number. */
+    fun key(taskId: Int, uris: List<String>): String = "$taskId ${uris.joinToString(" ")}"
 }

@@ -54,7 +54,7 @@ class MainActivity : FragmentActivity() {
         if (client.clipboard == null) client.clipboard = me.saffer.sill.android.clipboard.ClipboardSync(applicationContext)
         if (client.files == null) client.files = me.saffer.sill.android.files.DeviceFiles(applicationContext)
         if (client.sound == null) client.sound = me.saffer.sill.android.audio.MacSound(applicationContext).also { it.onHeadphonesOut = client::headphonesOut }
-        handle(intent, me.saffer.sill.android.files.Shares.isNew(savedInstanceState != null, intent?.flags ?: 0))
+        handle(intent, launch = true, restored = savedInstanceState != null)
         setContent {
             SillTheme {
                 androidx.compose.material3.Surface(color = androidx.compose.ui.graphics.Color.Black, contentColor = androidx.compose.ui.graphics.Color.White) {
@@ -104,16 +104,16 @@ class MainActivity : FragmentActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    /** `newShare`: false for a launch intent an earlier run of this activity already acted on. */
-    private fun handle(intent: Intent?, newShare: Boolean = true) {
+    /** `launch`: the intent the activity was made with, which an earlier run of it may have acted on already. */
+    private fun handle(intent: Intent?, launch: Boolean = false, restored: Boolean = false) {
         intent ?: return
         intent.data?.takeIf { it.scheme == "sill" }?.let { pendingLink = it.toString() }
         // Shared from another app: any file, one or many (DeviceFiles.share).
-        if (newShare && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val uris = if (intent.action == Intent.ACTION_SEND)
                 listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java))
             else androidx.core.content.IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
-            client.files?.share(uris.filter { me.saffer.sill.android.files.Shares.takes(it.scheme, it.authority, packageName) })
+            if (!launch || newLaunchShare(intent, uris, restored)) client.files?.share(uris.filter { me.saffer.sill.android.files.Shares.takes(it.scheme, it.authority, packageName) })
         }
         if (!BuildConfig.DEBUG) return
         // DEBUG only: drive pairing and connecting from adb (the iOS harness's -SillPairURL and -SillConnect).
@@ -129,6 +129,15 @@ class MainActivity : FragmentActivity() {
         }
         intent.getStringExtra("tapHome")?.let { name -> client.homeMacs.firstOrNull { it.serviceName.startsWith(name) }?.let(client::tapHome) }
         intent.getStringExtra("homeCode")?.let { client.pairHomeCode(it) }
+    }
+
+    /** Whether the launch intent's share is new (Shares.isNew), remembered at once if so. */
+    private fun newLaunchShare(intent: Intent, uris: List<android.net.Uri>, restored: Boolean): Boolean {
+        val prefs = getSharedPreferences("shares", MODE_PRIVATE)
+        val key = me.saffer.sill.android.files.Shares.key(taskId, uris.map { it.toString() })
+        if (!me.saffer.sill.android.files.Shares.isNew(restored, intent.flags, key, prefs.getString("handled", null))) return false
+        prefs.edit().putString("handled", key).commit()     // on disk before anything goes, whatever ends the process
+        return true
     }
 
     /** While streaming: no system bars (a swipe brings them back for a moment). */

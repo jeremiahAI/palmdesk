@@ -23,9 +23,14 @@ class SharesTest {
     }
 
     @Test fun aShareIsActedOnOnce() {
-        assertTrue(Shares.isNew(restored = false, flags = 0))
-        assertTrue(Shares.isNew(restored = false, flags = Intent.FLAG_ACTIVITY_NEW_TASK))
-        assertFalse(Shares.isNew(restored = true, flags = 0))
-        assertFalse(Shares.isNew(restored = false, flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+        val key = Shares.key(60, listOf("content://media/21"))
+        fun isNew(restored: Boolean = false, flags: Int = 0, handled: String? = null) = Shares.isNew(restored, flags, key, handled)
+        assertTrue(isNew())
+        assertTrue(isNew(flags = Intent.FLAG_ACTIVITY_NEW_TASK))
+        assertFalse(isNew(restored = true))
+        assertFalse(isNew(flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+        assertFalse(isNew(handled = key))                      // killed before its state was saved
+        assertTrue(isNew(handled = Shares.key(61, listOf("content://media/21"))))    // the same file, shared afresh
+        assertTrue(isNew(handled = Shares.key(60, listOf("content://media/22"))))
     }
 }

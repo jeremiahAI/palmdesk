@@ -598,6 +598,13 @@ private struct StreamingPane: View {
             } footer: {
                 Footnote("Beta. Devices play the sound of what you stream: all of the streamed window’s app, or every app for the Desktop. The Mac keeps playing it too. A connected device can also turn this on or off from Palmdesk’s settings there, and mute it for itself alone. Nothing is recorded.")
             }
+            // A device's microphone as Sill Microphone (docs/microphone-plan.md §7), a beta, off unless turned on: the
+            // switch, and while it is on, what Sill Microphone needs and the button that does it.
+            MicrophoneSection(on: $settings.config.deviceMicrophone,
+                              state: model.coordinator?.status.snapshot.microphoneSetup ?? .unavailable,
+                              busy: model.microphoneInstaller.busy, failure: model.microphoneInstaller.failure) { action in
+                model.microphoneInstaller.run(action)
+            }
             if let snapshot = model.coordinator?.status.snapshot, snapshot.softwareEncoder {
                 Section {
                     Label(snapshot.hardwareEncoderStuck

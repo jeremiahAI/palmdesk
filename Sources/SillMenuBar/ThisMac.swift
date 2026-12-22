@@ -165,6 +165,18 @@ struct ReadinessSection: View {
                     permissions.requestSystemAudio()
                 }
             }
+            // AGENT-RULES rule 16: Palmdesk Microphone, while Use phone and tablet microphones is on or it is installed.
+            let mic = model.coordinator?.status.snapshot.microphoneSetup ?? .unavailable
+            if MicrophoneSetup.Copy.rowShown(switchOn: model.settings.config.deviceMicrophone, mic) {
+                MicrophoneRow(state: mic, busy: model.microphoneInstaller.busy != nil) {
+                    switch mic {
+                    case .setUp: model.microphoneInstaller.openSoundSettings()
+                    case .notLoaded: model.microphoneInstaller.run(.restart)
+                    case .missing, .old: model.microphoneInstaller.run(.install)
+                    case .unavailable: break
+                    }
+                }
+            }
             // AGENT-RULES rule 16: Removable Volumes, for the Apps list's external drives (#370) and a files folder on one (#391).
             RemovableVolumesRow(access: permissions.removableVolumes) {
                 permissions.openPrivacyPane(RemovableVolumesPermission.anchor)

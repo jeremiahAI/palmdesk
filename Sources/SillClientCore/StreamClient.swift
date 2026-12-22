@@ -148,6 +148,9 @@ import StreamProtocol
             #endif
             ClientUIHooks.idleUpdate()          // auto-lock (PR #230)
             ClientUIHooks.pictureUpdate()      // Picture in Picture's offer (#291)
+            #if os(iOS)
+            MicrophoneHub.shared.update()            // the window the microphone goes from
+            #endif
         }
     }
     /// The nearby (peer-to-peer) browser runs: the status line says so, or under the hint the line
@@ -456,6 +459,9 @@ import StreamProtocol
         lastActionAt = ProcessInfo.processInfo.systemUptime
         ClientUIHooks.idleUsed()
         ClientUIHooks.pictureUsed(self)     // with several windows, the one used last offers it (#291)
+        #if os(iOS)
+        MicrophoneHub.shared.used(self)           // …and sends the microphone
+        #endif
     }
     /// The tour is on screen (StreamScreen): nothing this device does reaches the Mac as input
     /// meanwhile. The one input it makes on its own, the pointer's move to the middle of a new frame
@@ -1405,6 +1411,24 @@ import StreamProtocol
     /// Mac takes and sends (`WindowList.clipboard`, 1 for text), nil from a Mac before it or with Share
     /// clipboard with devices off. Cleared with the session.
     @Published public var hostClipboard: Int?
+    // This device's microphone as Sill Microphone (StreamClient+Microphone, docs/microphone-plan.md). Main thread.
+    /// The window list's `microphone`: generation 1 or more, 0, or nil (an older Mac, the CLI, a locked Mac).
+    @Published public var hostMicrophone: Int?
+    /// This connection's kind 16 `microphone`, kept across a move's hand-over until the new connection says.
+    @Published public var micState: MicrophoneState?
+    /// The offers and ends this connection has sent (MicrophonePolicy.DeviceLink).
+    var micDeviceLink = MicrophonePolicy.DeviceLink()
+    /// MicrophoneHub's word: this window is the one, or another of Sill's windows sends the microphone.
+    var micChosen = true
+    @Published public var micOtherWindow = false
+    /// An audio interruption (a call) holds the audio.
+    @Published public var micInterrupted = false
+    /// The microphone records and sends now.
+    @Published public var micRecording = false
+    /// The voice engine would not start (AudioOutput.onMicrophoneFailed): no microphone until Sill comes back to the
+    /// front or an interruption ends.
+    @Published public var micInputFailed = false
+    var micCapture: MicrophoneCapture?
     /// Files and photos (StreamClient+Files, docs/files-plan.md): what this session's Mac does with files
     /// (`WindowList.files`: 0 its switch off, 1 it takes them from a paired device, 2 it also gives them),
     /// nil from a Mac before it, from the CLI's plain door and while the Mac is locked. Cleared with the
@@ -1546,6 +1570,8 @@ import StreamProtocol
     /// Where every message to the Mac goes, in the order sent, also across a move's hand-over from
     /// the direct connection to the network one (SessionLink).
     private let link = SessionLink()
+    /// The session's link, for the microphone's packets (StreamClient+Microphone: `sendMicrophone`).
+    var sessionLink: SessionLink { link }
     public let queue = DispatchQueue(label: "dev.palmdesk.net", qos: .userInteractive)
     private var lastParameterSets: ParameterSets?
     /// The last parameter sets as they came (kind 0's payload): the recording compares them. On `queue`.
@@ -1675,6 +1701,8 @@ import StreamProtocol
         sound.onRouteMuted = { [weak self] in self?.headphonesOut() }
         // The picture's window going away and coming back (KeyframeRecovery).
         observePictureActivation()
+        // A call pausing the microphone (StreamClient+Microphone).
+        observeMicrophoneInterruptions()
     }
 
     // MARK: - The picture's recovery
@@ -1727,7 +1755,7 @@ import StreamProtocol
 
     /// This window's scene is in the foreground and active, or, while the picture is in no window, Sill is
     /// active. Main thread.
-    private var sceneInFront: Bool {
+    var sceneInFront: Bool {
         if let front = display.sceneInFront { return front }
         return Platform.Application.shared.applicationState == .active
     }
@@ -2583,6 +2611,7 @@ import StreamProtocol
         resetHomeMove()       // …and what a remote session knew of its move home
         resetPointerFeed()    // …and the Mac has the pointer until this device's first input (Q6)
         sound.sessionStarted(away: false)   // …and its sound starts afresh (a move's hand-over keeps it)
+        microphoneSessionStarted()          // …and its microphone's offers (a move's hand-over keeps the recording)
         hostName = name
         var bonjourName: String?
         if case .service(let service, _, _, _) = endpoint { bonjourName = service }
@@ -3400,6 +3429,8 @@ import StreamProtocol
             print("path: no fence (the old connection\(reconnected ? " is gone" : "'s path is gone")): \(released?.held ?? 0) held messages went out on the new connection\(waiting)")
             #endif
         }
+        // The microphone's offer, with the recording's epoch, goes again on the new connection (behind the fence).
+        microphoneMoved()
         // The Mac takes the new connection for a new device and reports the pointer to it at once,
         // having read nothing on it: while this device had the pointer, that report is its own doing
         // and must not bring up the Mac's arrow (docs/pointer-visibility-plan.md §7.3). Its control
@@ -4135,6 +4166,7 @@ import StreamProtocol
         // Away from home through a VPN or the internet: away's cover, its start and bounds (rule 2). By
         // address (a LAN address through the remote door) is home, as the Mac's AwayPolicy counts it.
         sound.sessionStarted(away: s.route != .remote(.address))
+        microphoneSessionStarted()
         session = s
         goodbye = nil
         // Its way in is its route line's (`remoteRoute`, at its first window list), never a link word.
@@ -4527,6 +4559,8 @@ import StreamProtocol
         // Nor its menus: an open one says "Not connected.", the button goes, and the iPad's bar
         // loses the Mac's menus at its next rebuild.
         resetMenus()
+        // Nor its microphone: the recording stops, nothing more is sent.
+        microphoneSessionEnded()
         // Nor its sound: the engine stops, and the next session's floor and cover start afresh.
         sound.sessionEnded()
         // Nor the clipboard's subscription, its chip or its note.
@@ -4807,6 +4841,9 @@ import StreamProtocol
             lastPersonInputAt = lastInputAt
             ClientUIHooks.idleUsed()      // the person is at the device: auto-lock held off again (PR #230)
             ClientUIHooks.pictureUsed(self)   // with several windows, the one used last offers it (#291)
+            #if os(iOS)
+            MicrophoneHub.shared.used(self)         // …and sends the microphone
+            #endif
         }
         // A click or a key from any view: what the input view remembers of what was typed goes (#138).
         if TextInputRules.movesCaret(event) { onCaretMayMove?() }
@@ -5379,6 +5416,8 @@ import StreamProtocol
                 // Files and photos: what the rows and the share sheet's question offer.
                 self.hostFilesChanged(list.files)
                 let firstList = !self.sessionListed
+                // The microphone: offer, record or stop as the Mac's word and this device's switch say.
+                self.hostMicrophoneChanged(list.microphone)
                 if !self.sessionListed {
                     self.sessionListed = true
                     #if DEBUG
@@ -5782,6 +5821,7 @@ extension StreamClient {
         #endif
         let refused = settings.receive(state)
         if let fps = state.stream?.fps { sound.setStreamFPS(fps) }
+        microphoneStateChanged(state.microphone)
         if state.answering != nil { settingsProblem = nil }
         if !refused.isEmpty { settingsRefusals += 1 }
         scheduleSettingsExpiry()

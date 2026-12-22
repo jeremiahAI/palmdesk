@@ -43,6 +43,10 @@ class Session(
     }
 
     private val outbox = LinkedBlockingQueue<ByteArray>()
+    /** The file lane: one kind 34/49 of a transfer, written only when nothing else waits (DeviceFiles.swift's sendFile). */
+    private val fileLane = FileLane()
+    /** On the writer thread, once the file lane's message is written: the next may come. */
+    @Volatile var onFileRoom: (() -> Unit)? = null
     private val ended = AtomicBoolean(false)
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "sill-timer").apply { isDaemon = true } }
     private val lock = Object()
@@ -90,6 +94,25 @@ class Session(
     }
 
     fun sendJson(kind: Int, json: String) = send(kind, json.toByteArray(Charsets.UTF_8))
+
+    /** A transfer's message behind everything else: SENT (taken), LATER (one is still waiting), GONE (ended). */
+    fun sendFile(kind: Int, payload: ByteArray): me.saffer.sill.android.files.Transfers.Sent {
+        synchronized(lock) {
+            if (ended.get()) return me.saffer.sill.android.files.Transfers.Sent.GONE
+            if (!fileLane.put(Wire.encode(kind, payload))) return me.saffer.sill.android.files.Transfers.Sent.LATER
+            outbox.put(WAKE)
+        }
+        return me.saffer.sill.android.files.Transfers.Sent.SENT
+    }
+
+    /** A message that must not pass the one the file lane holds (a cancel after its offer). */
+    fun sendAfterFile(kind: Int, payload: ByteArray) {
+        synchronized(lock) {
+            if (ended.get()) return
+            val message = Wire.encode(kind, payload)
+            if (!fileLane.follow(message)) outbox.put(message)
+        }
+    }
 
     /** Input (kind 8). Pointer moves go out at most every 8 ms, the newest one; any other input first flushes a waiting move. */
     fun sendInput(json: String, isMove: Boolean = false) {
@@ -160,10 +183,16 @@ class Session(
                 var m = outbox.take()
                 while (true) {
                     if (m === POISON) { out.flush(); return }
-                    out.write(m)
+                    if (m !== WAKE) out.write(m)
                     m = outbox.poll() ?: break
                 }
+                val file = fileLane.take()
+                if (file != null) {
+                    out.write(file)
+                    fileLane.written()
+                }
                 out.flush()
+                if (file != null) onFileRoom?.invoke()
             }
         } catch (e: Exception) {
             end("write failed: ${e.message}", closeSocket = true)
@@ -232,6 +261,7 @@ class Session(
     companion object {
         private const val TAG = "Palmdesk"
         private val POISON = ByteArray(0)
+        private val WAKE = ByteArray(0)
         fun monotonic(): Double = SystemClock.elapsedRealtimeNanos() / 1e9
     }
 }

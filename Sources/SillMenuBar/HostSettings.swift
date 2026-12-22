@@ -72,7 +72,7 @@ final class HostSettings {
         static let darkenSilencesSpeakers = "darkenSilencesSpeakers"
         static let virtualDesktopDevices = "virtualDesktopDevices"
         /// Share files with devices (docs/files-plan.md §9) and where they are kept (a folder's path; none for
-        /// Downloads › Sill).
+        /// Downloads).
         static let shareFiles = "shareFiles"
         static let filesFolder = "filesFolder"
         static let showPairingWindowToScreenSharing = "showPairingWindowToScreenSharing"
@@ -263,7 +263,7 @@ final class HostSettings {
             // On, like the CLI (Noah, 2026-11-29: "a settings toggle (on by default)"): apps picked from a device's Apps list
             // open on the Virtual Desktop while it shows it; a saved key wins.
             Key.virtualDesktopApps: base.virtualDesktopApps,
-            // On, like the CLI with an identity: a paired device's files, kept in Downloads › Sill.
+            // On, like the CLI with an identity: a paired device's files, kept in Downloads.
             Key.shareFiles: base.shareFiles,
             // Kept 5 s once no device shows it (or 30), like the CLI (Noah, 2026-11-29: "a choice in Settings of 5 or 30
             // seconds, with 5 as the default"). Seconds, as saved: a value that is neither reads as 5. A key no Sill for Mac

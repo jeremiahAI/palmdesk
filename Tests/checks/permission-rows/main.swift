@@ -58,7 +58,7 @@ check(!P.onAnotherDisk("/Volumes"), "/Volumes itself")
 check(!P.onAnotherDisk("/Users/noah/Downloads/Palmdesk"), "a folder in the home folder")
 check(!P.onAnotherDisk("/VolumesX/Stick"), "a folder whose name starts as /Volumes does")
 check(!P.onAnotherDisk("/Users/noah/Volumes/Stick"), "a Volumes folder inside the home folder")
-check(!P.onAnotherDisk(nil), "Downloads › Palmdesk (nil)")
+check(!P.onAnotherDisk(nil), "Downloads (nil)")
 
 // The files section's warning: only while refused, and only for a folder on another disk.
 let drive = "/Volumes/Stick/From iPad", home = "/Users/noah/Desktop/From iPad"
@@ -70,7 +70,7 @@ for access in [P.Access.allowed, .notAsked, .unknown] {
 }
 for access in [P.Access.allowed, .denied, .notAsked, .unknown] {
     same(P.filesWarning(folderPath: home, access: access), nil, "\(access), a folder in the home folder")
-    same(P.filesWarning(folderPath: nil, access: access), nil, "\(access), Downloads › Palmdesk")
+    same(P.filesWarning(folderPath: nil, access: access), nil, "\(access), Downloads")
 }
 check(P.filesRefused.contains(P.title) && P.filesRefused.contains("Palmdesk › This Mac"),
       "the warning names the row and where it is")

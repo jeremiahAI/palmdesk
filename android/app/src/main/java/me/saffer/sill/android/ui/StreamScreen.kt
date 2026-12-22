@@ -766,7 +766,7 @@ private fun StreamPicture(
         val clipboard = client.clipboard as? ClipboardSync
         if (clipboard != null && chipShown && client.lockShade == null && client.visiblePrompt == null) ClipboardChip(
             mac = client.macName, device = deviceWord(LocalContext.current), chip = clipboard.chip, note = clipboard.note,
-            rightAway = clipboard.pasteRightAway, onPaste = { client.pasteClipboard() },
+            rightAway = clipboard.pasteRightAway, onPaste = { client.pasteClipboard() }, images = clipboard.offersImages,
             onDismiss = clipboard::dismissChip, onChipShown = clipboard::chipShown, modifier = Modifier.align(chipCorner).padding(8.dp),
         )
         val shade = client.lockShade

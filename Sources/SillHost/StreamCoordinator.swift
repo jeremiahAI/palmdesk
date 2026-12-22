@@ -548,9 +548,27 @@ package final class StreamCoordinator {
     /// list then says `files` 2), and SILL_TEST_FILES_OFFER's, offered on cue as Sill's menu would.
     private let filesTestPick: [URL]?
     private let filesTestOffer: (seconds: Double, urls: [URL])?
-    /// This host gives files to a device that asks (`WindowList.files` 2). Only a test host's TEST ONLY choice so far:
-    /// Palmdesk.app's Open panel, shown in the stream, comes with the catalog's exception for it (docs/files-plan.md §7.5).
-    private var filesGives: Bool { filesTestPick != nil }
+    /// This host gives files to a device that asks (`WindowList.files` 2): Palmdesk.app, which answers a pick with its
+    /// Open panel (`onFilesPick`), or a test host's TEST ONLY choice (SILL_TEST_FILES_PICK).
+    private var filesGives: Bool { filesTestPick != nil || onFilesPick != nil }
+    /// A device's pick to answer (its Get Files from ‹Mac›…): the app shows its Open panel, without a modal loop, and
+    /// calls `filesPickAnswered` with what was chosen. Set by Palmdesk.app before any device connects. Main actor.
+    package var onFilesPick: ((FilesPick) -> Void)?
+    /// The pick's panel must close (its time ran out, the device left, the Mac locked, the switch went off). Main actor.
+    package var onFilesPickClosed: ((FilesPick) -> Void)?
+    /// Each transfer as it starts, moves and ends: Palmdesk.app's card (TransferCards). Main actor.
+    package var onFileActivity: ((FileActivity) -> Void)? { didSet { if onFileActivity != nil { files.givePreviews() } } }
+    /// The card's Cancel.
+    package func cancelFiles(_ id: FileActivity.ID) { files.cancel(id) }
+    /// One device's pick: which connection and which transfer, and the device's name for the panel's message.
+    package struct FilesPick: Hashable {
+        package let connection: ObjectIdentifier
+        package let transfer: UInt32
+        package let deviceName: String
+        /// The same pick whatever name it carries (a close names none).
+        package static func == (a: FilesPick, b: FilesPick) -> Bool { a.connection == b.connection && a.transfer == b.transfer }
+        package func hash(into h: inout Hasher) { h.combine(connection); h.combine(transfer) }
+    }
     /// The Mac's sound (kind 43, AudioPipeline): the sound of what streams, to the devices that play
     /// it, while Send Audio is on. It follows the source from `active`'s didSet, as the pointer and
     /// the menus do, so the picture always starts first, and nothing of it waits on the picture or the
@@ -679,6 +697,7 @@ package final class StreamCoordinator {
                                   launchID: launch, synthetic: synthetic)
         let fileServer = server
         files = FileHub(gate: SessionLock.shared.gate, folder: fileHooks.folder ?? Self.filesFolder(config),
+                        own: fileHooks.folder == nil ? FileStore.ownFolder : nil,
                         testLog: fileHooks.log, testFree: fileHooks.free,
                         send: { t, c in fileServer.sendFileMessage(t, to: c) },
                         sendPart: { data, c in fileServer.sendFilePart(data, to: c) },
@@ -1011,6 +1030,16 @@ package final class StreamCoordinator {
             }
         }
         // Transfers running: the snapshot says how many, so Palmdesk.app keeps the Mac awake meanwhile.
+        files.onPickClosed = { [weak self] id, transfer in
+            Task { @MainActor in
+                guard let self, let close = self.onFilesPickClosed else { return }
+                close(FilesPick(connection: id, transfer: transfer, deviceName: ""))
+            }
+        }
+        // In order: a transfer's end must never be overtaken by its progress, so one stream, not a Task each.
+        let (activities, activity) = AsyncStream.makeStream(of: FileActivity.self)
+        files.onActivity = { activity.yield($0) }
+        Task { [weak self] in for await a in activities { self?.onFileActivity?(a) } }
         files.onRunning = { [weak self] count in
             Task { @MainActor in self?.status.update { $0.fileTransfers = count } }
         }
@@ -6475,6 +6504,9 @@ package final class StreamCoordinator {
     private func filesHello(_ id: ObjectIdentifier) {
         guard connections[id] != nil else { return }
         filesTakers.insert(id)
+        status.update { snap in
+            if let i = snap.devices.firstIndex(where: { $0.id == id }) { snap.devices[i].takesFiles = true }
+        }
         pushFilesContext()
         guard let cue = filesTestOffer else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + cue.seconds) { [weak self] in
@@ -6486,10 +6518,35 @@ package final class StreamCoordinator {
     /// A device's pick (its Get Files from ‹Mac›…), which FileHub took: a test host answers it with
     /// SILL_TEST_FILES_PICK's files at once, as if chosen in the Open panel; no other host gives files yet.
     private func filesPicked(_ connection: NWConnection, transfer: UInt32) {
-        files.pickEnded(connection, transfer: transfer, urls: filesTestPick)
+        if let urls = filesTestPick {
+            files.pickEnded(connection, transfer: transfer, urls: urls)
+            return
+        }
+        guard let onFilesPick else {
+            files.pickEnded(connection, transfer: transfer, urls: nil)
+            return
+        }
+        onFilesPick(FilesPick(connection: ObjectIdentifier(connection), transfer: transfer, deviceName: deviceName(connection)))
     }
 
-    /// Where files from devices are kept: the folder chosen, else Downloads › Sill.
+    /// The Open panel of `pick` closed: `urls` the files chosen, nil or none for nothing (the device hears
+    /// `nothingChosen`). A pick FileHub already ended (closed, timed out, the device gone) is ignored there.
+    package func filesPickAnswered(_ pick: FilesPick, urls: [URL]?) {
+        guard let connection = connections[pick.connection] else { return }
+        files.pickEnded(connection, transfer: pick.transfer, urls: urls)
+    }
+
+    /// Send Files to ‹device›… or a drop on the menu bar icon: `urls` offered to each device of `ids` whose hello takes
+    /// files (all of them when nil). FileHub asks its rules (the switch, the pairing, the lock, one at a time), as
+    /// for a test host's offer. Main actor.
+    package func sendFiles(_ urls: [URL], to ids: [ObjectIdentifier]? = nil) {
+        guard !urls.isEmpty else { return }
+        for id in ids ?? Array(filesTakers) where filesTakers.contains(id) {
+            if let connection = connections[id] { files.send(urls, to: connection) }
+        }
+    }
+
+    /// Where files from devices are kept: the folder chosen, else Downloads.
     package static func filesFolder(_ config: HostConfig) -> URL {
         config.filesFolder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileStore.defaultDestination
     }

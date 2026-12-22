@@ -22,7 +22,10 @@ import me.saffer.sill.android.crypto.SafeText
 import me.saffer.sill.android.protocol.KeyMods
 import me.saffer.sill.android.protocol.StreamSource
 import me.saffer.sill.android.protocol.WindowList
+import androidx.core.content.FileProvider
+import java.io.File
 import java.security.SecureRandom
+import java.util.concurrent.Executors
 
 /**
  * A moment's line after a Paste: "Pasted on ‹Mac›.", "Sent to ‹Mac›’s clipboard…", "Too long to send…"
@@ -75,12 +78,30 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     var shared by mutableStateOf(false); private set
     /** This device's clipboard had text at the last look: the Settings row's Paste is enabled by it. */
     var deviceHasText by mutableStateOf(false); private set
+    /** Include Images: on unless turned off; this device's own, said in its subscription (`accepts`). */
+    var imagesOn by mutableStateOf(prefs.getBoolean(IMAGES_KEY, true)); private set
+    /** The Mac's last list says it takes and sends images (`clipboard` 2): the Include Images switch shows. */
+    var imagesShared by mutableStateOf(false); private set
+    /** This device's clipboard had an image at the last look, whether or not images go to this Mac. */
+    private var deviceHasImage by mutableStateOf(false)
+    /** The Settings row's Paste. */
+    val pasteEnabled: Boolean get() = ClipboardPolicy.pasteEnabled(deviceHasText, deviceHasImage, imagesOn, imagesShared)
     /** Paste on ‹Mac› Right Away: on unless turned off; this device's own, never sent. */
     var pasteRightAway by mutableStateOf(prefs.getBoolean(RIGHT_AWAY_KEY, true)); private set
     /** Bumped each time the Mac's text lands on this device's clipboard (iOS shows nothing for it). */
     var fromMac by mutableIntStateOf(0); private set
     /** Android 13 and later confirm every write to the clipboard themselves: Sill adds no word of its own. */
     val systemConfirmsCopies: Boolean = Build.VERSION.SDK_INT >= 33
+
+    fun changeImagesOn(on: Boolean) {
+        imagesOn = on
+        prefs.edit().putBoolean(IMAGES_KEY, on).apply()
+        updateSubscription()
+        look("Include Images changed")
+    }
+
+    /** Whether Paste would send an image now (the chip's and the row's words). */
+    val offersImages: Boolean get() = ClipboardPolicy.deviceOffersImages(imagesOn, hostClipboard)
 
     fun changePasteRightAway(on: Boolean) {
         pasteRightAway = on
@@ -101,6 +122,10 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     private val connected: Boolean get() = send != null
     private var hostClipboard: Int? = null
     private var subscribed = false
+    private var subscribedImages = false
+    /** Decodes the Mac's kind 32 (up to 12 MiB of JSON) and reads and fits images, off the main thread, in order. */
+    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "palmdesk-clipboard").apply { isDaemon = true } }
+    private val arrivals = ClipboardPolicy.Arrivals()
     private var streaming = false
     private var macName = ""
     private val macWord: String get() = macName.ifEmpty { "the computer" }
@@ -149,18 +174,32 @@ class ClipboardSync(context: Context) : ClipboardBridge {
         hostClipboard = value
         val takes = ClipboardPolicy.hostTakes(value)
         shared = takes
+        imagesShared = ClipboardPolicy.hostTakesImages(value)
         updateSubscription()
         if (!takes) hideChip()
         if (!took && takes && ClipboardPolicy.looksAtSessionStart(activatedAt, uptime())) look("the session started")
     }
 
     override fun onMessage(payload: ByteArray) {
+        // Decoded once, off the main thread: an image's JSON is up to 12 MiB.
+        worker.execute {
+            val clip = Clipboard.decode(payload) ?: return@execute
+            main.post { received(clip) }
+        }
+    }
+
+    private fun received(clip: Clipboard) {
+        val image = ClipboardPolicy.deviceWritesImage(clip, enabled, imagesOn, hostClipboard)
+        if (clip.text.isNullOrEmpty() && image != null) { writeImage(image); return }
+        val text = clip.text ?: return
+        val sensitive = clip.sensitive == true
         val now = glance()
-        val text = ClipboardPolicy.deviceWrites(payload, enabled, hostClipboard, lastSent, now?.stamp ?: UNKNOWN) ?: return
+        val one = Clipboard(text = text).encode()
+        if (ClipboardPolicy.deviceWrites(one, enabled, hostClipboard, lastSent, now?.stamp ?: UNKNOWN) == null) return
         val b = board ?: return
+        arrivals.came()
         val writtenAt = System.currentTimeMillis()
         val clip = ClipData.newPlainText(LABEL, text)
-        val sensitive = Clipboard.decode(payload)?.sensitive == true
         clip.description.extras = PersistableBundle().apply {
             putLong(MARKER, writtenAt)
             if (Build.VERSION.SDK_INT >= 33) {
@@ -186,8 +225,49 @@ class ClipboardSync(context: Context) : ClipboardBridge {
         log("clipboard: wrote ${ClipboardPolicy.utf8Length(text)} bytes from the Mac")
     }
 
+    /**
+     * The Mac's image on this device's clipboard: a file in the cache, offered as a content URI through
+     * Palmdesk's FileProvider (the system lends its reading to whoever pastes it), marked as Palmdesk's
+     * and a remote device's as text is. Only the last one is kept.
+     */
+    private fun writeImage(image: ByteArray) {
+        val b = board ?: return
+        val type = Clipboard.imageType(image) ?: return
+        val copy = arrivals.came()
+        val writtenAt = System.currentTimeMillis()
+        worker.execute {
+            val uri = runCatching {
+                val folder = File(app.cacheDir, IMAGE_FOLDER).apply { mkdirs() }
+                folder.listFiles()?.forEach { it.delete() }
+                val file = File(folder, "From Mac $writtenAt.${type.ext}")
+                file.writeBytes(image)
+                FileProvider.getUriForFile(app, "${app.packageName}$AUTHORITY_SUFFIX", file)
+            }.getOrNull()
+            main.post {
+                if (!arrivals.isNewest(copy)) { log("clipboard: a newer copy came before the Mac's image was kept"); return@post }
+                if (uri == null) { log("clipboard: the Mac's image could not be kept"); return@post }
+                val description = ClipDescription(LABEL, arrayOf(type.mime))
+                description.extras = PersistableBundle().apply {
+                    putLong(MARKER, writtenAt)
+                    if (Build.VERSION.SDK_INT >= 33) putBoolean(ClipDescription.EXTRA_IS_REMOTE_DEVICE, true)
+                }
+                try {
+                    b.setPrimaryClip(ClipData(description, ClipData.Item(uri)))
+                } catch (e: RuntimeException) {
+                    log("clipboard: the Mac's image could not be written (${e.javaClass.simpleName})")
+                    return@post
+                }
+                glance()?.let { g -> if (g.ownWrittenAt == writtenAt && g.stamp > 0) handled = g.stamp }
+                fromMac++
+                hideChip()
+                log("clipboard: wrote an image of ${image.size} bytes from the Mac")
+            }
+        }
+    }
+
     override fun onSessionEnded() {
         send = null
+        subscribedImages = false
         hostClipboard = null
         shared = false
         subscribed = false
@@ -240,10 +320,15 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     // MARK: The subscription
 
     private fun updateSubscription() {
-        val (step, after) = ClipboardPolicy.deviceSubscription(hostClipboard, enabled, subscribed)
+        val (step, after) = ClipboardPolicy.deviceSubscription(hostClipboard, enabled, subscribed, imagesOn, subscribedImages)
         subscribed = after
+        if (!after) subscribedImages = false
         when (step) {
-            ClipboardPolicy.Subscription.SUBSCRIBE -> { send?.invoke(ClipboardPolicy.subscription); log("clipboard: subscribed") }
+            ClipboardPolicy.Subscription.SUBSCRIBE -> {
+                send?.invoke(ClipboardPolicy.subscription(imagesOn))
+                subscribedImages = imagesOn
+                log("clipboard: subscribed${if (imagesOn) ", images too" else ""}")
+            }
             ClipboardPolicy.Subscription.STOP -> { send?.invoke(ClipboardPolicy.stopping); log("clipboard: stopped") }
             ClipboardPolicy.Subscription.NONE -> Unit
         }
@@ -252,27 +337,30 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     // MARK: The chip
 
     /** What the clipboard holds, read without its text: nil while Sill may not read it (not in front). */
-    private class Glance(val stamp: Long, val hasText: Boolean, val ownWrittenAt: Long?)
+    private class Glance(val stamp: Long, val hasText: Boolean, val ownWrittenAt: Long?, val hasImage: Boolean = false)
 
     private fun glance(): Glance? {
         if (!focused) return null
         val d = (try { board?.primaryClipDescription } catch (e: RuntimeException) { return null }) ?: return Glance(0L, false, null)
         val own = d.extras?.getLong(MARKER, 0L)?.takeIf { it > 0 }
         val text = d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || d.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
-        return Glance(d.timestamp, text, own)
+        return Glance(d.timestamp, text, own, d.hasMimeType("image/*"))
     }
 
     /** Offers the chip when ClipboardPolicy says; reads only the clip's description. */
     private fun look(why: String) {
         val g = glance() ?: return
         deviceHasText = g.hasText
+        deviceHasImage = g.hasImage
         val own = g.ownWrittenAt
         if (own != null) {
             // The Mac's text, written here: never offered back, and gone once it is 10 minutes old.
             if (g.stamp > 0 && handled != g.stamp) handled = g.stamp
             if (ClipboardPolicy.ownTextExpired(own, System.currentTimeMillis())) {
                 try { board?.clearPrimaryClip() } catch (ignored: RuntimeException) { }
+                File(app.cacheDir, IMAGE_FOLDER).listFiles()?.forEach { it.delete() }
                 deviceHasText = false
+                deviceHasImage = false
                 log("clipboard: $why: the Mac's text expired, cleared")
             }
             return
@@ -280,7 +368,7 @@ class ClipboardSync(context: Context) : ClipboardBridge {
         // Not while a Paste waits for its receipt: the chip comes back if it never comes.
         val waiting = receipt?.let { !it.late } ?: false
         val offer = g.stamp > 0 && !waiting &&
-            ClipboardPolicy.offersChip(connected, hostClipboard, enabled, g.hasText, g.stamp, handled)
+            ClipboardPolicy.offersChip(connected, hostClipboard, enabled, g.hasText, g.stamp, handled, g.hasImage, imagesOn)
         log("clipboard: $why: clip at ${g.stamp}, handled ${handled ?: "none"}${if (waiting) ", a Paste waiting for its receipt" else ""}: ${if (offer) "the chip" else "no chip"}")
         if (!offer || chip) return
         chip = true
@@ -342,31 +430,79 @@ class ClipboardSync(context: Context) : ClipboardBridge {
      * Paste on ‹Mac› Right Away on, ⌘V goes through `pressKey` (a key with its modifiers' own keys around
      * it: SillClient.press). `worstRttMs`: the worst recent round trip, for how long the receipt is awaited.
      */
-    fun paste(worstRttMs: Int?, sendPing: (ByteArray) -> Unit, pressKey: (usage: Int, modifiers: Long) -> Unit) {
+    fun paste(worstRttMs: Int?, sendPing: (ByteArray) -> Unit, pressKey: (usage: Int, modifiers: Long) -> Unit, away: Boolean = true) {
         val clip = try { board?.primaryClip } catch (e: RuntimeException) { null }
         val strings = clip?.let { c -> (0 until c.itemCount).mapNotNull { i -> textOf(c.getItemAt(i)) } }.orEmpty()
         val sensitive = Build.VERSION.SDK_INT >= 33 &&
             clip?.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true
-        when (val step = ClipboardPolicy.deviceSends(strings, connected, hostClipboard, enabled, sensitive)) {
+        val count = clip?.description?.timestamp ?: 0L
+        val step = ClipboardPolicy.deviceSends(strings, connected, hostClipboard, enabled, sensitive)
+        // With no text, an image (Include Images on, a Mac that takes them): read and fitted off the main thread.
+        val imageUri = clip?.takeIf { step == ClipboardPolicy.DeviceSend.Nothing && offersImages }?.let { c ->
+            (0 until c.itemCount).firstNotNullOfOrNull { i -> c.getItemAt(i).uri?.takeIf { u -> isImage(c, u) } }
+        }
+        if (imageUri != null) { pasteImage(imageUri, count, away, worstRttMs, sendPing, pressKey); return }
+        when (step) {
             is ClipboardPolicy.DeviceSend.Send -> {
-                val out = send ?: return
-                out(step.payload)
-                // Its receipt: until it comes nothing says it was sent, and the copy is not dealt with.
-                val nonce = ByteArray(ClipboardPolicy.RECEIPT_LENGTH).also(random::nextBytes)
-                sendPing(nonce)
-                val count = clip?.description?.timestamp ?: 0L
                 strings.firstOrNull { it.isNotEmpty() }?.let { lastSent = ClipboardPolicy.Sent(it, count) }
-                receipt = Receipt(nonce, count, pressKey)
-                hideChip()
-                receiptExpiry?.let(main::removeCallbacks)
-                val wait = ClipboardPolicy.receiptWait(worstRttMs)
-                receiptExpiry = Runnable { receiptLate() }.also { main.postDelayed(it, (wait * 1000).toLong()) }
-                log("clipboard: sent ${step.payload.size} bytes of JSON to the Mac, its receipt awaited for $wait s")
+                sent(step.payload, count, worstRttMs, sendPing, pressKey)
             }
             ClipboardPolicy.DeviceSend.TooLong ->
                 showNote(ClipboardPolicy.Copy.tooLong(macWord), ClipboardPolicy.Copy.tooLong(macWord), warning = true)
             ClipboardPolicy.DeviceSend.Nothing -> log("clipboard: Paste: nothing to send")
         }
+    }
+
+    private fun isImage(clip: ClipData, uri: android.net.Uri): Boolean {
+        if (uri.scheme != "content") return false
+        val type = runCatching { app.contentResolver.getType(uri) }.getOrNull()
+        return type?.startsWith("image/") == true || clip.description.hasMimeType("image/*")
+    }
+
+    /** The image Paste read: its bytes, fitted to this session's cap (ClipboardImage), then sent as text is. */
+    private fun pasteImage(uri: android.net.Uri, count: Long, away: Boolean, worstRttMs: Int?, sendPing: (ByteArray) -> Unit, pressKey: (Int, Long) -> Unit) {
+        val cap = ClipboardPolicy.imageCap(away)
+        hideChip()
+        worker.execute {
+            val raw = runCatching {
+                app.contentResolver.openInputStream(uri)?.use { input ->
+                    // Never more than a big photo's worth: anything larger is no copy to send.
+                    readAtMost(input, MAX_IMAGE_READ)
+                }
+            }.getOrNull()
+            val fitted = raw?.let { ClipboardImage.fitted(it, cap, BitmapCodec) }
+            main.post {
+                if (raw == null || fitted == null) {
+                    val words = if (raw == null) ClipboardPolicy.Copy.IMAGE_UNREADABLE else ClipboardPolicy.Copy.imageTooBig(macWord, away)
+                    showNote(words, words, warning = true)
+                    return@post
+                }
+                when (val step = ClipboardPolicy.deviceSendsImage(fitted, connected, hostClipboard, enabled, imagesOn, away)) {
+                    is ClipboardPolicy.DeviceSend.Send -> sent(step.payload, count, worstRttMs, sendPing, pressKey)
+                    ClipboardPolicy.DeviceSend.TooLong ->
+                        showNote(ClipboardPolicy.Copy.imageTooBig(macWord, away), ClipboardPolicy.Copy.imageTooBig(macWord, away), warning = true)
+                    ClipboardPolicy.DeviceSend.Nothing -> log("clipboard: Paste: the image was not sent")
+                }
+            }
+        }
+    }
+
+    /** A Paste's kind 32 goes, then its receipt; a big one says "Sending to ‹Mac›…" until the receipt or its time. */
+    private fun sent(payload: ByteArray, count: Long, worstRttMs: Int?, sendPing: (ByteArray) -> Unit, pressKey: (Int, Long) -> Unit) {
+        val out = send ?: return
+        out(payload)
+        // Its receipt: until it comes nothing says it was sent, and the copy is not dealt with.
+        val nonce = ByteArray(ClipboardPolicy.RECEIPT_LENGTH).also(random::nextBytes)
+        sendPing(nonce)
+        receipt = Receipt(nonce, count, pressKey)
+        hideChip()
+        receiptExpiry?.let(main::removeCallbacks)
+        val wait = ClipboardPolicy.receiptWait(worstRttMs, payload.size)
+        receiptExpiry = Runnable { receiptLate() }.also { main.postDelayed(it, (wait * 1000).toLong()) }
+        if (ClipboardPolicy.showsSending(payload.size)) {
+            showNote(ClipboardPolicy.Copy.sending(macWord), ClipboardPolicy.Copy.sendingSpoken(macWord), warning = false, lifetime = wait)
+        }
+        log("clipboard: sent ${payload.size} bytes of JSON to the Mac, its receipt awaited for $wait s")
     }
 
     /**
@@ -419,12 +555,12 @@ class ClipboardSync(context: Context) : ClipboardBridge {
         look("a Paste did not reach the Mac")
     }
 
-    private fun showNote(text: String, spoken: String, warning: Boolean) {
+    private fun showNote(text: String, spoken: String, warning: Boolean, lifetime: Double = ClipboardPolicy.NOTE_LIFETIME) {
         note = ClipboardNote(text, spoken, warning, uptime())
         announce(spoken)
         noteExpiry?.let(main::removeCallbacks)
         noteExpiry = Runnable { noteExpiry = null; note = null }
-            .also { main.postDelayed(it, (ClipboardPolicy.NOTE_LIFETIME * 1000).toLong()) }
+            .also { main.postDelayed(it, (lifetime * 1000).toLong()) }
     }
 
     /** Told to TalkBack, as iOS posts its announcements (the note may show where no view of it is). */
@@ -446,6 +582,18 @@ class ClipboardSync(context: Context) : ClipboardBridge {
         return if (uri.scheme == "content" || uri.scheme == "file" || uri.scheme == "android.resource") null else uri.toString()
     }
 
+    /** The stream's bytes, or nil when it holds more than `max` (InputStream.readNBytes is Android 13's). */
+    private fun readAtMost(input: java.io.InputStream, max: Int): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return out.toByteArray()
+            out.write(buf, 0, n)
+            if (out.size() > max) return null
+        }
+    }
+
     private fun uptime(): Double = SystemClock.elapsedRealtime() / 1000.0
 
     private fun log(line: String) { if (BuildConfig.DEBUG) Log.i(TAG, line) }
@@ -453,6 +601,13 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     companion object {
         private const val TAG = "Palmdesk"
         private const val RIGHT_AWAY_KEY = "pasteRightAway"
+        private const val IMAGES_KEY = "clipboardImages"
+        /** Where the Mac's last image is kept for the clipboard (res/xml/file_paths.xml). */
+        const val IMAGE_FOLDER = "clipboard"
+        /** Palmdesk's FileProvider: the package's name and this. */
+        const val AUTHORITY_SUFFIX = ".files"
+        /** The most of a copied image Paste reads before fitting it. */
+        private const val MAX_IMAGE_READ = 64 shl 20
         private const val HANDLED_KEY = "clipboardHandled"
         /** On every clip Sill writes from the Mac's text, its value when it was written (wall clock, ms). */
         const val MARKER = "dev.palmdesk.clipboard"

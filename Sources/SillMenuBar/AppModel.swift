@@ -22,6 +22,10 @@ final class AppModel {
     /// as with the CLI's flag. No onboarding in this mode.
     let synthetic = CommandLine.arguments.contains("--synthetic")
     private(set) var coordinator: StreamCoordinator?
+    /// The Open panels of files to devices (Send Files to ‹device›…, a drop on the icon, a device's Get Files).
+    private(set) var filesPanels: FilesPanels?
+    /// Files on their way, and how each ended: the cards under the menu bar.
+    @ObservationIgnored private var transferCards: TransferCards?
     /// The coordinator could not be created (the listener refused its parameters). Shown in the
     /// menu; the app keeps running so the user can read it and quit.
     private(set) var startupError: String?
@@ -160,6 +164,10 @@ final class AppModel {
                                               displayGuard: Self.bundled)
                 c.keepRunningOnListenerFailure()
                 coordinator = c
+                filesPanels = FilesPanels(coordinator: c)
+                let cards = TransferCards(cancel: { [weak c] in c?.cancelFiles($0) }, chooseFolder: { [weak self] in self?.chooseFilesFolder($0) })
+                transferCards = cards
+                c.onFileActivity = { [weak cards] in cards?.show($0) }
                 // One path from the controls to the host, synchronous: the host's target equals
                 // settings.config at every main-actor turn, so a device's change and a menu click
                 // never undo each other.
@@ -357,6 +365,22 @@ final class AppModel {
 
     func renameDevice(_ id: String, to name: String) {
         remote?.rename(fingerprint: id, to: name)
+    }
+
+    /// The connected devices that take files from this Mac (Hello.files) while Share Files with Devices is on: what
+    /// Send Files to ‹device›… and a drop on the menu bar icon offer files to.
+    var fileTargets: [FileTarget] {
+        guard settings.config.shareFiles, let devices = coordinator?.status.snapshot.devices else { return [] }
+        return devices.filter(\.takesFiles).map { FileTarget(id: $0.id, name: $0.name ?? "Device") }
+    }
+
+    /// The card's Choose Folder…, after files could not be saved: `done` with why a folder cannot be used, or nil.
+    private func chooseFilesFolder(_ done: @escaping (_ refusal: String?) -> Void) {
+        NSApp.activate(ignoringOtherApps: true)
+        FilesSection.choose(from: StreamCoordinator.filesFolder(settings.config)) { [weak self] path, refusal in
+            if refusal == nil { self?.settings.config.filesFolder = path }
+            done(refusal)
+        }
     }
 
     /// Disconnect in the pane: ends this paired device's sessions; it stays paired.

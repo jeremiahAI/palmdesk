@@ -56,14 +56,18 @@ package struct HostStatusSnapshot: Equatable {
         /// remote session): how the paired devices' list finds it, for "connected now" and Disconnect. Nil for a
         /// plain session.
         package var fingerprint: String?
+        /// Its hello says it takes files from the Mac (Hello.files): Send Files to ‹device›… and a drop on the
+        /// menu bar icon offer it files.
+        package var takesFiles: Bool
 
         package init(id: ObjectIdentifier, endpoint: String, name: String? = nil, fps: Int? = nil,
                      frameAgeMs: Int? = nil, rttMs: Int? = nil, route: ClientLink.Route? = nil, remoteRoute: String? = nil,
-                     link: LinkStatus? = nil, recording: Bool = false, fingerprint: String? = nil) {
+                     link: LinkStatus? = nil, recording: Bool = false, fingerprint: String? = nil, takesFiles: Bool = false) {
             self.id = id; self.endpoint = endpoint; self.name = name
             self.fps = fps; self.frameAgeMs = frameAgeMs; self.rttMs = rttMs
             self.route = route; self.remoteRoute = remoteRoute; self.link = link
             self.recording = recording; self.fingerprint = fingerprint
+            self.takesFiles = takesFiles
         }
     }
 

@@ -324,13 +324,13 @@ struct ClipboardSection: View {
 // MARK: Files
 
 /// Share files with devices (FileHub, docs/files-plan.md §9): the switch, where files from devices are kept
-/// (Downloads › Sill unless another folder is chosen), Show in Finder, Other Folder… and, with another folder,
-/// the way back to Downloads › Sill, and the footnote. Sill never opens or reveals a file by itself; Show in
+/// (Downloads unless another folder is chosen), Show in Finder, Other Folder… and, with another folder,
+/// the way back to Downloads, and the footnote. Sill never opens or reveals a file by itself; Show in
 /// Finder is the Mac's person's own click. The Open panel is `begin`, never `runModal` (the modal-loop rule),
 /// and a folder that is a link or that Sill cannot write is refused here, its reason inline (never an alert).
 struct FilesSection: View {
     @Binding var shareFiles: Bool
-    /// `HostConfig.filesFolder`: a folder's path, nil for Downloads › Sill.
+    /// `HostConfig.filesFolder`: a folder's path, nil for Downloads.
     @Binding var folderPath: String?
     /// Removable Volumes as last read (PermissionsModel): while it is refused, a folder on another disk says so.
     var removableVolumes = RemovableVolumesPermission.Access.allowed
@@ -349,7 +349,6 @@ struct FilesSection: View {
             }
             HStack(spacing: 8) {
                 Button("Show in Finder") {
-                    try? FileStore(destination: folder).prepare()
                     NSWorkspace.shared.activateFileViewerSelecting([folder])
                 }
                 Button("Other Folder…") { chooseFolder() }
@@ -362,12 +361,20 @@ struct FilesSection: View {
                 Warning(refused)
             }
         } footer: {
-            Footnote("A paired device can send files to this Mac. Files from devices are marked as downloaded, so macOS checks them before they open. Never while this Mac is locked.")
+            Footnote("Paired devices can send files to this Mac and get files from it: Send Files in the menu bar menu, files dropped on its icon, or Get Files on the device, which shows an Open panel here. Files from devices are marked as downloaded, so macOS checks them before they open. Never while this Mac is locked.")
         }
     }
 
-    /// The Mac's person picks the folder: their choice is what lets Sill write there.
     private func chooseFolder() {
+        Self.choose(from: folder) { path, why in
+            refusal = why
+            if why == nil { folderPath = path }
+        }
+    }
+
+    /// The Mac's person picks the folder: their choice is what lets Sill write there. `done`: its path (nil for
+    /// Downloads), or why it cannot be used. Also the received files' card's Choose Folder….
+    static func choose(from folder: URL, done: @escaping (_ path: String?, _ refusal: String?) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -379,9 +386,8 @@ struct FilesSection: View {
         panel.directoryURL = folder.deletingLastPathComponent()
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            if let why = FileStore.refusal(forFolder: url) { refusal = why; return }
-            refusal = nil
-            folderPath = url.standardizedFileURL == FileStore.defaultDestination.standardizedFileURL ? nil : url.path
+            if let why = FileStore.refusal(forFolder: url) { done(nil, why); return }
+            done(url.standardizedFileURL == FileStore.defaultDestination.standardizedFileURL ? nil : url.path, nil)
         }
     }
 }

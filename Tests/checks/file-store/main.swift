@@ -168,8 +168,28 @@ check((store.freeSpace() ?? 0) > 0, "the free space reads")
 check(FileStore.failure(ENOSPC) == .noRoom && FileStore.failure(EDQUOT) == .noRoom, "a full volume or quota: noRoom")
 check(FileStore.failure(EACCES) != .noRoom && FileStore.failure(EACCES).reason == .cantSave, "anything else: cantSave")
 check(FileStore.Failure.damaged.reason == .damaged && FileStore.Failure.noRoom.reason == .noRoom, "each failure's reason")
-check(FileStore.defaultDestination.lastPathComponent == "Palmdesk" && FileStore.defaultDestination.deletingLastPathComponent().lastPathComponent == "Downloads",
-      "Downloads › Palmdesk by default")
+check(FileStore.defaultDestination.lastPathComponent == "Downloads",
+      "Downloads by default")
+
+// The app's own folder: files wait there, never in Downloads, and a copy for the card is made before the move.
+let ownRoot = scratch.appendingPathComponent("Support/Files", isDirectory: true)
+let inbox = scratch.appendingPathComponent("Own Downloads", isDirectory: true)
+let own = FileStore(destination: inbox, own: ownRoot, agentBundleID: "dev.palmdesk.check")
+func keep(_ name: String, sha: String? = nil, preview: Bool) -> (kept: String?, preview: URL?) {
+    let f = try! own.open(transfer: 9, file: 1)
+    try! own.write(content, to: f)
+    let k = try? own.finish(f, size: 300_000, sha256: sha ?? sha256Of(content), name: name, device: "iPad", preview: preview)
+    return (k, f.preview)
+}
+func sha256Of(_ d: Data) -> String { sha(d) }
+let first = keep("holiday.jpg", preview: true)
+check(first.kept == "holiday.jpg" && listing(inbox) == ["holiday.jpg"], "only the whole file is ever in the destination: \(listing(inbox))")
+check(own.staging.path.hasPrefix(ownRoot.path) && mode(own.staging) == 0o700, "its part waited in the app's own folder, 0700")
+check(first.preview.map { $0.pathExtension == "jpg" && !$0.path.contains("holiday") && (try? Data(contentsOf: $0)) == content } == true, "the card's copy: the file's bytes and extension, not its name")
+check(keep("notes.txt", preview: false).preview == nil, "no copy unless the card asks")
+check(keep("bad.jpg", sha: "nope", preview: true).preview == nil && listing(ownRoot.appendingPathComponent("Previews")).count == 1, "a damaged file leaves no copy")
+own.cleanLeftovers()
+check(listing(ownRoot.appendingPathComponent("Previews")).isEmpty && listing(inbox).count == 2, "a copy left behind goes with the partials; kept files stay")
 
 print("file-store: \(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

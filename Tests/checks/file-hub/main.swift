@@ -37,13 +37,17 @@ final class Rig {
     let picks = PickBox()
     /// How many transfers run, at each change (onRunning: Palmdesk.app's App Nap hold).
     let running = PickBox()
-    init(_ name: String, free: UInt64? = nil) {
+    /// Each transfer as the Mac's card hears of it (onActivity).
+    let activity = ActivityBox()
+    init(_ name: String, free: UInt64? = nil, own: URL? = nil, volume: @escaping (URL) -> dev_t? = FileStore.volume) {
         folder = scratch.appendingPathComponent(name, isDirectory: true)
         let box = SentBox(), parts = self.parts, input = self.input, picks = self.picks
-        hub = FileHub(gate: gate, folder: folder, testFree: free, send: { t, c in box.add(t, c) },
+        hub = FileHub(gate: gate, folder: folder, own: own, volume: volume, testFree: free, send: { t, c in box.add(t, c) },
                       sendPart: { d, c in parts.add(d, c) }, lastInput: { _ in input.at })
         hub.onPick = { id, transfer in picks.add(id, transfer) }
         let running = self.running
+        let activity = self.activity
+        hub.onActivity = { activity.add($0) }
         hub.onRunning = { n in running.add(ObjectIdentifier(running), UInt32(n)) }
         self.box = box
     }
@@ -63,12 +67,20 @@ final class Rig {
     func context(share: Bool = true, gives: Bool = false, takers: Set<NWConnection> = [], away: Bool = false,
                  peers: [NWConnection: (String, Bool)]) {
         var c = FileHub.Context()
-        c.share = share; c.gives = gives; c.folder = folder; c.place = "Downloads › Palmdesk"
+        c.share = share; c.gives = gives; c.folder = folder; c.place = "Downloads"
         for (conn, (name, paired)) in peers {
             c.peers[ObjectIdentifier(conn)] = FileHub.Peer(name: name, paired: paired, takesFiles: takers.contains(conn), away: away)
         }
         hub.update(c); flush()
     }
+}
+final class ActivityBox {
+    private let lock = NSLock()
+    private var items: [FileActivity] = []
+    func add(_ a: FileActivity) { lock.lock(); items.append(a); lock.unlock() }
+    var all: [FileActivity] { lock.lock(); defer { lock.unlock() }; return items }
+    /// The card's words for the last one heard of.
+    var card: FileActivityCopy.Card? { all.last.flatMap(FileActivityCopy.card) }
 }
 final class PartBox {
     private let lock = NSLock()
@@ -88,6 +100,11 @@ final class InputBox {
     private let lock = NSLock()
     private var value: Double?
     var at: Double? { get { lock.lock(); defer { lock.unlock() }; return value } set { lock.lock(); value = newValue; lock.unlock() } }
+}
+final class VolumeBox {
+    private let lock = NSLock()
+    private var value: dev_t = 0
+    var at: dev_t { get { lock.lock(); defer { lock.unlock() }; return value } set { lock.lock(); value = newValue; lock.unlock() } }
 }
 final class PickBox {
     private let lock = NSLock()
@@ -135,16 +152,45 @@ do {
     check(rig.sent.first.map { $0.knownOp == .answer && $0.accept == true && $0.transfer == 7 } == true, "the offer accepted at once")
     let acks = rig.sent.filter { $0.knownOp == .ack }
     check(acks.count == 6 && acks.last.map { $0.file == 3 && $0.offset == 3 } == true, "an ack for each part, the last at the last byte: \(acks.count)")
-    check(last.map { $0.knownOp == .done && $0.kept == ["File..-report-final.pdf", "empty", "File.hidden"] && $0.place == "Downloads › Palmdesk" } == true,
+    check(last.map { $0.knownOp == .done && $0.kept == ["File..-report-final.pdf", "empty", "File.hidden"] && $0.place == "Downloads" } == true,
           "done, with the names as kept and the place: \(String(describing: last))")
     check(listing(rig.folder) == ["File..-report-final.pdf", "File.hidden", "empty"], "three files kept: \(listing(rig.folder))")
     check((try? Data(contentsOf: rig.folder.appendingPathComponent("File..-report-final.pdf"))) == big, "byte for byte")
     check(staged(rig.folder).isEmpty, "nothing left in the staging folder")
     let q = (try? rig.folder.appendingPathComponent("empty").resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties
     check((q?["LSQuarantineAgentName"] as? String) == "Palmdesk", "quarantined with Palmdesk as the agent")
+    // What the Mac's card heard: moving, never backwards, then done with the files where they are.
+    let heard = rig.activity.all
+    check(heard.first?.phase == .moving && heard.first?.moved == 0 && heard.last?.phase == .done, "the card: moving, then done")
+    check(zip(heard, heard.dropFirst()).allSatisfy { $0.moved <= $1.moved } && heard.filter(\.isOver).count == 1, "never backwards, one end")
+    check(heard.last.map { $0.arrived == 3 && $0.saved.map(\.lastPathComponent) == ["File..-report-final.pdf", "empty", "File.hidden"]
+              && $0.saved.allSatisfy { fm.fileExists(atPath: $0.path) } } == true, "done: three files, each where the card says")
+    check(rig.activity.card?.tone == .good && rig.activity.card?.button == .showInFinder, "the card offers Show in Finder")
     // The same names again: numbered.
     send(rig, [(1, "empty", Data())], transfer: 8, from: ipad)
     check(rig.last(.done)?.kept == ["empty 2"], "the same name again: empty 2")
+}
+
+// MARK: - A folder on a disk that was out when Palmdesk started
+
+do {
+    let disk = VolumeBox()
+    let own = scratch.appendingPathComponent("disk-own", isDirectory: true)
+    let rig = Rig("disk", own: own, volume: { $0.path.hasPrefix(own.path) ? 1 : disk.at })
+    let ipad = connection()
+    rig.context(peers: [ipad: ("iPad", true)])
+    func waitsIn(_ transfer: UInt32) -> (own: Bool, destination: Bool) {
+        rig.offer(.offer(transfer: transfer, files: [.init(id: 1, name: "a", size: 3)]), from: ipad)
+        rig.part(1, total: 3, offset: 0, Data("ab".utf8), from: ipad)
+        let there = (!listing(own.appendingPathComponent("Incoming")).isEmpty, !staged(rig.folder).isEmpty)
+        rig.offer(.cancel(transfer: transfer, reason: .cancelled), from: ipad)
+        return there
+    }
+    // Out: its path reads as the startup volume's, where the app's own folder is.
+    disk.at = 1
+    check(waitsIn(1) == (true, false), "one volume: the part waits in the app's own folder")
+    disk.at = 2
+    check(waitsIn(2) == (false, true), "the disk is back: the part waits on it, so the finished file can be moved")
 }
 
 // MARK: - Refusals, in the rule's order, nothing written
@@ -175,6 +221,8 @@ do {
     full.context(peers: [paired: ("iPad", true)])
     full.offer(.offer(transfer: 1, files: [.init(id: 1, name: "a", size: 3)]), from: paired)
     check(full.last(.answer)?.reason == "noRoom", "1,000 bytes free: noRoom")
+    check(full.activity.card?.title == "Not enough space for a file", "and the card says so: \(String(describing: full.activity.card))")
+    check(rig.activity.all.isEmpty, "a refusal the Mac's person can do nothing about: no card")
 }
 
 // MARK: - The rate, busy, a part with no offer, another total
@@ -196,6 +244,21 @@ do {
 }
 
 // MARK: - Stops mid-transfer: a lock, the switch, a cut-off, the device leaving, a quit
+
+do {
+    // The card's Cancel on files arriving, with one already kept.
+    let rig = Rig("card-cancel")
+    let ipad = connection()
+    rig.context(peers: [ipad: ("iPad", true)])
+    let five = Data("hello".utf8)
+    rig.offer(.offer(transfer: 9, files: [.init(id: 1, name: "a.jpg", size: 5), .init(id: 2, name: "b.jpg", size: UInt64(big.count))]), from: ipad)
+    rig.part(1, total: 5, offset: 0, five, from: ipad)
+    rig.offer(.end(transfer: 9, file: 1, sha256: sha(five)), from: ipad)
+    rig.part(2, total: UInt64(big.count), offset: 0, big.subdata(in: 0..<65_536), from: ipad)
+    rig.hub.cancel(.init(connection: ObjectIdentifier(ipad), transfer: 9, toDevice: false)); rig.flush()
+    check(rig.last(.cancel)?.reason == "cancelled" && listing(rig.folder) == ["a.jpg"] && staged(rig.folder).isEmpty, "cancelled here: the device told, the whole file kept, the partial gone")
+    check(rig.activity.card.map { $0.title == "Cancelled" && $0.detail == "1 of 2 photos arrived" && $0.button == .showInFinder } == true, "1 of 2 photos arrived: \(String(describing: rig.activity.card))")
+}
 
 func midway(_ rig: Rig, _ c: NWConnection, transfer: UInt32) {
     rig.offer(.offer(transfer: transfer, files: [.init(id: 1, name: "big.bin", size: UInt64(big.count))]), from: c)
@@ -302,6 +365,9 @@ do {
     rig.offer(.done(transfer: transfer, kept: ["Report-final.pdf", "empty.txt", "five.txt"], place: "Files › Palmdesk › From Mac"), from: ipad)
     check(rig.last(.cancel) == nil, "no cancel")
     check(rig.running.all.last?.1 == 0, "and nothing runs once it is done")
+    let phases = rig.activity.all.map(\.phase)
+    check(phases.first == .waiting && phases.dropFirst().first == .moving && phases.last == .done, "the card: waiting, moving, done: \(phases)")
+    check(rig.activity.card.map { $0.title == "3 files sent" && $0.detail == "On iPad" && $0.button == nil } == true, "3 files sent, On iPad")
     rig.hub.send([macFiles[2]], to: ipad); rig.flush()
     check(rig.sent.filter { $0.knownOp == .offer }.count == 2, "done: the next transfer may start")
 }
@@ -329,6 +395,14 @@ do {
     rig.offer(.cancel(transfer: t, reason: .cancelled), from: ipad)
     drain(rig, ipad)
     check(rig.parts.all.count == 10, "the device's cancel: nothing more")
+    check(rig.activity.card.map { $0.title == "iPad cancelled" && $0.detail == "The file didn’t arrive" } == true, "the card: iPad cancelled: \(String(describing: rig.activity.card))")
+    // The card's Cancel stops that transfer and tells the device; a stale card's stops nothing.
+    rig.hub.send([two], to: ipad); rig.flush()
+    let next = rig.last(.offer)!.transfer!
+    rig.hub.cancel(.init(connection: ObjectIdentifier(ipad), transfer: t, toDevice: true)); rig.flush()
+    check(rig.activity.all.last?.phase == .waiting, "a finished transfer's cancel: the next one goes on")
+    rig.hub.cancel(.init(connection: ObjectIdentifier(ipad), transfer: next, toDevice: true)); rig.flush()
+    check(rig.last(.cancel).map { $0.transfer == next && $0.reason == "cancelled" } == true && rig.activity.card?.title == "Cancelled", "the card's cancel: stopped, the device told")
     let away = Rig("away")
     let phone = connection()
     away.context(takers: [phone], away: true, peers: [phone: ("iPhone", true)])

@@ -590,7 +590,7 @@ Hold, then drag: touch and hold the picture a moment, then move your finger, and
 
 Record what you stream: Start Recording, in Settings, saves your Mac’s picture as a video in the Files app, with its sound while Send Audio and Record Sound are on.
 
-Send Files and Send Photos, in Settings, send them straight to your Mac, where they land in Downloads › Sill. It needs Sill for Mac 0.7.0.
+Send Files and Send Photos, in Settings, send them straight to your Mac, where they land in Downloads. It needs Sill for Mac 0.7.0.
 
 App Icon, in Settings: choose from eleven icons, the original now in Liquid Glass.
 

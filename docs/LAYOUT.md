@@ -172,7 +172,9 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   window and handed to StreamServer's `sendFilePart` one at a time; stops at
   a lock, a cut-off, a leave and a quit; the TEST ONLY SILL_TEST_FILES_DIR,
   _LOG, _FREE, _PICK and _OFFER) and
-  `FileStore` (Downloads › Sill and its hidden staging folder, quarantine,
+  `FileActivity` (one transfer as the Mac's card shows it, and the card's words;
+  the card is `SillMenuBar/TransferCards`, Android's is `files/FilesCard.kt`),
+  `FileStore` (Downloads and the staging folder, quarantine,
   `renamex_np(RENAME_EXCL)`; `Tests/checks/file-store`),
   `AwayPolicy` (who counts as away, when the away quality is the target, its
   two lines; pure, `Tests/checks/away-quality`), `LinkJudge` (each device's

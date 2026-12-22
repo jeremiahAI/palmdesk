@@ -649,16 +649,16 @@ do {
 }
 
 // Share files with devices and where they are kept (docs/files-plan.md §9), the Mac's alone: on in `standard` and
-// `app` (Downloads › Sill), named in the log's line, kept by `validated`, and never moved by a device's change.
+// `app` (Downloads), named in the log's line, kept by `validated`, and never moved by a device's change.
 do {
     check(standard.shareFiles && HostConfig.app.shareFiles && standard.filesFolder == nil && HostConfig.app.filesFolder == nil,
-          "standard and app: files shared, into Downloads › Palmdesk")
+          "standard and app: files shared, into Downloads")
     var off = standard
     off.shareFiles = false
     eq(standard.changes(to: off), "share files on → off", "changes: the files' switch")
     var moved = standard
     moved.filesFolder = "/Volumes/Stick/In"
-    eq(standard.changes(to: moved), "files folder Downloads/Palmdesk → another", "changes: the folder, never its path in the log")
+    eq(standard.changes(to: moved), "files folder Downloads → another", "changes: the folder, never its path in the log")
     check(!off.validated().shareFiles && moved.validated().filesFolder == "/Volumes/Stick/In", "validated keeps both")
     let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
                                  directWireless: true)

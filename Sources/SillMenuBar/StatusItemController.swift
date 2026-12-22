@@ -33,6 +33,8 @@ struct MenuEntry: Equatable {
         /// "‹device› Wants to Pair": the window that shows its code brought forward, else one
         /// opened on the Mac, asked by that device.
         case showPairingRequest(name: String, showing: Bool)
+        /// Send Files to ‹device›…: the Open panel, then its files to these devices (every one that takes files when nil).
+        case sendFiles([ObjectIdentifier]?, name: String)
         /// Sill 0.4 Is Available…: the release's page on GitHub, in the browser (UpdateChecker).
         case openUpdate(URL)
     }
@@ -55,6 +57,12 @@ struct MenuEntry: Equatable {
 /// A device Connect To ▸ offers: the viewer's id for it and its name.
 struct ConnectTarget: Equatable {
     var id: String
+    var name: String
+}
+
+/// A connected device that takes files from this Mac: its connection and its name.
+struct FileTarget: Equatable {
+    var id: ObjectIdentifier
     var name: String
 }
 
@@ -91,6 +99,7 @@ enum MenuBuilder {
     /// devices, the viewer's own (nearby and saved), by id and name.
     static func entries(presentation p: StatusPresentation, config: HostConfig,
                         devices: [ConnectTarget] = [],
+                        fileTargets: [FileTarget] = [],
                         update: (offer: UpdatePolicy.Offer, running: SillVersion)? = nil,
                         install: UpdateMenuState = .none) -> [MenuEntry] {
         var menu: [MenuEntry] = [MenuEntry(kind: .card, title: p.header)]
@@ -126,6 +135,16 @@ enum MenuBuilder {
         if !targets.isEmpty { targets.append(.separator) }
         targets.append(MenuEntry(kind: .item, title: "Show Devices…", action: .showDevices))
         menu.append(MenuEntry(kind: .item, title: "Connect To", children: targets))
+        // Send Files to ‹device›…: only while a connected device takes files (Share Files with Devices on); one item for
+        // one device, a submenu for several.
+        if fileTargets.count == 1, let only = fileTargets.first {
+            menu.append(MenuEntry(kind: .item, title: "Send Files to \(only.name)…", action: .sendFiles([only.id], name: only.name)))
+        } else if fileTargets.count > 1 {
+            var children = fileTargets.map { MenuEntry(kind: .item, title: "\($0.name)…", action: .sendFiles([$0.id], name: $0.name)) }
+            children.append(.separator)
+            children.append(MenuEntry(kind: .item, title: "All Devices…", action: .sendFiles(nil, name: "every device")))
+            menu.append(MenuEntry(kind: .item, title: "Send Files To", children: children))
+        }
         menu.append(.separator)
 
         var quality = QualityPreset.allCases.map { preset in
@@ -170,7 +189,7 @@ enum MenuBuilder {
         let update = (model.updater.offered ?? model.updates.offer).flatMap { offer in model.updates.runningVersion.map { (offer: offer, running: $0) } }
         if update != nil { model.updater.refresh() }
         return entries(presentation: model.presentation, config: model.settings.config,
-                       devices: model.connectTargets?() ?? [], update: update, install: model.updater.menu)
+                       devices: model.connectTargets?() ?? [], fileTargets: model.fileTargets, update: update, install: model.updater.menu)
     }
 
     /// The menu as text, for the previews: "✓" checked, "⚠" attention, "(off)" disabled.
@@ -208,7 +227,7 @@ enum MenuBuilder {
 /// Its actions are AppKit target/action, the one safe place to start what may run a modal loop
 /// (NSApp.terminate): see AppDelegate.
 @MainActor
-final class StatusItemController: NSObject, NSMenuDelegate {
+final class StatusItemController: NSObject, NSMenuDelegate, NSWindowDelegate {
     private let item: NSStatusItem
     private let menu = NSMenu()
     private let model: AppModel
@@ -234,6 +253,33 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
         item.menu = menu
         show(model.presentation)
+        // Files dropped on the icon go to the connected devices that take files (FilesPanels.send). The status
+        // item's own window takes the drag and hands it to its delegate.
+        if let window = item.button?.window {
+            window.registerForDraggedTypes([.fileURL])
+            window.delegate = self
+        }
+    }
+
+    // MARK: Files dropped on the icon
+
+    private static func droppedFiles(_ info: NSDraggingInfo) -> [URL] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        return urls.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+    }
+
+    @objc func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        model.fileTargets.isEmpty || Self.droppedFiles(sender).isEmpty ? [] : .copy
+    }
+
+    @objc func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
+
+    @objc func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = Self.droppedFiles(sender)
+        guard !urls.isEmpty, !model.fileTargets.isEmpty else { return false }
+        model.filesPanels?.send(urls)
+        return true
     }
 
     /// The glyph, tooltip and accessibility label for a new presentation.
@@ -324,6 +370,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .connectTo(let id): model.connectTo?(id)
         case .showPairing: model.pairDevice()
         case .showPairingRequest(let name, let showing): model.showPairingRequest(name: name, showing: showing)
+        case .sendFiles(let ids, let name): model.filesPanels?.chooseAndSend(to: ids, name: name)
         case .openUpdate(let url): NSWorkspace.shared.open(url)   // the browser; no modal loop
         case .quit: NSApp.terminate(nil)
         }

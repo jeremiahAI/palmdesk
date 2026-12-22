@@ -124,6 +124,80 @@ do {
           "a third device during delayed restore cancels the re-tap")
 }
 
+// Palmdesk opens again after a crash. macOS fell back to a real microphone when ours went, and picks ours again as
+// it comes back, up to 3 s later.
+do {
+    var current: String?
+    var saved: String?
+    var plugged = true
+    let ours = M.microphoneUID
+    func opened(_ now: String?) -> M.InputRoute {
+        current = now; saved = "desk"; plugged = true
+        return M.InputRoute(previous: saved, read: { current }, select: { expected, uid in
+            guard expected == current, uid != "desk" || plugged else { return false }
+            current = uid
+            return true
+        }, save: { saved = $0 })
+    }
+    var r = opened(ours)
+    r.launched(at: 0)
+    check(current == "desk" && saved == nil, "opened on our microphone: the person's own at once")
+
+    r = opened("builtin")
+    r.launched(at: 0)
+    _ = r.update(nil, at: 1)
+    check(current == "builtin" && saved == "desk", "fell back: wait for macOS to pick ours again")
+    current = ours
+    _ = r.update(nil, at: 2.9)
+    check(current == "desk" && saved == nil, "macOS picked ours again: the person's own")
+
+    r = opened("usb")
+    r.launched(at: 0)
+    _ = r.update(nil, at: 2.9)
+    check(saved == "desk", "still waiting")
+    _ = r.update(nil, at: 3)
+    check(current == "usb" && saved == nil, "macOS did not: what is chosen now stays")
+    current = ours
+    _ = r.update(nil, at: 4)
+    check(current == ours, "and a later choice of ours is the person's")
+
+    r = opened(ours); plugged = false
+    r.launched(at: 0)
+    check(current == ours && saved == "desk", "the person's own unplugged: nothing in its place")
+    plugged = true
+    _ = r.update(nil, at: 1.9)
+    check(current == ours, "tried again every 2 s, no sooner")
+    _ = r.update(nil, at: 2)
+    check(current == "desk" && saved == nil, "back when it is")
+
+    r = opened("builtin")
+    r.launched(at: 0)
+    let tap = UUID()
+    check(r.update(tap, at: 1) == true && current == ours && saved == "desk", "a phone back at once: the person's own still saved")
+    _ = r.update(nil, at: 1.5)
+    check(current == "desk" && saved == nil, "and given back after, not the fallback")
+    _ = r.update(UUID(), at: 1.6)
+    check(current == ours && saved == "desk", "the next tap saves again, though 3 s are not over")
+    current = "usb"
+    _ = r.update(nil, at: 1.7)
+    check(current == "usb" && saved == nil, "a microphone chosen after a tap is the person's, though 3 s are not over")
+
+    r = opened("builtin")
+    r.launched(at: 0)
+    let again = UUID()
+    _ = r.update(again, at: 1)
+    current = "usb"
+    _ = r.update(again, at: 1.2)
+    check(saved == nil, "chosen while the phone's is on: nothing to give back")
+
+    r = opened("builtin"); saved = nil
+    let fresh = M.InputRoute(previous: nil, read: { current }, select: { _, _ in false }, save: { saved = $0 })
+    fresh.launched(at: 0)
+    current = ours
+    _ = fresh.update(nil, at: 1)
+    check(current == ours, "nothing saved: nothing to put back")
+}
+
 // States.
 check(M.state(installed: nil, bundled: nil, feedFound: false) == .unavailable, "no plug-in anywhere: unavailable")
 check(M.state(installed: nil, bundled: 1304, feedFound: false) == .missing, "inside Sill only: missing")

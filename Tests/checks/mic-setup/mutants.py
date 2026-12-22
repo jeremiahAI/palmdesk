@@ -4,6 +4,10 @@ import hashlib, os, subprocess, sys, tempfile
 ROOT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "Sources/SillHost/MicrophoneSetup.swift")
 MUTANTS = [
+    ("no wait after a crash", "waitUntil = now + 3", "waitUntil = now"),
+    ("wait for good", "now < waitUntil ?? now", "waitUntil != nil"),
+    ("a tap saves the fallback", "if !waiting { remember(current) }", "remember(current)"),
+    ("still waiting after a tap", "            waitUntil = nil\n            if read() == sill", "            if read() == sill"),
     ("reclaim manual override", "if !fresh {", "if false {"),
     ("override user on restart", "if current != sill { remember(nil) }", "if false { remember(nil) }"),
     ("lose original on takeover", "if current == sill { return true }", "if current == sill { remember(nil); return true }"),

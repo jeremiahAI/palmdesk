@@ -25,6 +25,10 @@ package enum MicrophoneSetup {
         private enum Pending { case selecting, restoring }
         private var pending: Pending?
         private var retryAt = 0.0
+        /// Until when the input saved before a crash waits for macOS to choose ours again (`launched`).
+        private var waitUntil: Double?
+        /// The input in use when ours was last selected: what a write not finished yet still reads as.
+        private var from: String?
         private let read: () -> String?
         private let select: (String, String) -> Bool
         private let save: (String?) -> Void
@@ -43,6 +47,16 @@ package enum MicrophoneSetup {
             save(uid)
         }
 
+        /// Palmdesk opened, at `now`; once, before `update`. Its microphone went when it last quit or crashed, macOS
+        /// fell back to another, and it picks ours again as it comes back. An input still saved is given back
+        /// then. If ours is not picked within 3 s, whatever is in use stays: the person may have chosen it. A device
+        /// that connects again meanwhile keeps the saved one: the input in use is most likely macOS's fallback.
+        func launched(at now: Double) {
+            guard previous != nil else { return }
+            waitUntil = now + 3
+            _ = update(nil, at: now)
+        }
+
         func update(_ request: UUID?, at now: Double) -> Bool? {
             var fresh = request != token
             token = request
@@ -54,7 +68,7 @@ package enum MicrophoneSetup {
             // value, and never forget what to restore just because a timer fired.
             switch pending {
             case .selecting:
-                if current == previous {
+                if current == from {
                     // Acknowledged but still unobserved. Keep the recovery UID for
                     // a late completion. Only a new, explicit tap may retry the write.
                     guard fresh, request != nil else { return nil }
@@ -83,7 +97,11 @@ package enum MicrophoneSetup {
             case nil: break
             }
             pending = nil
-            if current != sill { remember(nil) }
+            let waiting = previous != nil && now < waitUntil ?? now
+            if !waiting {
+                waitUntil = nil
+                if current != sill { remember(nil) }
+            }
             guard request != nil else {
                 selected = false
                 if let previous, current == sill, now >= retryAt {
@@ -102,12 +120,14 @@ package enum MicrophoneSetup {
             }
             selected = true
             if current == sill { return true }
-            remember(current)
+            if !waiting { remember(current) }
+            from = current
             guard select(current, sill) else {
-                remember(nil)
+                if !waiting { remember(nil) }
                 selected = false
                 return false
             }
+            waitUntil = nil
             if read() == sill { return true }
             pending = .selecting
             return nil

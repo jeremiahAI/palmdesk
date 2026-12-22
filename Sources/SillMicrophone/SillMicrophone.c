@@ -4,7 +4,7 @@
 //
 // Two devices on one clock:
 //   - "Palmdesk Microphone" (UID dev.palmdesk.microphone): input only, one channel, 48 kHz Float32, visible, may be
-//     the default input. What any app records from.
+//     the default input. What any app records from. Listed only while Palmdesk runs (ShowMicrophoneLocked).
 //   - "Palmdesk Microphone Feed" (UID dev.palmdesk.microphone.feed): output only, the same format, hidden
 //     (kAudioDevicePropertyIsHidden), never a default device. Only Palmdesk for Mac (bundle ID dev.palmdesk.mac)
 //     may run IO on it; any other client is refused at StartIO, and its output is zeroed before the mix besides.
@@ -22,6 +22,7 @@
 
 #include <CoreAudio/AudioServerPlugIn.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <dispatch/dispatch.h>
 #include <mach/mach_time.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -61,6 +62,7 @@ static Float64 gHostTicksPerFrame = 0;
 static UInt32 gMicrophoneIO = 0;            // StartIO minus StopIO on each device
 static UInt32 gFeedIO = 0;
 static UInt32 gSillClients[kMaxClients];    // the feed's clients whose bundle ID is Sill's; 0 is a free slot
+static bool gMicrophoneListed = false;     // while gSillClients has one
 static bool gMicrophoneStreamActive = true;
 static bool gFeedStreamActive = true;
 
@@ -208,7 +210,27 @@ static bool SillClientLocked(UInt32 inClientID) {
     return false;
 }
 
+static void TellDeviceList(void* unused) {
+    (void)unused;
+    const AudioObjectPropertyAddress changed[2] = {
+        { kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain },
+        { kAudioObjectPropertyOwnedObjects, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain } };
+    if (gHost != NULL && gHost->PropertiesChanged != NULL) gHost->PropertiesChanged(gHost, kObjectPlugIn, 2, changed);
+}
+
+/// The microphone is listed only while the feed has a client of Palmdesk's. When Palmdesk quits or crashes it goes,
+/// and macOS falls back to a real microphone: no app is left recording silence. The Host is told from another
+/// thread, since it reads the list back while this runs inside its own call.
+static void ShowMicrophoneLocked(void) {
+    bool any = false;
+    for (UInt32 i = 0; i < kMaxClients; ++i) any = any || gSillClients[i] != 0;
+    if (any == gMicrophoneListed) return;
+    gMicrophoneListed = any;
+    dispatch_async_f(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), NULL, TellDeviceList);
+}
+
 static void PublishClientsLocked(void) {
+    ShowMicrophoneLocked();
     for (UInt32 i = 0; i < kMaxClients; ++i) atomic_store_explicit(&gAllowedOnFeed[i], gSillClients[i], memory_order_release);
 }
 
@@ -311,7 +333,10 @@ static OSStatus Property(AudioObjectID inObjectID, const AudioObjectPropertyAddr
         case kAudioObjectPropertyOwnedObjects:
         case kAudioPlugInPropertyDeviceList: {
             AudioObjectID devices[2] = { kObjectMicrophone, kObjectFeed };
-            LIST(AudioObjectID, devices, 2);
+            pthread_mutex_lock(&gState);
+            const bool all = gMicrophoneListed;
+            pthread_mutex_unlock(&gState);
+            LIST(AudioObjectID, all ? devices : devices + 1, all ? 2 : 1);
         }
         case kAudioPlugInPropertyTranslateUIDToDevice: {
             if (outData != NULL) {

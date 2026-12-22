@@ -4,6 +4,7 @@
 // at sample time T read back at T, silence where nothing was written for exactly T, the ring's wraparound, a stale
 // second, a clock anchored again). The source is included whole (SILL_MICROPHONE_SOURCE), so its mutants compile
 // with this file unchanged. Prints "FAIL …" for each failure and exits 1 if any.
+#include <unistd.h>
 #include SILL_MICROPHONE_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,6 +80,27 @@ static OSStatus micRead(Float64 at, Float32* frames, UInt32 n) {
 }
 static Float32 tone(int64_t t) { return (Float32)(0.001 * (double)((t % 997) + 1)); }
 
+// The notices the Host was sent that the plug-in's device list changed. They come from another thread.
+static _Atomic int listNotices = 0;
+static OSStatus propertiesChanged(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress* a) {
+    (void)h;
+    for (UInt32 i = 0; i < n; ++i) if (o == kAudioObjectPlugInObject && a[i].mSelector == kAudioPlugInPropertyDeviceList) atomic_fetch_add(&listNotices, 1);
+    return 0;
+}
+/// Whether `n` notices have come, with time for one too many.
+static bool noticed(int n) {
+    for (int i = 0; i < 200 && atomic_load(&listNotices) < n; ++i) usleep(5000);
+    usleep(50000);
+    return atomic_load(&listNotices) == n;
+}
+static bool listed(bool microphone) {
+    AudioObjectID a[8], b[8];
+    UInt32 n = list(kAudioObjectPlugInObject, kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, a, 8);
+    UInt32 m = list(kAudioObjectPlugInObject, kAudioObjectPropertyOwnedObjects, kAudioObjectPropertyScopeGlobal, b, 8);
+    if (n != m || n != (microphone ? 2u : 1u) || memcmp(a, b, n * sizeof(a[0])) != 0) return false;
+    return microphone ? a[0] == kObjectMicrophone && a[1] == kObjectFeed : a[0] == kObjectFeed;
+}
+
 int main(void) {
     // The factory and IUnknown.
     check(SillMicrophone_Create(NULL, IUnknownUUID) == NULL, "the factory makes nothing for another type");
@@ -90,15 +112,30 @@ int main(void) {
     check((*D)->QueryInterface(D, CFUUIDGetUUIDBytes(IUnknownUUID), &iface) == S_OK && iface == D, "IUnknown");
     check((*D)->QueryInterface(D, CFUUIDGetUUIDBytes(kAudioServerPlugInTypeUUID), &iface) == E_NOINTERFACE && iface == NULL, "no other interface");
     memset(&host, 0, sizeof(host));
+    host.PropertiesChanged = propertiesChanged;
     check((*D)->Initialize(D, &host) == 0, "Initialize");
     check(gHostTicksPerFrame > 0, "a frame's host ticks known");
     AudioObjectID ids[8];
 
     // The plug-in object.
     check(get32(kAudioObjectPlugInObject, kAudioObjectPropertyClass) == kAudioPlugInClassID, "the plug-in's class");
-    check(list(kAudioObjectPlugInObject, kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, ids, 8) == 2
-          && ids[0] == kObjectMicrophone && ids[1] == kObjectFeed, "two devices: the microphone, the feed");
+    // The microphone is listed only while Palmdesk runs: after a crash macOS falls back to a real one, instead of
+    // every app recording silence.
+    check(listed(false), "the feed alone before Palmdesk runs");
+    AudioServerPlugInClientInfo first = client(21, "dev.palmdesk.mac"), second = client(22, "dev.palmdesk.mac"), stranger = client(23, "us.zoom.xos");
+    (*D)->AddDeviceClient(D, kObjectFeed, &stranger);
+    check(listed(false) && noticed(0), "another app shows nothing");
+    (*D)->AddDeviceClient(D, kObjectFeed, &first);
+    check(listed(true) && noticed(1), "Palmdesk shows the microphone, with one notice");
+    (*D)->AddDeviceClient(D, kObjectFeed, &second);
+    check(listed(true) && noticed(1), "a second client changes nothing");
+    (*D)->RemoveDeviceClient(D, kObjectFeed, &first);
+    check(listed(true) && noticed(1), "one of the two leaves: still there");
     check(list(kAudioObjectPlugInObject, kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, ids, 1) == 1, "a list cut to its room");
+    (*D)->RemoveDeviceClient(D, kObjectFeed, &stranger);
+    check(listed(true) && noticed(1), "another app leaving changes nothing");
+    (*D)->RemoveDeviceClient(D, kObjectFeed, &second);
+    check(listed(false) && noticed(2), "the last leaves: gone, with one notice");
     check(translate("dev.palmdesk.microphone") == kObjectMicrophone, "the microphone found by its UID");
     check(translate("dev.palmdesk.microphone.feed") == kObjectFeed, "the feed found by its UID");
     check(translate("dev.palmdesk.microphone.fee") == kAudioObjectUnknown && translate("") == kAudioObjectUnknown

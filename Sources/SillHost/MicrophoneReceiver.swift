@@ -92,6 +92,7 @@ final class MicrophoneReceiver: @unchecked Sendable {
             handle(.appChanged(output.appUses))
             handle(.unlockedChanged(unlocked))
             output.watch()
+            inputRoute?.launched(at: now)
             let t = DispatchSource.makeTimerSource(queue: queue)
             t.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(100))
             t.setEventHandler { [weak self] in self?.second() }

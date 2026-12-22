@@ -4,6 +4,9 @@ import os, subprocess, sys, tempfile
 ROOT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "Sources/SillMicrophone/SillMicrophone.c")
 MUTANTS = [
+    ("the microphone always listed", "const bool all = gMicrophoneListed;", "const bool all = true;"),
+    ("a notice for every client", "    if (any == gMicrophoneListed) return;\n", ""),
+    ("no notice", "    dispatch_async_f(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), NULL, TellDeviceList);\n", ""),
     # Who feeds it.
     ("any bundle ID is Sill's", "return inBundleID != NULL && CFStringCompare(inBundleID, CFSTR(kSillBundleID), 0) == kCFCompareEqualTo;",
      "return inBundleID != NULL;"),

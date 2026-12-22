@@ -56,6 +56,9 @@ object Kind {
     const val KEYFRAME_REQUEST = 44
     // Device → host, empty payload: step to the Desktop's next display.
     const val NEXT_DISPLAY = 47
+    // Device → host: this device's microphone (Microphone.swift), only to a host whose window list says
+    // `microphone` ≥ 1.
+    const val MICROPHONE = 48
     // Host → device: whether the Mac's focused element takes text (TextFocus.swift), only to a device whose
     // hello says `textFocus` ≥ 1, on a change.
     const val TEXT_FOCUS = 64

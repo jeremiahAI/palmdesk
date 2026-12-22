@@ -5,9 +5,11 @@
 # combination of its inputs, its link's messages, its window and its words; the Mac's reducer at each edge;
 # then 3,000 random sessions of devices and a Mac together against the invariants.
 #   Tests/checks/microphone/run.sh             compile and run the check
+#   Tests/checks/microphone/run.sh --fixtures  write Tests/Fixtures/wire/microphone-* again
 #   Tests/checks/microphone/run.sh --mutants   one-line mutants of StreamProtocol; each must fail it
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../common.sh"
 if [ "${1:-}" = "--mutants" ]; then run_mutants python3 "$here/mutants.py" "$root"; exit; fi
 swiftc -O Sources/StreamProtocol/*.swift "$here/main.swift" -o "$out/check"
-"$out/check"
+if [ "${1:-}" = "--fixtures" ]; then "$out/check" --write "$root/Tests/Fixtures/wire"; exit; fi
+"$out/check" "$root/Tests/Fixtures/wire"

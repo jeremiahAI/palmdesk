@@ -115,7 +115,7 @@ def tried(mutant):
         if c.returncode != 0:
             return False, f"{name}: did not compile\n{c.stderr[:400]}"
         try:
-            r = subprocess.run([exe], capture_output=True, text=True, timeout=300)
+            r = subprocess.run([exe, os.path.join(root, "Tests/Fixtures/wire")], capture_output=True, text=True, timeout=300)
             code, out = r.returncode, r.stdout
         except subprocess.TimeoutExpired:
             code, out = -1, "FAIL timed out"

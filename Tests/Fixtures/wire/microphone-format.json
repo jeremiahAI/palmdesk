@@ -1,0 +1,17 @@
+{
+  "keyframe" : false,
+  "kind" : 48,
+  "note" : "The format of an epoch: AAC-ELD, 512 frames, 128 kbps.",
+  "payload" : {
+    "bitrate" : 128000,
+    "channels" : 1,
+    "codec" : "aac-eld",
+    "cookie" : "+OYgAA==",
+    "epoch" : 3,
+    "framesPerPacket" : 512,
+    "primingFrames" : 256,
+    "sampleRate" : 48000
+  },
+  "timestamp" : 1765300000.5,
+  "type" : 1
+}

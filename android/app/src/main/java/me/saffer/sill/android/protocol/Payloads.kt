@@ -184,6 +184,8 @@ data class WindowList(
     val desktopDisplay: Int? = null,
     val desktopDisplayNames: List<String>? = null,
     val desktopVirtual: Int? = null,
+    /** The microphone generation this host takes (1: kind 48); nil or 0: send it none. */
+    val microphone: Int? = null,
 ) {
     companion object {
         fun parse(bytes: ByteArray): WindowList? = runCatching {
@@ -212,6 +214,7 @@ data class WindowList(
                     (0 until names.length()).map { names.getString(it) }
                 },
                 desktopVirtual = o.optIntOrNull("desktopVirtual"),
+                microphone = o.optIntOrNull("microphone"),
             )
         }.getOrNull()
     }
@@ -314,6 +317,8 @@ data class HostSettingsState(
     /** This connection's key is on the Mac's trust list (only then may it change Direct Wireless); nil from older Macs. */
     val sessionPaired: Boolean? = null,
     val virtualDesktopState: VirtualDesktopState? = null,
+    /** This device's microphone on the Mac; nil from older Macs. */
+    val microphone: MicrophoneState? = null,
 ) {
     val opensAppsOnVirtualDesktop get() = settings.virtualDesktopApps == true && virtualDesktopState?.shown == true
 
@@ -363,6 +368,7 @@ data class HostSettingsState(
                     VirtualDesktopState(it.getBoolean("available"), it.optStringOrNull("note"), it.getBoolean("shown"),
                         it.optStringOrNull("size"), it.optIntOrNull("hz"))
                 },
+                microphone = MicrophoneState.parse(o.optJSONObject("microphone")),
             )
         }.getOrNull()
     }

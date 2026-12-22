@@ -1256,5 +1256,41 @@ check(coverage.taken > 5_000 && coverage.takeovers > 100 && coverage.movesRecord
       "the random sessions reach every part: \(coverage)")
 check(runs == 3000, "3,000 random sessions")
 
+// The shared fixtures (Tests/Fixtures/wire): what this side writes, for the Android client's own tests to read and
+// write back. `--write DIR` makes them again; else each must still be what this side reads and writes.
+do {
+    let stamp = 1765300000.5, asc = Data([0xf8, 0xe6, 0x20, 0x00])
+    let ask = UUID(uuidString: "3F2504E0-4F89-41D3-9A0C-0305E82C3301")!
+    var claim = F(claim: true); claim.inputRequest = ask
+    let packets = AudioPackets(epoch: 3, seq: 40, segmentStart: true, packets: [Data([1, 2, 3]), Data([0xff]), Data(repeating: 7, count: 85)])
+    let cases: [(name: String, note: String, message: M)] = [
+        ("format", "The format of an epoch: AAC-ELD, 512 frames, 128 kbps.", .format(.epoch(3, primingFrames: 256, cookie: asc, bitrate: 128_000, framesPerPacket: 512))),
+        ("claim", "A tap on Mic: this device's microphone, and the Mac's input with it.", .format(claim)),
+        ("pause", "The offer stands, but Palmdesk is not in front.", .format(F(pause: F.background))),
+        ("packets", "Three packets, the first of a segment.", .packets(packets)),
+        ("end", "The microphone was turned off.", .end)]
+    let args = CommandLine.arguments, write = args.contains("--write")
+    guard let dir = args.last, args.count > 1 else { print("usage: check [--write] Tests/Fixtures/wire"); exit(2) }
+    func object(_ d: Data) -> NSDictionary? { (try? JSONSerialization.jsonObject(with: d)) as? NSDictionary }
+    for c in cases {
+        let path = "\(dir)/microphone-\(c.name)", payload = c.message.serialized()!
+        if write {
+            let whole = StreamMessage(kind: .microphone, timestamp: stamp, isKeyframe: false, payload: payload).serialized()
+            try! (whole.map { String(format: "%02x", $0) }.joined() + "\n").write(toFile: path + ".hex", atomically: true, encoding: .utf8)
+            var meta: [String: Any] = ["kind": 48, "timestamp": stamp, "keyframe": false, "note": c.note, "type": Int(payload[0])]
+            if payload[0] == M.typeFormat { meta["payload"] = object(payload.dropFirst())! }
+            if case .packets(let p) = c.message {
+                meta["binary"] = ["epoch": Int(p.epoch), "seq": Int(p.seq), "segmentStart": p.segmentStart, "packets": p.packets.map { $0.map { String(format: "%02x", $0) }.joined() }]
+            }
+            try! (JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted, .sortedKeys]) + Data("\n".utf8)).write(to: URL(fileURLWithPath: path + ".json"))
+        }
+        let text = Array(((try? String(contentsOfFile: path + ".hex", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        let bytes = Data(stride(from: 0, to: text.count - 1, by: 2).compactMap { UInt8(String(text[$0...($0 + 1)]), radix: 16) })
+        let read = Data(bytes.dropFirst(14))
+        check(bytes.first == 48 && M.parse(read) == c.message, "the fixture microphone-\(c.name) reads as it was written")
+        check(payload[0] == M.typeFormat ? object(Data(read.dropFirst())) == object(Data(payload.dropFirst())) : read == payload, "the fixture microphone-\(c.name) is what this side writes")
+    }
+}
+
 print(failures == 0 ? "microphone: all \(checks) checks passed" : "microphone: \(failures) of \(checks) checks FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -11,7 +11,7 @@ import StreamProtocol
 final class AppModel {
     let settings: HostSettings
     let permissions: PermissionsModel
-    /// Sill Microphone's install, update, sound restart and removal (Settings › Streaming and Permissions).
+    /// Palmdesk Microphone's install, update, sound restart and removal (Settings › Streaming and Permissions).
     let microphoneInstaller = MicrophoneInstaller()
     let loginItem = LoginItemModel()
     /// The update check (GitHub's releases feed): the menu's "Sill 0.4 Is Available…" and Settings ›
@@ -160,7 +160,7 @@ final class AppModel {
                                               homePairing: true, testHooks: !Self.bundled,
                                               hostVersion: SillVersion(Self.version) != nil ? Self.version : nil,
                                               displayGuard: Self.bundled,
-                                              // Sill Microphone's feed: Sill.app's own, whose bundle ID alone the plug-in
+                                              // Palmdesk Microphone's feed: Sill.app's own, whose bundle ID alone the plug-in
                                               // takes it from (docs/microphone-plan.md §3.2); never a synthetic host's.
                                               microphoneFeed: Self.bundled && !synthetic)
                 c.keepRunningOnListenerFailure()

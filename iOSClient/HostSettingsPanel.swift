@@ -1027,7 +1027,7 @@ struct HostSettingsPanel: View {
 
     // MARK: This device
 
-    /// Share Microphone (docs/microphone-plan.md §7, §8; #191's name): this device's microphone as Sill Microphone
+    /// Share Microphone (docs/microphone-plan.md §7, §8; #191's name): this device's microphone as Palmdesk Microphone
     /// on the Mac, a beta. After the clipboard's rows, with the other Share switch, in the whole-screen Settings
     /// pane's device part (#393), This ‹device›. Shown as MicrophonePolicy.row says: none for a Mac
     /// that cannot take it (the CLI) or a locked one (the header says why); off and dimmed with the Mac's word

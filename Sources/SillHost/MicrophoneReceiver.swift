@@ -8,9 +8,9 @@ import StreamProtocol
 /// kind 48 comes here from StreamServer's network queue, in arrival order, with the lock's reading as it arrived,
 /// never through the main actor; MicrophonePolicy.Host decides on this queue, `sill.mic`; the holder's packets go
 /// through SillAudio's decoder (mono) and its playout in the microphone's mode, and on to the output, the seam
-/// where Sill Microphone takes the sound (MicrophoneOutput). Kind 16's microphone per connection and what the
+/// where Palmdesk Microphone takes the sound (MicrophoneOutput). Kind 16's microphone per connection and what the
 /// window list says reach the main actor only when they change, never per packet. Nothing here touches AppKit or
-/// any audio device; the output alone would (Sill Microphone's feed, the plan's next part; a test host's sink now).
+/// any audio device; the output alone would (Palmdesk Microphone's feed, the plan's next part; a test host's sink now).
 ///
 /// Threads: `received` on the network queue (it never waits: past `maxBacklog` bytes not yet dealt with, packets
 /// are dropped before they are queued); the coordinator's calls (sessions, the trust list, the switch, the lock)
@@ -52,7 +52,7 @@ final class MicrophoneReceiver: @unchecked Sendable {
     static let maxBacklog = 256 << 10
 
     /// Each connection's kind 16 microphone when it changes (nil: none), the window list's `microphone` (1 or
-    /// 0) when it changes, and the connection whose sound is Sill Microphone's while an app records it (nil:
+    /// 0) when it changes, and the connection whose sound is Palmdesk Microphone's while an app records it (nil:
     /// none). Called on `sill.mic`; the coordinator hops to the main actor.
     var onStates: (([ObjectIdentifier: MicrophoneState?]) -> Void)?
     var onAdvertised: ((Int) -> Void)?
@@ -70,7 +70,7 @@ final class MicrophoneReceiver: @unchecked Sendable {
         }
     }
 
-    /// Starts: the switch, Sill Microphone's readiness, the apps and the lock's reading pushed in, the output's
+    /// Starts: the switch, Palmdesk Microphone's readiness, the apps and the lock's reading pushed in, the output's
     /// callbacks set, the policy's second.
     func start(switchOn: Bool) {
         let unlocked = gate.reading == .unlocked
@@ -341,7 +341,7 @@ final class MicrophoneReceiver: @unchecked Sendable {
         if !output.running {
             guard output.start() else {
                 stopPlayout()
-                print("Microphone: could not play into Sill Microphone.")
+                print("Microphone: could not play into Palmdesk Microphone.")
                 return
             }
             apply(model.reset(.playback))
@@ -356,7 +356,7 @@ final class MicrophoneReceiver: @unchecked Sendable {
     }
 
     /// No source: no packet is taken; what is in hand plays out and fades at its deadline (the playout's rule
-    /// 10), then Sill Microphone hears silence, and the output stops `idleAfter` later.
+    /// 10), then Palmdesk Microphone hears silence, and the output stops `idleAfter` later.
     private func stopPlayout() {
         source = nil
         if idleSince == nil { idleSince = now }

@@ -1412,7 +1412,7 @@ import StreamProtocol
     /// Mac takes and sends (`WindowList.clipboard`, 1 for text), nil from a Mac before it or with Share
     /// clipboard with devices off. Cleared with the session.
     @Published public var hostClipboard: Int?
-    // This device's microphone as Sill Microphone (StreamClient+Microphone, docs/microphone-plan.md). Main thread.
+    // This device's microphone as Palmdesk Microphone (StreamClient+Microphone, docs/microphone-plan.md). Main thread.
     /// The window list's `microphone`: generation 1 or more, 0, or nil (an older Mac, the CLI, a locked Mac).
     @Published public var hostMicrophone: Int?
     /// This connection's kind 16 `microphone`, kept across a move's hand-over until the new connection says.

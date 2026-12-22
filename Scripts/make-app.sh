@@ -136,17 +136,17 @@ if [ ! -f "$icon_out/compiled/Assets.car" ] || [ ! -f "$icon_out/compiled/AppIco
 fi
 cp "$icon_out"/compiled/* "$stage/Contents/Resources/" 2>/dev/null || true
 
-# Sill Microphone (docs/microphone-plan.md §3.2, §5.4): the Audio Server Plug-in, C, built for both
+# Palmdesk Microphone (docs/microphone-plan.md §3.2, §5.4): the Audio Server Plug-in, C, built for both
 # architectures whatever SILL_UNIVERSAL says (coreaudiod's driver service runs the Mac's own), into
 # Contents/Library/Audio, where Sill's Settings installs it from with the system's own password prompt.
-# Its version is the app's build number. Signed below, before the app, with the same identity.
-driver="$stage/Contents/Library/Audio/Sill Microphone.driver"
+# Its version is its own (CFBundleVersion in its Info.plist), raised when its source changes, so an app update
+# that leaves it alone asks for no password. Signed below, before the app, with the same identity.
+driver="$stage/Contents/Library/Audio/Palmdesk Microphone.driver"
 mkdir -p "$driver/Contents/MacOS"
 cp Sources/SillMicrophone/Info.plist "$driver/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$driver/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$stage/Contents/Info.plist")" "$driver/Contents/Info.plist"
 xcrun clang -std=c11 -O2 -Wall -Wno-unused-parameter -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -bundle \
-    -framework CoreFoundation -o "$driver/Contents/MacOS/Sill Microphone" Sources/SillMicrophone/SillMicrophone.c
+    -framework CoreFoundation -o "$driver/Contents/MacOS/Palmdesk Microphone" Sources/SillMicrophone/SillMicrophone.c
 
 # SILL_SIGN_IDENTITY (a name, part of one, or a SHA-1 hash), else the first Apple Development
 # identity in the keychain, by its SHA-1 hash: codesign refuses a name that two valid

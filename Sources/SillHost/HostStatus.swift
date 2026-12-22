@@ -56,7 +56,7 @@ package struct HostStatusSnapshot: Equatable {
         /// remote session): how the paired devices' list finds it, for "connected now" and Disconnect. Nil for a
         /// plain session.
         package var fingerprint: String?
-        /// Its microphone is Sill Microphone's input now (MicrophoneReceiver: the holder, while an app records from
+        /// Its microphone is Palmdesk Microphone's input now (MicrophoneReceiver: the holder, while an app records from
         /// it). The menu's line and its row say so (StatusText).
         package var microphone: Bool
 
@@ -169,7 +169,7 @@ package struct HostStatusSnapshot: Equatable {
     /// The Mac's sound while it is wanted (Send Audio on, something streams, a device plays it); nil
     /// otherwise.
     package var audio: Audio?
-    /// Sill Microphone's setup (SillMicrophoneFeed, MicrophoneSetup): Sill.app's Settings and Permissions show it;
+    /// Palmdesk Microphone's setup (SillMicrophoneFeed, MicrophoneSetup): Sill.app's Settings and Permissions show it;
     /// nil on a host without the feed (the CLI, a test host).
     package var microphoneSetup: MicrophoneSetup.State?
     /// What the macOS firewall does to devices connecting to this host (FirewallRule), as last asked:

@@ -234,7 +234,7 @@ the host says it, and each kind 16's line in mic=STATE (mic=- for none). As a de
   --expect-mic=STATE at exit, the last kind 16's microphone state (none: no state): EXPECT-MIC ok or
                      EXPECT-MIC FAIL, exits 1 on failure
                      --mic and the rest go only to a --synthetic host on this Mac: a real one would hand the
-                     sound to Sill Microphone, which every app on it can hear
+                     sound to Palmdesk Microphone, which every app on it can hear
 A pin mismatch exits 3 before sending a byte. Kinds 18 (verified with `openssl dgst -sha256 -verify`
 and against the Mac ID), 20 and 22 (its reason, then message, minimumVersion and reconnect when sent)
 are printed one line each; a session prints the order of the
@@ -800,7 +800,7 @@ try:
     if any(e[2] == "raw15" for e in events):
         if host not in ("127.0.0.1", "::1", "localhost") or not synthetic_listener(port):
             raise ValueError(f"--raw15 only goes to a --synthetic host on this Mac; nothing on port {port} is one.")
-    # A microphone likewise: a --synthetic host plays it into its test sink at most; a real one into Sill Microphone.
+    # A microphone likewise: a --synthetic host plays it into its test sink at most; a real one into Palmdesk Microphone.
     if any(e[2] in MIC_SENDS for e in events):
         if host not in ("127.0.0.1", "::1", "localhost") or not synthetic_listener(port):
             raise ValueError(f"--mic and the other microphone flags only go to a --synthetic host on this Mac; nothing on port {port} is one.")

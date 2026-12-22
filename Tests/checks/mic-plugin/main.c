@@ -1,4 +1,4 @@
-// The mic-plugin check: Sill Microphone (Sources/SillMicrophone/SillMicrophone.c) against a stand-in Host, with no
+// The mic-plugin check: Palmdesk Microphone (Sources/SillMicrophone/SillMicrophone.c) against a stand-in Host, with no
 // audio server: its factory and interface, every property the Host reads of its five objects, what may be set, the
 // feed taken only from Sill, the shared zero time stamps, and the loopback from the feed to the microphone (a write
 // at sample time T read back at T, silence where nothing was written for exactly T, the ring's wraparound, a stale
@@ -99,18 +99,18 @@ int main(void) {
     check(list(kAudioObjectPlugInObject, kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, ids, 8) == 2
           && ids[0] == kObjectMicrophone && ids[1] == kObjectFeed, "two devices: the microphone, the feed");
     check(list(kAudioObjectPlugInObject, kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, ids, 1) == 1, "a list cut to its room");
-    check(translate("me.saffer.sill.microphone") == kObjectMicrophone, "the microphone found by its UID");
-    check(translate("me.saffer.sill.microphone.feed") == kObjectFeed, "the feed found by its UID");
-    check(translate("me.saffer.sill.microphone.fee") == kAudioObjectUnknown && translate("") == kAudioObjectUnknown
-          && translate("me.saffer.sill.micro") == kAudioObjectUnknown, "no other UID, nor the start of one");
-    check(str(kAudioObjectPlugInObject, kAudioObjectPropertyManufacturer, "Sill"), "the manufacturer");
+    check(translate("dev.palmdesk.microphone") == kObjectMicrophone, "the microphone found by its UID");
+    check(translate("dev.palmdesk.microphone.feed") == kObjectFeed, "the feed found by its UID");
+    check(translate("dev.palmdesk.microphone.fee") == kAudioObjectUnknown && translate("") == kAudioObjectUnknown
+          && translate("dev.palmdesk.micro") == kAudioObjectUnknown, "no other UID, nor the start of one");
+    check(str(kAudioObjectPlugInObject, kAudioObjectPropertyManufacturer, "Palmdesk"), "the manufacturer");
     check(!(*D)->HasProperty(D, kAudioObjectPlugInObject, 0, &(AudioObjectPropertyAddress){ kAudioDevicePropertyDeviceUID, 0, 0 }), "the plug-in has no UID");
 
     // The devices.
-    check(str(kObjectMicrophone, kAudioObjectPropertyName, "Sill Microphone"), "the microphone's name");
-    check(str(kObjectFeed, kAudioObjectPropertyName, "Sill Microphone Feed"), "the feed's name");
-    check(str(kObjectMicrophone, kAudioDevicePropertyDeviceUID, "me.saffer.sill.microphone"), "the microphone's UID");
-    check(str(kObjectFeed, kAudioDevicePropertyDeviceUID, "me.saffer.sill.microphone.feed"), "the feed's UID");
+    check(str(kObjectMicrophone, kAudioObjectPropertyName, "Palmdesk Microphone"), "the microphone's name");
+    check(str(kObjectFeed, kAudioObjectPropertyName, "Palmdesk Microphone Feed"), "the feed's name");
+    check(str(kObjectMicrophone, kAudioDevicePropertyDeviceUID, "dev.palmdesk.microphone"), "the microphone's UID");
+    check(str(kObjectFeed, kAudioDevicePropertyDeviceUID, "dev.palmdesk.microphone.feed"), "the feed's UID");
     for (int d = 0; d < 2; ++d) {
         AudioObjectID dev = d == 0 ? kObjectMicrophone : kObjectFeed;
         check(get32(dev, kAudioObjectPropertyClass) == kAudioDeviceClassID, "a device's class");
@@ -179,19 +179,21 @@ int main(void) {
     check((*D)->CreateDevice(D, NULL, NULL, NULL) == kAudioHardwareUnsupportedOperationError, "no device made on request");
 
     // Who may feed it.
-    AudioServerPlugInClientInfo other = client(7, "com.example.recorder"), lookalike = client(6, "me.saffer.sill.mac.helper"),
-                                sill = client(8, "me.saffer.sill.mac"), nobody = client(5, NULL), listener = client(9, "us.zoom.xos");
+    AudioServerPlugInClientInfo other = client(7, "com.example.recorder"), lookalike = client(6, "dev.palmdesk.mac.helper"),
+                                sill = client(8, "dev.palmdesk.mac"), nobody = client(5, NULL), listener = client(9, "us.zoom.xos"),
+                                upstream = client(4, "me.saffer.sill.mac");
     check((*D)->AddDeviceClient(D, kObjectFeed, &other) == 0 && (*D)->AddDeviceClient(D, kObjectFeed, &lookalike) == 0
-          && (*D)->AddDeviceClient(D, kObjectFeed, &nobody) == 0 && (*D)->AddDeviceClient(D, kObjectFeed, &sill) == 0
+          && (*D)->AddDeviceClient(D, kObjectFeed, &nobody) == 0 && (*D)->AddDeviceClient(D, kObjectFeed, &upstream) == 0 && (*D)->AddDeviceClient(D, kObjectFeed, &sill) == 0
           && (*D)->AddDeviceClient(D, kObjectMicrophone, &listener) == 0, "clients added");
     check((*D)->StartIO(D, kObjectFeed, 7) == kAudioHardwareIllegalOperationError, "another app cannot run the feed");
-    check((*D)->StartIO(D, kObjectFeed, 6) == kAudioHardwareIllegalOperationError, "nor one whose bundle ID only starts as Sill's");
+    check((*D)->StartIO(D, kObjectFeed, 6) == kAudioHardwareIllegalOperationError, "nor one whose bundle ID only starts as Palmdesk's");
+    check((*D)->StartIO(D, kObjectFeed, 4) == kAudioHardwareIllegalOperationError, "nor Sill for Mac, whose own plug-in this is not");
     check((*D)->StartIO(D, kObjectFeed, 5) == kAudioHardwareIllegalOperationError, "nor one without a bundle ID");
     check(get32(kObjectFeed, kAudioDevicePropertyDeviceIsRunning) == 0, "the feed not running after refusals");
     uint64_t before = mach_absolute_time();
     check((*D)->StartIO(D, kObjectMicrophone, 9) == 0, "any app may record from the microphone");
     check(get32(kObjectMicrophone, kAudioDevicePropertyDeviceIsRunning) == 1, "the microphone running");
-    check((*D)->StartIO(D, kObjectFeed, 8) == 0, "Sill runs the feed");
+    check((*D)->StartIO(D, kObjectFeed, 8) == 0, "Palmdesk runs the feed");
     check(get32(kObjectFeed, kAudioDevicePropertyDeviceIsRunning) == 1, "the feed running");
 
     // One clock.

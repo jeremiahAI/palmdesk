@@ -41,22 +41,22 @@ allows up to 250 ms for readback before relying on recovery at launch.
 
 The overview of the night's six plans settled where they disagreed. Where it differs, it wins, and the code follows it:
 - **One rule for both sensors (the overview's decision 4).** The device records only while an app on the Mac uses
-  Sill Microphone, Sill is in front (never in the background or Picture in Picture), and its switch was turned on
+  Palmdesk Microphone, Sill is in front (never in the background or Picture in Picture), and its switch was turned on
   since Sill last launched; the switch stays on through reconnects and moves. One device at a time, the last one
   turned on: its first offer after the switch comes on carries a `claim`. So kind 48's type 1 (kind 43's
   AudioFormat keys) carries two keys of its own beside them, `claim` and `pause`, and is the device's offer, and
   with a codec also an epoch's format; type 3 is the end (Share Microphone off). Kind 16's per-connection
   `MicrophoneState` says what the Mac does with this connection's microphone, with the camera's words where they
-  mean the same: `off`, `notReady` (Sill Microphone not set up: the plan's `setup`), `unpaired`, `refused`, `idle`
-  (the plan's `ready`: it may offer; no app uses Sill Microphone yet), `another` (the plan's `other`, with the
+  mean the same: `off`, `notReady` (Palmdesk Microphone not set up: the plan's `setup`), `unpaired`, `refused`, `idle`
+  (the plan's `ready`: it may offer; no app uses Palmdesk Microphone yet), `another` (the plan's `other`, with the
   holder's `device`), `inUse`; an unknown one read as `off`. While locked the list leaves `microphone` out and kind
   16 has none (the plan's `locked`): the device's lock words say why.
 - **The window list's `microphone`** (#191's field): 1 is generation 1, 0 a Mac that has the receiving side with its
-  switch off or Sill Microphone not set up; left out by older hosts, the CLI and a locked Mac. A device sends kind
+  switch off or Palmdesk Microphone not set up; left out by older hosts, the CLI and a locked Mac. A device sends kind
   48 only while it says 1 or more (the overview's rule 1).
 - **Unpaired devices are refused**, whatever Require pairing says (the camera's and files' rule, over this plan's §9).
 - **The Mac's switch** is `deviceMicrophone`, "Use iPhone and iPad microphones", off in both the CLI and Sill.app (a
-  switch that installs something into macOS starts off); turning it on shows Sill Microphone's setup. Its place:
+  switch that installs something into macOS starts off); turning it on shows Palmdesk Microphone's setup. Its place:
   Settings › Streaming, the section "Camera and Microphone (beta)" after Send audio.
 - **The device's switch** is "Share Microphone (beta)", in This ‹device› after the clipboard's rows (the overview's
   §2.2), not under Mute; it goes into the whole-screen Settings pane (#393) once that lands.
@@ -73,7 +73,7 @@ Noah, 2026-11-18: "Work on … microphone passthrough to Mac with toggle". He as
 ## 1. What it is, in a user's words
 
 "I turn on **Microphone** in Sill's settings on my iPad, and my Mac has a microphone called **Sill
-Microphone** that hears what my iPad hears. In Zoom on the Mac I choose Sill Microphone, and the people
+Microphone** that hears what my iPad hears. In Zoom on the Mac I choose Palmdesk Microphone, and the people
 in the call hear me through my iPad, from the sofa or from another city, while Sill plays the call to me
 with Send Audio. The same for a recording in QuickTime Player or dictation on the Mac. I turn it off, or
 leave Sill, and nothing more leaves the iPad."
@@ -141,9 +141,9 @@ start takes; what macOS 27 needs to load a new plug-in.
 
 ### 3.1 In one paragraph
 
-Sill for Mac ships **Sill Microphone**, an Audio Server Plug-in inside Sill.app that the person sets up
+Sill for Mac ships **Palmdesk Microphone**, an Audio Server Plug-in inside Sill.app that the person sets up
 once from Sill's Settings (a Terminal command with Copy, as the firewall's; an administrator's password;
-a restart of the Mac's sound). It publishes one input device, "Sill Microphone", which every app on the
+a restart of the Mac's sound). It publishes one input device, "Palmdesk Microphone", which every app on the
 Mac can choose, and one hidden output device that only Sill plays into. On the device, **Microphone** is a
 switch in the Settings panel right under Mute, off at every launch. With it on, while a Sill window
 streams in front and the Mac takes it, the device captures its microphone with iOS's voice processing
@@ -156,11 +156,11 @@ never in the background. The Mac's **Microphones from devices** switch (on in Si
 Microphone is set up) lets the Mac's user turn the whole thing off; the menu's card says which device's
 microphone is in use.
 
-### 3.2 Sill Microphone (the plug-in, `Sources/SillMicrophone/`, C)
+### 3.2 Palmdesk Microphone (the plug-in, `Sources/SillMicrophone/`, C)
 
-- **Two devices, one clock.** "Sill Microphone" (UID `me.saffer.sill.microphone`): input only, one
-  channel, 48 kHz Float32, visible, may be the default input. "Sill Microphone Feed" (UID
-  `me.saffer.sill.microphone.feed`): output only, the same format, hidden (`kAudioDevicePropertyIsHidden`
+- **Two devices, one clock.** "Palmdesk Microphone" (UID `dev.palmdesk.microphone`): input only, one
+  channel, 48 kHz Float32, visible, may be the default input. "Palmdesk Microphone Feed" (UID
+  `dev.palmdesk.microphone.feed`): output only, the same format, hidden (`kAudioDevicePropertyIsHidden`
   1). Both run on the plug-in's one zero-time-stamp clock, so the feed's writes and the microphone's reads
   never drift apart; a ring buffer of 1 s in the plug-in carries one to the other at a fixed offset (the
   IO buffer plus a safety offset of 2 ms), zeros where nothing was written.
@@ -174,7 +174,7 @@ microphone is in use.
   compatible with Apache-2.0). Never from a GPL-licensed driver. The real-time path is C, as Apple's is;
   Swift stays off real-time threads (open question 2).
 - **Built** by `Scripts/make-app.sh` with clang for arm64 and x86_64 into
-  `Sill.app/Contents/Library/Audio/Sill Microphone.driver` (bundle ID `me.saffer.sill.microphone`), signed
+  `Sill.app/Contents/Library/Audio/Palmdesk Microphone.driver` (bundle ID `dev.palmdesk.microphone`), signed
   before the app with the app's identity, notarized with it; `release.sh`'s `check_signature` reads every
   slice of it too. Where exactly nested code may sit is checked with `codesign --verify --strict --deep`
   in commit 5's gates (§12).
@@ -183,12 +183,12 @@ microphone is in use.
   Microphone…** runs MicrophoneSetup's install script through macOS's own administrator prompt (`osascript`'s
   `do shell script … with administrator privileges`, off the main actor): a copy into a folder only root can
   change, its signature checked there (the identifier, and Sill's team), then moved into
-  /Library/Audio/Plug-Ins/HAL, given to root, and the sound restarted. **Remove Sill Microphone…** and **Restart
+  /Library/Audio/Plug-Ins/HAL, given to root, and the sound restarted. **Remove Palmdesk Microphone…** and **Restart
   Sound…** the same way. The Terminal commands stay in docs/DEVELOPMENT.md. What the first draft said:
   Sill shows the command and never runs it (it needs an
   administrator), as Settings › General does for the firewall:
-  `sudo ditto "<running Sill.app>/Contents/Library/Audio/Sill Microphone.driver" "/Library/Audio/Plug-Ins/HAL/Sill Microphone.driver" && sudo killall coreaudiod`.
-  Removed with `sudo rm -rf "/Library/Audio/Plug-Ins/HAL/Sill Microphone.driver" && sudo killall coreaudiod`.
+  `sudo ditto "<running Sill.app>/Contents/Library/Audio/Palmdesk Microphone.driver" "/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver" && sudo killall coreaudiod`.
+  Removed with `sudo rm -rf "/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver" && sudo killall coreaudiod`.
   An Installer package opened from Settings is the alternative (open question 3).
 - **Its state, read-only** (`SillMicrophoneDevice`): **missing** (no bundle in /Library), **not loaded**
   (the bundle there, the feed device not found: the audio server not restarted yet), **old** (its
@@ -235,7 +235,7 @@ Both ends' rules and every word, as ClipboardPolicy holds the clipboard's; check
    do not count. A listening app can keep a stream awake even in silence.
 
 **On the Mac:**
-1. **Takes** a device's microphone while all hold: Microphones from devices on; Sill Microphone set up
+1. **Takes** a device's microphone while all hold: Microphones from devices on; Palmdesk Microphone set up
    (or a test host's sink); the lock's reading unlocked at the message's arrival and now
    (`LockPolicy.Request.microphone`: refused at a locked screen and off console, open question 7); the
    session not revoked.
@@ -324,7 +324,7 @@ Both ends' rules and every word, as ClipboardPolicy holds the clipboard's; check
 | The link at home | 2–10 ms |
 | The Mac's playout: one packet, the IO buffer, 2 ms (the tap's spread is in the stamps) | 15–25 ms |
 | The feed engine's IO buffer and the plug-in's loopback | 10–20 ms |
-| **Mouth to Sill Microphone** | **about 130–170 ms** |
+| **Mouth to Palmdesk Microphone** | **about 130–170 ms** |
 
 The meeting app adds its own path. The tap's 100 ms is the price of keeping Swift off the real-time
 thread; a small real-time piece in C on the device would bring it near 20 ms (open question 12).
@@ -368,7 +368,7 @@ public enum MicMessage: Hashable, Sendable {
 /// "off" with the generic words.
 public struct MicrophoneState: Codable, Hashable, Sendable {
     /// "ready" (takes it when it comes), "inUse" (this connection's is the one in use), "other" (another
-    /// device's is), "off" (Microphones from devices off), "setup" (Sill Microphone not set up or not
+    /// device's is), "off" (Microphones from devices off), "setup" (Palmdesk Microphone not set up or not
     /// loaded), "locked" (the Mac locked or another user on it), "refused" (this connection's, for a minute).
     public var state: String?
     /// With "ready" and "inUse": the codecs the Mac takes, best first, `["aac-eld"]`.
@@ -384,7 +384,7 @@ public struct MicrophoneState: Codable, Hashable, Sendable {
 - No new field in the hello or the window list. The window list stays as it is, locked or not.
 - **Compatibility.** An older device: never sees kind 48's state, sends nothing. A new device with an
   older Mac: no `microphone` in kind 16, so the row says "Update Sill on ‹Mac› to use this." and sends
-  nothing. A new device with a Mac whose switch is off or that lacks Sill Microphone: the state says so.
+  nothing. A new device with a Mac whose switch is off or that lacks Palmdesk Microphone: the state says so.
   `sillclient.py` from before: never sends kind 48.
 - **Rules for later** (join the floor once a public build carries it): kind 48's three types and their
   layouts, AudioFormat's fields as used here, `MicrophoneState`'s fields and values, the codec string;
@@ -425,12 +425,12 @@ rules, the limits as constants, `Copy` with every word), `StreamMessage.swift` (
 | `DisplayWake.swift` | Kind 48 is never a person (a continuous stream; a call app keeps its own display awake) |
 | `HostConfig.swift` | `deviceMicrophones: Bool`: `standard` false, `app` true; the Mac's alone (absent from StreamSettings, HostSettingsChange, DeviceSettings.accepted, `applying`, `restartNeeded`); applied at once; "microphones from devices on → off" |
 | `HostStatus.swift` | `devices[i].microphone: Bool`; `microphoneSetup` |
-| `TestHooks` | TEST ONLY, test hosts only, one "ignored" line elsewhere: `SILL_TEST_MIC_SINK=dry|file:<path>` (the host takes microphones into that sink as if Sill Microphone were set up and the switch on), `SILL_TEST_MIC_SETUP=missing|notloaded|old` |
+| `TestHooks` | TEST ONLY, test hosts only, one "ignored" line elsewhere: `SILL_TEST_MIC_SINK=dry|file:<path>` (the host takes microphones into that sink as if Palmdesk Microphone were set up and the switch on), `SILL_TEST_MIC_SETUP=missing|notloaded|old` |
 
 No new CLI flag: SillHost has no bundle ID, so the plug-in would not take its feed; the CLI's stdout stays
 byte for byte, and a CLI host's kind 16 carries no `microphone` unless a test sink is set.
 
-### 5.4 Sill Microphone (`Sources/SillMicrophone/`, C, new)
+### 5.4 Palmdesk Microphone (`Sources/SillMicrophone/`, C, new)
 
 `SillMicrophone.c` (from Apple's sample: the plug-in, the two devices, their streams and properties, the
 clock, the ring buffer, the client check), `Info.plist` (the CFPlugIn factory, the type UUIDs, the bundle
@@ -442,7 +442,7 @@ builds, places and signs it; `Scripts/release.sh` checks it.
 | File | What |
 |---|---|
 | `HostSettings.swift` | Key `deviceMicrophones` (registered true), saved like the others; `-deviceMicrophones 0` for one run |
-| `SettingsPanes.swift` | Settings › Streaming, after Send audio: `MicrophoneSection`: the switch, its footer, Sill Microphone's state line, the setup or removal command in monospace with Copy (FirewallSection's pattern) |
+| `SettingsPanes.swift` | Settings › Streaming, after Send audio: `MicrophoneSection`: the switch, its footer, Palmdesk Microphone's state line, the setup or removal command in monospace with Copy (FirewallSection's pattern) |
 | `StatusText.swift` | The card's device row ends " · microphone" while that device's microphone is in use; a preview sample |
 | `DebugHooks.swift` | `-SillSetAfter '<s> deviceMicrophones=0|1'`; `-SillRenderPreviews` draws the section in each state |
 
@@ -499,7 +499,7 @@ No Swift on a real-time thread on either side. Never `MainActor.assumeIsolated` 
 
 | Where | Name | Default | Notes |
 |---|---|---|---|
-| The Mac: HostConfig, `me.saffer.sill.mac` | `deviceMicrophones` | on in Sill.app (`app`), off in `standard` | The Mac's alone; nothing happens until Sill Microphone is set up (open question 4) |
+| The Mac: HostConfig, `me.saffer.sill.mac` | `deviceMicrophones` | on in Sill.app (`app`), off in `standard` | The Mac's alone; nothing happens until Palmdesk Microphone is set up (open question 4) |
 | The device: app-wide, in memory | Microphone | off at every launch | Never stored (open question 5); DEBUG `-SillMicOn 1` |
 | The device's panel | Microphone row | under Mute | Open question 6 |
 
@@ -510,14 +510,14 @@ No Swift on a real-time thread on either side. Never `MainActor.assumeIsolated` 
   while Microphone is on in Sill’s settings, so apps there can use it as a microphone."
 - The row: **Microphone**; VoiceOver "Send this ‹device›’s microphone to ‹Mac›".
 - Footnotes:
-  - off, the Mac ready: "Turn this on to use this ‹device›’s microphone on ‹Mac›: choose Sill Microphone
+  - off, the Mac ready: "Turn this on to use this ‹device›’s microphone on ‹Mac›: choose Palmdesk Microphone
     there, in a call, a recording or dictation. It turns off when Sill closes."
-  - on and in use: "‹Mac› hears this ‹device›’s microphone as Sill Microphone. While it’s on, sound from
+  - on and in use: "‹Mac› hears this ‹device›’s microphone as Palmdesk Microphone. While it’s on, sound from
     ‹Mac› plays as on a call."
   - another device's in use: "‹Mac› is using ‹Other›’s microphone. Turn this on to use this ‹device›’s
     instead."
   - the Mac's switch off: "Turn on Microphones from devices in Sill’s settings on ‹Mac› to use this."
-  - not set up: "Set up Sill Microphone in Sill’s settings on ‹Mac› to use this."
+  - not set up: "Set up Palmdesk Microphone in Sill’s settings on ‹Mac› to use this."
   - locked: LockedMac's line for the reading (the drawer's and the panel's words).
   - an older Mac: "Update Sill on ‹Mac› to use this."
   - refused for a minute: "‹Mac› stopped taking this ‹device›’s microphone for a minute."
@@ -531,46 +531,46 @@ No Swift on a real-time thread on either side. Never `MainActor.assumeIsolated` 
 
 **The Mac.**
 - Settings › Streaming, the switch: **Microphones from devices**. Footer: "An iPhone or iPad with
-  Microphone on in its Sill settings sends what its microphone hears to this Mac as “Sill Microphone”:
+  Microphone on in its Sill settings sends what its microphone hears to this Mac as “Palmdesk Microphone”:
   choose it in the app you use, as any microphone. One device at a time. Nothing is recorded or saved."
-- Sill Microphone's line: set up: "Sill Microphone is set up." with **Remove…**; missing: "Sill
+- Palmdesk Microphone's line: set up: "Palmdesk Microphone is set up." with **Remove…**; missing: "Sill
   Microphone isn’t set up. Setting it up takes an administrator’s password once, and restarts this Mac’s
   sound for a moment: paste this into Terminal." and the command with **Copy**; not loaded: "Sill
   Microphone is installed but not loaded yet: restart this Mac’s sound with this command, or restart the
-  Mac."; old: "Sill Microphone needs updating for this version of Sill." and the command; in use: "‹iPad›
-  is sending its microphone." or "An app is using Sill Microphone; no device is sending."
+  Mac."; old: "Palmdesk Microphone needs updating for this version of Sill." and the command; in use: "‹iPad›
+  is sending its microphone." or "An app is using Palmdesk Microphone; no device is sending."
 - The card: " · microphone" after the device's source detail.
 - Log lines (exact, one each; the refusals a line a minute at most):
-  `Microphone: iPad (iPad14,1) is Sill Microphone's input now (AAC-ELD 48 kHz mono, 64 kbps).` ·
+  `Microphone: iPad (iPad14,1) is Palmdesk Microphone's input now (AAC-ELD 48 kHz mono, 64 kbps).` ·
   `Microphone: iPad (iPad14,1) took over from iPhone (iPhone15,2).` ·
   `Microphone: iPad (iPad14,1) stopped.` / `left.` / `went silent for 2 s.` ·
   `Microphone: refused from iPad (iPad14,1): this Mac is locked.` / `another user is on the screen.` /
-  `Microphones from devices is off.` / `Sill Microphone isn't set up.` ·
+  `Microphones from devices is off.` / `Palmdesk Microphone isn't set up.` ·
   `Microphone: iPad (iPad14,1) sent 2.3 s of sound in a second: refused for a minute.` ·
-  `Microphone: could not play into Sill Microphone: <error>.` ·
+  `Microphone: could not play into Palmdesk Microphone: <error>.` ·
   `Settings: microphones from devices on → off`.
 
 ## 9. Security
 
 - **Who.** Only a session the Mac serves: a paired device at either TLS door; at an open home door
   (Require pairing off) any device that connects, as for typing and clicking, which already control the
-  Mac. A device's microphone in Sill Microphone gives it no power it lacked; it puts its sound into
-  whatever app the Mac's user pointed at Sill Microphone. The Mac's user turns it all off with one switch,
-  and nothing reaches any app until he set up Sill Microphone himself.
+  Mac. A device's microphone in Palmdesk Microphone gives it no power it lacked; it puts its sound into
+  whatever app the Mac's user pointed at Palmdesk Microphone. The Mac's user turns it all off with one switch,
+  and nothing reaches any app until he set up Palmdesk Microphone himself.
 - **A removed device:** the server drops its kind 48 (revoked sessions pass only ups); `clientRevoked`
   ends its microphone at once, before its connection closes.
 - **A locked Mac:** refused at a locked screen and off console, by the reading at arrival and now
   (LockPolicy's stricter rule), the gate refusing packets on the network queue from the reading's change.
-  Off console matters most: Sill Microphone is system-wide, so another user's apps could hear it.
+  Off console matters most: Palmdesk Microphone is system-wide, so another user's apps could hear it.
 - **Limits:** §3.3, Mac rule 3: payload caps, 1.5 s of sound a second, 1 s queued, formats a minute; a
   hostile client can keep the Mac's microphone busy only while the Mac serves it, and never grow its
   memory.
 - **What the Mac's user sees:** the card's " · microphone" naming the device, the log, the Settings line,
-  and macOS's own indicator for any app reading Sill Microphone.
+  and macOS's own indicator for any app reading Palmdesk Microphone.
 - **The plug-in** runs inside the system's audio driver service, sandboxed, with no Mach services, network
   or files: its whole surface is the HAL's property and IO calls. It takes the feed only from a client
   whose bundle ID is Sill's. **Residual:** a local process that imitates Sill's bundle ID could speak into
-  Sill Microphone; such a process already runs as the user. The C is bounds-checked against the ring's
+  Palmdesk Microphone; such a process already runs as the user. The C is bounds-checked against the ring's
   size on every IO call, and the `mic-plugin` check exercises it.
 - **The device:** the switch is the consent (asked only from it), off at every launch, the iOS indicator
   while it records, nothing in the background, one window, one Mac. Sill never saves or transcribes it.
@@ -624,32 +624,32 @@ No Swift on a real-time thread on either side. Never `MainActor.assumeIsolated` 
 
 ### 10.4 What only Noah can try (his iPad mini, iPhone 15 Pro and Mac; nothing here installs anything)
 
-0. **Set up Sill Microphone** with the command Settings shows: "Sill Microphone" in System Settings ›
+0. **Set up Palmdesk Microphone** with the command Settings shows: "Palmdesk Microphone" in System Settings ›
    Sound › Input and in Audio MIDI Setup; the feed device nowhere; Settings says set up; how long the
    sound stopped, and whether a call in progress survived it. If it does not appear: reboot, and say so.
 1. **The switch and the permission:** the first turn-on asks; Don't Allow gives the words and Open
    Settings; Allow gives iOS's indicator and the card's " · microphone".
-2. **A call:** Zoom or FaceTime on the Mac with Sill Microphone; the other side hears the device; a clap
+2. **A call:** Zoom or FaceTime on the Mac with Palmdesk Microphone; the other side hears the device; a clap
    test for the delay against the console's numbers.
 3. **Echo:** Send Audio on, Mute off, the device's speaker, the other side talking: do they hear
    themselves? Then with AirPods.
-4. **Dictation** on the Mac with Sill Microphone as its source.
+4. **Dictation** on the Mac with Palmdesk Microphone as its source.
 5. **Your music** on the device keeps playing (lower) while the microphone is on; the Mac's sound "as on
    a call"; back to normal when it is off.
 6. **Leave Sill:** the microphone stops (indicator gone, card updated); back, it resumes. With Picture in
    Picture on, the same.
 7. **Lock the Mac**, then fast-switch to another user: refused, the device says why; the other user's
-   QuickTime hears silence from Sill Microphone.
+   QuickTime hears silence from Palmdesk Microphone.
 8. **Two devices:** the iPhone takes over from the iPad; the iPad says so.
 9. **A move:** plug and pull the cable during a call.
 10. **Away:** Tailscale over the iPhone's hotspot; the other side still hears; the delay.
 11. **A phone call** to the device: paused, then back.
 12. **AirPods** in and out during a call.
 13. **An hour's call:** the console's delay steady within ±5 ms; the device does not auto-lock.
-14. **Remove Sill Microphone** with the command: gone from Sound; Settings and the device say not set up.
-15. **Update Sill** with Update Now while Sill Microphone is set up: it still works.
+14. **Remove Palmdesk Microphone** with the command: gone from Sound; Settings and the device say not set up.
+15. **Update Sill** with Update Now while Palmdesk Microphone is set up: it still works.
 16. **VoiceOver** on both sides.
-17. **macOS's indicator**: which app it names while Zoom uses Sill Microphone.
+17. **macOS's indicator**: which app it names while Zoom uses Palmdesk Microphone.
 18. **Mixed builds:** this device with Sill for Mac 0.6.2 ("Update Sill on ‹Mac›"); a 0.6.2 device with
     this Mac (nothing changes).
 19. **iPad windows:** two windows streaming; only the one used last sends.
@@ -658,7 +658,7 @@ No Swift on a real-time thread on either side. Never `MainActor.assumeIsolated` 
 ### 10.5 Hard rules for the implementing sessions
 
 Never open Noah's microphone (the simulator's input is the Mac's microphone: the DEBUG tone only); never
-install Sill Microphone or restart coreaudiod on Noah's Mac (his P0); never run Sill.app or touch
+install Palmdesk Microphone or restart coreaudiod on Noah's Mac (his P0); never run Sill.app or touch
 `/Applications/Sill.app` or `me.saffer.sill.mac`; synthetic hosts on loopback and the software encoder only,
 killed by pid; the agents' shared simulators through harness-photos.sh only; nothing on Noah's devices;
 builds only at 25 GB free; and while Noah streams, nothing that shares the Mac's video encoder.
@@ -672,8 +672,8 @@ Scripts/mic-check) and the harness arguments; DEVELOPMENT.md, "Microphone from a
 test); BRIEF.md: the microphone in scope (Noah, 2026-11-02 and 2026-11-18). **For the release that ships it**
 (said so in the commit): README (what it does, the one-time setup); site/privacy.html (From your iPhone or
 iPad to your Mac: "While Microphone is on in Sill’s settings, what the microphone hears, which your Mac plays
-into Sill Microphone and never records or saves"; the device's permissions: Microphone; On your Mac: Sill
-Microphone, and removing it under Deleting your data); site/support.html (choosing Sill Microphone in Zoom,
+into Palmdesk Microphone and never records or saves"; the device's permissions: Microphone; On your Mac: Sill
+Microphone, and removing it under Deleting your data); site/support.html (choosing Palmdesk Microphone in Zoom,
 FaceTime, QuickTime Player and dictation; removing it); docs/app-store-metadata.md (a description bullet; the
 review notes: what a reviewer needs on the Mac to hear it; App Privacy still Data Not Collected, with the
 microphone's bullet in its reasons; the purpose string); and the iOS build's check (release-ios.sh).
@@ -687,7 +687,7 @@ microphone's bullet in its reasons; the purpose string); and the iOS build's che
 | 2 | "Protocol: kind 48, the device's microphone" | `microphone` (wire), the kind checks, mutants |
 | 3 | "Policy: MicrophonePolicy" | `microphone` (policy), mutants |
 | 4 | "Host: the microphone's receive path" (server, receiver, output with the dry and file sinks, setup reading, coordinator, lock, wake, config, status, test hooks, sillclient, Scripts/mic-check) | M1–M11, `lock-policy`, `display-wake`, `audio-playout` |
-| 5 | "Sill Microphone: the Audio Server Plug-in" (C, make-app.sh, release.sh) | `mic-plugin`; `codesign --verify --strict --deep` of the built app; release.sh's dry run's checks |
+| 5 | "Palmdesk Microphone: the Audio Server Plug-in" (C, make-app.sh, release.sh) | `mic-plugin`; `codesign --verify --strict --deep` of the built app; release.sh's dry run's checks |
 | 6 | "Sill.app: Microphones from devices" | the previews |
 | 7 | "iOS: the microphone" (capture, the session's two needs, the voice engine, SessionLink, the panel, the harness, the plists, release-ios.sh) | the iOS builds (Debug and Release, simulator and device), only the known warning; photos; the live simulator run |
 | 8 | "Docs" | `repo-rules` |
@@ -742,7 +742,7 @@ the plug-in sample's exact licence text (in its download, not read here).
 
 ## 15. Open decisions for Noah (the work proceeds with each recommendation unless he says otherwise)
 
-1. **Install a system audio plug-in at all?** Options: (a) Sill Microphone, an Audio Server Plug-in set
+1. **Install a system audio plug-in at all?** Options: (a) Palmdesk Microphone, an Audio Server Plug-in set
    up once with an administrator's password; (b) AudioDriverKit (Apple: physical devices only, and its
    entitlements on request); (c) Core Audio taps (each recording app asked for System Audio Recording);
    (d) the Mac's speakers, as #191 (not what was asked); (e) no microphone. **Recommendation: (a).** It is
@@ -750,13 +750,13 @@ the plug-in sample's exact licence text (in its download, not read here).
 2. **C in the repository** for the plug-in's real-time code (and nothing else)? Options: yes, from
    Apple's sample; Swift on the real-time thread (against Apple's word and the project's rule); no
    plug-in. **Recommendation: yes**, confined to `Sources/SillMicrophone/`.
-3. **How Sill Microphone is set up.** (a) A Terminal command in Settings with Copy, Sill never running it
+3. **How Palmdesk Microphone is set up.** (a) A Terminal command in Settings with Copy, Sill never running it
    (the firewall's way); (b) an Installer package opened from Settings, which asks for the password
    itself (needs a "Developer ID Installer" certificate and a notarized package in each release); (c) a
    separate download. **Recommendation: (a) now; (b) before the public release** if you make the
    certificate.
 4. **The Mac's switch, Microphones from devices: on or off by default?** **Recommendation: on in
-   Sill.app** (as Share clipboard): nothing reaches any app until you set up Sill Microphone and a device
+   Sill.app** (as Share clipboard): nothing reaches any app until you set up Palmdesk Microphone and a device
    turns its switch on.
 5. **The device's switch: off at every launch, or remembered?** **Recommendation: off at every launch**,
    kept through reconnects and moves, so a microphone never starts by itself days later.
@@ -791,15 +791,15 @@ the plug-in sample's exact licence text (in its download, not read here).
 Built: the wire (§4 as §0 settles it: Microphone.swift, the list's field, kind 16's state); both ends' rules and
 every word (MicrophonePolicy.swift: the device's rule, its link, the window, the row; the Mac's reducer); SillAudio's
 mono encoder and decoder and AudioPlayout's microphone mode (§3.4, §5.1); the Mac's receiving side up to the seam
-where Sill Microphone takes the sound (MicrophoneReceiver, MicrophoneOutput, LockPolicy's request, the coordinator's
+where Palmdesk Microphone takes the sound (MicrophoneReceiver, MicrophoneOutput, LockPolicy's request, the coordinator's
 glue, `deviceMicrophone`), which only a test host has in this part (the TEST ONLY MicrophoneTestOutput: a WAV of
-exactly what Sill Microphone would hear); the device's capture (the voice engine, SharedSession's two needs, the
+exactly what Palmdesk Microphone would hear); the device's capture (the voice engine, SharedSession's two needs, the
 tone in the simulator) and Share Microphone; the checks `microphone`, `mic-host` and `mic-send`, the microphone's
 cases in `audio-codec`, `audio-playout`, `lock-policy`, `away-quality`, `fence`, `compatibility`, `pointer-control`
 and `display-wake`; sillclient.py's `--mic` flags and Scripts/mic-check's gates. The step file
 (docs/steps/2026-11-19-microphone.md) has what was verified and how.
 
-**The second part (2026-12-15, run 4, towards 0.8.0; main 2612a433 merged in):** Sill Microphone itself
+**The second part (2026-12-15, run 4, towards 0.8.0; main 2612a433 merged in):** Palmdesk Microphone itself
 (`Sources/SillMicrophone/SillMicrophone.c`, written from the SDK's AudioServerPlugIn.h rather than Apple's sample,
 which is a download this Mac does not have; two devices on one clock, the feed hidden and taken only from Sill.app's
 bundle ID, refused at StartIO and zeroed before the mix for anyone else; a one-second ring stamped by sample time;
@@ -810,7 +810,7 @@ Streaming's section (Use iPhone and iPad microphones (beta), off unless turned o
 Sound and Remove), its row in Settings › Permissions (AGENT-RULES rule 16), the menu's line and the device's row
 word while a device's microphone is heard; on the device, `MicrophoneLight`, the sign over the stream while the
 Mac hears it. Not yet: the device's auto-lock hold; the remaining gates (M7, M8, M11); the docs for people (the
-site, the review notes) for the release that ships it; everything only a Mac with Sill Microphone installed can
+site, the review notes) for the release that ships it; everything only a Mac with Palmdesk Microphone installed can
 show (the pull request's steps for Noah).
 
 **Auto-lock (2026-12-16, proposed for #415).** The device now counts microphone packets under

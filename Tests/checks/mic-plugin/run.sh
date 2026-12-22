@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sill Microphone (Sources/SillMicrophone/SillMicrophone.c; docs/microphone-plan.md §3.2, §10.1): the Audio Server
+# Palmdesk Microphone (Sources/SillMicrophone/SillMicrophone.c; docs/microphone-plan.md §3.2, §10.1): the Audio Server
 # Plug-in's C against a stand-in Host, with clang and no audio server. Never loads it into the system's.
 #   Tests/checks/mic-plugin/run.sh             compile and run the check
 #   Tests/checks/mic-plugin/run.sh --mutants   one-line mutants of SillMicrophone.c; each must fail it

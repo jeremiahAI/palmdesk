@@ -532,10 +532,10 @@ package final class StreamCoordinator {
     /// nothing while nobody subscribes.
     let clipboard: HostClipboard
     /// The devices' microphones (kind 48, MicrophoneReceiver on its own queue `sill.mic`; docs/microphone-plan.md):
-    /// nil on the CLI, which cannot feed Sill Microphone and never says `microphone`, and in Sill.app until Sill
+    /// nil on the CLI, which cannot feed Palmdesk Microphone and never says `microphone`, and in Sill.app until Sill
     /// Microphone (the plan's next part); a TEST ONLY output's on a test host (SILL_TEST_MIC_SINK).
     private let microphone: MicrophoneReceiver?
-    /// Sill.app's Sill Microphone feed (the receiver's output), whose setup state the status carries; nil elsewhere.
+    /// Sill.app's Palmdesk Microphone feed (the receiver's output), whose setup state the status carries; nil elsewhere.
     private let micFeed: SillMicrophoneFeed?
     /// What the window list says of the microphone: the receiver's word (1, or 0 while the switch is off or Sill
     /// Microphone is not set up), nil without a receiver. LockPolicy.list leaves it out while locked.
@@ -592,7 +592,7 @@ package final class StreamCoordinator {
     /// that advertises, those hooks are ignored with one line each. `hostVersion`: Palmdesk.app's
     /// version for the window lists, when it has one that parses. `displayGuard`: keep the guard for #380 in
     /// Application Support (DisplayMakeGuard: Palmdesk.app's; the CLI keeps none). `microphoneFeed`: take devices'
-    /// microphones into Sill Microphone (SillMicrophoneFeed; Palmdesk.app's, whose bundle ID alone the plug-in takes a
+    /// microphones into Palmdesk Microphone (SillMicrophoneFeed; Palmdesk.app's, whose bundle ID alone the plug-in takes a
     /// feed from; never the CLI's). A test host's SILL_TEST_MIC_SINK wins over it.
     package init(config: HostConfig, synthetic: Bool = false, appKitLoop: Bool, remote: RemoteAccess? = nil,
                  homePairing: Bool = false, testHooks: Bool = true, hostVersion: String? = nil, displayGuard: Bool = false,
@@ -614,7 +614,7 @@ package final class StreamCoordinator {
         let displaysHook = DesktopDisplaysHook.read(testHost: DoorPolicy.isTestHost(advertises: !synthetic, bundled: !testHooks),
                                                     environment: env)
         let penClock = PenClock.mode(environment: env)       // TEST ONLY, every host: the Pencil's stroke clock off
-        // TEST ONLY: a test host's Sill Microphone (MicrophoneTestHook), with its switch on.
+        // TEST ONLY: a test host's Palmdesk Microphone (MicrophoneTestHook), with its switch on.
         let micHook = MicrophoneTestHook.read(testHost: DoorPolicy.isTestHost(advertises: !synthetic, bundled: !testHooks),
                                               environment: env)
         if micHook.hook != nil { config.deviceMicrophone = true; self.config = config }
@@ -707,7 +707,7 @@ package final class StreamCoordinator {
                                             gate: lockGate, testLog: hook.log)
             micFeed = nil
         } else if microphoneFeed {
-            // Sill.app: Sill Microphone's feed, whether or not it is installed yet (the receiver says notReady to
+            // Sill.app: Palmdesk Microphone's feed, whether or not it is installed yet (the receiver says notReady to
             // devices until it is; Settings offers the install).
             let micQueue = DispatchQueue(label: "sill.mic", qos: .userInteractive)
             let feed = SillMicrophoneFeed(queue: micQueue, app: Bundle.main.bundleURL)
@@ -3582,7 +3582,7 @@ package final class StreamCoordinator {
         files.stop(connection: id, .notPaired, tellPeer: true)
         // A menu choice or fetch of it still waiting for its turn is neither made nor read.
         menus.clientRevoked(id)
-        // Its microphone is no longer Sill Microphone's (its kind 48 was dropped as revoked already).
+        // Its microphone is no longer Palmdesk Microphone's (its kind 48 was dropped as revoked already).
         if let c = connections[id] { microphone?.revoked(c) }
         // TEST ONLY (SILL_TEST_INPUT_LOG, a synthetic host): where its input stops landing, so a test
         // reads what was posted for it after this line.
@@ -6365,7 +6365,7 @@ package final class StreamCoordinator {
         // This host repeats a device's held key (KeyRepeat), so a device sends it a hardware keyboard's
         // characters as keys.
         list.keyRepeat = KeyRepeat.generation
-        // The devices' microphones: 1 while this host takes them, 0 while its switch is off or Sill Microphone is
+        // The devices' microphones: 1 while this host takes them, 0 while its switch is off or Palmdesk Microphone is
         // not set up, nothing from a host without a receiver (the CLI); never while locked (LockPolicy.list).
         list.microphone = micAdvertised
         // This host shows a device's recording of the stream (#284) in its menu and its log, in every
@@ -6503,7 +6503,7 @@ package final class StreamCoordinator {
         return state
     }
 
-    /// The device whose microphone Sill Microphone hears now (nil: none), for the menu.
+    /// The device whose microphone Palmdesk Microphone hears now (nil: none), for the menu.
     private func micInUseChanged(_ id: ObjectIdentifier?) {
         status.update { s in
             for i in s.devices.indices { s.devices[i].microphone = s.devices[i].id == id }

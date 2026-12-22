@@ -1,18 +1,18 @@
 import Foundation
 
-/// TEST ONLY: a test host's Sill Microphone (docs/microphone-plan.md §5.3, §10.2), so the receiving side runs
+/// TEST ONLY: a test host's Palmdesk Microphone (docs/microphone-plan.md §5.3, §10.2), so the receiving side runs
 /// headless with no audio plug-in, no audio device and nothing played: honoured only by a test host
 /// (DoorPolicy.isTestHost: one that does not advertise and is not Sill.app's own code), ignored with one line
 /// anywhere else. Pure: Foundation only, checked with swiftc (Tests/checks/mic-host).
 ///
 /// - `SILL_TEST_MIC_SINK=dry`: the test host takes devices' microphones (its Use iPhone and iPad microphones on,
-///   its Sill Microphone set up) and counts each frame it would play (`mic.dry`); `file:PATH` also writes
-///   exactly what Sill Microphone would hear to PATH, a WAV of 48 kHz mono 32-bit float from the moment the
+///   its Palmdesk Microphone set up) and counts each frame it would play (`mic.dry`); `file:PATH` also writes
+///   exactly what Palmdesk Microphone would hear to PATH, a WAV of 48 kHz mono 32-bit float from the moment the
 ///   first device's sound comes until the host quits, silence where nothing played (its sample 0's wall-clock
 ///   time is printed: "Test microphone: the file's sample 0 is at …").
-/// - `SILL_TEST_MIC_APP=PATH`: whether an app uses Sill Microphone, read once a second: `0` (or no file) none,
+/// - `SILL_TEST_MIC_APP=PATH`: whether an app uses Palmdesk Microphone, read once a second: `0` (or no file) none,
 ///   anything else one does. Without it an app always does.
-/// - `SILL_TEST_MIC_SETUP=PATH`: Sill Microphone's state, read once a second: `missing` or `notloaded` is not
+/// - `SILL_TEST_MIC_SETUP=PATH`: Palmdesk Microphone's state, read once a second: `missing` or `notloaded` is not
 ///   set up (the list then says `microphone` 0 and kind 16 `notReady`), anything else (or no file) set up.
 /// - `SILL_TEST_MIC_LOG=1`: one line per epoch the playout starts and one a second of its numbers.
 enum MicrophoneTestHook {
@@ -54,7 +54,7 @@ enum MicrophoneTestHook {
         case .dry: what = "counts what it would play"
         case .file(let p): what = "writes what it would play to \(p)"
         }
-        let line = "TEST: this host takes devices' microphones (\(sinkVariable)): its Sill Microphone \(what)"
+        let line = "TEST: this host takes devices' microphones (\(sinkVariable)): its Palmdesk Microphone \(what)"
             + (app.map { "; an app uses it while \($0) says so" } ?? "; an app always uses it")
             + (setup.map { "; set up while \($0) does not say missing" } ?? "") + "."
         return (Hook(sink: sink, appFile: app, setupFile: setup, log: environment[logVariable] == "1"), line)
@@ -74,7 +74,7 @@ enum MicrophoneTestHook {
         return raw
     }
 
-    /// What SILL_TEST_MIC_APP's file says: an app uses Sill Microphone unless it reads `0` or is missing.
+    /// What SILL_TEST_MIC_APP's file says: an app uses Palmdesk Microphone unless it reads `0` or is missing.
     static func appUses(_ contents: String?) -> Bool {
         guard let c = contents?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
         return c != "0" && !c.isEmpty

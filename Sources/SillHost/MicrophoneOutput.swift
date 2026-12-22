@@ -2,15 +2,15 @@ import Darwin
 import Foundation
 
 /// Where a device's microphone goes once it is decoded and timed (docs/microphone-plan.md §3.2, §5.3): the
-/// seam where Sill Microphone takes it. Sill.app's feed (an AVAudioEngine whose output is Sill Microphone's
-/// hidden feed device, found by its UID, never the default output) comes with Sill Microphone itself, the
+/// seam where Palmdesk Microphone takes it. Sill.app's feed (an AVAudioEngine whose output is Palmdesk Microphone's
+/// hidden feed device, found by its UID, never the default output) comes with Palmdesk Microphone itself, the
 /// plan's next part; until then only a test host has one, MicrophoneTestOutput. With none, nothing of a
 /// device's microphone is played anywhere: the Mac's speakers never play it.
 ///
 /// Everything here is called on the receiver's queue `sill.mic`, but `onReady` and `onApp`, which the output
 /// calls on that queue too.
 protocol MicrophoneOutput: AnyObject {
-    /// Sill Microphone is set up, and an app reads from it, now; `onReady` and `onApp` say every change.
+    /// Palmdesk Microphone is set up, and an app reads from it, now; `onReady` and `onApp` say every change.
     var ready: Bool { get }
     var appUses: Bool { get }
     var onReady: ((Bool) -> Void)? { get set }
@@ -19,7 +19,7 @@ protocol MicrophoneOutput: AnyObject {
     var onTimelineReset: (() -> Void)? { get set }
     /// The output clock continues, but its IO buffer or presentation latency changed.
     var onLatencyChanged: (() -> Void)? { get set }
-    /// Starts watching Sill Microphone (its setup, the apps that read it).
+    /// Starts watching Palmdesk Microphone (its setup, the apps that read it).
     func watch()
     /// Starts the player's timeline; false when it cannot (no feed). Then `reading` gives its place.
     func start() -> Bool
@@ -47,7 +47,7 @@ enum MicrophoneClock {
     static func now() -> Double { Double(mach_absolute_time()) * scale }
 }
 
-/// TEST ONLY (MicrophoneTestHook, `SILL_TEST_MIC_SINK`): a test host's Sill Microphone. It reads its setup and
+/// TEST ONLY (MicrophoneTestHook, `SILL_TEST_MIC_SINK`): a test host's Palmdesk Microphone. It reads its setup and
 /// its apps from the hook's files once a second, and stands in for the feed's output: a timeline that renders
 /// as a real one would (sample n goes out at t0 + n ÷ 48,000, rendered `ioBuffer` ahead), counting what it
 /// renders (`mic.dry`, and `mic.dryLate` for frames scheduled after their place went out) and, with

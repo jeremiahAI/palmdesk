@@ -75,7 +75,7 @@ MUTANTS = [
     ("the live line at every move", MP, "if liveSaid?.key != next.key || liveSaid?.epoch != next.epoch {", "if true {"),
     ("silent after 1 s", MP, "public static let silenceAfter: Double = 2", "public static let silenceAfter: Double = 1"),
     ("names not cleaned", MP, "sessions[id] = Session(key: key, paired: paired, name: Self.clean(name))", "sessions[id] = Session(key: key, paired: paired, name: name)"),
-    ("the list says 1 with Sill Microphone not set up", MP, "public var advertised: Int { switchOn && ready ? MicrophoneCodec.generation : 0 }", "public var advertised: Int { switchOn ? MicrophoneCodec.generation : 0 }"),
+    ("the list says 1 with Palmdesk Microphone not set up", MP, "public var advertised: Int { switchOn && ready ? MicrophoneCodec.generation : 0 }", "public var advertised: Int { switchOn ? MicrophoneCodec.generation : 0 }"),
     ("refusal lines every time", MP, "if r != .refused, now - (s.refusalLineAt[r] ?? -.infinity) >= Self.refusalLineSpacing {", "if r != .refused {"),
 ]
 caught = 0

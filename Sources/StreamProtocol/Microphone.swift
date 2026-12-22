@@ -23,7 +23,7 @@ import Foundation
 // • A device sends kind 48 only to a host whose window list says `microphone` 1 or more
 //   (`WindowList.microphone`), and packets only while its connection's kind 16 says `inUse`
 //   (`HostSettingsState.microphone`, `MicrophoneState`): nothing records before an app on the Mac uses
-//   Sill Microphone. Whether the Mac wants this device's sound, and why not, is kind 16's alone.
+//   Palmdesk Microphone. Whether the Mac wants this device's sound, and why not, is kind 16's alone.
 // • A host sends no microphone kind ever.
 //
 // Rules for later changes, on top of HostSettings.swift's:
@@ -77,7 +77,7 @@ public enum MicrophoneCodec {
 public struct MicrophoneFormat: Codable, Hashable, Sendable {
     /// Kind 43's keys. With `codec`: an epoch's format, whole (`isValid`).
     public var format: AudioFormat
-    /// True: the person just turned Share Microphone on, so this device becomes Sill Microphone's even if
+    /// True: the person just turned Share Microphone on, so this device becomes Palmdesk Microphone's even if
     /// another device is. Never on a session's start, a reconnect or a move.
     public var claim: Bool?
     /// Only a tap on Mic asks the Mac to change its default input. The ID ties the reply to this tap.

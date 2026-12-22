@@ -3,7 +3,7 @@
 §10.2, the gates M1 to M6, M9 and M10). Each case starts .build/release/SillHost --synthetic --pairing (a throwaway
 identity in a folder of the test's own) with SILL_TEST_LOOPBACK, SILL_TEST_SOFTWARE_ENCODER, SILL_TEST_NO_ROUTER and
 SILL_TEST_NO_SCREEN, so nothing touches the hardware encoder, the router or ScreenCaptureKit, and SILL_TEST_MIC_SINK
-(a WAV under OUT of exactly what Sill Microphone would hear; nothing played, no audio device opened). It pairs test
+(a WAV under OUT of exactly what Palmdesk Microphone would hear; nothing played, no audio device opened). It pairs test
 clients by the host's links and drives Scripts/sillclient.py's --mic (Scripts/mic-check/tone.swift's packets),
 --mic-claim, --mic-end, --mic-flood, --mic-formats and --raw48 against it, then finds each of the tone's clicks in
 the WAV (analyze). No microphone, no speaker, no window, no encoder of this Mac's. Every host runs under a minute.
@@ -26,7 +26,7 @@ def verdict(ok, what):
 
 
 class Host:
-    """One synthetic --pairing host with a test Sill Microphone: its stdout's lines and its port."""
+    """One synthetic --pairing host with a test Palmdesk Microphone: its stdout's lines and its port."""
     def __init__(self, out, label, env=None, sink="file"):
         self.out, self.label, self.lines = out, label, []
         self.wav = os.path.join(out, label + ".wav")
@@ -194,13 +194,13 @@ def case_live(out, tools):
         st = [s for _, s, _ in states(text)]
         verdict(code == 0 and st[:3] == ["idle", "inUse", "idle"], f"kind 16: idle, inUse once it offers (an app always uses the test sink), idle after its end: {st}")
         verdict("microphone=1" in text, "its window lists say microphone=1")
-        verdict(bool(h.all(r"^Microphone: " + named("ipad") + r" is Sill Microphone’s input now \(AAC-ELD 48 kHz mono, 64 kbps\)\.$")), "the live line")
+        verdict(bool(h.all(r"^Microphone: " + named("ipad") + r" is Palmdesk Microphone’s input now \(AAC-ELD 48 kHz mono, 64 kbps\)\.$")), "the live line")
         verdict(bool(h.all(r"^Microphone: " + named("ipad") + r" stopped\.$")), "the end's line")
         time.sleep(1.2); h.next_tick()
         sp = spans(text)
         res, line = analyze(h, tools, sp)
         verdict(res is not None and res["found"] == res["expected"] and res["expected"] >= 9, f"every click sent was heard: {line}")
-        verdict(res is not None and 90 <= res["median"] <= 200, f"the delay from capture to Sill Microphone, 90 to 200 ms: {res and res['median']} ms")
+        verdict(res is not None and 90 <= res["median"] <= 200, f"the delay from capture to Palmdesk Microphone, 90 to 200 ms: {res and res['median']} ms")
         delays, step = click_steps(h)
         verdict(step is not None and step <= 3, f"steady: after the first 2 s, no click more than 3 ms from the one before it "
                 f"(the playout closes a difference a frame at a time): largest {step} ms over {delays}")
@@ -214,7 +214,7 @@ def case_live(out, tools):
 
 
 def case_two(out, tools):
-    print("== two (M3): a second device's claim takes Sill Microphone over; the first is told", flush=True)
+    print("== two (M3): a second device's claim takes Palmdesk Microphone over; the first is told", flush=True)
     h = Host(out, "two")
     try:
         a = paired(h, out, "ipad"); b = paired(h, out, "iphone")
@@ -279,7 +279,7 @@ def case_unpaired(out, tools):
         verdict("paired=0" in text, "the session is unpaired (kind 16's sessionPaired)")
         h.next_tick()
         verdict(bool(h.all(r"^Microphone: refused from .*: it isn’t paired with this Mac\.$")), "one refusal line")
-        verdict(h.count("mic.in") == 0 and h.sample0() is None, "nothing taken, nothing in Sill Microphone")
+        verdict(h.count("mic.in") == 0 and h.sample0() is None, "nothing taken, nothing in Palmdesk Microphone")
     finally:
         h.stop()
 
@@ -307,7 +307,7 @@ def case_hostile(out, tools):
 
 
 def case_setup(out, tools):
-    print("== setup (M10): Sill Microphone not set up, then set up; no app, then one", flush=True)
+    print("== setup (M10): Palmdesk Microphone not set up, then set up; no app, then one", flush=True)
     setup = os.path.join(out, "setup.state"); open(setup, "w").write("missing")
     app = os.path.join(out, "setup.app"); open(app, "w").write("0")
     h = Host(out, "setup", env={"SILL_TEST_MIC_SETUP": setup, "SILL_TEST_MIC_APP": app})

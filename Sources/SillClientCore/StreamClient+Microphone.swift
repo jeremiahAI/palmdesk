@@ -4,7 +4,7 @@ import StreamProtocol
 #if os(iOS)
 import UIKit
 
-// MARK: - This device's microphone as Sill Microphone on the Mac (docs/microphone-plan.md §3.3, §3.5)
+// MARK: - This device's microphone as Palmdesk Microphone on the Mac (docs/microphone-plan.md §3.3, §3.5)
 //
 // The glue between MicrophonePolicy's device rule and what reads the microphone: each change that bears on it
 // (the switch, the permission, the Mac's list and kind 16, this window in front or not and chosen or not, a call)
@@ -272,7 +272,7 @@ extension StreamClient {
     private func beginMicTap() {
         let sw = MicrophoneSwitch.shared
         guard sw.permission == .granted else {
-            micTapError = "Allow Sill to use the microphone in Settings."
+            micTapError = "Allow Palmdesk to use the microphone in Settings."
             return
         }
         micInputFailed = false
@@ -280,7 +280,7 @@ extension StreamClient {
         d.switchOn = true
         var tap = MicrophonePolicy.InputTap()
         guard tap.update(d, streaming: active != .none) == .keep else {
-            micTapError = "The microphone isn’t available. Try again with Sill in front."
+            micTapError = "The microphone isn’t available. Try again with Palmdesk in front."
             return
         }
         micButton.begin(tap)
@@ -376,7 +376,7 @@ extension StreamClient {
                 if tap != micTap { micButton.begin(tap) }
             case .failed, .stop:
                 if d.state?.inputRequest == tap.token, !tap.selected, d.state?.defaultInput == false {
-                    micTapError = "The Mac couldn’t select Sill Microphone. Check Sound settings on the Mac."
+                    micTapError = "The Mac couldn’t select Palmdesk Microphone. Check Sound settings on the Mac."
                 }
                 clearMicTap()
                 d = microphoneInputs
@@ -510,6 +510,7 @@ extension StreamClient {
     func microphoneStateChanged(_ state: MicrophoneState?) { if micState != state { micState = state } }
     func microphoneSessionStarted() {}
     func microphoneMoved() {}
+    func endMicTap() {}
     func microphoneSessionEnded() { hostMicrophone = nil; micState = nil }
     func observeMicrophoneInterruptions() {}
 }

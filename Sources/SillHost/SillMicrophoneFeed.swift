@@ -4,17 +4,17 @@ import CoreAudio
 import Foundation
 
 /// Sill.app's MicrophoneOutput (docs/microphone-plan.md §3.2, §5.3): plays a device's microphone into Sill
-/// Microphone's hidden feed device, which the plug-in loops back to the Sill Microphone every app can choose. An
+/// Microphone's hidden feed device, which the plug-in loops back to the Palmdesk Microphone every app can choose. An
 /// AVAudioEngine whose output unit's current device is the feed, found by its UID, never the default output, so the
 /// Mac's speakers never play it; a player node fed 48 kHz mono float buffers at the playout's sample times. With no
-/// feed (Sill Microphone not installed or not loaded) it plays nothing and says not ready.
+/// feed (Palmdesk Microphone not installed or not loaded) it plays nothing and says not ready.
 ///
 /// Every call is on `queue` (`sill.mic`), as MicrophoneReceiver makes them; the device watcher calls back there too,
 /// and so does the engine's configuration change. A switch to the feed may stop the engine once.
 /// Resume it on the same feed without asking the device for a new recording.
 ///
 /// Only Sill.app has one (StreamCoordinator, `microphoneFeed`): the plug-in takes the feed only from Sill.app's
-/// bundle ID, so the CLI never says it takes microphones. Nothing here can be tried on a Mac without Sill Microphone
+/// bundle ID, so the CLI never says it takes microphones. Nothing here can be tried on a Mac without Palmdesk Microphone
 /// installed; it is Noah's first step (the pull request's steps).
 final class SillMicrophoneFeed: MicrophoneOutput {
     private let queue: DispatchQueue
@@ -72,7 +72,7 @@ final class SillMicrophoneFeed: MicrophoneOutput {
         let r = SillMicrophoneDevice.read(app: app)
         if r.state != state { state = r.state; onState?(r.state) }
         if r.feed != feed {
-            // Another feed device (Sill Microphone reinstalled or its server restarted): the old engine is gone.
+            // Another feed device (Palmdesk Microphone reinstalled or its server restarted): the old engine is gone.
             if running { suspendFeed() }
             feed = r.feed
         }
@@ -112,7 +112,7 @@ final class SillMicrophoneFeed: MicrophoneOutput {
         let set = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                        &device, UInt32(MemoryLayout<AudioObjectID>.size))
         guard set == noErr else {
-            print("Microphone: could not play into Sill Microphone: its feed refused (\(set)).")
+            print("Microphone: could not play into Palmdesk Microphone: its feed refused (\(set)).")
             return false
         }
         guard Self.outputDevice(engine) == feed else { return false }
@@ -131,7 +131,7 @@ final class SillMicrophoneFeed: MicrophoneOutput {
         do {
             try engine.start()
         } catch {
-            print("Microphone: could not play into Sill Microphone: \(error.localizedDescription).")
+            print("Microphone: could not play into Palmdesk Microphone: \(error.localizedDescription).")
             return false
         }
         guard Self.outputDevice(engine) == feed else { engine.stop(); return false }
@@ -180,7 +180,7 @@ final class SillMicrophoneFeed: MicrophoneOutput {
                     return
                 }
             } catch {
-                print("Microphone: could not resume Sill Microphone: \(error.localizedDescription).")
+                print("Microphone: could not resume Palmdesk Microphone: \(error.localizedDescription).")
             }
         }
         // The device went away, the route changed or the engine failed to resume.

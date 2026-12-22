@@ -1,7 +1,7 @@
 import CoreAudio
 import Foundation
 
-/// Sill Microphone as this Mac has it (docs/microphone-plan.md §3.2, §5.3), read-only: the plug-in's bundle in
+/// Palmdesk Microphone as this Mac has it (docs/microphone-plan.md §3.2, §5.3), read-only: the plug-in's bundle in
 /// /Library/Audio/Plug-Ins/HAL and its version against the copy inside this Sill.app, its two devices found by
 /// UID (the hidden feed is found only that way), whether any app records from the microphone
 /// (`kAudioDevicePropertyDeviceIsRunningSomewhere`), and listeners that say when any of it changes. It installs,
@@ -11,7 +11,7 @@ package enum SillMicrophoneDevice {
         package var state: MicrophoneSetup.State
         package var feed: AudioObjectID?
         package var microphone: AudioObjectID?
-        /// An app (Sill aside: it never reads the microphone) records from Sill Microphone now.
+        /// An app (Sill aside: it never reads the microphone) records from Palmdesk Microphone now.
         package var appUses: Bool
     }
 
@@ -49,7 +49,7 @@ package enum SillMicrophoneDevice {
 
     /// Sill.app alone creates this controller. It can change only the default *input*.
     static func inputRoute() -> MicrophoneSetup.InputRoute {
-        let key = "SillPreviousMicrophoneUID"
+        let key = "PalmdeskPreviousMicrophoneUID"
         let defaults = UserDefaults.standard
         return MicrophoneSetup.InputRoute(previous: defaults.string(forKey: key), read: defaultInputUID,
                                           select: selectInput, save: { defaults.set($0, forKey: key) })
@@ -95,7 +95,7 @@ package enum SillMicrophoneDevice {
         return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &frames) == noErr ? frames : nil
     }
 
-    /// Calls `changed` on `queue` whenever the system's device list changes (Sill Microphone installed, loaded or
+    /// Calls `changed` on `queue` whenever the system's device list changes (Palmdesk Microphone installed, loaded or
     /// removed) and while the microphone exists, whenever whether an app records from it changes. Kept until
     /// `stop`. The listeners themselves are CoreAudio's; nothing polls.
     package final class Watcher: @unchecked Sendable {

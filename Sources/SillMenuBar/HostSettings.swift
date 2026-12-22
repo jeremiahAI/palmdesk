@@ -279,7 +279,7 @@ final class HostSettings {
             // Recording.
             Key.darkenSilencesSpeakers: base.darkenSilencesSpeakers,
             // Off, like the CLI: nothing of a device's microphone until this Mac's user turns it on, which the
-            // Settings pane of Sill Microphone (the microphone plan's next part) does.
+            // Settings pane of Palmdesk Microphone (the microphone plan's next part) does.
             Key.deviceMicrophone: base.deviceMicrophone,
             // Off: whoever can see this Mac's screen remotely could read a code (PairingWindowSharing).
             Key.showPairingWindowToScreenSharing: false,

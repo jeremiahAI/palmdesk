@@ -1,6 +1,6 @@
 import Foundation
 
-/// Sill Microphone's setup on this Mac (docs/microphone-plan.md §3.2, §7, §8): where the Audio Server Plug-in sits
+/// Palmdesk Microphone's setup on this Mac (docs/microphone-plan.md §3.2, §7, §8): where the Audio Server Plug-in sits
 /// inside Sill.app and where macOS loads it from, what state it is in, every word Sill for Mac says about it (the
 /// Settings section and its row in Settings › Permissions, AGENT-RULES rule 16), and the scripts that install,
 /// update, restart and remove it. Pure: Foundation only, checked with swiftc (Tests/checks/mic-setup).
@@ -131,15 +131,15 @@ package enum MicrophoneSetup {
     }
 
     /// The plug-in's bundle inside Sill.app, and where macOS's audio server loads plug-ins from.
-    package static let bundledSubpath = "Contents/Library/Audio/Sill Microphone.driver"
-    package static let installedPath = "/Library/Audio/Plug-Ins/HAL/Sill Microphone.driver"
-    package static let driverName = "Sill Microphone.driver"
-    package static let driverBundleID = "me.saffer.sill.microphone"
+    package static let bundledSubpath = "Contents/Library/Audio/Palmdesk Microphone.driver"
+    package static let installedPath = "/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver"
+    package static let driverName = "Palmdesk Microphone.driver"
+    package static let driverBundleID = "dev.palmdesk.microphone"
     /// The two devices' UIDs (SillMicrophone.c): what any app records from, and the hidden one only Sill plays into.
-    package static let microphoneUID = "me.saffer.sill.microphone"
-    package static let feedUID = "me.saffer.sill.microphone.feed"
+    package static let microphoneUID = "dev.palmdesk.microphone"
+    package static let feedUID = "dev.palmdesk.microphone.feed"
 
-    /// Where Sill Microphone stands.
+    /// Where Palmdesk Microphone stands.
     package enum State: String, Equatable, Sendable, CaseIterable {
         /// This copy of Sill carries no plug-in (the bare SillMenuBar binary of a source build): nothing to install.
         case unavailable
@@ -209,14 +209,14 @@ package enum MicrophoneSetup {
     package enum Copy {
         /// Settings › Streaming's switch (HostConfig.deviceMicrophone, off unless turned on) and its footnote.
         package static let switchTitle = "Use iPhone and iPad microphones (beta)"
-        package static let footnote = "Beta. An iPhone or iPad with Share Microphone on in its Sill settings sends what its microphone hears to this Mac as “Sill Microphone”: choose it in the app you use, as any microphone. One device at a time. Nothing is recorded or saved."
+        package static let footnote = "Beta. An iPhone or iPad with Share Microphone on in its Palmdesk settings sends what its microphone hears to this Mac as “Palmdesk Microphone”: choose it in the app you use, as any microphone. One device at a time. Nothing is recorded or saved."
         /// The section's line under the switch, while it is on; nil when there is nothing to say.
         package static func line(_ s: State) -> String? {
             switch s {
-            case .unavailable: return "This copy of Sill has no Sill Microphone inside. It comes with Sill.app."
-            case .missing: return "Sill Microphone isn’t installed. Installing it asks for an administrator’s password and restarts this Mac’s sound for a moment."
-            case .notLoaded: return "Sill Microphone is installed but hasn’t started. Restart this Mac’s sound, or restart the Mac."
-            case .old: return "Sill Microphone works, and an update for this version of Sill is ready."
+            case .unavailable: return "This copy of Palmdesk has no Palmdesk Microphone inside. It comes with Palmdesk.app."
+            case .missing: return "Palmdesk Microphone isn’t installed. Installing it asks for an administrator’s password and restarts this Mac’s sound for a moment."
+            case .notLoaded: return "Palmdesk Microphone is installed but hasn’t started. Restart this Mac’s sound, or restart the Mac."
+            case .old: return "Palmdesk Microphone works, and an update for this version of Palmdesk is ready."
             case .setUp: return nil
             }
         }
@@ -229,16 +229,16 @@ package enum MicrophoneSetup {
             case .old: return update
             }
         }
-        package static let install = "Install Sill Microphone…"
-        package static let update = "Update Sill Microphone…"
+        package static let install = "Install Palmdesk Microphone…"
+        package static let update = "Update Palmdesk Microphone…"
         package static let restart = "Restart Sound…"
-        package static let remove = "Remove Sill Microphone…"
+        package static let remove = "Remove Palmdesk Microphone…"
         package static func removable(_ s: State) -> Bool { s == .notLoaded || s == .old || s == .setUp }
 
         /// Settings › Permissions' row (AGENT-RULES rule 16): its name, what it is for, its status in plain words, the
         /// button. Shown while the switch is on or the plug-in is installed (`rowShown`).
-        package static let rowTitle = "Sill Microphone"
-        package static let rowExplanation = "An audio device Sill installs once, with an administrator’s password, so apps on this Mac can use an iPhone’s or iPad’s microphone."
+        package static let rowTitle = "Palmdesk Microphone"
+        package static let rowExplanation = "An audio device Palmdesk installs once, with an administrator’s password, so apps on this Mac can use an iPhone’s or iPad’s microphone."
         package static func rowShown(switchOn: Bool, _ s: State) -> Bool { s != .unavailable && (switchOn || removable(s)) }
         package static func rowAllowed(_ s: State) -> Bool { ready(s) }
         /// The row's right side when it is not "Installed": its button (the same as the section's, or, once set
@@ -254,24 +254,24 @@ package enum MicrophoneSetup {
         package static let installed = "Installed"
         package static let openSound = "Open Sound Settings…"
 
-        /// macOS's administrator prompt carries this line under its own "Sill wants to make changes."
-        package static let installPrompt = "Sill is installing Sill Microphone, so apps on this Mac can use your iPhone’s or iPad’s microphone. This Mac’s sound restarts for a moment."
-        package static let removePrompt = "Sill is removing Sill Microphone. This Mac’s sound restarts for a moment."
-        package static let restartPrompt = "Sill is restarting this Mac’s sound so Sill Microphone starts."
+        /// macOS's administrator prompt carries this line under its own "Palmdesk wants to make changes."
+        package static let installPrompt = "Palmdesk is installing Palmdesk Microphone, so apps on this Mac can use your iPhone’s or iPad’s microphone. This Mac’s sound restarts for a moment."
+        package static let removePrompt = "Palmdesk is removing Palmdesk Microphone. This Mac’s sound restarts for a moment."
+        package static let restartPrompt = "Palmdesk is restarting this Mac’s sound so Palmdesk Microphone starts."
         /// A failure, under the section's buttons (never an alert); the person's Cancel says nothing.
         package static func failed(_ what: Action, detail: String?) -> String {
             let head: String
             switch what {
-            case .install: head = "Sill Microphone wasn’t installed."
-            case .remove: head = "Sill Microphone wasn’t removed."
+            case .install: head = "Palmdesk Microphone wasn’t installed."
+            case .remove: head = "Palmdesk Microphone wasn’t removed."
             case .restart: head = "This Mac’s sound wasn’t restarted."
             }
             guard let detail, !detail.isEmpty else { return head }
             return head + " " + String(detail.prefix(200))
         }
 
-        /// The menu's line while a device's microphone is Sill Microphone's input, and its row's word.
-        package static func inUse(device: String?) -> String { "Sill Microphone hears \(device ?? "a device")." }
+        /// The menu's line while a device's microphone is Palmdesk Microphone's input, and its row's word.
+        package static func inUse(device: String?) -> String { "Palmdesk Microphone hears \(device ?? "a device")." }
         package static let rowWord = "Microphone"
     }
 
@@ -311,7 +311,7 @@ package enum MicrophoneSetup {
         }
     }
 
-    /// The code requirement the copy must meet: Sill Microphone's identifier, and with a team, Sill's team's
+    /// The code requirement the copy must meet: Palmdesk Microphone's identifier, and with a team, Sill's team's
     /// certificate from Apple (Developer ID or Apple Development).
     package static func requirement(team: String?) -> String {
         let id = "identifier \"\(driverBundleID)\""

@@ -183,8 +183,8 @@ enum MockCatalog {
     }
 
     /// Share Microphone's states for the harness's photos: `ready` (off, the Mac ready), `waiting` (on, no app on
-    /// the Mac uses Sill Microphone), `inuse`, `another` (on, another device took it), `anotheroff` (off, another
-    /// device's in use), `off` (the Mac's switch off), `setup` (Sill Microphone not set up), `unpaired`, `refused`,
+    /// the Mac uses Palmdesk Microphone), `inuse`, `another` (on, another device took it), `anotheroff` (off, another
+    /// device's in use), `off` (the Mac's switch off), `setup` (Palmdesk Microphone not set up), `unpaired`, `refused`,
     /// `older` (a Sill.app without the field), `denied` (the permission refused), `interrupted` (a call), `noinput`
     /// and `window` (another window sends it).
     private static func seedMicrophone(_ client: StreamClient, _ c: String) {

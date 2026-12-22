@@ -1,4 +1,4 @@
-// The mic-setup check: MicrophoneSetup (Sources/SillHost/MicrophoneSetup.swift): Sill Microphone's states from what
+// The mic-setup check: MicrophoneSetup (Sources/SillHost/MicrophoneSetup.swift): Palmdesk Microphone's states from what
 // is read, every word Sill for Mac says of it (the Settings section, its row in Settings › Permissions, the menu),
 // and the scripts macOS's administrator prompt runs: their quoting (run through /bin/sh and osascript, which only
 // echo), their order, and what they refuse.
@@ -173,15 +173,37 @@ check(C.rowShown(switchOn: true, .missing) && !C.rowShown(switchOn: false, .miss
 check(C.rowAllowed(.setUp) && C.rowAllowed(.old) && !C.rowAllowed(.notLoaded) && !C.rowAllowed(.missing), "Installed once loaded")
 check(C.rowButton(.missing) == "Install…" && C.rowButton(.notLoaded) == "Restart Sound…" && C.rowButton(.old) == "Update…"
       && C.rowButton(.setUp) == "Open Sound Settings…", "the row's buttons")
-check(C.inUse(device: "iPad") == "Sill Microphone hears iPad." && C.inUse(device: nil) == "Sill Microphone hears a device.", "the menu's line")
-check(C.failed(.install, detail: nil) == "Sill Microphone wasn’t installed." && C.failed(.remove, detail: "x") == "Sill Microphone wasn’t removed. x"
+check(C.inUse(device: "iPad") == "Palmdesk Microphone hears iPad." && C.inUse(device: nil) == "Palmdesk Microphone hears a device.", "the menu's line")
+check(C.failed(.install, detail: nil) == "Palmdesk Microphone wasn’t installed." && C.failed(.remove, detail: "x") == "Palmdesk Microphone wasn’t removed. x"
       && C.failed(.restart, detail: String(repeating: "y", count: 500)).count == "This Mac’s sound wasn’t restarted. ".count + 200, "a failure, its detail cut")
 var words = [C.switchTitle, C.footnote, C.install, C.update, C.restart, C.remove, C.rowTitle, C.rowExplanation, C.installed, C.openSound,
              C.installPrompt, C.removePrompt, C.restartPrompt, C.rowWord] + all.compactMap(C.line) + all.map(C.rowButton)
 words += [C.failed(.install, detail: nil), C.failed(.remove, detail: nil), C.failed(.restart, detail: nil)]
 check(words.allSatisfy { !$0.contains("'") && !$0.contains("\"") && !$0.contains("...") }, "typographic quotes and ellipses only")
 check([C.install, C.update, C.restart, C.remove, C.openSound].allSatisfy { $0.hasSuffix("…") }, "each button that asks more ends in …")
+check(!words.contains { $0.contains("Sill") }, "Palmdesk's name, never Sill's: \(words.filter { $0.contains("Sill") })")
 check(C.switchTitle.contains("(beta)") && C.footnote.hasPrefix("Beta.") && C.footnote.contains("Nothing is recorded"), "a beta, and nothing recorded")
+
+// Names. The plug-in is Palmdesk's own: Sill's can be installed beside it.
+check(M.microphoneUID == "dev.palmdesk.microphone" && M.feedUID == "dev.palmdesk.microphone.feed", "the two devices' UIDs")
+check(M.installedPath == "/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver", "where it is installed")
+check(M.requirement(team: "CXY2WY28N2").contains("identifier \"dev.palmdesk.microphone\""), "Palmdesk's team and identifier")
+
+// The plug-in has a version of its own, so an app update that leaves it alone asks for no password. A changed
+// source needs a higher one: plugin.sha holds "<version> <SHA-256 of SillMicrophone.c>" (run.sh passes both).
+do {
+    let args = CommandLine.arguments
+    check(args.count == 4, "run.sh passes the plug-in's version, its hash and plugin.sha")
+    if args.count == 4 {
+        let recorded = args[3].split(separator: " ").map(String.init)
+        let version = M.buildNumber(args[1]) ?? 0, was = recorded.first.flatMap { M.buildNumber($0) } ?? 0
+        check(version >= 1, "the plug-in's Info.plist has a version of its own")
+        if recorded.last != args[2] {
+            check(false, version > was ? "write \"\(version) \(args[2])\" to Tests/checks/mic-setup/plugin.sha"
+                                       : "SillMicrophone.c changed: raise the plug-in's version (Sources/SillMicrophone/Info.plist)")
+        } else { check(version == was, "plugin.sha names the plug-in's version") }
+    }
+}
 
 // Scripts.
 func sh(_ script: String) -> String {
@@ -200,30 +222,30 @@ for s in ["plain", "a\"b", "\\", "\\\"", "it's", "x\\ny"] {
 }
 check(M.validTeam("9B2KKVM937") && !M.validTeam("9b2kkvm937") && !M.validTeam("9B2KKVM93") && !M.validTeam("9B2KKVM9370")
       && !M.validTeam("9B2KKVM93\"") && !M.validTeam("9B2KKVM93 "), "a team ID: ten capitals and digits")
-check(M.requirement(team: nil) == "identifier \"me.saffer.sill.microphone\"", "ad hoc: the identifier alone")
-check(M.requirement(team: "9B2KKVM937") == "identifier \"me.saffer.sill.microphone\" and anchor apple generic and certificate leaf[subject.OU] = \"9B2KKVM937\"",
+check(M.requirement(team: nil) == "identifier \"dev.palmdesk.microphone\"", "ad hoc: the identifier alone")
+check(M.requirement(team: "9B2KKVM937") == "identifier \"dev.palmdesk.microphone\" and anchor apple generic and certificate leaf[subject.OU] = \"9B2KKVM937\"",
       "with a team: Apple's certificate for that team")
-let app = "/Applications/Noah's Apps/Sill.app"
+let app = "/Applications/Noah's Apps/Palmdesk.app"
 let install = M.script(.install, app: app, team: "9B2KKVM937") ?? ""
 let parts = install.components(separatedBy: "; ")
 func at(_ prefix: String) -> Int { parts.firstIndex { $0.hasPrefix(prefix) } ?? -1 }
 check(parts.first == "set -eu", "install stops at the first failure")
-check(parts.contains("/usr/bin/ditto " + M.quote(app + "/Contents/Library/Audio/Sill Microphone.driver") + " \"$tmp/Sill Microphone.driver\""),
+check(parts.contains("/usr/bin/ditto " + M.quote(app + "/Contents/Library/Audio/Palmdesk Microphone.driver") + " \"$tmp/Palmdesk Microphone.driver\""),
       "it copies the plug-in from the running Sill.app, quoted")
-check(parts.contains("/usr/bin/codesign --verify --strict -R=" + M.quote(M.requirement(team: "9B2KKVM937")) + " \"$tmp/Sill Microphone.driver\""),
+check(parts.contains("/usr/bin/codesign --verify --strict -R=" + M.quote(M.requirement(team: "9B2KKVM937")) + " \"$tmp/Palmdesk Microphone.driver\""),
       "and checks the copy's signature against Sill's team")
 check(at("tmp=$(/usr/bin/mktemp -d /private/tmp/") >= 0 && at("trap ") > at("tmp="), "into a folder only root can change, removed at the end")
 check(at("/usr/bin/ditto") < at("/usr/bin/codesign") && at("/usr/bin/codesign") < at("/bin/rm -rf")
       && at("/bin/rm -rf") < at("/bin/mv") && at("/bin/mv") < at("/usr/sbin/chown") && at("/usr/sbin/chown") < at("/usr/bin/killall")
       && at("/usr/bin/ditto") > 0, "copy, check, replace, own, then restart the sound, in that order")
-check(parts.contains("/bin/mv \"$tmp/Sill Microphone.driver\" '/Library/Audio/Plug-Ins/HAL/Sill Microphone.driver'"), "into the HAL folder")
-check(parts.contains("/usr/sbin/chown -R root:wheel '/Library/Audio/Plug-Ins/HAL/Sill Microphone.driver'"), "owned by root")
+check(parts.contains("/bin/mv \"$tmp/Palmdesk Microphone.driver\" '/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver'"), "into the HAL folder")
+check(parts.contains("/usr/sbin/chown -R root:wheel '/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver'"), "owned by root")
 check(M.script(.install, app: app, team: nil)?.contains(M.quote(M.requirement(team: nil))) == true, "an ad hoc Sill checks the identifier")
 check(M.script(.install, app: "Sill.app", team: nil) == nil && M.script(.install, app: "/Applications/Sill", team: nil) == nil
       && M.script(.install, app: "/Applications/Si\nll.app", team: nil) == nil && M.script(.install, app: app, team: "bad team") == nil,
       "no install from a relative path, a non-app, a line break, or a bad team")
-check(M.script(.install, app: app + "/", team: nil)?.contains(M.quote(app + "/Contents/Library/Audio/Sill Microphone.driver")) == true, "a trailing slash dropped")
-check(M.script(.remove, app: app, team: nil) == "set -eu; /bin/rm -rf '/Library/Audio/Plug-Ins/HAL/Sill Microphone.driver'; /usr/bin/killall coreaudiod || true",
+check(M.script(.install, app: app + "/", team: nil)?.contains(M.quote(app + "/Contents/Library/Audio/Palmdesk Microphone.driver")) == true, "a trailing slash dropped")
+check(M.script(.remove, app: app, team: nil) == "set -eu; /bin/rm -rf '/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver'; /usr/bin/killall coreaudiod || true",
       "remove: that bundle alone, then the sound")
 check(M.script(.restart, app: "", team: nil) == "/usr/bin/killall coreaudiod", "restart: the sound alone")
 check(M.appleScript("echo hi", prompt: "Sill is …") == "do shell script \"echo hi\" with prompt \"Sill is …\" with administrator privileges",

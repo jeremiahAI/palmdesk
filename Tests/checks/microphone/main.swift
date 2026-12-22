@@ -358,32 +358,41 @@ func row(_ mutate: (inout P.Device) -> Void, version: String? = "0.7.0", other: 
     return P.row(d, hostVersion: version, mac: "Studio", device: "iPad", otherWindow: other)
 }
 check(row({ $0.list = nil }, version: nil) == .hidden, "the CLI: no row")
-check(row({ $0.list = nil }) == .shown(enabled: false, footnote: "Update Sill on Studio to use this."), "an older Sill.app: update")
+check(row({ $0.list = nil }) == .shown(enabled: false, footnote: "Update Palmdesk on Studio to use this."), "an older Palmdesk.app: update")
 check(row({ $0.locked = true }) == .hidden, "locked: no row (the header says why)")
 check(row({ $0.connected = false }) == .hidden, "not connected: no row")
-check(row({ $0.list = 0; $0.state = S(state: S.off) }) == .shown(enabled: false, footnote: "Turn on Use iPhone and iPad microphones in Sill’s settings on Studio to use this."),
+check(row({ $0.list = 0; $0.state = S(state: S.off) }) == .shown(enabled: false, footnote: "Turn on Use iPhone and iPad microphones in Palmdesk’s settings on Studio to use this."),
       "the Mac's switch off")
-check(row({ $0.list = 0; $0.state = S(state: S.notReady) }) == .shown(enabled: false, footnote: "Set up Sill Microphone in Sill’s settings on Studio to use this."),
-      "Sill Microphone not set up")
+check(row({ $0.list = 0; $0.state = S(state: S.notReady) }) == .shown(enabled: false, footnote: "Set up Palmdesk Microphone in Palmdesk’s settings on Studio to use this."),
+      "Palmdesk Microphone not set up")
 check(row({ $0.state = S(state: S.unpaired) }) == .shown(enabled: false, footnote: "Pair this iPad with Studio to use its microphone there."), "unpaired")
 check(row({ $0.state = S(state: S.refused) }) == .shown(enabled: true, footnote: "Studio stopped taking this iPad’s microphone for a minute."), "refused")
-check(row({ _ in }) == .shown(enabled: true, footnote: "Turn this on to use this iPad’s microphone on Studio: choose Sill Microphone there, in a call, a recording or dictation. It turns off when Sill closes."),
+check(row({ _ in }) == .shown(enabled: true, footnote: "Turn this on to use this iPad’s microphone on Studio: choose Palmdesk Microphone there, in a call, a recording or dictation. It turns off when Palmdesk closes."),
       "off, the Mac ready")
 check(row({ $0.state = S(state: S.another, codecs: ["aac-eld"], device: "iPhone") }) == .shown(enabled: true, footnote: "Studio is using iPhone’s microphone. Turn this on to use this iPad’s instead."),
       "off, another device's in use")
-check(row({ $0.switchOn = true }) == .shown(enabled: true, footnote: "Ready: Studio hears this microphone once an app there uses Sill Microphone."), "on, waiting")
+check(row({ $0.switchOn = true }) == .shown(enabled: true, footnote: "Ready: Studio hears this microphone once an app there uses Palmdesk Microphone."), "on, waiting")
 check(row({ $0.switchOn = true; $0.state = S(state: S.inUse, codecs: ["aac-eld"]) })
-      == .shown(enabled: true, footnote: "Studio hears this iPad’s microphone as Sill Microphone. While it’s on, sound from Studio plays as on a call."), "on and in use")
+      == .shown(enabled: true, footnote: "Studio hears this iPad’s microphone as Palmdesk Microphone. While it’s on, sound from Studio plays as on a call."), "on and in use")
 check(row({ $0.switchOn = true; $0.state = S(state: S.another, codecs: ["aac-eld"], device: "iPhone") })
       == .shown(enabled: true, footnote: "Studio is using iPhone’s microphone. Turn this off and on again to use this one instead."), "on, another device took it")
 check(row({ $0.switchOn = true; $0.interrupted = true }) == .shown(enabled: true, footnote: "Paused during the call on this iPad."), "a call")
 check(row({ $0.switchOn = true; $0.inputAvailable = false }) == .shown(enabled: true, footnote: "This iPad has no microphone to use right now."), "no input")
-check(row({ $0.switchOn = true }, other: true) == .shown(enabled: true, footnote: "Your other Sill window sends the microphone."), "another window")
-check(row({ $0.permission = .denied }) == .shown(enabled: true, footnote: "Sill isn’t allowed to use the microphone. You can allow it in Settings."), "refused permission")
-check(row({ $0.switchOn = true; $0.state = S(state: "later", codecs: ["aac-eld"]) }) == .shown(enabled: false, footnote: "Turn on Use iPhone and iPad microphones in Sill’s settings on Studio to use this."),
+check(row({ $0.switchOn = true }, other: true) == .shown(enabled: true, footnote: "Your other Palmdesk window sends the microphone."), "another window")
+check(row({ $0.permission = .denied }) == .shown(enabled: true, footnote: "Palmdesk isn’t allowed to use the microphone. You can allow it in Settings."), "refused permission")
+check(row({ $0.switchOn = true; $0.state = S(state: "later", codecs: ["aac-eld"]) }) == .shown(enabled: false, footnote: "Turn on Use iPhone and iPad microphones in Palmdesk’s settings on Studio to use this."),
       "an unknown state reads as off")
 check(P.Copy.rowTitle == "Share Microphone" && P.Copy.rowSpoken(mac: "Studio", device: "iPad") == "Send this iPad’s microphone to Studio", "the row's title and VoiceOver")
 check(P.Copy.openSettings == "Open Settings", "the button")
+do {
+    typealias C = P.Copy
+    let words = [C.rowTitle, C.rowSpoken(mac: "M", device: "D"), C.ready(mac: "M", device: "D"), C.waiting(mac: "M"), C.inUse(mac: "M", device: "D"),
+                 C.another(mac: "M", other: "O"), C.anotherOff(mac: "M", other: "O", device: "D"), C.macOff(mac: "M"), C.notReady(mac: "M"),
+                 C.unpaired(mac: "M", device: "D"), C.olderMac(mac: "M"), C.refused(mac: "M", device: "D"), C.denied, C.light, C.lightSpoken(mac: "M"),
+                 C.paused(device: "D"), C.noInput(device: "D"), C.otherWindow, C.live(name: "D", format: MicrophoneFormat())]
+        + [P.Host.Refusal.off, .notReady, .unpaired, .refused, .unknown].map(C.why)
+    check(!words.contains { $0.contains("Sill") }, "Palmdesk's name, never Sill's: \(words.filter { $0.contains("Sill") })")
+}
 check(P.Copy.light == "Microphone" && P.Copy.lightSpoken(mac: "Studio") == "Studio hears this microphone", "the sign over the stream")
 
 // MARK: - The Mac's rule
@@ -405,11 +414,11 @@ check(H.grace == 10 && H.maxOffersPerSecond == 10 && H.maxEpochsPerMinute == 6 &
 var h = H()
 var fx = h.handle(.joined(1, key: "kA", paired: true, name: "iPad"), at: 0)
 check(states(fx)[1] == .some(nil) || states(fx)[1] == nil, "locked at first (no reading): no state")
-check(h.state(of: 1, at: 0) == nil && !h.available && h.advertised == 0, "nothing until the switch, Sill Microphone and the lock allow it")
+check(h.state(of: 1, at: 0) == nil && !h.available && h.advertised == 0, "nothing until the switch, Palmdesk Microphone and the lock allow it")
 fx = h.handle(.unlockedChanged(true), at: 0)
 check(states(fx)[1] == .some(S(state: S.off)), "unlocked, the switch off: off")
 fx = h.handle(.switchChanged(true), at: 0)
-check(states(fx)[1] == .some(S(state: S.notReady)) && h.advertised == 0, "the switch on, Sill Microphone not set up: notReady, the list says 0")
+check(states(fx)[1] == .some(S(state: S.notReady)) && h.advertised == 0, "the switch on, Palmdesk Microphone not set up: notReady, the list says 0")
 fx = h.handle(.readyChanged(true), at: 0)
 check(states(fx)[1] == .some(S(state: S.idle, codecs: ["aac-eld"])) && h.advertised == 1, "set up: idle with the codecs, the list says 1")
 fx = h.handle(.format(1, F(claim: true)), at: 1)
@@ -419,7 +428,7 @@ check(states(fx)[1] == .some(S(state: S.inUse, codecs: ["aac-eld"])) && h.wanted
 check(playout(fx) == nil, "no playout before its epoch's format")
 fx = h.handle(.format(1, epoch(7)), at: 2.5)
 check(playout(fx) == .playout(key: "kA", session: 1, format: epoch(7)), "the epoch's format: the playout's source")
-check(lines(fx) == ["Microphone: iPad is Sill Microphone’s input now (AAC-ELD 48 kHz mono, 64 kbps)."], "its line: \(lines(fx))")
+check(lines(fx) == ["Microphone: iPad is Palmdesk Microphone’s input now (AAC-ELD 48 kHz mono, 64 kbps)."], "its line: \(lines(fx))")
 var t = h.takesPackets(1, epoch: 7, packets: 10, framesPerPacket: 480, at: 2.6)
 check(t.take && t.effects == [.count("mic.in")], "its packets are taken")
 t = h.takesPackets(1, epoch: 8, packets: 10, framesPerPacket: 480, at: 2.7)

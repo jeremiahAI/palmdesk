@@ -1,7 +1,7 @@
 import Foundation
 
 // MicrophoneTestHook (Sources/SillHost/MicrophoneTestHook.swift; docs/microphone-plan.md §5.3, §10.2): a test
-// host's Sill Microphone, TEST ONLY. Which variables it reads and when it refuses them, their words, what its
+// host's Palmdesk Microphone, TEST ONLY. Which variables it reads and when it refuses them, their words, what its
 // files say, and the file sink's WAV header byte for byte:
 //   swiftc -O Sources/SillHost/MicrophoneTestHook.swift Tests/checks/mic-host/main.swift -o check
 var failures = 0, checks = 0
@@ -23,12 +23,12 @@ r = T.read(testHost: false, environment: ["SILL_TEST_MIC_SINK": "dry"])
 check(r.hook == nil && r.line == "SILL_TEST_MIC_SINK ignored: only a --synthetic test host takes it, never Sill.app.", "a real host refuses it with one line: \(r.line ?? "")")
 r = T.read(testHost: true, environment: ["SILL_TEST_MIC_SINK": "dry"])
 check(r.hook == T.Hook(sink: .dry, appFile: nil, setupFile: nil, log: false), "dry")
-check(r.line == "TEST: this host takes devices' microphones (SILL_TEST_MIC_SINK): its Sill Microphone counts what it would play; an app always uses it.",
+check(r.line == "TEST: this host takes devices' microphones (SILL_TEST_MIC_SINK): its Palmdesk Microphone counts what it would play; an app always uses it.",
       "dry's line: \(r.line ?? "")")
 r = T.read(testHost: true, environment: ["SILL_TEST_MIC_SINK": "file:/tmp/x.wav", "SILL_TEST_MIC_APP": "/tmp/app", "SILL_TEST_MIC_SETUP": "/tmp/setup",
                                          "SILL_TEST_MIC_LOG": "1"])
 check(r.hook == T.Hook(sink: .file("/tmp/x.wav"), appFile: "/tmp/app", setupFile: "/tmp/setup", log: true), "file, the two files and the log")
-check(r.line == "TEST: this host takes devices' microphones (SILL_TEST_MIC_SINK): its Sill Microphone writes what it would play to /tmp/x.wav; an app uses it while /tmp/app says so; set up while /tmp/setup does not say missing.",
+check(r.line == "TEST: this host takes devices' microphones (SILL_TEST_MIC_SINK): its Palmdesk Microphone writes what it would play to /tmp/x.wav; an app uses it while /tmp/app says so; set up while /tmp/setup does not say missing.",
       "file's line: \(r.line ?? "")")
 check(T.read(testHost: true, environment: ["SILL_TEST_MIC_SINK": "dry", "SILL_TEST_MIC_LOG": "yes"]).hook?.log == false, "the log only with 1")
 // Refused values.

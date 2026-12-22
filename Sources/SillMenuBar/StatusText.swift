@@ -74,7 +74,7 @@ enum StatusText {
         let (header, explanation) = headline(s, permissions, startupError, hasCoordinator)
         // A device recording the stream (#284) is said first, whatever else the headline says (test
         // pattern mode and Screen Recording off included): the one thing #284 asks the Mac to say.
-        // A device's microphone that Sill Microphone hears comes next (docs/microphone-plan.md §8): the Mac's person
+        // A device's microphone that Palmdesk Microphone hears comes next (docs/microphone-plan.md §8): the Mac's person
         // sees whose microphone an app on this Mac records from.
         let notes = [recordingSubtitle(s), microphoneSubtitle(s), explanation].compactMap { $0 }
         let subtitle = notes.isEmpty ? nil : notes.joined(separator: " ")
@@ -257,7 +257,7 @@ enum StatusText {
         }
     }
 
-    /// Under the header while a device's microphone is Sill Microphone's input (`Device.microphone`): "Sill
+    /// Under the header while a device's microphone is Palmdesk Microphone's input (`Device.microphone`): "Sill
     /// Microphone hears iPad."; nil while none is.
     static func microphoneSubtitle(_ s: HostStatusSnapshot) -> String? {
         guard let d = s.devices.first(where: \.microphone) else { return nil }

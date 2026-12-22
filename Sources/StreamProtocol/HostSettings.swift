@@ -200,23 +200,23 @@ public struct LinkReport: Codable, Hashable, Sendable {
 /// Sent at connect and on every change, by a host whose window list says `microphone`; nil from every other
 /// and while the list leaves `microphone` out (a locked Mac). The device's Share Microphone row and its
 /// capture read only this and the window list: a device records and sends packets only while `state` is
-/// `inUse`, so nothing records before an app on the Mac uses Sill Microphone.
+/// `inUse`, so nothing records before an app on the Mac uses Palmdesk Microphone.
 public struct MicrophoneState: Codable, Hashable, Sendable {
     /// `state`'s values. A string, never an enum: a device reads one it does not know as `off`.
     /// This Mac's Use iPhone and iPad microphones is off.
     public static let off = "off"
-    /// The switch is on, but Sill Microphone is not set up (or not loaded yet) on this Mac.
+    /// The switch is on, but Palmdesk Microphone is not set up (or not loaded yet) on this Mac.
     public static let notReady = "notReady"
     /// This connection's key is not on the Mac's trust list (Require pairing off, a plain door): no microphone.
     public static let unpaired = "unpaired"
     /// This connection sent more than the Mac takes (too much sound a second, too many formats, one it cannot
     /// decode): refused for a minute.
     public static let refused = "refused"
-    /// Nothing on the Mac uses Sill Microphone now, or this device has not offered its microphone: it may.
+    /// Nothing on the Mac uses Palmdesk Microphone now, or this device has not offered its microphone: it may.
     public static let idle = "idle"
-    /// Another device is Sill Microphone's; `device` names it.
+    /// Another device is Palmdesk Microphone's; `device` names it.
     public static let another = "another"
-    /// An app on the Mac uses Sill Microphone and this device is it: record and send now.
+    /// An app on the Mac uses Palmdesk Microphone and this device is it: record and send now.
     public static let inUse = "inUse"
     public static let states = [off, notReady, unpaired, refused, idle, another, inUse]
 

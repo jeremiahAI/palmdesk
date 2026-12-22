@@ -4,11 +4,11 @@ import Security
 import SillHostCore
 import SwiftUI
 
-// Sill Microphone in Sill for Mac (docs/microphone-plan.md §3.2, §7, §8): the switch and its setup in Settings ›
+// Palmdesk Microphone in Sill for Mac (docs/microphone-plan.md §3.2, §7, §8): the switch and its setup in Settings ›
 // Streaming, its row in Settings › Permissions (AGENT-RULES rule 16), and the installer behind their buttons. Every
 // word is MicrophoneSetup.Copy's.
 
-/// Install, update, restart the sound for, or remove Sill Microphone, each only on the person's click and through
+/// Install, update, restart the sound for, or remove Palmdesk Microphone, each only on the person's click and through
 /// macOS's own administrator prompt (MicrophoneSetup's scripts, run by `osascript … with administrator privileges`
 /// on a queue of its own, so the main actor, which streams, never waits for the password). Sill never sees the
 /// password and keeps no right afterwards. A Cancel in macOS's prompt says nothing; a failure says so under the
@@ -26,7 +26,7 @@ final class MicrophoneInstaller {
     func run(_ action: MicrophoneSetup.Action) {
         guard busy == nil else { return }
         guard let app, let script = MicrophoneSetup.script(action, app: app.path, team: team) else {
-            failure = MicrophoneSetup.Copy.failed(action, detail: "Only Sill.app can do this.")
+            failure = MicrophoneSetup.Copy.failed(action, detail: "Only Palmdesk.app can do this.")
             return
         }
         let prompt: String
@@ -56,7 +56,7 @@ final class MicrophoneInstaller {
         }
     }
 
-    /// Sound in System Settings, where Sill Microphone shows under Input once it is set up.
+    /// Sound in System Settings, where Palmdesk Microphone shows under Input once it is set up.
     func openSoundSettings() {
         for s in ["x-apple.systempreferences:com.apple.Sound-Settings.extension?input", "x-apple.systempreferences:com.apple.preference.sound"] {
             if let url = URL(string: s), NSWorkspace.shared.open(url) { return }
@@ -99,7 +99,7 @@ final class MicrophoneInstaller {
 }
 
 /// Settings › Streaming's section, after Send audio: Use iPhone and iPad microphones (beta), off unless turned on
-/// (HostConfig.deviceMicrophone), its footnote, and while it is on, what Sill Microphone needs with the button that
+/// (HostConfig.deviceMicrophone), its footnote, and while it is on, what Palmdesk Microphone needs with the button that
 /// does it; Remove whenever it is installed. Plain values in, so the previews draw every state.
 struct MicrophoneSection: View {
     @Binding var on: Bool
@@ -111,7 +111,7 @@ struct MicrophoneSection: View {
     var body: some View {
         Section {
             Toggle(MicrophoneSetup.Copy.switchTitle, isOn: $on)
-            // While the switch is on: what Sill Microphone needs and the button that does it. Remove whenever it is
+            // While the switch is on: what Palmdesk Microphone needs and the button that does it. Remove whenever it is
             // installed, the switch on or off, so turning the feature off never strands it in /Library.
             let main = on ? MicrophoneSetup.Copy.button(state) : nil
             if on, let line = MicrophoneSetup.Copy.line(state) {
@@ -136,7 +136,7 @@ struct MicrophoneSection: View {
     }
 }
 
-/// Sill Microphone's row in Settings › Permissions (AGENT-RULES rule 16), in the form of the others: its name, what
+/// Palmdesk Microphone's row in Settings › Permissions (AGENT-RULES rule 16), in the form of the others: its name, what
 /// it is for, "Installed" or the button that installs, restarts the sound or updates it, and once installed the way
 /// to Sound in System Settings, where it shows under Input. DebugHooks draws it in each state.
 struct MicrophoneRow: View {

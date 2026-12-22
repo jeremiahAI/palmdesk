@@ -635,7 +635,7 @@ enum DebugHooks {
                 render(section, appearance: appearance, to: out.appendingPathComponent("pane-files-\(sampleName)-\(name).png"))
             }
         }
-        // Sill Microphone (docs/microphone-plan.md §10.3): Settings › Streaming's section off, and on in each state
+        // Palmdesk Microphone (docs/microphone-plan.md §10.3): Settings › Streaming's section off, and on in each state
         // (pane-microphone-<state>), one installing and one failed; its row in Settings › Permissions in each state it
         // shows (pane-permissions-microphone-<state>; AGENT-RULES rule 16).
         var micSamples: [(String, Bool, MicrophoneSetup.State, MicrophoneSetup.Action?, String?)] = [("off", false, .missing, nil, nil),
@@ -1135,7 +1135,7 @@ enum DebugHooks {
         recording.devices = [recordingIPad]
         var recordingTwo = two
         recordingTwo.devices = [recordingIPad, iphone]
-        // A device's microphone that Sill Microphone hears (docs/microphone-plan.md §8): the subtitle names it and
+        // A device's microphone that Palmdesk Microphone hears (docs/microphone-plan.md §8): the subtitle names it and
         // its row says "Microphone"; of two devices, the one whose it is.
         var micIPhone = iphone
         micIPhone.microphone = true

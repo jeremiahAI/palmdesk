@@ -1,4 +1,4 @@
-"""Mutants of Sill Microphone (Sources/SillMicrophone/SillMicrophone.c): each changes it in one place, must compile
+"""Mutants of Palmdesk Microphone (Sources/SillMicrophone/SillMicrophone.c): each changes it in one place, must compile
 with the check and make it fail. usage: mutants.py ROOT"""
 import os, subprocess, sys, tempfile
 ROOT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))

@@ -1,12 +1,12 @@
-// Sill Microphone: the Audio Server Plug-in that makes an iPhone's or iPad's microphone a microphone every app on
+// Palmdesk Microphone: the Audio Server Plug-in that makes an iPhone's or iPad's microphone a microphone every app on
 // the Mac can choose (docs/microphone-plan.md §3.2, §5.4). Written from the SDK's AudioServerPlugIn.h, standard C,
 // as Apple documents a virtual audio device: the real-time path is C, never Swift.
 //
 // Two devices on one clock:
-//   - "Sill Microphone" (UID me.saffer.sill.microphone): input only, one channel, 48 kHz Float32, visible, may be
+//   - "Palmdesk Microphone" (UID dev.palmdesk.microphone): input only, one channel, 48 kHz Float32, visible, may be
 //     the default input. What any app records from.
-//   - "Sill Microphone Feed" (UID me.saffer.sill.microphone.feed): output only, the same format, hidden
-//     (kAudioDevicePropertyIsHidden), never a default device. Only Sill for Mac (bundle ID me.saffer.sill.mac)
+//   - "Palmdesk Microphone Feed" (UID dev.palmdesk.microphone.feed): output only, the same format, hidden
+//     (kAudioDevicePropertyIsHidden), never a default device. Only Palmdesk for Mac (bundle ID dev.palmdesk.mac)
 //     may run IO on it; any other client is refused at StartIO, and its output is zeroed before the mix besides.
 // Both report the same zero time stamps from one anchor, so sample time T is the same instant on both. What the
 // feed is given for sample time T is kept in a ring of one second, stamped with T; the microphone reading sample
@@ -31,13 +31,13 @@
 
 // MARK: Constants
 
-#define kSillBundleID           "me.saffer.sill.mac"
-#define kMicrophoneName         "Sill Microphone"
-#define kFeedName               "Sill Microphone Feed"
-#define kMicrophoneUID          "me.saffer.sill.microphone"
-#define kFeedUID                "me.saffer.sill.microphone.feed"
-#define kModelUID               "me.saffer.sill.microphone.model"
-#define kManufacturer           "Sill"
+#define kSillBundleID           "dev.palmdesk.mac"
+#define kMicrophoneName         "Palmdesk Microphone"
+#define kFeedName               "Palmdesk Microphone Feed"
+#define kMicrophoneUID          "dev.palmdesk.microphone"
+#define kFeedUID                "dev.palmdesk.microphone.feed"
+#define kModelUID               "dev.palmdesk.microphone.model"
+#define kManufacturer           "Palmdesk"
 
 enum {
     kObjectPlugIn           = kAudioObjectPlugInObject,
@@ -495,7 +495,7 @@ static OSStatus SM_SetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObj
 static OSStatus SM_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID) {
     if (inDriver != gDriverRef || !IsDevice(inDeviceObjectID)) return kAudioHardwareBadObjectError;
     pthread_mutex_lock(&gState);
-    // Only Sill feeds Sill Microphone.
+    // Only Sill feeds Palmdesk Microphone.
     if (inDeviceObjectID == kObjectFeed && !SillClientLocked(inClientID)) {
         pthread_mutex_unlock(&gState);
         return kAudioHardwareIllegalOperationError;

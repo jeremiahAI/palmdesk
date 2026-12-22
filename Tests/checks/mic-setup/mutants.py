@@ -1,6 +1,6 @@
 """Mutants of MicrophoneSetup (Sources/SillHost/MicrophoneSetup.swift): each must compile and make the check fail.
 usage: mutants.py ROOT"""
-import os, subprocess, sys, tempfile
+import hashlib, os, subprocess, sys, tempfile
 ROOT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "Sources/SillHost/MicrophoneSetup.swift")
 MUTANTS = [
@@ -28,7 +28,7 @@ MUTANTS = [
     ("removable when missing", "package static func removable(_ s: State) -> Bool { s == .notLoaded || s == .old || s == .setUp }",
      "package static func removable(_ s: State) -> Bool { s != .unavailable }"),
     ("restart offered as install", "            case .notLoaded: return restart\n", "            case .notLoaded: return install\n"),
-    ("a straight quote", "\"Sill Microphone isn’t installed.", "\"Sill Microphone isn't installed."),
+    ("a straight quote", "\"Palmdesk Microphone isn’t installed.", "\"Palmdesk Microphone isn't installed."),
     ("the detail uncut", "return head + \" \" + String(detail.prefix(200))", "return head + \" \" + detail"),
     ("quote leaves a quote", "s.replacingOccurrences(of: \"'\", with: \"'\\\\''\")", "s.replacingOccurrences(of: \"'\", with: \"\\\\'\")"),
     ("AppleScript backslashes unescaped", ".replacingOccurrences(of: \"\\\\\", with: \"\\\\\\\\\")", ""),
@@ -50,6 +50,11 @@ MUTANTS = [
 ]
 caught = 0
 orig = open(SRC).read()
+# What run.sh passes: the plug-in's version, its source's hash, and plugin.sha.
+_plugin = os.path.join(ROOT, "Sources/SillMicrophone")
+PLUGIN = [subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleVersion", _plugin + "/Info.plist"], capture_output=True, text=True).stdout.strip(),
+          hashlib.sha256(open(_plugin + "/SillMicrophone.c", "rb").read()).hexdigest(), open(os.path.join(HERE, "plugin.sha")).read().strip()]
+
 for name, old, new in MUTANTS:
     if orig.count(old) != 1:
         print(f"{name}: NOT APPLIED (pattern found {orig.count(old)} times)"); continue
@@ -59,7 +64,7 @@ for name, old, new in MUTANTS:
         c = subprocess.run(["swiftc", "-O", "-package-name", "sill", src, os.path.join(HERE, "main.swift"), "-o", exe], capture_output=True, text=True)
         if c.returncode != 0:
             print(f"{name}: did not compile\n{c.stderr[:300]}"); continue
-        r = subprocess.run([exe], capture_output=True, text=True, timeout=120)
+        r = subprocess.run([exe] + PLUGIN, capture_output=True, text=True, timeout=120)
         failed = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]
         if r.returncode != 0:
             caught += 1; print(f"{name}: caught ({failed[0][:100] if failed else r.returncode})")

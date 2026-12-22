@@ -248,13 +248,13 @@ package struct HostConfig: Equatable, Sendable {
         package var seconds: Double { Double(rawValue) }
     }
     /// Use iPhone and iPad microphones (docs/microphone-plan.md §3.3): a paired device whose Share Microphone
-    /// is on may be Sill Microphone, the microphone other apps on this Mac choose (MicrophoneReceiver, kind 48).
+    /// is on may be Palmdesk Microphone, the microphone other apps on this Mac choose (MicrophoneReceiver, kind 48).
     /// Off in both `standard` and `app`: a switch that installs something into macOS starts off (the 2026-11-18
     /// overview, §2.1). The Mac's alone, like Share clipboard: absent from StreamSettings, HostSettingsChange,
     /// DeviceSettings.accepted, `applying` and `restartNeeded`, so no device turns it on; applied at once
     /// (`StreamCoordinator.setTarget`). Counts only where a receiver runs: the CLI has none (it cannot feed
-    /// Sill Microphone, so it never says `microphone`), a test host has one under SILL_TEST_MIC_SINK, and
-    /// Sill.app gets its own with Sill Microphone, the plan's next part.
+    /// Palmdesk Microphone, so it never says `microphone`), a test host has one under SILL_TEST_MIC_SINK, and
+    /// Sill.app gets its own with Palmdesk Microphone, the plan's next part.
     package var deviceMicrophone: Bool
 
     /// Every knob is required, so the compiler finds each place that builds one when a knob is added.

@@ -463,7 +463,7 @@ enum LockPolicy {
         case input(letsGo: Bool)
         /// Kind 48 from a device: its microphone's offer, format, packets or end (MicrophoneReceiver, on its own
         /// queue, never through the main actor; docs/microphone-plan.md §3.3). Refused at any lock, a paired
-        /// device's too: Sill Microphone is every app's on this Mac, and off console another user's.
+        /// device's too: Palmdesk Microphone is every app's on this Mac, and off console another user's.
         case microphone
         /// Anything else: settings (17), the viewport (9), a keyframe (44), Pair This iPad… (21, whose
         /// ask answers "locked" by itself), pings, stats, the hello.
@@ -754,7 +754,7 @@ enum LockPolicy {
                 + "; files wait for this Mac to be unlocked."
         case .microphone:
             return "Locked: dropped " + (n == 1 ? "a device's microphone message" : "\(n) microphone messages from devices")
-                + "; Sill Microphone waits for this Mac to be unlocked."
+                + "; Palmdesk Microphone waits for this Mac to be unlocked."
         }
         return "Locked: refused \(what); devices see none of this Mac until it is unlocked."
     }

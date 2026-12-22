@@ -239,6 +239,9 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         }
         override fun sendFile(session: Any, kind: Int, payload: ByteArray) =
             if (this@SillClient.session === session) (session as Session).sendFile(kind, payload) else me.saffer.sill.android.files.Transfers.Sent.GONE
+        override fun sendAfterFile(session: Any, kind: Int, payload: ByteArray) {
+            if (this@SillClient.session === session) (session as Session).sendAfterFile(kind, payload)
+        }
         override val lastInputAt: Double? get() = inputAt.takeIf { it > 0 }
         override val macID: String? get() = currentMac?.macID
         override val macName: String get() = this@SillClient.macName

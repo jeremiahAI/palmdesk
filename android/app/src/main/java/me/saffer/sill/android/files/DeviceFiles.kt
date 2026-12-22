@@ -37,6 +37,7 @@ class DeviceFiles(private val app: Context) {
         val session: Any?
         fun send(session: Any, kind: Int, payload: ByteArray)
         fun sendFile(session: Any, kind: Int, payload: ByteArray): Transfers.Sent
+        fun sendAfterFile(session: Any, kind: Int, payload: ByteArray)
         val lastInputAt: Double?
         /** The computer connected or being reconnected to; nil before any. */
         val macID: String?
@@ -54,6 +55,7 @@ class DeviceFiles(private val app: Context) {
         override val current: Any? get() = host?.session
         override fun send(session: Any, kind: Int, payload: ByteArray) { host?.send(session, kind, payload) }
         override fun sendFile(session: Any, kind: Int, payload: ByteArray) = host?.sendFile(session, kind, payload) ?: Transfers.Sent.GONE
+        override fun sendAfterFile(session: Any, kind: Int, payload: ByteArray) { host?.sendAfterFile(session, kind, payload) }
         override val lastInputAt: Double? get() = host?.lastInputAt
     }, inbox, clock)
     private var ticker: ScheduledFuture<*>? = null
@@ -246,8 +248,10 @@ class UriSource(private val resolver: ContentResolver, private val uri: Uri) : T
                 if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
             }
         }.getOrNull()
-        if (listed != null && listed >= 0) return listed
+        if (listed != null && listed > 0) return listed
+        // Some providers list 0 for a size they do not know: the open file's own length says.
         return runCatching { resolver.openAssetFileDescriptor(uri, "r")?.use { it.length.takeIf { n -> n >= 0 } } }.getOrNull()
+            ?: listed?.takeIf { it == 0L }
     }
 
     override fun open(): InputStream? = runCatching { resolver.openInputStream(uri) }.getOrNull()

@@ -39,10 +39,10 @@ final class Rig {
     let running = PickBox()
     /// Each transfer as the Mac's card hears of it (onActivity).
     let activity = ActivityBox()
-    init(_ name: String, free: UInt64? = nil) {
+    init(_ name: String, free: UInt64? = nil, own: URL? = nil, volume: @escaping (URL) -> dev_t? = FileStore.volume) {
         folder = scratch.appendingPathComponent(name, isDirectory: true)
         let box = SentBox(), parts = self.parts, input = self.input, picks = self.picks
-        hub = FileHub(gate: gate, folder: folder, testFree: free, send: { t, c in box.add(t, c) },
+        hub = FileHub(gate: gate, folder: folder, own: own, volume: volume, testFree: free, send: { t, c in box.add(t, c) },
                       sendPart: { d, c in parts.add(d, c) }, lastInput: { _ in input.at })
         hub.onPick = { id, transfer in picks.add(id, transfer) }
         let running = self.running
@@ -100,6 +100,11 @@ final class InputBox {
     private let lock = NSLock()
     private var value: Double?
     var at: Double? { get { lock.lock(); defer { lock.unlock() }; return value } set { lock.lock(); value = newValue; lock.unlock() } }
+}
+final class VolumeBox {
+    private let lock = NSLock()
+    private var value: dev_t = 0
+    var at: dev_t { get { lock.lock(); defer { lock.unlock() }; return value } set { lock.lock(); value = newValue; lock.unlock() } }
 }
 final class PickBox {
     private let lock = NSLock()
@@ -164,6 +169,28 @@ do {
     // The same names again: numbered.
     send(rig, [(1, "empty", Data())], transfer: 8, from: ipad)
     check(rig.last(.done)?.kept == ["empty 2"], "the same name again: empty 2")
+}
+
+// MARK: - A folder on a disk that was out when Palmdesk started
+
+do {
+    let disk = VolumeBox()
+    let own = scratch.appendingPathComponent("disk-own", isDirectory: true)
+    let rig = Rig("disk", own: own, volume: { $0.path.hasPrefix(own.path) ? 1 : disk.at })
+    let ipad = connection()
+    rig.context(peers: [ipad: ("iPad", true)])
+    func waitsIn(_ transfer: UInt32) -> (own: Bool, destination: Bool) {
+        rig.offer(.offer(transfer: transfer, files: [.init(id: 1, name: "a", size: 3)]), from: ipad)
+        rig.part(1, total: 3, offset: 0, Data("ab".utf8), from: ipad)
+        let there = (!listing(own.appendingPathComponent("Incoming")).isEmpty, !staged(rig.folder).isEmpty)
+        rig.offer(.cancel(transfer: transfer, reason: .cancelled), from: ipad)
+        return there
+    }
+    // Out: its path reads as the startup volume's, where the app's own folder is.
+    disk.at = 1
+    check(waitsIn(1) == (true, false), "one volume: the part waits in the app's own folder")
+    disk.at = 2
+    check(waitsIn(2) == (false, true), "the disk is back: the part waits on it, so the finished file can be moved")
 }
 
 // MARK: - Refusals, in the rule's order, nothing written

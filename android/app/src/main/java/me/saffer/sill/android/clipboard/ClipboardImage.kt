@@ -34,8 +34,14 @@ object ClipboardImage {
     const val TRIES = 8
     const val MIN_SIDE = 16
 
-    /** `data` ready to send within `max` bytes, as above; nil when the codec cannot read it or nothing fits. */
-    fun fitted(data: ByteArray, max: Int = Clipboard.MAX_IMAGE_BYTES, codec: Codec): ByteArray? {
+    /**
+     * `data` ready to send within `max` bytes, as above; nil when the codec cannot read it, nothing fits, or the
+     * device has no memory for its pixels (a 200-megapixel picture takes 800 MB).
+     */
+    fun fitted(data: ByteArray, max: Int = Clipboard.MAX_IMAGE_BYTES, codec: Codec): ByteArray? =
+        try { fit(data, max, codec) } catch (e: OutOfMemoryError) { null }
+
+    private fun fit(data: ByteArray, max: Int, codec: Codec): ByteArray? {
         if (data.size <= max && Clipboard.imageType(data) != null) return data
         val (w, h) = codec.size(data) ?: return null
         if (w <= 0 || h <= 0) return null

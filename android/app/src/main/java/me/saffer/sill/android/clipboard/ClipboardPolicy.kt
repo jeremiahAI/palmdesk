@@ -301,6 +301,20 @@ object ClipboardPolicy {
         return connected && hostTakes(hostClipboard) && switchOn && has && changeCount != handled
     }
 
+    /** Whether Settings' Paste is enabled: text, or an image while images go to this Mac. */
+    fun pasteEnabled(hasText: Boolean, hasImage: Boolean, imagesOn: Boolean, hostTakesImages: Boolean): Boolean =
+        hasText || (hasImage && imagesOn && hostTakesImages)
+
+    /**
+     * The Mac's copies in the order they came. An image is written to a file before it reaches the clipboard,
+     * and one that a newer copy overtook meanwhile is dropped.
+     */
+    class Arrivals {
+        private var last = 0
+        fun came(): Int = ++last
+        fun isNewest(copy: Int): Boolean = copy == last
+    }
+
     /** Whether the Mac's list says it takes and sends images too. */
     fun hostTakesImages(hostClipboard: Int?): Boolean = (hostClipboard ?: 0) >= IMAGE_GENERATION
 

@@ -395,7 +395,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                             Text(ClipboardPolicy.Copy.rowTitle(mac), fontSize = 15.sp, modifier = Modifier.weight(1f))
                             ClipboardPasteButton(
                                 hint = ClipboardPolicy.Copy.pasteHint(mac, word, clipboard.pasteRightAway, clipboard.offersImages),
-                                onClick = { client.pasteClipboard() }, enabled = clipboard.deviceHasText || clipboard.deviceHasImage,
+                                onClick = { client.pasteClipboard() }, enabled = clipboard.pasteEnabled,
                             )
                         }
                         // Announced as it came (ClipboardSync), so hidden from TalkBack here.

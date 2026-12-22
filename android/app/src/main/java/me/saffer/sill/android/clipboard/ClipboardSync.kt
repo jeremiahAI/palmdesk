@@ -82,8 +82,10 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     var imagesOn by mutableStateOf(prefs.getBoolean(IMAGES_KEY, true)); private set
     /** The Mac's last list says it takes and sends images (`clipboard` 2): the Include Images switch shows. */
     var imagesShared by mutableStateOf(false); private set
-    /** This device's clipboard had an image at the last look (offered only with images on). */
-    var deviceHasImage by mutableStateOf(false); private set
+    /** This device's clipboard had an image at the last look, whether or not images go to this Mac. */
+    private var deviceHasImage by mutableStateOf(false)
+    /** The Settings row's Paste. */
+    val pasteEnabled: Boolean get() = ClipboardPolicy.pasteEnabled(deviceHasText, deviceHasImage, imagesOn, imagesShared)
     /** Paste on ‹Mac› Right Away: on unless turned off; this device's own, never sent. */
     var pasteRightAway by mutableStateOf(prefs.getBoolean(RIGHT_AWAY_KEY, true)); private set
     /** Bumped each time the Mac's text lands on this device's clipboard (iOS shows nothing for it). */
@@ -123,6 +125,7 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     private var subscribedImages = false
     /** Decodes the Mac's kind 32 (up to 12 MiB of JSON) and reads and fits images, off the main thread, in order. */
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "palmdesk-clipboard").apply { isDaemon = true } }
+    private val arrivals = ClipboardPolicy.Arrivals()
     private var streaming = false
     private var macName = ""
     private val macWord: String get() = macName.ifEmpty { "the computer" }
@@ -194,6 +197,7 @@ class ClipboardSync(context: Context) : ClipboardBridge {
         val one = Clipboard(text = text).encode()
         if (ClipboardPolicy.deviceWrites(one, enabled, hostClipboard, lastSent, now?.stamp ?: UNKNOWN) == null) return
         val b = board ?: return
+        arrivals.came()
         val writtenAt = System.currentTimeMillis()
         val clip = ClipData.newPlainText(LABEL, text)
         clip.description.extras = PersistableBundle().apply {
@@ -229,6 +233,7 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     private fun writeImage(image: ByteArray) {
         val b = board ?: return
         val type = Clipboard.imageType(image) ?: return
+        val copy = arrivals.came()
         val writtenAt = System.currentTimeMillis()
         worker.execute {
             val uri = runCatching {
@@ -239,6 +244,7 @@ class ClipboardSync(context: Context) : ClipboardBridge {
                 FileProvider.getUriForFile(app, "${app.packageName}$AUTHORITY_SUFFIX", file)
             }.getOrNull()
             main.post {
+                if (!arrivals.isNewest(copy)) { log("clipboard: a newer copy came before the Mac's image was kept"); return@post }
                 if (uri == null) { log("clipboard: the Mac's image could not be kept"); return@post }
                 val description = ClipDescription(LABEL, arrayOf(type.mime))
                 description.extras = PersistableBundle().apply {
@@ -345,7 +351,7 @@ class ClipboardSync(context: Context) : ClipboardBridge {
     private fun look(why: String) {
         val g = glance() ?: return
         deviceHasText = g.hasText
-        deviceHasImage = g.hasImage && offersImages
+        deviceHasImage = g.hasImage
         val own = g.ownWrittenAt
         if (own != null) {
             // The Mac's text, written here: never offered back, and gone once it is 10 minutes old.

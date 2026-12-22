@@ -54,7 +54,7 @@ class MainActivity : FragmentActivity() {
         if (client.clipboard == null) client.clipboard = me.saffer.sill.android.clipboard.ClipboardSync(applicationContext)
         if (client.files == null) client.files = me.saffer.sill.android.files.DeviceFiles(applicationContext)
         if (client.sound == null) client.sound = me.saffer.sill.android.audio.MacSound(applicationContext).also { it.onHeadphonesOut = client::headphonesOut }
-        handle(intent)
+        handle(intent, me.saffer.sill.android.files.Shares.isNew(savedInstanceState != null, intent?.flags ?: 0))
         setContent {
             SillTheme {
                 androidx.compose.material3.Surface(color = androidx.compose.ui.graphics.Color.Black, contentColor = androidx.compose.ui.graphics.Color.White) {
@@ -104,15 +104,16 @@ class MainActivity : FragmentActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    private fun handle(intent: Intent?) {
+    /** `newShare`: false for a launch intent an earlier run of this activity already acted on. */
+    private fun handle(intent: Intent?, newShare: Boolean = true) {
         intent ?: return
         intent.data?.takeIf { it.scheme == "sill" }?.let { pendingLink = it.toString() }
         // Shared from another app: any file, one or many (DeviceFiles.share).
-        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+        if (newShare && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {
             val uris = if (intent.action == Intent.ACTION_SEND)
                 listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java))
             else androidx.core.content.IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
-            client.files?.share(uris)
+            client.files?.share(uris.filter { me.saffer.sill.android.files.Shares.takes(it.scheme, it.authority, packageName) })
         }
         if (!BuildConfig.DEBUG) return
         // DEBUG only: drive pairing and connecting from adb (the iOS harness's -SillPairURL and -SillConnect).

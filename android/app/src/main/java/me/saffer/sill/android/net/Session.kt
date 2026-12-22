@@ -44,7 +44,7 @@ class Session(
 
     private val outbox = LinkedBlockingQueue<ByteArray>()
     /** The file lane: one kind 34/49 of a transfer, written only when nothing else waits (DeviceFiles.swift's sendFile). */
-    @Volatile private var fileHeld: ByteArray? = null
+    private val fileLane = FileLane()
     /** On the writer thread, once the file lane's message is written: the next may come. */
     @Volatile var onFileRoom: (() -> Unit)? = null
     private val ended = AtomicBoolean(false)
@@ -99,11 +99,19 @@ class Session(
     fun sendFile(kind: Int, payload: ByteArray): me.saffer.sill.android.files.Transfers.Sent {
         synchronized(lock) {
             if (ended.get()) return me.saffer.sill.android.files.Transfers.Sent.GONE
-            if (fileHeld != null) return me.saffer.sill.android.files.Transfers.Sent.LATER
-            fileHeld = Wire.encode(kind, payload)
+            if (!fileLane.put(Wire.encode(kind, payload))) return me.saffer.sill.android.files.Transfers.Sent.LATER
             outbox.put(WAKE)
         }
         return me.saffer.sill.android.files.Transfers.Sent.SENT
+    }
+
+    /** A message that must not pass the one the file lane holds (a cancel after its offer). */
+    fun sendAfterFile(kind: Int, payload: ByteArray) {
+        synchronized(lock) {
+            if (ended.get()) return
+            val message = Wire.encode(kind, payload)
+            if (!fileLane.follow(message)) outbox.put(message)
+        }
     }
 
     /** Input (kind 8). Pointer moves go out at most every 8 ms, the newest one; any other input first flushes a waiting move. */
@@ -178,10 +186,10 @@ class Session(
                     if (m !== WAKE) out.write(m)
                     m = outbox.poll() ?: break
                 }
-                val file = fileHeld
+                val file = fileLane.take()
                 if (file != null) {
                     out.write(file)
-                    fileHeld = null
+                    fileLane.written()
                 }
                 out.flush()
                 if (file != null) onFileRoom?.invoke()

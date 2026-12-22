@@ -27,6 +27,8 @@ class Transfers(
         fun send(session: Any, kind: Int, payload: ByteArray)
         /** A kind 34 (or the kind 49 that must follow parts in order) on the file lane, behind everything else. */
         fun sendFile(session: Any, kind: Int, payload: ByteArray): Sent
+        /** A kind 49 that must not pass what the file lane still holds (a cancel after its offer). */
+        fun sendAfterFile(session: Any, kind: Int, payload: ByteArray)
         /** The person's last input to the Mac (the clock's seconds), for FileFlow.active. */
         val lastInputAt: Double?
     }
@@ -74,6 +76,8 @@ class Transfers(
 
     private class Outgoing(val serial: Int, val session: Any, val sources: List<Source>, val files: List<FileTransfer.File>, val sender: FileSender, var snapshot: OutgoingFiles) {
         var held: Pair<Int, ByteArray>? = null
+        /** The file lane took the offer. */
+        var offered = false
         var reading: Pair<Int, InputStream>? = null
         var readAt = 0L
         var hash: MessageDigest = MessageDigest.getInstance("SHA-256")
@@ -141,7 +145,8 @@ class Transfers(
         val sender = FileSender(transfer, files.map { FileSender.Entry(it.id, it.size) }, now)
         val o = Outgoing(serial, session, sources, files, sender, snapshot.copy(phase = OutgoingFiles.Phase.Offering, since = now))
         out = o
-        // The offer goes on the file lane: whatever a cancel says must never pass it.
+        // The offer goes on the file lane, and a cancel behind it (`sendAfterFile`): the Mac would ignore one that
+        // came first, then take the offer.
         o.held = Kind.FILE_TRANSFER to payload
         publish(o, now)
         pump(o)
@@ -169,7 +174,7 @@ class Transfers(
         while (out === o) {
             o.held?.let { (kind, data) ->
                 when (link.sendFile(o.session, kind, data)) {
-                    Sent.SENT -> o.held = null
+                    Sent.SENT -> { o.held = null; o.offered = true }
                     Sent.LATER -> return
                     Sent.GONE -> { perform(o.sender.stop(FileReason.LOST, tellPeer = false), o); return }
                 }
@@ -179,14 +184,15 @@ class Transfers(
                 is FileSender.Action.SendPart -> {
                     val bytes = read(o, a.file, a.offset, a.count)
                     if (bytes == null) {
-                        val name = o.files.indexOfFirst { it.id == a.file }.takeIf { it >= 0 }?.let { o.snapshot.names[it] }
-                        perform(o.sender.stop(FileReason.CANT_READ, tellPeer = true), o, name = name)
+                        perform(o.sender.stop(FileReason.CANT_READ, tellPeer = true), o, name = nameOf(o, a.file))
                         return
                     }
                     val size = o.files.first { it.id == a.file }.size
                     o.held = Kind.FILE_CHUNK to FileChunk.pack(a.file, "", size, a.offset, bytes)
                 }
                 is FileSender.Action.SendEnd -> {
+                    // A provider can list less than the file holds: never a cut file sent as whole.
+                    if (!atEnd(o, a.file)) { perform(o.sender.stop(FileReason.CANT_READ, tellPeer = true), o, name = nameOf(o, a.file)); return }
                     val digest = Base64URL.encode(o.hash.digest())
                     o.hash = MessageDigest.getInstance("SHA-256")
                     o.reading?.second?.let { runCatching { it.close() } }
@@ -200,7 +206,10 @@ class Transfers(
         }
     }
 
-    private fun read(o: Outgoing, file: Long, offset: Long, count: Int): ByteArray? {
+    private fun nameOf(o: Outgoing, file: Long): String? = o.files.indexOfFirst { it.id == file }.takeIf { it >= 0 }?.let { o.snapshot.names[it] }
+
+    /** The file's stream, opened at its first part (an empty one's at its end). */
+    private fun stream(o: Outgoing, file: Long): InputStream? {
         val index = o.files.indexOfFirst { it.id == file }
         if (index < 0) return null
         if (o.reading?.first != index) {
@@ -210,8 +219,18 @@ class Transfers(
             o.reading = index to input
             o.readAt = 0
         }
+        return o.reading?.second
+    }
+
+    /** Whether the file ends where its listed size says. */
+    private fun atEnd(o: Outgoing, file: Long): Boolean {
+        val input = stream(o, file) ?: return false
+        return runCatching { input.read() < 0 }.getOrDefault(false)
+    }
+
+    private fun read(o: Outgoing, file: Long, offset: Long, count: Int): ByteArray? {
+        val input = stream(o, file) ?: return null
         if (o.readAt != offset) return null
-        val input = o.reading!!.second
         val buf = ByteArray(count)
         var got = 0
         try {
@@ -230,7 +249,8 @@ class Transfers(
 
     private fun perform(actions: List<FileSender.Action>, o: Outgoing, message: String? = null, name: String? = null) {
         for (a in actions) when (a) {
-            is FileSender.Action.Send -> a.t.payload?.let { link.send(o.session, Kind.FILE_TRANSFER, it) }
+            // Before the lane has taken the offer, the Mac knows of nothing to cancel.
+            is FileSender.Action.Send -> if (o.offered) a.t.payload?.let { link.sendAfterFile(o.session, Kind.FILE_TRANSFER, it) }
             is FileSender.Action.Completed -> {
                 o.snapshot = o.snapshot.copy(acked = o.sender.ackedTotal, arrived = o.sender.arrivedCount)
                 phase(o, OutgoingFiles.Phase.Done(a.t), clock())

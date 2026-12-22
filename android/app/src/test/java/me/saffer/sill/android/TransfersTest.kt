@@ -35,14 +35,17 @@ class TransfersTest {
             if (room <= 0) return Transfers.Sent.LATER
             room--; lane += kind to payload; return Transfers.Sent.SENT
         }
+        /** What the engine asked to keep behind the file lane. */
+        val behind = mutableListOf<FileTransfer>()
+        override fun sendAfterFile(session: Any, kind: Int, payload: ByteArray) { behind += FileTransfer.parse(payload)!!; send(session, kind, payload) }
         fun laneMessages() = lane.filter { it.first == Kind.FILE_TRANSFER }.map { FileTransfer.parse(it.second)!! }
         fun parts() = lane.filter { it.first == Kind.FILE_CHUNK }.map { FileChunk.unpack(it.second)!! }
     }
 
-    private class Src(override val name: String, val data: ByteArray?) : Transfers.Source {
+    private class Src(override val name: String, val data: ByteArray?, val listed: Long? = data?.size?.toLong()) : Transfers.Source {
         var released = false
         override val type: String? = null
-        override fun size() = data?.size?.toLong()
+        override fun size() = listed
         override fun open() = data?.let { ByteArrayInputStream(it) }
         override fun release() { released = true }
     }
@@ -143,6 +146,38 @@ class TransfersTest {
         assertEquals(FileReason.CANCELLED, link.control.single().knownReason)
         assertEquals("cancelled", (outs.last().phase as OutgoingFiles.Phase.Stopped).reason)
         assertFalse(engine.sending)
+    }
+
+    @Test fun cancelStaysBehindItsOffer() {
+        engine.send(listOf(Src("x", ByteArray(10))), link.session)
+        engine.cancel()
+        assertEquals(FileReason.CANCELLED, link.behind.single().knownReason)
+    }
+
+    @Test fun cancelBeforeTheOfferWentSaysNothing() {
+        link.room = 0
+        engine.send(listOf(Src("x", ByteArray(10))), link.session)
+        engine.cancel()
+        link.room = 10; engine.roomCame()
+        assertTrue(link.control.isEmpty()); assertTrue(link.lane.isEmpty())
+        assertEquals("cancelled", (outs.last().phase as OutgoingFiles.Phase.Stopped).reason)
+    }
+
+    @Test fun aFileLongerThanItsListedSizeIsNeverSentAsWhole() {
+        for (listed in listOf(0L, 5L)) {
+            engine.send(listOf(Src("log", ByteArray(10), listed)), link.session)
+            mac(FileTransfer.accepted(link.laneMessages().last().transfer!!))
+            val p = outs.last().phase as OutgoingFiles.Phase.Stopped
+            assertEquals("cantRead", p.reason); assertEquals("log", p.name)
+            assertEquals(FileReason.CANT_READ, link.control.last().knownReason)
+            assertTrue(link.laneMessages().none { it.knownOp == FileOp.END })
+        }
+    }
+
+    @Test fun anEmptyFileGoes() {
+        engine.send(listOf(Src("empty", ByteArray(0))), link.session)
+        mac(FileTransfer.accepted(link.laneMessages().single().transfer!!))
+        assertEquals(FileOp.END, link.laneMessages().last().knownOp)
     }
 
     @Test fun tooManyNeverOffers() {

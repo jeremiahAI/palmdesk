@@ -100,6 +100,24 @@ class ClipboardImageTest {
         assertEquals(32 shl 20, Wire.maxHostPayload(Kind.FRAME))
     }
 
+    @Test fun pasteIsEnabledForAPictureOnceTheMacTakesThem() {
+        fun paste(text: Boolean = false, image: Boolean = false, on: Boolean = true, host: Boolean = true) =
+            ClipboardPolicy.pasteEnabled(text, image, on, host)
+        assertTrue(paste(text = true, on = false, host = false))
+        assertTrue(paste(image = true))
+        assertFalse(paste(image = true, host = false))
+        assertFalse(paste(image = true, on = false))
+        assertFalse(paste())
+    }
+
+    @Test fun aNewerCopyOvertakesAPictureStillBeingKept() {
+        val arrivals = ClipboardPolicy.Arrivals()
+        val picture = arrivals.came()
+        assertTrue(arrivals.isNewest(picture))
+        val text = arrivals.came()
+        assertFalse(arrivals.isNewest(picture)); assertTrue(arrivals.isNewest(text))
+    }
+
     @Test fun acceptsMustBeANumber() {
         assertNull(Clipboard.decode("""{"accepts":"2"}""".toByteArray()))
         assertEquals(Clipboard(text = "a", accepts = 2), Clipboard.decode("""{"text":"a","accepts":2}""".toByteArray()))
@@ -159,6 +177,16 @@ class ClipboardImageTest {
         assertEquals("jpeg 2000", codec.calls[1])
         assertEquals("jpeg 1039", codec.calls[2])
         assertEquals(3, codec.calls.size)
+    }
+
+    @Test fun noMemoryForThePixelsIsNil() {
+        val codec = object : ClipboardImage.Codec {
+            override fun size(data: ByteArray) = 20_000 to 10_000
+            override fun mime(data: ByteArray): String? = "image/webp"
+            override fun png(data: ByteArray, longerSide: Int): ByteArray? = throw OutOfMemoryError()
+            override fun jpeg(data: ByteArray, longerSide: Int, quality: Double): ByteArray? = throw OutOfMemoryError()
+        }
+        assertNull(ClipboardImage.fitted(ByteArray(100), 1000, codec))
     }
 
     @Test fun nothingFitsOrNothingReads() {

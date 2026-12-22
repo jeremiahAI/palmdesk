@@ -61,10 +61,13 @@ package final class FileStore {
     private let agentBundleID: String
 
     /// `own`: a folder of the app's own for files on their way; nil keeps them inside the destination.
-    package init(destination: URL, own: URL? = nil, agentBundleID: String = Bundle.main.bundleIdentifier ?? "dev.palmdesk.mac") {
+    /// Which volume each is on is read here, so a store is made for each transfer: the destination's disk may have
+    /// been out when the last one was. `volume`: the checks' stand-in for two disks.
+    package init(destination: URL, own: URL? = nil, agentBundleID: String = Bundle.main.bundleIdentifier ?? "dev.palmdesk.mac",
+                 volume: (URL) -> dev_t? = FileStore.volume) {
         let destination = destination.standardizedFileURL
         self.destination = destination
-        if let own, let a = Self.volume(own), a == Self.volume(destination) {
+        if let own, let a = volume(own), a == volume(destination) {
             staging = own.appendingPathComponent("Incoming", isDirectory: true)
         } else {
             staging = destination.appendingPathComponent(Self.stagingName, isDirectory: true)
@@ -88,7 +91,7 @@ package final class FileStore {
     }
 
     /// The volume `url` is on, or will be: its nearest folder that exists.
-    private static func volume(_ url: URL) -> dev_t? {
+    package static func volume(_ url: URL) -> dev_t? {
         var u = url, st = stat()
         while stat(u.path, &st) != 0 {
             guard u.path != "/", errno == ENOENT else { return nil }

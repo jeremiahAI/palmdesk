@@ -125,6 +125,8 @@ final class FileHub: @unchecked Sendable {
     private var cleaned = Set<URL>()
     /// The app's own folder for files on their way (FileStore.ownFolder); nil keeps them in the destination.
     private let own: URL?
+    /// Which volume a folder is on (FileStore.volume); the checks' stand-in for a second disk.
+    private let volume: (URL) -> dev_t?
     /// The card draws pictures of what arrived, and deletes the copies it drew them from.
     private var wantsPreviews = false
     private static let previewLimit = 4
@@ -150,7 +152,8 @@ final class FileHub: @unchecked Sendable {
     /// `send`: a transfer's kind 49 to a device (StreamServer.sendFileMessage); `sendPart`: one whole kind 34 of
     /// the Mac's to a device (StreamServer.sendFilePart, which calls `room` once it went); `lastInput`: when a
     /// device last sent input (StreamServer.lastInput), by ProcessInfo's uptime.
-    init(gate: LockGate, folder: URL, own: URL? = nil, testLog: Bool = false, testFree: UInt64? = nil,
+    init(gate: LockGate, folder: URL, own: URL? = nil, volume: @escaping (URL) -> dev_t? = FileStore.volume,
+         testLog: Bool = false, testFree: UInt64? = nil,
          send: @escaping (FileTransfer, NWConnection) -> Void,
          sendPart: @escaping (Data, NWConnection) -> Void = { _, _ in },
          lastInput: @escaping (NWConnection) -> Double? = { _ in nil }) {
@@ -162,7 +165,8 @@ final class FileHub: @unchecked Sendable {
         self.testFree = testFree
         context.folder = folder
         self.own = own
-        store = FileStore(destination: folder, own: own)
+        self.volume = volume
+        store = FileStore(destination: folder, own: own, volume: volume)
     }
 
     func givePreviews() { queue.async { self.wantsPreviews = true } }
@@ -179,7 +183,7 @@ final class FileHub: @unchecked Sendable {
         queue.async { [self] in
             let old = context
             context = new
-            if old.folder != new.folder { store = FileStore(destination: new.folder, own: own) }
+            if old.folder != new.folder { store = FileStore(destination: new.folder, own: own, volume: volume) }
             for id in Set(incoming.keys).union(outgoing.keys) {
                 if !new.share { stop(id, .off, tellPeer: true) }
                 else if new.peers[id] == nil { stop(id, .lost, tellPeer: false) }
@@ -392,6 +396,9 @@ final class FileHub: @unchecked Sendable {
         arrivals[id] = rate.kept
         guard let o = FilePolicy.offer(t) else { refuse(transfer, .damaged, to: c); return }
         onOffer?(id)
+        // Made again for each transfer: the folder's disk may have been out when the last store was, and a file is
+        // only ever moved within one volume (FileStore's staging).
+        store = FileStore(destination: context.folder, own: own, volume: volume)
         let paired = context.peers[id]?.paired == true
         let why = FilePolicy.answer(o, shareFiles: context.share, paired: paired, locked: refusedLocked(arrived, cancels: false),
                                     rateAdmits: rate.taken, runningFromDevice: incoming[id] == nil ? 0 : 1,

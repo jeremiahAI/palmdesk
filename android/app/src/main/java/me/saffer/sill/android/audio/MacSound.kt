@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.display.DisplayManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -34,8 +36,8 @@ import java.util.concurrent.Executors
  * nothing is decoded, and each packet still counts for the floor and the cover. No audio focus is asked
  * for (iOS: .playback mixing with others): another app's music keeps playing. Headphones or a Bluetooth
  * output going away while the sound plays mute it here and call `onHeadphonesOut` (main thread), as a
- * video app pauses. A call (the audio mode not normal) stops it until the call ends, as iOS's
- * interruption does.
+ * video app pauses. A call (the audio mode not normal, unless it is our own: setMic) stops it until the call
+ * ends, as iOS's interruption does.
  *
  * stop() forgets the stream's timing (the model's session reset), the decoder and the stats, and keeps the
  * format: the Mac sends no new format when a locked Mac unlocks or the app comes back within the session's
@@ -83,7 +85,10 @@ class MacSound(context: Context) : SoundPlayer {
     private var engineRetryAt = 0.0
     private var mutedHere = false
     private var foreground = true
-    private var inCall = false
+    /** Another call, or the microphone in Clean mode with nothing on: the sound waits. */
+    private var held = false
+    private var mic: MicMode? = null
+    private val call = CallAudio(app)
     /** Packets of the kept format start nothing before this (half a second after a stop()). */
     private var quietUntil = 0.0
     private var lastPacketAt: Double? = null
@@ -117,6 +122,11 @@ class MacSound(context: Context) : SoundPlayer {
         }
     }
 
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) = devicesChanged()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = devicesChanged()
+    }
+
     private var started = 0
     private val lifecycle = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: Activity) { started++; setForeground(true) }
@@ -141,6 +151,7 @@ class MacSound(context: Context) : SoundPlayer {
         if (Build.VERSION.SDK_INT >= 31) {
             audioManager?.addOnModeChangedListener({ it.run() }, modeListener as AudioManager.OnModeChangedListener)
         }
+        audioManager?.registerAudioDeviceCallback(devices, handler)
         val display = app.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
         val hz = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: display?.refreshRate ?: 60f
         if (hz > 0) refresh = 1.0 / hz
@@ -235,7 +246,9 @@ class MacSound(context: Context) : SoundPlayer {
         runCatching { app.unregisterReceiver(noisy) }
         (app as? Application)?.unregisterActivityLifecycleCallbacks(lifecycle)
         if (Build.VERSION.SDK_INT >= 31) runCatching { audioManager?.removeOnModeChangedListener(modeListener as AudioManager.OnModeChangedListener) }
+        audioManager?.unregisterAudioDeviceCallback(devices)
         handler.post {
+            call.leave()
             stopEngine("released", fade = false)
             fading.forEach { it.stop() }
             fading.clear()
@@ -245,6 +258,24 @@ class MacSound(context: Context) : SoundPlayer {
             thread.quitSafely()
             maker.shutdown()
         }
+    }
+
+    /**
+     * This device is the Mac's microphone. In Call mode the sound moves to a call of our own, whose echo the phone
+     * takes out; in Clean mode it plays on headphones only. nil puts everything back. Any thread.
+     */
+    override fun setMic(mode: MicMode?) = post {
+        if (mic == mode) return@post
+        // The sound's use is the output's for life: another call or not is another output.
+        if ((mic == MicMode.CALL) != (mode == MicMode.CALL)) stopEngine("the microphone", fade = false)
+        mic = mode
+        if (mode == MicMode.CALL) call.enter() else call.leave()
+        checkCall()
+    }
+
+    private fun devicesChanged() {
+        call.route()
+        checkCall()
     }
 
     /** The stream's frame rate, for the guard's one frame (rule 4): the host's `stream.fps`. Any thread. */
@@ -431,9 +462,9 @@ class MacSound(context: Context) : SoundPlayer {
 
     private fun startEngine() {
         checkCall()
-        if (inCall) return
+        if (held) return
         var made: SoundEngine? = null
-        made = SoundEngine.start(app, handler, onDead = { post { made?.let(::engineDied) } }, onRouting = { e -> routeChanged(e) })
+        made = SoundEngine.start(app, handler, call = call.on, onDead = { post { made?.let(::engineDied) } }, onRouting = { e -> routeChanged(e) })
         if (made != null) {
             engine = made
             apply(model.reset(AudioPlayout.Reset.PLAYBACK))   // a new timeline: what waited for the last one goes
@@ -511,14 +542,16 @@ class MacSound(context: Context) : SoundPlayer {
         if (!on) stopEngine("in the background", fade = true)
     }
 
-    /** A call (the audio mode other than normal) stops the sound until it ends, as iOS's interruption. */
+    /** A call that is not our own stops the sound until it ends, as iOS's interruption (MicRoute.plays). */
     private fun checkCall() {
         val mode = audioManager?.mode ?: AudioManager.MODE_NORMAL
-        val call = mode != AudioManager.MODE_NORMAL
-        if (call == inCall) return
-        inCall = call
+        val outputs = if (mic == null) emptyList() else audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty().map { it.type }
+        val hold = !MicRoute.plays(mic, muted = false, MicRoute.headphones(outputs), mode, call.on)
+        if (hold == held) return
+        held = hold
         updateSilence(now())
-        if (call) stopEngine("a call", fade = false) else Log.i(TAG, "audio: the call is over")
+        val why = if (mode == AudioManager.MODE_NORMAL) "the microphone is on, without headphones" else "a call"
+        if (hold) stopEngine(why, fade = false) else Log.i(TAG, "audio: may play again")
     }
 
     /**
@@ -527,7 +560,7 @@ class MacSound(context: Context) : SoundPlayer {
      * decoder's state is stale, so the next packet starts it afresh (a playback reset, rule 9).
      */
     private fun updateSilence(now: Double) {
-        val silent = mutedHere || !foreground || inCall || now < quietUntil
+        val silent = mutedHere || !foreground || held || now < quietUntil
         if (silent == model.muted) return
         model.mute(silent)
         if (!silent) apply(model.reset(AudioPlayout.Reset.PLAYBACK))

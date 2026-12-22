@@ -101,6 +101,9 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     val hostOS get() = HostWords.effectiveOS(currentMac?.os ?: currentMac?.let { homeOf(it)?.os })
     var windows by mutableStateOf(listOf<WindowInfo>()); private set
     var active by mutableStateOf<StreamSource>(StreamSource.None); private set
+    /** This computer's windows as this device last used them, the latest first (RecentWindows). */
+    var recentWindows by mutableStateOf(listOf<Long>()); private set
+    private var recentKey: String? = null
     var desktopDisplays by mutableStateOf<Int?>(null); private set
     var desktopDisplay by mutableStateOf<Int?>(null); private set
     var desktopDisplayNames by mutableStateOf<List<String>?>(null); private set
@@ -1060,6 +1063,16 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         }
     }
 
+    /** Remembers the window that streams, per computer, so the order outlives the session and the app. */
+    private fun noteRecentWindow() {
+        val key = "recentWindows." + (currentMac?.macID ?: macName)
+        if (key != recentKey) { recentKey = key; recentWindows = RecentWindows.decode(prefs.getString(key, null)) }
+        val id = (active as? StreamSource.Window)?.id ?: return
+        if (recentWindows.firstOrNull() == id) return
+        recentWindows = RecentWindows.used(recentWindows, id)
+        prefs.edit().putString(key, RecentWindows.encode(recentWindows)).apply()
+    }
+
     private fun windowList(session: Session, list: WindowList) {
         val first = !sessionReady
         windowsReceived = true
@@ -1080,6 +1093,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         thumbnails.keys.retainAll(ids)
         val was = active
         active = list.active
+        noteRecentWindow()
         if (pendingSource == active && !sourceConfirmed) {
             sourceConfirmed = true
             loading.sourceArrived()

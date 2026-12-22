@@ -63,6 +63,9 @@ final class FileHub: @unchecked Sendable {
         let device: String
         let started: Double
         var staging: FileStore.Staging?
+        /// The files kept so far, where they are.
+        var saved: [URL] = []
+        var shown = 0.0
 
         init(receiver: FileReceiver, connection: NWConnection, store: FileStore, device: String, started: Double) {
             self.receiver = receiver; self.connection = connection; self.store = store; self.device = device; self.started = started
@@ -82,9 +85,12 @@ final class FileHub: @unchecked Sendable {
         /// The file being read, its handle, and how far.
         var reading: (index: Int, handle: FileHandle, at: UInt64)?
         var hash = SHA256()
+        /// The device's own pick: it takes them without asking.
+        let asked: Bool
+        var shown = 0.0
 
-        init(sender: FileSender, connection: NWConnection, urls: [URL], files: [FileTransfer.File], device: String, started: Double) {
-            self.sender = sender; self.connection = connection; self.urls = urls; self.files = files; self.device = device
+        init(sender: FileSender, connection: NWConnection, urls: [URL], files: [FileTransfer.File], device: String, started: Double, asked: Bool) {
+            self.sender = sender; self.asked = asked; self.connection = connection; self.urls = urls; self.files = files; self.device = device
             self.started = started
         }
     }
@@ -130,6 +136,9 @@ final class FileHub: @unchecked Sendable {
     var onPickClosed: ((ObjectIdentifier, UInt32) -> Void)?
     /// How many transfers run now, either way, at each change. On `sill.files`.
     var onRunning: ((Int) -> Void)?
+    /// Each transfer as it starts, moves (ten times a second at most) and ends, for the Mac's card. On `sill.files`.
+    var onActivity: ((FileActivity) -> Void)?
+    private static let activityEvery = 0.1
 
     /// `send`: a transfer's kind 49 to a device (StreamServer.sendFileMessage); `sendPart`: one whole kind 34 of
     /// the Mac's to a device (StreamServer.sendFilePart, which calls `room` once it went); `lastInput`: when a
@@ -232,6 +241,41 @@ final class FileHub: @unchecked Sendable {
         }
     }
 
+    /// The card's Cancel: that transfer stops here, and the device is told.
+    func cancel(_ activity: FileActivity.ID) {
+        queue.async { [self] in
+            if activity.toDevice {
+                if let o = outgoing[activity.connection], o.sender.transfer == activity.transfer {
+                    perform(o.sender.stop(.cancelled, tellPeer: true), o, id: activity.connection)
+                }
+            } else if let i = incoming[activity.connection], i.receiver.transfer == activity.transfer {
+                perform(i.receiver.stop(.cancelled, tellPeer: true), i, id: activity.connection, now: Self.clock())
+            }
+        }
+    }
+
+    private func show(_ i: Incoming, id: ObjectIdentifier, _ phase: FileActivity.Phase, now: Double) {
+        i.shown = now
+        guard let onActivity else { return }
+        var a = FileActivity(id: .init(connection: id, transfer: i.receiver.transfer, toDevice: false), device: i.device,
+                             names: i.receiver.files.map(\.name), total: i.receiver.totalBytes, phase: phase)
+        a.moved = i.receiver.bytesWritten
+        a.arrived = i.receiver.keptNames.count
+        a.folder = logFolder(i.store)
+        a.saved = i.saved
+        onActivity(a)
+    }
+
+    private func show(_ o: Outgoing, id: ObjectIdentifier, _ phase: FileActivity.Phase, now: Double) {
+        o.shown = now
+        guard let onActivity else { return }
+        var a = FileActivity(id: .init(connection: id, transfer: o.sender.transfer, toDevice: true), device: o.device,
+                             names: o.files.map(\.name), total: o.sender.totalBytes, phase: phase)
+        a.moved = o.sender.ackedTotal
+        a.arrived = o.sender.arrivedCount
+        onActivity(a)
+    }
+
     // MARK: From the network queue
 
     /// Kind 34 or 49 from `connection`, with the lock's reading as it arrived. `done` is called once it is
@@ -288,11 +332,15 @@ final class FileHub: @unchecked Sendable {
                     perform(o.sender.answered(t, now: now), o, id: id)
                     if outgoing[id] === o, o.sender.phase == .sending || o.sender.phase == .finishing {
                         if testLog { print("Test files: \(name(id)) accepted transfer \(o.sender.transfer)") }
+                        show(o, id: id, .moving, now: now)
                         pump(o, id: id)
                     }
                 case .ack?:
                     perform(o.sender.acked(file: t.file, offset: t.offset, now: now), o, id: id)
-                    if outgoing[id] === o { pump(o, id: id) }
+                    if outgoing[id] === o {
+                        if now - o.shown >= Self.activityEvery { show(o, id: id, .moving, now: now) }
+                        pump(o, id: id)
+                    }
                 default:
                     perform(o.sender.done(t), o, id: id)
                 }
@@ -337,7 +385,16 @@ final class FileHub: @unchecked Sendable {
         let why = FilePolicy.answer(o, shareFiles: context.share, paired: paired, locked: refusedLocked(arrived, cancels: false),
                                     rateAdmits: rate.taken, runningFromDevice: incoming[id] == nil ? 0 : 1,
                                     runningOnMac: incoming.count, freeSpace: { [self] in testFree ?? store.freeSpace() })
-        if let why { refuse(transfer, why, to: c); return }
+        let refusedHere: (FileReason) -> Void = { [self] why in
+            refuse(transfer, why, to: c)
+            // What this Mac's person can do something about.
+            guard why == .noRoom || why == .cantSave else { return }
+            var a = FileActivity(id: .init(connection: id, transfer: transfer, toDevice: false), device: name(id),
+                                 names: o.files.map { FileNames.clean($0.name) }, total: o.total, phase: .stopped(why.rawValue, byPeer: false))
+            a.folder = logFolder(store)
+            onActivity?(a)
+        }
+        if let why { refusedHere(why); return }
         // What a crash or a quit left half written goes before the first transfer into this folder.
         if cleaned.insert(store.destination).inserted {
             let gone = store.cleanLeftovers()
@@ -345,7 +402,7 @@ final class FileHub: @unchecked Sendable {
         }
         do { try store.prepare() } catch {
             print("Files: could not make the folder for files from devices (\((error as? FileStore.Failure).map { "\($0)" } ?? "\(error)")).")
-            refuse(transfer, (error as? FileStore.Failure)?.reason ?? .cantSave, to: c)
+            refusedHere((error as? FileStore.Failure)?.reason ?? .cantSave)
             return
         }
         let i = Incoming(receiver: FileReceiver(offer: o, place: context.place, now: now), connection: c, store: store,
@@ -353,6 +410,7 @@ final class FileHub: @unchecked Sendable {
         incoming[id] = i
         print(FilesCopy.offeredLine(files: o.files.count, bytes: o.total, device: i.device))
         if testLog { print("Test files: accepted transfer \(transfer) from \(i.device): \(o.files.count) files, \(o.total) bytes") }
+        show(i, id: id, .moving, now: now)
         perform(i.receiver.accept(now: now), i, id: id, now: now)
         running()
     }
@@ -376,13 +434,18 @@ final class FileHub: @unchecked Sendable {
             case .write(_, _, let count):
                 guard let s = i.staging, count == bytes.count else { fail(i, id: id, FileStore.Failure.cantSave("no staging file"), now: now); return }
                 do { try i.store.write(bytes, to: s) } catch { fail(i, id: id, error, now: now); return }
+                if now - i.shown >= Self.activityEvery { show(i, id: id, .moving, now: now) }
             case .finish(let file, let sha):
                 guard let s = i.staging, let entry = i.receiver.files.first(where: { $0.id == file }) else {
                     fail(i, id: id, FileStore.Failure.cantSave("no staging file"), now: now); return
                 }
                 i.staging = nil
                 let result: FileReceiver.Finish
-                do { result = .kept(try i.store.finish(s, size: entry.size, sha256: sha, name: entry.name, device: i.device)) }
+                do {
+                    let kept = try i.store.finish(s, size: entry.size, sha256: sha, name: entry.name, device: i.device)
+                    i.saved.append(i.store.destination.appendingPathComponent(kept))
+                    result = .kept(kept)
+                }
                 catch let f as FileStore.Failure { result = f == .damaged ? .damaged : .failed(f.reason) }
                 catch { result = .failed(.cantSave) }
                 if testLog { print("Test files: file \(file) of transfer \(i.receiver.transfer): \(entry.size) bytes, \(Self.word(result))") }
@@ -394,9 +457,11 @@ final class FileHub: @unchecked Sendable {
             case .completed(let names):
                 print(FilesCopy.savedLine(files: names.count, bytes: i.receiver.totalBytes, device: i.device,
                                           folder: logFolder(i.store), seconds: now - i.started))
+                show(i, id: id, .done, now: now)
                 finished(id, i)
             case .stopped(let reason, let byPeer):
                 print(FilesCopy.stoppedLine(reason, device: i.device, byPeer: byPeer))
+                show(i, id: id, .stopped(reason, byPeer: byPeer), now: now)
                 finished(id, i)
             }
         }
@@ -486,6 +551,8 @@ final class FileHub: @unchecked Sendable {
             if let transfer { sendMessage(.cancel(transfer: transfer, reason: why), c) }
             print(FilesCopy.notOfferedLine(why.rawValue, device: name(id)))
             if testLog { print("Test files: not offered to \(name(id)): \(why.rawValue)") }
+            onActivity?(FileActivity(id: .init(connection: id, transfer: transfer ?? UInt32.random(in: 1 ... .max), toDevice: true), device: name(id),
+                                     names: urls.map { FileNames.clean($0.lastPathComponent) }, total: 0, phase: .stopped(why.rawValue, byPeer: false)))
         }
         if let why = FilePolicy.macOffers(helloFiles: peer?.takesFiles == true ? FilePolicy.deviceTakes : nil, paired: peer?.paired == true,
                                           locked: lockedNow, shareFiles: context.share, sendingToDevice: outgoing[id] != nil) {
@@ -511,11 +578,12 @@ final class FileHub: @unchecked Sendable {
         let message = FileTransfer.offer(transfer: number, files: files, asked: transfer == nil ? nil : true)
         guard message.payload != nil else { refusal(.tooMany); return }
         let o = Outgoing(sender: FileSender(transfer: number, files: files.map { FileSender.Entry(id: $0.id, size: $0.size) }, now: now),
-                         connection: c, urls: urls, files: files, device: name(id), started: now)
+                         connection: c, urls: urls, files: files, device: name(id), started: now, asked: transfer != nil)
         outgoing[id] = o
         sendMessage(message, c)
         print(FilesCopy.offeringLine(files: files.count, bytes: total, device: o.device))
         if testLog { print("Test files: offered transfer \(number) to \(o.device): \(files.count) files, \(total) bytes\(transfer == nil ? "" : ", asked")") }
+        show(o, id: id, o.asked ? .moving : .waiting, now: now)
         running()
     }
 
@@ -582,9 +650,11 @@ final class FileHub: @unchecked Sendable {
                 break   // only from `next`, in `pump`
             case .completed:
                 print(FilesCopy.sentLine(files: o.files.count, bytes: o.sender.totalBytes, device: o.device, seconds: Self.clock() - o.started))
+                show(o, id: id, .done, now: Self.clock())
                 finished(id, o)
             case .stopped(let reason, let byPeer):
                 print(FilesCopy.stoppedLine(reason, device: o.device, byPeer: byPeer, toDevice: true))
+                show(o, id: id, .stopped(reason, byPeer: byPeer), now: Self.clock())
                 finished(id, o)
             }
         }

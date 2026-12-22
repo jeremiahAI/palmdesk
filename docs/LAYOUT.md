@@ -172,7 +172,7 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   window and handed to StreamServer's `sendFilePart` one at a time; stops at
   a lock, a cut-off, a leave and a quit; the TEST ONLY SILL_TEST_FILES_DIR,
   _LOG, _FREE, _PICK and _OFFER) and
-  `FileStore` (Downloads › Sill and its hidden staging folder, quarantine,
+  `FileStore` (Downloads and its hidden staging folder, quarantine,
   `renamex_np(RENAME_EXCL)`; `Tests/checks/file-store`),
   `AwayPolicy` (who counts as away, when the away quality is the target, its
   two lines; pure, `Tests/checks/away-quality`), `LinkJudge` (each device's

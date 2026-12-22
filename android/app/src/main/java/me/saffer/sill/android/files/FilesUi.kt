@@ -3,35 +3,81 @@ package me.saffer.sill.android.files
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PriorityHigh
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import me.saffer.sill.android.client.SillClient
+import me.saffer.sill.android.ui.SillColors
+import me.saffer.sill.android.ui.deviceWord
+import me.saffer.sill.android.ui.reduceMotion
 
 private val surface = Color(0xFF2C2C2E)
 private val secondary = Color(0xFF98989F)
-private val warning = Color(0xFFFF9F0A)
 
 /** Whether the Files rows show and may be used, for this session (FilePolicy.deviceOffers / deviceGets). */
 fun SillClient.filesOffering(files: DeviceFiles) = FilePolicy.deviceOffers(
@@ -72,71 +118,111 @@ fun FilesRows(client: SillClient, device: String) {
                 Switch(checked = files.askBefore, onCheckedChange = files::changeAskBefore)
             }
         }
-        files.note?.let { Text(it, fontSize = 12.sp, color = warning, modifier = Modifier.padding(bottom = 6.dp)) }
     }
     DeviceFilesCopy.footnote(offering, mac, device)?.let { Text(it, fontSize = 12.sp, color = secondary, lineHeight = 16.sp) }
     if (files.hostFiles != null && files.hostFiles!! >= FilePolicy.TAKES)
         Text(DeviceFilesCopy.receiveFootnote(files.askBefore, mac), fontSize = 12.sp, color = secondary, lineHeight = 16.sp)
 }
 
-/** The one transfer chip over the picture: a question first, then what runs, then the latest end. */
+private val good = Color(0xFF5DD39E)
+private val warning = Color(0xFFFFB84D)
+
+/** The files' card at the top of the screen, over whatever is open (FilesCard decides what it says). */
 @Composable
-fun FilesChip(client: SillClient, device: String, modifier: Modifier = Modifier) {
+fun FilesCardHost(client: SillClient, modifier: Modifier = Modifier) {
     val files = client.files ?: return
-    val out = files.outgoing
-    val inn = files.incoming
-    val mac = client.macName
-    val which = DeviceFilesCopy.chip(out, inn)
-    if (which == DeviceFilesCopy.Chip.NONE) return
+    val held = files.waiting
+    val card = FilesCard.of(
+        files.outgoing, files.incoming, held, files.notice, client.macName,
+        macLocked = files.hostLocked && held?.macID.let { it == null || it == files.host?.macID }, canShow = files.lastKept.isNotEmpty(), device = deviceWord(LocalContext.current),
+    )
     val view = LocalView.current
-    val context = LocalContext.current
-    val title: String
-    val detail: String?
-    val fraction: Double?
-    val warns: Boolean
-    val spoken: String?
-    when (which) {
-        DeviceFilesCopy.Chip.OUTGOING -> {
-            val o = out!!
-            title = DeviceFilesCopy.title(o, mac, device); detail = DeviceFilesCopy.detail(o, mac)
-            fraction = if (!o.isOver && o.phase != OutgoingFiles.Phase.Preparing && o.phase != OutgoingFiles.Phase.Offering) o.fraction else null
-            warns = DeviceFilesCopy.warns(o); spoken = DeviceFilesCopy.announcement(o, mac, device)
-        }
-        else -> {
-            val i = inn!!
-            title = DeviceFilesCopy.incomingTitle(i, mac, device); detail = DeviceFilesCopy.incomingDetail(i)
-            fraction = if (i.phase == IncomingFiles.Phase.Receiving) i.fraction else null
-            warns = DeviceFilesCopy.incomingWarns(i); spoken = DeviceFilesCopy.incomingAnnouncement(i, mac, device)
-        }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(card?.key) {
+        if (card == null) return@LaunchedEffect
+        view.announceForAccessibility("${card.title}. ${card.detail}")
+        // Counted only while the person can see it: an end that came in the background is still there when they return.
+        card.lifetime?.let { life -> lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay((life * 1000).toLong()); files.dismiss() } }
     }
-    // TalkBack hears each phase once, as it comes.
-    val phaseKey = if (which == DeviceFilesCopy.Chip.OUTGOING) out!!.phase::class else inn!!.phase::class
-    LaunchedEffect(which, phaseKey) { spoken?.let { view.announceForAccessibility(it) } }
+    // The last card stays drawn while it leaves.
+    var last by remember { mutableStateOf<FilesCard?>(null) }
+    if (card != null) last = card
+    val reduced = reduceMotion()
+    AnimatedVisibility(
+        card != null, modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 10.dp),
+        enter = if (reduced) fadeIn() else fadeIn() + slideInVertically(spring(dampingRatio = .82f, stiffness = 420f)) { -it },
+        exit = if (reduced) fadeOut() else fadeOut(tween(180)) + slideOutVertically(tween(220)) { -it / 2 },
+    ) { last?.let { FilesCardView(it, files::act) } }
+}
+
+@Composable
+fun FilesCardView(card: FilesCard, act: (FilesCard.Act) -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
     Column(
-        modifier.widthIn(max = 360.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xE61C1C1E)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.widthIn(max = 440.dp).fillMaxWidth().shadow(18.dp, shape).clip(shape).background(SillColors.card)
+            .border(1.dp, Color.White.copy(alpha = .09f), shape)
+            // Touches on the card are the card's, never the stream's under it.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .animateContentSize().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(title, fontSize = 14.sp, color = if (warns) warning else Color.White, lineHeight = 18.sp)
-        detail?.let { Text(it, fontSize = 12.sp, color = secondary) }
-        fraction?.let { f -> LinearProgressIndicator(progress = { f.toFloat() }, modifier = Modifier.fillMaxWidth()) }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            when {
-                which == DeviceFilesCopy.Chip.OUTGOING && !out!!.isOver ->
-                    TextButton(onClick = files::cancelSending, modifier = Modifier.semantics { contentDescription = DeviceFilesCopy.CANCEL_SPOKEN }) { Text(DeviceFilesCopy.CANCEL) }
-                which == DeviceFilesCopy.Chip.INCOMING && inn!!.phase == IncomingFiles.Phase.Asking -> {
-                    TextButton(onClick = files::decline) { Text(DeviceFilesCopy.DECLINE) }
-                    TextButton(onClick = files::accept) { Text(DeviceFilesCopy.ACCEPT) }
-                }
-                which == DeviceFilesCopy.Chip.INCOMING && inn!!.phase == IncomingFiles.Phase.Picking ->
-                    TextButton(onClick = files::cancelReceiving, modifier = Modifier.semantics { contentDescription = DeviceFilesCopy.CANCEL_PICK_SPOKEN }) { Text(DeviceFilesCopy.CANCEL) }
-                which == DeviceFilesCopy.Chip.INCOMING && !inn!!.isOver ->
-                    TextButton(onClick = files::cancelReceiving, modifier = Modifier.semantics { contentDescription = DeviceFilesCopy.CANCEL_RECEIVING_SPOKEN }) { Text(DeviceFilesCopy.CANCEL) }
-                else -> {
-                    if (which == DeviceFilesCopy.Chip.INCOMING && inn!!.phase is IncomingFiles.Phase.Done && files.lastKept.isNotEmpty())
-                        TextButton(onClick = { runCatching { context.startActivity(files.showIntent()) } }) { Text(DeviceFilesCopy.SHOW) }
-                    TextButton(onClick = files::dismiss) { Text("Dismiss") }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            FilesMark(card)
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(card.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(card.detail, fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFFA9ACB4), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+            }
+            card.close?.let { close ->
+                IconButton(onClick = { act(close) }, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Rounded.Close, close.spoken, tint = Color(0xFFA9ACB4), modifier = Modifier.size(20.dp))
                 }
             }
         }
+        if (card.buttons.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            card.buttons.forEachIndexed { k, b ->
+                val main = k == card.buttons.lastIndex
+                Button(
+                    onClick = { act(b) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 20.dp),
+                    colors = if (main) ButtonDefaults.buttonColors(containerColor = SillColors.accent, contentColor = Color(0xFF0B1A3D))
+                    else ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = .1f), contentColor = Color.White),
+                ) { Text(b.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
+}
+
+/** The card's mark: a ring that fills as the files go, then a check, a warning or a cross. */
+@Composable
+private fun FilesMark(card: FilesCard) {
+    val (icon, tint) = when (card.mark) {
+        FilesCard.Mark.SENDING -> Icons.Rounded.ArrowUpward to SillColors.accent
+        FilesCard.Mark.RECEIVING -> Icons.Rounded.ArrowDownward to SillColors.accent
+        FilesCard.Mark.AWAY -> Icons.Rounded.Wifi to SillColors.accent
+        FilesCard.Mark.LOCKED -> Icons.Rounded.Lock to SillColors.accent
+        FilesCard.Mark.CHOOSE -> Icons.Rounded.FolderOpen to SillColors.accent
+        FilesCard.Mark.DONE -> Icons.Rounded.Check to Color(0xFF06281A)
+        FilesCard.Mark.WARNING -> Icons.Rounded.PriorityHigh to Color(0xFF3A2300)
+        FilesCard.Mark.STOPPED -> Icons.Rounded.Close to Color.White
+    }
+    val disc = when (card.mark) {
+        FilesCard.Mark.DONE -> good
+        FilesCard.Mark.WARNING -> warning
+        FilesCard.Mark.STOPPED -> Color.White.copy(alpha = .14f)
+        else -> null
+    }
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        val track = Color.White.copy(alpha = .14f)
+        val fraction = card.fraction
+        when {
+            disc != null -> Box(Modifier.size(44.dp).background(disc, CircleShape))
+            fraction != null -> {
+                val shown by animateFloatAsState(fraction.toFloat(), tween(180), label = "files")
+                CircularProgressIndicator(progress = { shown }, modifier = Modifier.size(44.dp), color = SillColors.accent, strokeWidth = 3.dp, trackColor = track, gapSize = 0.dp)
+            }
+            reduceMotion() -> CircularProgressIndicator(progress = { .25f }, modifier = Modifier.size(44.dp), color = SillColors.accent, strokeWidth = 3.dp, trackColor = track, gapSize = 0.dp)
+            else -> CircularProgressIndicator(Modifier.size(44.dp), color = SillColors.accent, strokeWidth = 3.dp, trackColor = track, gapSize = 0.dp)
+        }
+        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
     }
 }

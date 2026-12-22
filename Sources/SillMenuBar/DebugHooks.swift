@@ -634,6 +634,7 @@ enum DebugHooks {
                 render(section, appearance: appearance, to: out.appendingPathComponent("pane-files-\(sampleName)-\(name).png"))
             }
         }
+        renderTransferCards(appearances: appearances, to: out)
         // AGENT-RULES rule 16: Removable Volumes' row in Settings › Permissions in each state
         // (pane-permissions-volumes-<state>; the live pane shows this Mac's own), and the files section with a folder
         // on another disk while it is refused (pane-files-folder-refused).
@@ -767,6 +768,41 @@ enum DebugHooks {
         SourcePickerPreviews.write(to: out)
         print("Previews written to \(out.path)")
         exit(0)
+    }
+
+    /// The received and sent files' cards (TransferCards) in every state: transfer-<state>-<light|dark>.png.
+    private static func renderTransferCards(appearances: [(String, NSAppearance.Name)], to out: URL) {
+        let photos = (1...8).map { "IMG_\($0).jpg" }, files = ["Plan.pdf", "Budget.xlsx", "Notes.txt"]
+        func sample(_ names: [String], out: Bool, _ phase: FileActivity.Phase, moved: UInt64 = 0, total: UInt64 = 18_000_000, arrived: Int = 0,
+                    folder: String = FilesCopy.defaultPlace) -> FileActivity {
+            var a = FileActivity(id: .init(connection: ObjectIdentifier(NSApplication.self), transfer: 1, toDevice: out), device: "Tab S11 Ultra",
+                                 names: names, total: total, phase: phase)
+            a.moved = moved; a.arrived = arrived; a.folder = folder
+            a.saved = names.prefix(arrived).map { URL(fileURLWithPath: "/tmp/\($0)") }
+            return a
+        }
+        func stop(_ r: FileReason, byPeer: Bool = false) -> FileActivity.Phase { .stopped(r.rawValue, byPeer: byPeer) }
+        let tints: [NSColor] = [.systemOrange, .systemTeal, .systemBrown, .systemIndigo]
+        let pictures = tints.map { tint in NSImage(size: NSSize(width: 160, height: 110), flipped: false) { tint.setFill(); $0.fill(); return true } }
+        let samples: [(String, FileActivity)] = [
+            ("receiving", sample(photos, out: false, .moving, moved: 11_200_000)),
+            ("saved", sample(photos, out: false, .done, arrived: 8)),
+            ("saved-one", sample(["Budget 2027.pdf"], out: false, .done, arrived: 1)),
+            ("waiting", sample(files, out: true, .waiting, total: 120_000_000)),
+            ("sending", sample(files, out: true, .moving, moved: 46_000_000, total: 120_000_000)),
+            ("sent", sample(files, out: true, .done, arrived: 3)),
+            ("declined", sample(files, out: true, stop(.declined, byPeer: true))),
+            ("lost", sample(photos, out: false, stop(.lost), arrived: 3)),
+            ("noroom", sample(photos, out: false, stop(.noRoom), total: 4_200_000_000)),
+            ("cantsave", sample(photos, out: false, stop(.cantSave), folder: "Client work")),
+            ("cancelled", sample(photos, out: false, stop(.cancelled, byPeer: true), arrived: 3)),
+        ]
+        for (name, a) in samples {
+            guard let card = FileActivityCopy.card(a) else { continue }
+            let view = TransferCard(activity: a, card: card, thumbnails: name == "saved" ? pictures : [])
+                .frame(width: 360).padding(20).background(Color(nsColor: .underPageBackgroundColor))
+            for (look, appearance) in appearances { render(view, appearance: appearance, to: out.appendingPathComponent("transfer-\(name)-\(look).png")) }
+        }
     }
 
     private static func render<V: View>(_ view: V, appearance: NSAppearance.Name, to url: URL) {

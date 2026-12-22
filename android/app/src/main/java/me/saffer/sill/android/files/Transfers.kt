@@ -232,11 +232,12 @@ class Transfers(
         for (a in actions) when (a) {
             is FileSender.Action.Send -> a.t.payload?.let { link.send(o.session, Kind.FILE_TRANSFER, it) }
             is FileSender.Action.Completed -> {
-                o.snapshot = o.snapshot.copy(acked = o.sender.ackedTotal)
+                o.snapshot = o.snapshot.copy(acked = o.sender.ackedTotal, arrived = o.sender.arrivedCount)
                 phase(o, OutgoingFiles.Phase.Done(a.t), clock())
                 finish(o)
             }
             is FileSender.Action.Stopped -> {
+                o.snapshot = o.snapshot.copy(acked = o.sender.ackedTotal, arrived = o.sender.arrivedCount)
                 phase(o, OutgoingFiles.Phase.Stopped(a.reason, message, a.byPeer, name), clock())
                 finish(o)
             }
@@ -386,12 +387,13 @@ class Transfers(
             }
             FileReceiver.Action.DeletePartials -> { i.part?.let { runCatching { inbox.discard(it) } }; i.part = null }
             is FileReceiver.Action.Completed -> {
-                i.snapshot = i.snapshot.copy(written = i.receiver.bytesWritten)
+                i.snapshot = i.snapshot.copy(written = i.receiver.bytesWritten, arrived = a.names.size)
                 phase(i, IncomingFiles.Phase.Done(a.names), now)
                 finishIncoming(i)
             }
             is FileReceiver.Action.Stopped -> {
                 val name = i.receiver.files.getOrNull(i.receiver.current)?.name
+                i.snapshot = i.snapshot.copy(arrived = i.receiver.keptNames.size)
                 phase(i, IncomingFiles.Phase.Stopped(a.reason, message, a.byPeer, name), now)
                 finishIncoming(i)
             }

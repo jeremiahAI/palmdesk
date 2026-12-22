@@ -333,6 +333,8 @@ class FileSender(val transfer: Long, val files: List<Entry>, now: Double) {
 
     val isOver get() = phase == Phase.Done || phase is Phase.Cancelled
     val totalBytes get() = files.sumOf { it.size }
+    /** Files surely whole at the receiver, which writes them in order: those before the last one with bytes written. */
+    val arrivedCount get() = if (phase == Phase.Done) files.size else maxOf(0, starts.indexOfLast { ackedTotal > it })
     val inFlight get() = sentTotal - ackedTotal
 
     fun answered(t: FileTransfer, now: Double): List<Action> {

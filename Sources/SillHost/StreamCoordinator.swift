@@ -556,6 +556,10 @@ package final class StreamCoordinator {
     package var onFilesPick: ((FilesPick) -> Void)?
     /// The pick's panel must close (its time ran out, the device left, the Mac locked, the switch went off). Main actor.
     package var onFilesPickClosed: ((FilesPick) -> Void)?
+    /// Each transfer as it starts, moves and ends: Palmdesk.app's card (TransferCards). Main actor.
+    package var onFileActivity: ((FileActivity) -> Void)?
+    /// The card's Cancel.
+    package func cancelFiles(_ id: FileActivity.ID) { files.cancel(id) }
     /// One device's pick: which connection and which transfer, and the device's name for the panel's message.
     package struct FilesPick: Hashable {
         package let connection: ObjectIdentifier
@@ -1031,6 +1035,10 @@ package final class StreamCoordinator {
                 close(FilesPick(connection: id, transfer: transfer, deviceName: ""))
             }
         }
+        // In order: a transfer's end must never be overtaken by its progress, so one stream, not a Task each.
+        let (activities, activity) = AsyncStream.makeStream(of: FileActivity.self)
+        files.onActivity = { activity.yield($0) }
+        Task { [weak self] in for await a in activities { self?.onFileActivity?(a) } }
         files.onRunning = { [weak self] count in
             Task { @MainActor in self?.status.update { $0.fileTransfers = count } }
         }
@@ -6537,7 +6545,7 @@ package final class StreamCoordinator {
         }
     }
 
-    /// Where files from devices are kept: the folder chosen, else Downloads › Sill.
+    /// Where files from devices are kept: the folder chosen, else Downloads.
     package static func filesFolder(_ config: HostConfig) -> URL {
         config.filesFolder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileStore.defaultDestination
     }

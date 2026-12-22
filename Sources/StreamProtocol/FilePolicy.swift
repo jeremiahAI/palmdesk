@@ -566,6 +566,12 @@ public struct FileSender: Equatable, Sendable {
     }
 
     public var totalBytes: UInt64 { files.reduce(0) { $0 &+ $1.size } }
+    /// How many files are surely whole at the receiver: it writes them in order, so a file is once a later one has
+    /// bytes written. The one on its way is not counted.
+    public var arrivedCount: Int {
+        if phase == .done { return files.count }
+        return starts.lastIndex { ackedTotal > $0 } ?? 0
+    }
     /// Sent and not acknowledged.
     public var inFlight: UInt64 { sentTotal - ackedTotal }
 

@@ -4,6 +4,7 @@
 # over loopback.
 flags: -package-name sill
 Sources/StreamProtocol/*.swift
+Sources/SillHost/FileActivity.swift
 Sources/SillHost/FileHub.swift
 Sources/SillHost/FileStore.swift
 Sources/SillHost/LockPolicy.swift

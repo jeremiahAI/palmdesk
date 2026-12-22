@@ -1905,7 +1905,7 @@ device offers its files (kind 49 `offer`: names and sizes before any byte); the 
 not paired, locked, two offers a second, one transfer a device and four in all, 500 files, 100 GB, 2 GB left
 free); the device then sends 64 KiB parts (kind 34, #66's `FileChunk`) within a window of acknowledged bytes
 (512 KiB at home while idle, less while the person uses the stream or is away), each file's `end` with its
-SHA-256, and the Mac answers `done` once every file is kept. Kept files land in Downloads › Sill (`filesFolder`
+SHA-256, and the Mac answers `done` once every file is kept. Kept files land in Downloads (`filesFolder`
 another folder), written first under a name of Sill's own in the hidden `.Sill Incoming` beside them, then
 quarantined with Sill as the agent, given a Where from, made 0644 and moved into place without replacing
 anything; nothing partial survives a cancel, a lock, a cut-off, the device leaving or a quit. Logs say counts and

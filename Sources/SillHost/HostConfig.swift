@@ -230,7 +230,7 @@ package struct HostConfig: Equatable, Sendable {
     /// DeviceSettings.accepted, `applying` and `restartNeeded`, so no device turns it on. Applied at once
     /// (`StreamCoordinator.setTarget`): off stops every transfer.
     package var shareFiles: Bool
-    /// Where files from devices are kept: a folder's path, nil for Downloads › Sill (FileStore.defaultDestination),
+    /// Where files from devices are kept: a folder's path, nil for Downloads (FileStore.defaultDestination),
     /// a folder Sill makes, so macOS asks nothing. The Mac's alone, as `shareFiles`.
     package var filesFolder: String?
 

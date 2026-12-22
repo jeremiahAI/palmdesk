@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Files and photos between this device and the Mac (DeviceFiles.swift on Android): the transfer engine on
  * its own thread, files read through the ContentResolver, received ones kept through MediaStore (Downloads,
- * Pictures and Movies: no storage permission), and the chip's and rows' state.
+ * Pictures and Movies: no storage permission), and the card's and rows' state.
  * SillClient feeds it the session's kind 49/34 and window lists; the UI reads its state on the main thread.
  */
 class DeviceFiles(private val app: Context) {
@@ -38,6 +38,9 @@ class DeviceFiles(private val app: Context) {
         fun send(session: Any, kind: Int, payload: ByteArray)
         fun sendFile(session: Any, kind: Int, payload: ByteArray): Transfers.Sent
         val lastInputAt: Double?
+        /** The computer connected or being reconnected to; nil before any. */
+        val macID: String?
+        val macName: String
     }
 
     var host: Host? = null
@@ -63,22 +66,22 @@ class DeviceFiles(private val app: Context) {
     var askBefore by mutableStateOf(prefs.getBoolean(ASK_KEY, true)); private set
     /** What Show opens: the last kept file, or the Downloads list for many. */
     var lastKept by mutableStateOf<List<Uri>>(emptyList()); private set
-    var note by mutableStateOf<String?>(null); private set
-    /** What was chosen while no Mac could take it: sent as soon as one can. */
-    var waiting by mutableStateOf<List<Uri>>(emptyList()); private set
+    var notice by mutableStateOf<FilesNotice?>(null); private set
+    /** What was chosen while its Mac could not take it: sent to that Mac, and no other, as soon as it can. */
+    var waiting by mutableStateOf<HeldFiles<Uri>?>(null); private set
     /** Whether the connected Mac is locked. */
     var hostLocked by mutableStateOf(false); private set
-    private var noteClear: Runnable? = null
-    private var endClear: Runnable? = null
+    /** What the outgoing transfer was given, and which Mac it was for: Try Again sends what is missing. */
+    private var given: HeldFiles<Uri>? = null
 
     init {
         engine.context = Transfers.Context(askBefore = askBefore)
-        engine.onOutgoing = { o -> main.post { outgoing = o; scheduleEndClear() } }
+        engine.onOutgoing = { o -> main.post { outgoing = o } }
         engine.onIncoming = { i ->
-            val kept = if (i.isOver) inbox.takeKept().takeIf { i.phase is IncomingFiles.Phase.Done } else null
-            main.post { incoming = i; kept?.let { lastKept = it }; scheduleEndClear() }
+            val kept = if (i.isOver) inbox.takeKept() else null
+            main.post { incoming = i; kept?.let { lastKept = it } }
         }
-        engine.onDropped = { main.post { showNote("Another transfer is still going. Try again when it’s done.") } }
+        engine.onDropped = { main.post { notice = FilesNotice.BUSY } }
     }
 
     val sending get() = outgoing?.isOver == false
@@ -103,9 +106,9 @@ class DeviceFiles(private val app: Context) {
         hostFiles = list.files
         hostLocked = list.locked == true
         val held = waiting
-        if (held.isNotEmpty() && !hostLocked) {
-            waiting = emptyList()
-            if ((list.files ?: 0) >= FilePolicy.TAKES) send(held) else showNote(DeviceFilesCopy.NOT_TAKEN)
+        if (held != null && !hostLocked && !sending && (held.macID == null || held.macID == host?.macID)) {
+            waiting = null
+            if ((list.files ?: 0) >= FilePolicy.TAKES) send(held.items) else notice = FilesNotice.NOT_TAKING
         }
         if (list.locked == true && engine.busy) worker.execute { engine.stop(FileReason.LOCKED, tellPeer = true) }
     }
@@ -143,18 +146,42 @@ class DeviceFiles(private val app: Context) {
         if (uris.isEmpty()) return
         val session = host?.session
         val takes = hostFiles
-        if (session == null || takes == null || hostLocked) { waiting = waiting + uris; return }
+        if (session == null || takes == null || hostLocked) { hold(uris, host?.macID, host?.macName); return }
         // Kinds 49/34 go only to a Mac that takes files (FilePolicy.TAKES).
-        if (takes < FilePolicy.TAKES) { showNote(DeviceFilesCopy.NOT_TAKEN); return }
+        if (takes < FilePolicy.TAKES) { notice = FilesNotice.NOT_TAKING; return }
+        if (sending) { notice = FilesNotice.BUSY; return }
         val resolver = app.contentResolver
+        val now = HeldFiles(uris, emptyList(), host?.macID, host?.macName)
         worker.execute {
+            if (!engine.sending) main.post { given = now }
             engine.send(uris.map { UriSource(resolver, it) }, session)
             keepTicking()
         }
     }
 
     /** The files held for the Mac are let go. */
-    fun cancelWaiting() { waiting = emptyList() }
+    fun cancelWaiting() { waiting = null }
+
+    private fun hold(uris: List<Uri>, macID: String?, mac: String?) {
+        // Added to what waits for the same computer; what waited for another gives way to this choice.
+        val before = waiting?.takeIf { it.macID == macID }?.items.orEmpty()
+        val held = HeldFiles(before + uris, List(before.size + uris.size) { "" }, macID, mac.takeIf { macID != null })
+        waiting = held
+        val resolver = app.contentResolver
+        worker.execute {
+            val names = held.items.map { UriSource.nameOf(resolver, it) }
+            main.post { if (waiting === held) waiting = held.copy(names = names) }
+        }
+    }
+
+    /** Try Again: what did not arrive, to the Mac it was for. */
+    fun retry() {
+        val o = outgoing?.takeIf { it.isOver } ?: return
+        val g = given ?: return
+        outgoing = null
+        val left = g.items.drop(o.arrived)
+        if (g.macID == host?.macID) send(left) else hold(left, g.macID, g.mac)
+    }
 
     fun cancelSending() = worker.execute { engine.cancel() }
     fun accept() = worker.execute { engine.acceptIncoming() }
@@ -165,30 +192,31 @@ class DeviceFiles(private val app: Context) {
         worker.execute { engine.pickFiles(session); keepTicking() }
     }
 
-    fun dismiss() { outgoing = outgoing?.takeIf { !it.isOver }; incoming = incoming?.takeIf { !it.isOver } }
+    /** The card's end or notice leaves; what still runs or waits stays. */
+    fun dismiss() {
+        if (notice != null) { notice = null; return }
+        outgoing = outgoing?.takeIf { !it.isOver }; incoming = incoming?.takeIf { !it.isOver }
+    }
 
-    /** Show: the one file kept, or Downloads for several. */
+    fun act(act: FilesCard.Act) {
+        when (act) {
+            FilesCard.Act.DECLINE -> decline()
+            FilesCard.Act.ACCEPT -> accept()
+            FilesCard.Act.SHOW -> runCatching { app.startActivity(showIntent()) }
+            FilesCard.Act.RETRY -> retry()
+            FilesCard.Act.DISMISS -> dismiss()
+            FilesCard.Act.CANCEL_WAITING -> cancelWaiting()
+            FilesCard.Act.CANCEL_SENDING -> cancelSending()
+            FilesCard.Act.CANCEL_RECEIVING -> cancelReceiving()
+        }
+    }
+
+    /** Show: the file kept, the newest of several photos and videos (the gallery has the rest), or Downloads. */
     fun showIntent(): Intent {
-        val one = lastKept.singleOrNull()
+        val media = lastKept.isNotEmpty() && lastKept.all { it.pathSegments.any { p -> p == "images" || p == "video" } }
+        val one = if (media) lastKept.last() else lastKept.singleOrNull()
         return if (one != null) Intent(Intent.ACTION_VIEW, one).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         else Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-
-    private fun showNote(text: String) {
-        note = text
-        noteClear?.let(main::removeCallbacks)
-        noteClear = Runnable { note = null }.also { main.postDelayed(it, (DeviceFilesCopy.RESULT_LIFETIME * 1000).toLong()) }
-    }
-
-    /** An ended transfer's chip goes after its lifetime. Main thread. */
-    private fun scheduleEndClear() {
-        endClear?.let(main::removeCallbacks)
-        val out = outgoing; val inn = incoming
-        if ((out == null || out.isOver) && (inn == null || inn.isOver) && (out != null || inn != null)) {
-            val life = if (inn != null && inn.isOver && DeviceFilesCopy.chip(out, inn) == DeviceFilesCopy.Chip.INCOMING)
-                DeviceFilesCopy.INCOMING_RESULT_LIFETIME else DeviceFilesCopy.RESULT_LIFETIME
-            endClear = Runnable { dismiss() }.also { main.postDelayed(it, (life * 1000).toLong()) }
-        }
     }
 
     private fun keepTicking() {

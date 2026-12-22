@@ -158,7 +158,10 @@ fun SillApp(client: SillClient, pendingLink: String?, onLinkAnswered: () -> Unit
     LaunchedEffect(streaming) { onStreaming(streaming) }
     val holdAwake = client.holdAwake
     LaunchedEffect(holdAwake) { onHoldAwake(holdAwake) }
-    if (streaming) StreamScreen(client, fullScreen, onFullScreen) else ConnectScreen(client)
+    androidx.compose.foundation.layout.Box {
+        if (streaming) StreamScreen(client, fullScreen, onFullScreen) else ConnectScreen(client)
+        me.saffer.sill.android.files.FilesCardHost(client, androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopCenter))
+    }
 
     if (pendingLink != null) {
         val name = (PairLink.parse(pendingLink) as? PairLink.Companion.Result.Ok)?.link?.name

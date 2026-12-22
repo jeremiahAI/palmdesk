@@ -13,7 +13,7 @@ rest (48 is the microphone's).
 ## 1. What it is, in a person's words
 
 - **From the iPhone or iPad to the Mac.** In Sill's Settings, This iPad: **Send Files to ‹Mac›…** opens the
-  Files picker and **Send Photos to ‹Mac›…** the Photos picker. The files go to the Mac, into **Downloads › Sill**,
+  Files picker and **Send Photos to ‹Mac›…** the Photos picker. The files go to the Mac, into **Downloads**,
   with a progress chip over the stream that says when they are there. On an iPad beside Files or Photos (Split
   View, Slide Over, Stage Manager), drag a file onto the picture and let go over a Mac window: it goes into that
   app as a drop would on the Mac itself (a Mail message attaches it, a Finder folder takes it, a browser's upload
@@ -143,7 +143,7 @@ build does not know is ignored, one TEST ONLY line), every other field optional 
 | `file`, `offset` | UInt32, UInt64 | ack | the receiver has written everything of `file` before `offset` |
 | `sha256` | String | end | base64url of the file's SHA-256; the sender's last word for `file` |
 | `kept` | [String] | done | each file's name as kept, in offer order |
-| `place` | String | done | where they are, in the receiver's words ("Downloads › Sill", "Files › Sill › From Mac mini") |
+| `place` | String | done | where they are, in the receiver's words ("Downloads", "Files › Sill › From Mac mini") |
 | `droppedInto` | String | done, Mac → device | the app that took the drop |
 | `dropRefused` | String | done, Mac → device | why the files were saved but not dropped (`FileDropPolicy`'s reason) |
 | `reason` | String | answer, cancel | `off`, `notPaired`, `locked`, `busy`, `tooMany`, `tooBig`, `noRoom`, `rate`, `declined`, `noAnswer`, `stalled`, `damaged`, `lost`, `cantSave`, `cantRead`, `nothingChosen`, `background`; a reason the reader does not know is shown with `message`, else generic words |
@@ -331,13 +331,14 @@ Changed:
 
 ### 7.3 Where files land
 
-- **Downloads › Sill** by default: a folder Sill makes, so no prompt (Apple's rule above) and every name check
-  happens in Sill's own folder; one level from Downloads, which Finder's sidebar and the Dock's stack show. The
+- **Downloads** itself by default, as AirDrop, with no folder of Palmdesk's own to look in (2026-12-22). The
   Mac's person can choose another folder in Settings (an Open panel: its choice is granted).
 - Parts go to `.Sill Incoming` inside the destination (hidden, same volume, so the final rename is atomic); a
   file appears under its name only once whole, checked and marked. Leftovers go at quit and at the next launch.
-- The menu's device card says "Received ‹name›" with Show in Finder for ten minutes; Sill never opens or reveals
-  anything by itself.
+- A card under the menu bar (TransferCards, FileActivityCopy's words) shows each transfer both ways: a ring that
+  fills, Cancel, then how it ended, with Show in Finder or Choose Folder…. Palmdesk never opens or reveals anything
+  by itself. On Android the same card (FilesCard) is over the stream, its panels and the connect screen, with Try
+  Again for what did not arrive.
 
 ### 7.4 The drop
 
@@ -462,7 +463,7 @@ chip waits while a file's shows), `InputOverlay.swift` (the drop's mapping throu
 | Where | Name | Key | Default | Notes |
 |---|---|---|---|---|
 | Mac, Settings › General, under Share clipboard | Share files with devices | `shareFiles` | on | the Mac's alone, like the clipboard's; off: `files` 0, every offer and pick refused `off`, running transfers cancelled |
-| Mac, same section | Save files from devices in | `filesFolder` (bookmark) | Downloads › Sill | Other Folder…, Show in Finder |
+| Mac, same section | Save files from devices in | `filesFolder` (bookmark) | Downloads | Other Folder…, Show in Finder |
 | CLI | `--no-files` | | on with an identity | |
 | Device, Settings › This ‹device›, the Files rows | Drop Files Into Apps | `Sill.dropIntoApps` | on | off: a drop on the picture saves only |
 | Device, same | Ask Before Receiving Files | `Sill.askBeforeReceiving` | on | never for files the device asked for |
@@ -479,7 +480,7 @@ while locked (the panel's header already says why).
 **Device rows and footnotes**
 - "Send Files to ‹Mac›…" · "Send Photos to ‹Mac›…" · "Get Files from ‹Mac›…"
 - "Drop Files Into Apps" · "Ask Before Receiving Files" · "Save Photos and Videos to Photos"
-- Footnote: "Files you send go to Downloads › Sill on ‹Mac›. Drag a file onto the picture to drop it into the app
+- Footnote: "Files you send go to Downloads on ‹Mac›. Drag a file onto the picture to drop it into the app
   under your finger. Files from ‹Mac› are in the Files app, in On My ‹iPad› › Sill."
 - With Drop Files Into Apps off, its middle sentence: "Drag a file onto the picture to send it too."
 - With Ask Before Receiving Files on: "Sill asks before saving files ‹Mac› sends you. Files you get with Get Files
@@ -491,10 +492,10 @@ while locked (the panel's header already says why).
 
 **The chip**
 - "Sending ‹name› to ‹Mac›" · "Sending ‹n› files to ‹Mac›" with "42%" and Cancel (VoiceOver: "Cancel sending")
-- "Saved in Downloads › Sill on ‹Mac›."
+- "Saved in Downloads on ‹Mac›."
 - "Dropped into ‹App› on ‹Mac›."
-- "‹App› didn’t take it, so it’s in Downloads › Sill on ‹Mac›."
-- "Saved in Downloads › Sill on ‹Mac›. It wasn’t dropped: ‹why›." (`dropRefused`: "the Dock was there", "another
+- "‹App› didn’t take it, so it’s in Downloads on ‹Mac›."
+- "Saved in Downloads on ‹Mac›. It wasn’t dropped: ‹why›." (`dropRefused`: "the Dock was there", "another
   window covers that spot", "it landed outside the window", "‹Mac› can’t click for Sill yet")
 - "‹Mac› wants to send you ‹name› (‹size›)." with Accept and Decline · "‹n› files (‹size›)"
 - "Receiving ‹name› from ‹Mac›" with "42%" and Cancel
@@ -524,7 +525,7 @@ while locked (the panel's header already says why).
 **Mac**
 - Settings: "Share files with devices"; footnote: "A paired iPhone or iPad can send files to this Mac and get files
   you choose. Files from devices are marked as downloaded, so macOS checks them before they open. Never while this
-  Mac is locked."; "Save files from devices in", "Downloads › Sill", "Other Folder…", "Show in Finder".
+  Mac is locked."; "Save files from devices in", "Downloads", "Other Folder…", "Show in Finder".
 - Menu: "Send Files to ‹device›…" · "Send Files To" · the card: "Sending ‹name› · 42%", "Receiving ‹n› files · 42%",
   "Received ‹name›", "Show in Finder", "Stop Transfer" (while one runs: a `cancel` to the device), and the reasons'
   lines.
@@ -642,8 +643,8 @@ Sill.app from the branch, release-signed with the embedded profile so its grants
 Xcode's console's `files:` lines and `tail -F ~/Library/Logs/Sill/Sill.log`.
 
 1. Settings › This iPad shows the Files rows and footnote; Sill's Settings › General shows Share files with devices
-   on and Downloads › Sill.
-2. Send Files: a PDF from Files: the chip runs and says "Saved in Downloads › Sill on ‹Mac›."; the file is there;
+   on and Downloads.
+2. Send Files: a PDF from Files: the chip runs and says "Saved in Downloads on ‹Mac›."; the file is there;
    Get Info shows where it came from; the menu's card says Received with Show in Finder; macOS asked nothing.
 3. Send Photos: a HEIC photo and a one-minute 4K video: both arrive as originals; while the video goes, tap and
    scroll on the stream: no lag you notice.
@@ -745,7 +746,8 @@ Each recommendation is what the work proceeds with if Noah says nothing.
    never opens the Mac's Settings; the clipboard and Send Audio are on by default too.
 2. **Where files land on the Mac?** (a) Downloads › Sill; (b) Downloads itself, as AirDrop; (c) Downloads › From
    ‹device› (#189's); a chosen folder is possible with any. *Recommendation: (a)*: Sill's own folder needs no
-   prompt, even for name checks, and keeps devices' files together.
+   prompt, even for name checks, and keeps devices' files together. **Changed 2026-12-22 to (b)**: nobody looked in
+   the extra folder.
 3. **A drop on the picture drops into the app under the finger?** (a) Yes, with Drop Files Into Apps on by default
    and a saved file whenever the drop cannot happen; (b) never: a drop on the picture only saves; (c) always drop
    (#189's). *Recommendation: (a).*

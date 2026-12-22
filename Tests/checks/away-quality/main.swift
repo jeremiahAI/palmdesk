@@ -649,7 +649,7 @@ do {
 }
 
 // Share files with devices and where they are kept (docs/files-plan.md §9), the Mac's alone: on in `standard` and
-// `app` (Downloads › Sill), named in the log's line, kept by `validated`, and never moved by a device's change.
+// `app` (Downloads), named in the log's line, kept by `validated`, and never moved by a device's change.
 do {
     check(standard.shareFiles && HostConfig.app.shareFiles && standard.filesFolder == nil && HostConfig.app.filesFolder == nil,
           "standard and app: files shared, into Downloads")

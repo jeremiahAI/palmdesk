@@ -863,27 +863,27 @@ the console says where each click of a synthetic host's test tone was heard.
 
 ## A device's microphone on the Mac (beta)
 
-An iPhone or iPad with **Share Microphone** on in its Sill settings sends what its microphone hears to the Mac,
-where apps choose **Sill Microphone** as any microphone (docs/microphone-plan.md). Sill Microphone is an Audio
-Server Plug-in (`Sources/SillMicrophone/`, C) that ships inside Sill.app at `Contents/Library/Audio/Sill
+A phone or tablet with **Mic** on, on its stream screen, sends what its microphone hears to the Mac,
+where **Palmdesk Microphone** becomes the default input until Mic goes off; an app can also choose it as any microphone (docs/microphone-plan.md). Palmdesk Microphone is an Audio
+Server Plug-in (`Sources/SillMicrophone/`, C) that ships inside Palmdesk.app at `Contents/Library/Audio/Palmdesk
 Microphone.driver`; macOS loads such plug-ins only from `/Library/Audio/Plug-Ins/HAL`, so it is installed once by a
 person:
 
-1. Sill for Mac › Settings › Streaming › **Use phone and tablet microphones (beta)** (off until turned on).
-2. **Install Sill Microphone…**: macOS asks for an administrator's password in its own prompt. Sill copies the
+1. Palmdesk for Mac › Settings › Streaming › **Use phone and tablet microphones (beta)** (off until turned on).
+2. **Install Palmdesk Microphone…**: macOS asks for an administrator's password in its own prompt. Palmdesk copies the
    plug-in from itself into a folder only root can change, checks its signature, moves it into
    `/Library/Audio/Plug-Ins/HAL` and restarts the Mac's sound (every app's sound stops for a moment).
-3. Settings › Permissions shows its row, "Installed", with Open Sound Settings…; Sound › Input lists Sill Microphone.
+3. Settings › Permissions shows its row, "Installed", with Open Sound Settings…; Sound › Input lists Palmdesk Microphone.
 
-**Remove Sill Microphone…** in the same section removes it the same way. For Terminal instead (the same steps,
+**Remove Palmdesk Microphone…** in the same section removes it the same way. For Terminal instead (the same steps,
 without the signature check):
 
 ```
-sudo ditto "/Applications/Sill.app/Contents/Library/Audio/Sill Microphone.driver" "/Library/Audio/Plug-Ins/HAL/Sill Microphone.driver" && sudo killall coreaudiod
-sudo rm -rf "/Library/Audio/Plug-Ins/HAL/Sill Microphone.driver" && sudo killall coreaudiod
+sudo ditto "/Applications/Palmdesk.app/Contents/Library/Audio/Palmdesk Microphone.driver" "/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver" && sudo killall coreaudiod
+sudo rm -rf "/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver" && sudo killall coreaudiod
 ```
 
-Only Sill.app (bundle ID `me.saffer.sill.mac`) can feed it: the plug-in refuses any other process on its hidden
+Only Palmdesk.app (bundle ID `dev.palmdesk.mac`) can feed it: the plug-in refuses any other process on its hidden
 feed device, so the bare `SillMenuBar` binary and the CLI never take a device's microphone. A test host takes one
 into a file instead (`SILL_TEST_MIC_SINK`, docs/BUILD-AND-RUN.md). The plug-in's C is checked against a stand-in
 host by `Tests/checks/mic-plugin`, the setup's words and scripts by `Tests/checks/mic-setup`.

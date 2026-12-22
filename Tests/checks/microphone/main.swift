@@ -66,7 +66,7 @@ check(MicrophoneCodec.choose(taken: ["aac-eld", "opus"], makes: ["opus", "aac-el
 
 // MARK: - Type 1: offers, claims, pauses and epochs
 
-// The Mic button sends a per-tap ID. A plain Share Microphone claim has no such authority.
+// The Mic button sends a per-tap ID. A plain claim has no such authority.
 let requestJSON = #"{"claim":true,"inputRequest":"DEADBEEF-0000-4000-8000-123456789123"}"#
 let tapped = try! JSONDecoder().decode(F.self, from: Data(requestJSON.utf8))
 check(json(tapped) == requestJSON, "retain the explicit default input request across the wire")
@@ -341,59 +341,11 @@ check(link3.step(d3, claimOwed: true).send == [.format(F(claim: true))], "given:
 d3.permission = .denied
 check(link3.step(d3, claimOwed: false).send == [.end], "refused afterwards: the end")
 
-// The window it records from.
-let w = [P.Window(id: 1, foregroundActive: true, takes: true, lastUsedAt: 10), P.Window(id: 2, foregroundActive: true, takes: true, lastUsedAt: 20),
-         P.Window(id: 3, foregroundActive: false, takes: true, lastUsedAt: 30), P.Window(id: 4, foregroundActive: true, takes: false, lastUsedAt: 40)]
-check(P.chosen(w, previous: nil) == 2, "of those in front whose Mac takes it, the one used last")
-check(P.chosen([w[0], P.Window(id: 5, foregroundActive: true, takes: true, lastUsedAt: nil)], previous: nil) == 1, "never used counts as before every other")
-check(P.chosen([P.Window(id: 5, foregroundActive: true, takes: true, lastUsedAt: nil), P.Window(id: 6, foregroundActive: true, takes: true, lastUsedAt: nil)], previous: nil) == 5,
-      "at the same moment, the first listed")
-check(P.chosen([w[2]], previous: 3) == 3 && P.chosen([w[2]], previous: 9) == nil, "none in front: the last choice while it is listed")
-check(P.chosen([w[3]], previous: nil) == nil, "a Mac that does not take it is never chosen")
-
-// The row and its words.
-func row(_ mutate: (inout P.Device) -> Void, version: String? = "0.7.0", other: Bool = false) -> P.Row {
-    var d = P.Device(); d.connected = true; d.list = 1; d.state = S(state: S.idle, codecs: ["aac-eld"])
-    mutate(&d)
-    return P.row(d, hostVersion: version, mac: "Studio", device: "iPad", otherWindow: other)
-}
-check(row({ $0.list = nil }, version: nil) == .hidden, "the CLI: no row")
-check(row({ $0.list = nil }) == .shown(enabled: false, footnote: "Update Palmdesk on Studio to use this."), "an older Palmdesk.app: update")
-check(row({ $0.locked = true }) == .hidden, "locked: no row (the header says why)")
-check(row({ $0.connected = false }) == .hidden, "not connected: no row")
-check(row({ $0.list = 0; $0.state = S(state: S.off) }) == .shown(enabled: false, footnote: "Turn on Use phone and tablet microphones in Palmdesk’s settings on Studio to use this."),
-      "the Mac's switch off")
-check(row({ $0.list = 0; $0.state = S(state: S.notReady) }) == .shown(enabled: false, footnote: "Set up Palmdesk Microphone in Palmdesk’s settings on Studio to use this."),
-      "Palmdesk Microphone not set up")
-check(row({ $0.state = S(state: S.unpaired) }) == .shown(enabled: false, footnote: "Pair this iPad with Studio to use its microphone there."), "unpaired")
-check(row({ $0.state = S(state: S.refused) }) == .shown(enabled: true, footnote: "Studio stopped taking this iPad’s microphone for a minute."), "refused")
-check(row({ _ in }) == .shown(enabled: true, footnote: "Turn this on to use this iPad’s microphone on Studio: choose Palmdesk Microphone there, in a call, a recording or dictation. It turns off when Palmdesk closes."),
-      "off, the Mac ready")
-check(row({ $0.state = S(state: S.another, codecs: ["aac-eld"], device: "iPhone") }) == .shown(enabled: true, footnote: "Studio is using iPhone’s microphone. Turn this on to use this iPad’s instead."),
-      "off, another device's in use")
-check(row({ $0.switchOn = true }) == .shown(enabled: true, footnote: "Ready: Studio hears this microphone once an app there uses Palmdesk Microphone."), "on, waiting")
-check(row({ $0.switchOn = true; $0.state = S(state: S.inUse, codecs: ["aac-eld"]) })
-      == .shown(enabled: true, footnote: "Studio hears this iPad’s microphone as Palmdesk Microphone. While it’s on, sound from Studio plays as on a call."), "on and in use")
-check(row({ $0.switchOn = true; $0.state = S(state: S.another, codecs: ["aac-eld"], device: "iPhone") })
-      == .shown(enabled: true, footnote: "Studio is using iPhone’s microphone. Turn this off and on again to use this one instead."), "on, another device took it")
-check(row({ $0.switchOn = true; $0.interrupted = true }) == .shown(enabled: true, footnote: "Paused during the call on this iPad."), "a call")
-check(row({ $0.switchOn = true; $0.inputAvailable = false }) == .shown(enabled: true, footnote: "This iPad has no microphone to use right now."), "no input")
-check(row({ $0.switchOn = true }, other: true) == .shown(enabled: true, footnote: "Your other Palmdesk window sends the microphone."), "another window")
-check(row({ $0.permission = .denied }) == .shown(enabled: true, footnote: "Palmdesk isn’t allowed to use the microphone. You can allow it in Settings."), "refused permission")
-check(row({ $0.switchOn = true; $0.state = S(state: "later", codecs: ["aac-eld"]) }) == .shown(enabled: false, footnote: "Turn on Use phone and tablet microphones in Palmdesk’s settings on Studio to use this."),
-      "an unknown state reads as off")
-check(P.Copy.rowTitle == "Share Microphone" && P.Copy.rowSpoken(mac: "Studio", device: "iPad") == "Send this iPad’s microphone to Studio", "the row's title and VoiceOver")
-check(P.Copy.openSettings == "Open Settings", "the button")
 do {
     typealias C = P.Copy
-    let words = [C.rowTitle, C.rowSpoken(mac: "M", device: "D"), C.ready(mac: "M", device: "D"), C.waiting(mac: "M"), C.inUse(mac: "M", device: "D"),
-                 C.another(mac: "M", other: "O"), C.anotherOff(mac: "M", other: "O", device: "D"), C.macOff(mac: "M"), C.notReady(mac: "M"),
-                 C.unpaired(mac: "M", device: "D"), C.olderMac(mac: "M"), C.refused(mac: "M", device: "D"), C.denied, C.light, C.lightSpoken(mac: "M"),
-                 C.paused(device: "D"), C.noInput(device: "D"), C.otherWindow, C.live(name: "D", format: MicrophoneFormat())]
-        + [P.Host.Refusal.off, .notReady, .unpaired, .refused, .unknown].map(C.why)
+    let words = [C.live(name: "D", format: MicrophoneFormat())] + [P.Host.Refusal.off, .notReady, .unpaired, .refused, .unknown].map(C.why)
     check(!words.contains { $0.contains("Sill") }, "Palmdesk's name, never Sill's: \(words.filter { $0.contains("Sill") })")
 }
-check(P.Copy.light == "Microphone" && P.Copy.lightSpoken(mac: "Studio") == "Studio hears this microphone", "the sign over the stream")
 
 // MARK: - The Mac's rule
 
@@ -758,38 +710,6 @@ _ = empty.handle(.format(1, F(claim: true)), at: 0)
 check(empty.state(of: 2, at: 0)?.device == "A device", "an empty name: A device")
 check(P.Copy.switchChange(from: false, to: true) == "Settings: device microphones off → on", "the settings line")
 
-// The permission alert may dismiss before the scene becomes active. A stale answer cannot start a new tap.
-do {
-    var button = P.InputButton()
-    let first = button.ask()
-    button.answer(first)
-    check(!button.takeAnswer(foreground: false), "permission waits for activation")
-    check(button.takeAnswer(foreground: true) && !button.takeAnswer(foreground: true), "activate exactly once")
-    let second = button.ask()
-    check(!button.takeAnswer(foreground: true), "wait for the answer after activation")
-    button.answer(second)
-    check(button.takeAnswer(foreground: true), "already active when answer arrives")
-    let stale = button.ask()
-    button.stop()
-    button.answer(stale)
-    check(!button.takeAnswer(foreground: true), "no permission callback after disconnect")
-    var other = P.InputButton()
-    button.begin(P.InputTap())
-    check(button.on && !other.on, "a tap is one window's")
-    var d = P.Device()
-    d.connected = true; d.list = 1; d.permission = .granted
-    d.switchOn = button.on
-    d.state = S(state: S.inUse, codecs: MicrophoneCodec.hostTakes)
-    d.state?.defaultInput = false
-    var link = P.DeviceLink()
-    _ = link.step(d, claimOwed: true, inputRequest: button.tap?.token)
-    button.stop()
-    d.switchOn = button.on
-    check(!button.on && !P.records(d) && link.step(d, claimOwed: false).send == [.end], "tap off ends")
-    other.stop()
-    check(!other.on, "nothing to stop")
-}
-
 // A plain offer, even with a claim, never changes the system input.
 do {
     let token = tapped.inputRequest!
@@ -1040,7 +960,6 @@ struct Win {
     var device: Int
     var conn: Int?
     var front = true
-    var lastUsed: Double = 0
     var d = P.Device()
     var link = P.DeviceLink()
     var recording = false
@@ -1095,7 +1014,11 @@ for run in 0..<3000 {
         case 5, 6:
             let i = rng.int(0...devs.count - 1)
             let on = rng.bool(0.7)
-            if on && !devs[i].switchOn { devs[i].claimOwed = true; devs[i].tap = UUID() }
+            if on {     // in either of its windows, the one it is on in or the other
+                devs[i].claimOwed = true; devs[i].tap = UUID()
+                let mine = wins.indices.filter { wins[$0].device == i }
+                devs[i].chosen = mine[rng.int(0...mine.count - 1)]
+            }
             devs[i].switchOn = on
             if !on { devs[i].claimOwed = false; devs[i].tap = nil }
         case 7:
@@ -1126,7 +1049,6 @@ for run in 0..<3000 {
             coverage.moves += 1
             if wins[i].recording { coverage.movesRecording += 1 }
         case 9: let i = rng.int(0...wins.count - 1); wins[i].front = rng.bool(0.7)
-        case 10: let i = rng.int(0...wins.count - 1); wins[i].lastUsed = now
         case 11: let i = rng.int(0...devs.count - 1); devs[i].interrupted = rng.bool(0.3)
         case 12:
             // The device is removed from the Mac's trust list.
@@ -1142,12 +1064,7 @@ for run in 0..<3000 {
             if let i = connOf[first.conn] { wins[i].d.state = first.state; if first.state?.takesOffers == true { wins[i].d.state?.defaultInput = false } }
             downState[first.conn] = first.state
         }
-        // Each device chooses its window, and each window steps.
-        for dv in devs.indices {
-            let mine = wins.indices.filter { wins[$0].device == dv }
-            let windows = mine.map { P.Window(id: $0, foregroundActive: wins[$0].front, takes: wins[$0].conn != nil && (mac.advertised >= 1) && !lockedNow, lastUsedAt: wins[$0].lastUsed) }
-            devs[dv].chosen = P.chosen(windows, previous: devs[dv].chosen)
-        }
+        // Each window steps; the microphone goes from the one whose Mic was tapped.
         for i in wins.indices {
             let dv = wins[i].device
             var d = wins[i].d

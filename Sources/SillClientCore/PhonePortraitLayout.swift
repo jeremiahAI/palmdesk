@@ -101,6 +101,13 @@ import CoreGraphics
     /// touch target's least, so the arrangement needs a stream screen 332 pt wide or more.
     public static let minButtonWidth: CGFloat = 44
 
+    // MARK: Mic
+
+    /// Row 1 with the Mic button, one more: closer together and a little narrower, so Trackpad keeps its place on
+    /// every phone from 344 pt wide (Android: PhoneArrangement.GAP_WITH_MIC).
+    public static let gapWithMic: CGFloat = 6
+    public static let minButtonWithMic: CGFloat = 40
+
     // MARK: The trackpad off
 
     /// The UserDefaults key of this iPhone's trackpad (`@AppStorage` in the stream screen and Settings' This
@@ -180,6 +187,10 @@ import CoreGraphics
     /// shows; nil where row 1 has five: not asked for, Larger Picture (whose row holds Menus), or a stream
     /// screen too narrow for six buttons of `minButtonWidth`. Settings' switch is the way there.
     public let trackpadToggle: CGRect?
+    /// Row 1's Mic button (`init`'s `mic`), after Keyboard; nil for a Mac that takes no microphone.
+    public let mic: CGRect?
+    /// Between row 1's buttons: `gap`, or with Mic `gapWithMic`.
+    public let rowGap1: CGFloat
 
     /// Everything but the picture and the trackpad, top to bottom: 240 pt.
     public static var fixedHeight: CGFloat {
@@ -202,9 +213,11 @@ import CoreGraphics
     /// `keyboard`: Larger Picture above a software keyboard this tall (`PhonePortraitLayout.keyboard(for:…)`),
     /// or nil for the standard arrangement. `trackpadOff`: the trackpad turned off, over either (Larger
     /// Picture's keyboard is then ignored). `trackpadButton`: row 1 has the Trackpad button where it fits
-    /// (`trackpadToggle`), the phone app's; false keeps row 1's five, as before the button.
-    public init(size: CGSize, keyboard: CGFloat? = nil, trackpadOff: Bool = false, trackpadButton: Bool = false) {
+    /// (`trackpadToggle`), the phone app's; false keeps row 1's five, as before the button. `mic`: row 1 has Mic.
+    public init(size: CGSize, keyboard: CGFloat? = nil, trackpadOff: Bool = false, trackpadButton: Bool = false, mic: Bool = false) {
         self.size = size
+        let between = mic ? Self.gapWithMic : Self.gap
+        rowGap1 = between
         let keyboard = trackpadOff ? nil : keyboard
         self.keyboard = keyboard
         self.trackpadOff = trackpadOff
@@ -228,14 +241,16 @@ import CoreGraphics
         let rowWidth = max(0, width - 2 * Self.side)
         row1 = CGRect(x: Self.side, y: picture.maxY + Self.margin + Self.underPicture + Self.band,
                       width: rowWidth, height: Self.buttonHeight)
-        let withToggle = Self.split(row1, count: Button.allCases.count + 1, gap: Self.gap)
-        if trackpadButton, footprint == nil, withToggle[0].width >= Self.minButtonWidth {
-            buttons = Array(withToggle.prefix(Button.settings.rawValue)) + [withToggle[Button.settings.rawValue + 1]]
-            trackpadToggle = withToggle[Button.settings.rawValue]
+        let five = Button.allCases.count + (mic ? 1 : 0)
+        var slots = Self.split(row1, count: five + 1, gap: between)
+        if trackpadButton, footprint == nil, slots[0].width >= (mic ? Self.minButtonWithMic : Self.minButtonWidth) {
+            trackpadToggle = slots.remove(at: five - 1)
         } else {
-            buttons = Self.split(row1, count: Button.allCases.count, gap: Self.gap)
+            slots = Self.split(row1, count: five, gap: between)
             trackpadToggle = nil
         }
+        self.mic = mic ? slots.remove(at: Button.desktop.rawValue) : nil
+        buttons = slots
 
         let settingsButton = buttons[Button.settings.rawValue]
         if footprint == nil {
@@ -250,7 +265,8 @@ import CoreGraphics
         } else {
             // Larger Picture: no strip, so the key row comes straight under row 1's band; the Menus
             // button joins row 1 after Apps, six sharing the row.
-            let six = Self.split(row1, count: Button.allCases.count + 1, gap: Self.gap)
+            var six = Self.split(row1, count: five + 1, gap: between)
+            if mic { six.remove(at: Button.desktop.rawValue + 1) }
             let gone = CGRect(origin: CGPoint(x: Self.side - Self.stripInset, y: row1.maxY + Self.band),
                               size: CGSize(width: max(0, width - 2 * (Self.side - Self.stripInset)), height: 0))
             strip = gone
@@ -406,5 +422,15 @@ import CoreGraphics
         return (0..<count).map { i in
             CGRect(x: row.minX + CGFloat(i) * (each + gap), y: row.minY, width: each, height: row.height)
         }
+    }
+}
+
+/// A top bar or window bar that gained the Mic button: its gaps and its buttons' width. As they were wherever the
+/// `buttons` still leave a whole thumbnail; else closer together, to 6 pt, then narrower, to a touch target.
+public enum BarFit {
+    public static func of(width: CGFloat, buttons: Int, buttonWidth: CGFloat, gap: CGFloat, thumbWidth: CGFloat) -> (gap: CGFloat, buttonWidth: CGFloat) {
+        let each = (width - thumbWidth - 16) / CGFloat(buttons)       // MacMenuButton.fits' room
+        let g = min(gap, max(PhonePortraitLayout.gapWithMic, (each - buttonWidth).rounded(.down)))
+        return (g, min(buttonWidth, max(PhonePortraitLayout.minButtonWidth, (each - g).rounded(.down))))
     }
 }

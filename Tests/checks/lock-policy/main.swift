@@ -665,8 +665,8 @@ let words: [(P.Refusal, String, String)] = [
      "Locked: dropped 3 input events; only a paired device types at a locked Mac, and no device at one switched to another user."),
     (.files, "Locked: refused a device's file transfer; files wait for this Mac to be unlocked.",
      "Locked: refused 3 file transfers from devices; files wait for this Mac to be unlocked."),
-    (.microphone, "Locked: dropped a device's microphone message; Sill Microphone waits for this Mac to be unlocked.",
-     "Locked: dropped 3 microphone messages from devices; Sill Microphone waits for this Mac to be unlocked."),
+    (.microphone, "Locked: dropped a device's microphone message; Palmdesk Microphone waits for this Mac to be unlocked.",
+     "Locked: dropped 3 microphone messages from devices; Palmdesk Microphone waits for this Mac to be unlocked."),
 ]
 for (kind, one, three) in words {
     check(P.refusedLine(kind, count: 1) == one, "\(kind)'s line for one: \(P.refusedLine(kind, count: 1))")

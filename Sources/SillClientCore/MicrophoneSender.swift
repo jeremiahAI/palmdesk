@@ -2,16 +2,22 @@ import Foundation
 import SillAudio
 import StreamProtocol
 
+/// How the microphone sounds: Call takes the echo out of a conversation, Clean leaves the sound as it is.
+@_spi(iOSApp) public enum MicrophoneMode: String, CaseIterable, Sendable {
+    case call, clean
+    var bitrate: Int { self == .call ? MicrophoneCodec.bitrate : 128_000 }
+}
+
 /// This device's microphone on its way to the Mac (kind 48, docs/microphone-plan.md §3.4, §5.6): a capture
 /// buffer's frames in (48 kHz mono 32-bit float, and the host time of the first), kind 48's messages out, each
 /// stamped on the wall clock. SillAudio's packetizer cuts the frames into 10 ms blocks (a gap in the capture ends
-/// a segment), its encoder makes one AAC-ELD packet of each (mono, 64 kbps), and the packets a buffer completes
+/// a segment), its encoder makes one AAC-ELD packet of each (mono, the mode's bitrate), and the packets a buffer completes
 /// go in one type 2 message (ten for a capture buffer's 100 ms), never split across a segment's start. A new
 /// recording is a new epoch, which `start` gives the format of (type 1, to go before its first packet); the seq
 /// counts packets through the epoch.
 ///
 /// Stamps: a packet's is the capture time of its first decoded sample (the packetizer's host time) converted to
-/// the wall clock by the offset the caller reads as it sends (`wallOffset`: an elapsed time, the privacy
+/// the wall clock by the offset the caller read as the epoch began (`wallOffset`: an elapsed time, the privacy
 /// manifest's reason 35F9.1), so the Mac's playout's floor needs nothing else (AudioPlayout, rule 1).
 ///
 /// Threads: every call on one queue (the capture's `sill.mic`); nothing here locks. Pure: Foundation, SillAudio
@@ -37,9 +43,9 @@ final class MicrophoneSender {
 
     /// A new recording: the next epoch and a fresh encoder; its format, to send before its packets, or nil when
     /// no encoder could be made (`failure` says why).
-    func start() -> MicrophoneFormat? {
+    func start(_ mode: MicrophoneMode) -> MicrophoneFormat? {
         do {
-            let e = try AudioEncoder(framesPerPacket: MicrophoneCodec.framesPerPacket, bitrate: MicrophoneCodec.bitrate,
+            let e = try AudioEncoder(framesPerPacket: MicrophoneCodec.framesPerPacket, bitrate: mode.bitrate,
                                      channels: MicrophoneCodec.channels)
             epoch = (epoch + 1) & 0xFFFF
             seq = 0
@@ -65,7 +71,7 @@ final class MicrophoneSender {
     }
 
     /// One capture buffer: `samples` at 48 kHz, mono, from host time `hostTime` (seconds), with the wall clock
-    /// `wallOffset` ahead of the host clock now. The messages it completes, in order; none while no recording runs.
+    /// `wallOffset` ahead of the host clock. The messages it completes, in order; none while no recording runs.
     func push(_ samples: [Float], hostTime: Double, wallOffset: Double) -> [StreamMessage] {
         guard let encoder, var p = packetizer, !samples.isEmpty, hostTime.isFinite, wallOffset.isFinite else { return [] }
         let blocks = p.push(PCMChunk(samples: samples, channels: MicrophoneCodec.channels, sampleRate: Double(MicrophoneCodec.sampleRate),

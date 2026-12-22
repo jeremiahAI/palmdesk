@@ -778,6 +778,59 @@ do {
     check("the standard arrangement with the button: Menus still under Settings",
           asked.menus.minX == asked.buttons[L.Button.settings.rawValue].minX && near(asked.menus.width, asked.buttons[L.Button.settings.rawValue].width))
 }
+
+// The Mic button (a Mac that takes this device's microphone): after Keyboard, the row's buttons 6 apart and at least
+// 40 wide, so Trackpad keeps its place; nothing but row 1 (and Menus, under Settings) moves.
+do {
+    var bad: String?
+    func expect(_ ok: Bool, _ what: String) { if !ok && bad == nil { bad = what } }
+    for w in stride(from: 300, through: 599, by: 1) {
+        for keyboard in [nil, 301] as [CGFloat?] {
+            let W = CGFloat(w), size = CGSize(width: W, height: 812)
+            let l = L(size: size, keyboard: keyboard, trackpadButton: true, mic: true)
+            let b = L(size: size, keyboard: keyboard, trackpadButton: true)
+            let seven = (W - 28 - 36) / 7, toggle = keyboard == nil && seven >= 40
+            expect((l.trackpadToggle != nil) == toggle, "\(w): the Trackpad button")
+            guard let mic = l.mic else { expect(false, "\(w): no Mic"); continue }
+            let row = Array(l.buttons.prefix(3)) + [mic, l.buttons[3]] + (l.trackpadToggle.map { [$0] } ?? []) + [l.buttons[4]]
+            expect(row.count == (toggle ? 7 : 6) && near(row[0].minX, 14) && near(row.last!.maxX, W - 14)
+                   && row.allSatisfy { near($0.width, row[0].width) && $0.minY == l.row1.minY && $0.height == 50 }
+                   && zip(row, row.dropFirst()).allSatisfy { near($1.minX, $0.maxX + 6) }, "\(w): row 1 \(row)")
+            expect(l.picture == b.picture && l.keys == b.keys && l.caps == b.caps && l.trackpad == b.trackpad && l.strip == b.strip
+                   && l.drawer == b.drawer && b.mic == nil && b.rowGap1 == 8 && l.rowGap1 == 6, "\(w): the rest")
+            if keyboard == nil { expect(l.menus.minX == l.buttons[4].minX && l.buttonsBesideMenus == l.buttons, "\(w): Menus under Settings") }
+            else {
+                let m = l.buttonsBesideMenus
+                expect(near(m[0].width, seven) && near(l.menus.minX, m[0].maxX + 6) && near(m[1].minX, l.menus.maxX + 6)
+                       && near(m[3].minX, m[2].maxX + 12 + seven) && near(m[4].maxX, W - 14), "\(w): Larger Picture's row with Menus")
+            }
+        }
+    }
+    check("Mic: fourth in row 1, 6 apart, Trackpad kept from 40 wide" + (bad.map { " — \($0)" } ?? ""), bad == nil)
+    check("Mic: on a 384 pt phone beside Trackpad, not on a 320 pt one",
+          L(size: CGSize(width: 384, height: 780), trackpadButton: true, mic: true).trackpadToggle != nil
+          && L(size: CGSize(width: 320, height: 548), trackpadButton: true, mic: true).trackpadToggle == nil)
+}
+
+// A top bar or window bar with Mic (BarFit): as it was wherever a whole thumbnail still fits, else closer together,
+// then narrower, never under a touch target.
+do {
+    let roomy = BarFit.of(width: 980, buttons: 7, buttonWidth: 66, gap: 12, thumbWidth: 104)
+    check("Mic in a roomy bar: nothing moves", roomy.gap == 12 && roomy.buttonWidth == 66)
+    let se = BarFit.of(width: 639, buttons: 7, buttonWidth: 64, gap: 12, thumbWidth: 92)     // an iPhone SE sideways, with Menus
+    check("Mic on an SE sideways: closer, as wide, a whole thumbnail", se.gap < 12 && se.gap >= 6 && se.buttonWidth == 64
+          && 639 >= 7 * (se.buttonWidth + se.gap) + 92 + 16)
+    let slide = BarFit.of(width: 292, buttons: 5, buttonWidth: 56, gap: 12, thumbWidth: 80)  // a 320 pt Slide Over
+    check("Mic in a 320 pt Slide Over: 44 wide, 6 apart, inside the bar", slide.gap == 6 && slide.buttonWidth == 44
+          && 5 * (slide.buttonWidth + slide.gap) < 292)
+    var ok = true
+    for w in stride(from: 292, through: 1300, by: 1) { for n in 5...7 where CGFloat(n) * 50 < CGFloat(w) {
+        let f = BarFit.of(width: CGFloat(w), buttons: n, buttonWidth: 64, gap: 12, thumbWidth: 92)
+        ok = ok && f.gap >= 6 && f.gap <= 12 && f.buttonWidth >= 44 && f.buttonWidth <= 64
+            && CGFloat(n) * (f.buttonWidth + f.gap) <= CGFloat(w)
+    } }
+    check("Mic in any bar: 6 to 12 apart, 44 to 64 wide, never wider than the bar", ok)
+}
 struct OffRule { let name: String; var firstFailure: String? = nil
     mutating func expect(_ ok: Bool, _ size: CGSize, _ detail: String = "") {
         if !ok && firstFailure == nil { firstFailure = "\(Int(size.width))×\(Int(size.height)) \(detail)" } } }

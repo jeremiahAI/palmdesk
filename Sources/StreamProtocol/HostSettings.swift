@@ -198,9 +198,9 @@ public struct LinkReport: Codable, Hashable, Sendable {
 /// Kind 16's microphone, per connection (`HostSettingsState.microphone`, docs/microphone-plan.md §4; kind 48
 /// is Microphone.swift's): what this Mac does with this connection's device's microphone now, and why not.
 /// Sent at connect and on every change, by a host whose window list says `microphone`; nil from every other
-/// and while the list leaves `microphone` out (a locked Mac). The device's Share Microphone row and its
-/// capture read only this and the window list: a device records and sends packets only while `state` is
-/// `inUse`, so nothing records before an app on the Mac uses Palmdesk Microphone.
+/// and while the list leaves `microphone` out (a locked Mac). The device's Mic button reads only
+/// this and the window list. A device records the whole time Mic is on and sends packets only while `state` is
+/// `inUse`: nothing leaves it before an app on the Mac uses Palmdesk Microphone.
 public struct MicrophoneState: Codable, Hashable, Sendable {
     /// `state`'s values. A string, never an enum: a device reads one it does not know as `off`.
     /// This Mac's Use phone and tablet microphones is off.

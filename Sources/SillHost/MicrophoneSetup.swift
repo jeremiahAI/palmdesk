@@ -332,7 +332,7 @@ package enum MicrophoneSetup {
             return [
                 "set -eu",
                 "umask 022",
-                "tmp=$(/usr/bin/mktemp -d /private/tmp/sill-microphone.XXXXXX)",
+                "tmp=$(/usr/bin/mktemp -d /private/tmp/palmdesk-microphone.XXXXXX)",
                 "trap '/bin/rm -rf \"$tmp\"' EXIT",
                 // A copy only root can change, checked before it goes anywhere the audio server looks.
                 "/usr/bin/ditto \(quote(source)) \"$tmp/\(driverName)\"",

@@ -6,17 +6,15 @@ import Foundation
 /// device's StreamClient+Microphone do only what reads a microphone, encodes, decodes or plays, and
 /// Tests/checks/microphone checks this file with StreamProtocol's sources, the two ends together.
 ///
-/// The device (`Device`, `DeviceLink`):
-/// - Offers its microphone (kind 48 type 1) while its Share Microphone is on with the permission granted, the
-///   session connected, the Mac's window list saying `microphone` 1 or more and not locked, this window the
-///   chosen one (the one used last among those in front), and kind 16 not saying no (`takesOffers`; none yet
-///   counts as yes). The first offer after the person turned the switch on carries `claim`.
-/// - Records and sends packets only while it offers, kind 16 says `inUse` with a codec it makes, Sill is in
-///   front, no call holds the audio, and a microphone is there: so nothing records before an app on the Mac
-///   uses Palmdesk Microphone, and nothing in the background.
+/// The device (`Device`, `InputTap`, `DeviceLink`; MicController puts them together, on Android too):
+/// - Offers its microphone (kind 48 type 1) while Mic is on with the permission granted, the session connected, the
+///   Mac's window list saying `microphone` 1 or more and not locked, and kind 16 not saying no (`takesOffers`; none
+///   yet counts as yes). The first offer after a tap carries `claim` and the tap's `inputRequest`.
+/// - Records the whole time Mic is on (`captures`) and sends only while an app on the Mac listens (`sends`: kind 16
+///   says `inUse` with a codec it makes), so the first word is there; never in the background or during a call.
 /// - Says `pause` with its offer while it cannot record (in the background, a call, no input), an end
-///   (type 3) when its switch goes off, and an end too when the Mac says `inUse` to a connection that does not
-///   offer (another window took over, the switch went off while the Mac was locked): the Mac never waits for
+///   (type 3) when Mic goes off, and an end too when the Mac says `inUse` to a connection that does not
+///   offer (Mic went off while the Mac was locked): the Mac never waits for
 ///   sound that cannot come.
 /// - Never sends kind 48 to a Mac whose list leaves `microphone` out or says 0 (an older Mac, the CLI, a
 ///   locked Mac): the overview's rule 1.
@@ -44,7 +42,7 @@ public enum MicrophonePolicy {
 
     /// Everything the device's rule reads, for one window's session.
     public struct Device: Equatable, Sendable {
-        /// Share Microphone: app-wide, in memory, off at every launch.
+        /// Mic is on: one stream's, off at every launch.
         public var switchOn = false
         public var permission = Permission.undetermined
         /// The session is connected (between its first window list and its end).
@@ -56,7 +54,7 @@ public enum MicrophonePolicy {
         public var state: MicrophoneState?
         /// This window's scene is foreground active (Picture in Picture does not count).
         public var foreground = true
-        /// This window is the one the microphone goes from (`chosen`).
+        /// This window is the one the microphone goes from.
         public var chosen = true
         /// An audio interruption (a call, another app's recording) holds the audio.
         public var interrupted = false
@@ -103,44 +101,6 @@ public enum MicrophonePolicy {
         var d = d
         d.switchOn = on
         return captures(d, on: on) && records(d)
-    }
-
-    /// The Mic button of one stream: the tap that turned it on, and the permission it may first ask for.
-    public struct InputButton: Equatable, Sendable {
-        public private(set) var tap: InputTap?
-        public private(set) var permissionID: UUID?
-        private var answered = false
-
-        public init() {}
-
-        public var on: Bool { tap != nil }
-
-        public mutating func ask() -> UUID {
-            let mark = UUID()
-            permissionID = mark
-            answered = false
-            return mark
-        }
-
-        public mutating func answer(_ mark: UUID) {
-            if permissionID == mark { answered = true }
-        }
-
-        /// The system prompt can finish before or after the scene becomes active.
-        public mutating func takeAnswer(foreground: Bool) -> Bool {
-            guard answered, foreground else { return false }
-            permissionID = nil
-            answered = false
-            return true
-        }
-
-        public mutating func begin(_ input: InputTap) { tap = input }
-
-        public mutating func stop() {
-            permissionID = nil
-            answered = false
-            tap = nil
-        }
     }
 
     /// A tap on Mic, from the tap until it is off. Being the Mac's input and recording are different: the Mac
@@ -273,85 +233,6 @@ public enum MicrophonePolicy {
     /// Messages, at the device's ten packets of 10 ms each.
     public static var maxUnsentMessages: Int {
         Int((maxUnsentSeconds * Double(MicrophoneCodec.sampleRate) / Double(MicrophoneCodec.framesPerPacket * MicrophoneCodec.packetsPerMessage)).rounded())
-    }
-
-    /// One of Sill's windows, for the choice of the one the microphone goes from.
-    public struct Window: Equatable, Sendable {
-        public var id: Int
-        /// Its scene is foreground active.
-        public var foregroundActive: Bool
-        /// Its session's Mac takes the microphone (`macTakes`).
-        public var takes: Bool
-        /// When the person last used it; nil when never.
-        public var lastUsedAt: Double?
-        public init(id: Int, foregroundActive: Bool, takes: Bool, lastUsedAt: Double?) {
-            self.id = id; self.foregroundActive = foregroundActive; self.takes = takes; self.lastUsedAt = lastUsedAt
-        }
-    }
-
-    /// The window the microphone goes from: of the windows in front whose Mac takes it, the one used last (one
-    /// never used counts as used before every other; at the same moment, the first listed). While none is in
-    /// front, `previous` stands as long as it is listed: in the background nothing records anyway, and the
-    /// choice is the same when Sill comes back. Nil: none.
-    public static func chosen(_ windows: [Window], previous: Int?) -> Int? {
-        guard windows.contains(where: \.foregroundActive) else {
-            guard let previous, windows.contains(where: { $0.id == previous }) else { return nil }
-            return previous
-        }
-        var best: Window?
-        for w in windows where w.foregroundActive && w.takes {
-            guard let b = best else { best = w; continue }
-            if (w.lastUsedAt ?? -.infinity) > (b.lastUsedAt ?? -.infinity) { best = w }
-        }
-        return best?.id
-    }
-
-    /// The device's row and its words. `mac`: the Mac's name; `device`: "iPad" or "iPhone".
-    public enum Row: Equatable, Sendable {
-        /// No row: a Mac that cannot take it at all (the CLI, a test host without its hook).
-        case hidden
-        /// The switch, with its footnote; `enabled` false shows it off and dimmed.
-        case shown(enabled: Bool, footnote: String)
-    }
-
-    /// The row for the session as it is: hidden for a host without a version (the CLI) whose list says nothing
-    /// of it, or a locked Mac (the panel's header says why); "Update Sill" for a Sill.app without the field; the
-    /// Mac's own word otherwise. `otherWindow`: another of Sill's windows sends it.
-    public static func row(_ d: Device, hostVersion: String?, mac: String, device: String, otherWindow: Bool) -> Row {
-        guard d.connected, !d.locked else { return .hidden }
-        guard let list = d.list else {
-            return hostVersion == nil ? .hidden : .shown(enabled: false, footnote: Copy.olderMac(mac: mac))
-        }
-        if d.permission == .denied { return .shown(enabled: true, footnote: Copy.denied) }
-        guard list >= MicrophoneCodec.generation else {
-            let state = d.state?.knownState
-            return .shown(enabled: false, footnote: state == MicrophoneState.notReady ? Copy.notReady(mac: mac) : Copy.macOff(mac: mac))
-        }
-        let state = d.state?.knownState
-        switch state {
-        case MicrophoneState.off?: return .shown(enabled: false, footnote: Copy.macOff(mac: mac))
-        case MicrophoneState.notReady?: return .shown(enabled: false, footnote: Copy.notReady(mac: mac))
-        case MicrophoneState.unpaired?: return .shown(enabled: false, footnote: Copy.unpaired(mac: mac, device: device))
-        case MicrophoneState.refused?: return .shown(enabled: true, footnote: Copy.refused(mac: mac, device: device))
-        default: break
-        }
-        guard d.switchOn else {
-            if state == MicrophoneState.another, let other = d.state?.device, !other.isEmpty {
-                return .shown(enabled: true, footnote: Copy.anotherOff(mac: mac, other: other, device: device))
-            }
-            return .shown(enabled: true, footnote: Copy.ready(mac: mac, device: device))
-        }
-        if otherWindow { return .shown(enabled: true, footnote: Copy.otherWindow) }
-        if d.interrupted { return .shown(enabled: true, footnote: Copy.paused(device: device)) }
-        if !d.inputAvailable { return .shown(enabled: true, footnote: Copy.noInput(device: device)) }
-        switch state {
-        case MicrophoneState.another?:
-            return .shown(enabled: true, footnote: Copy.another(mac: mac, other: d.state?.device ?? ""))
-        case MicrophoneState.inUse?:
-            return .shown(enabled: true, footnote: Copy.inUse(mac: mac, device: device))
-        default:
-            return .shown(enabled: true, footnote: Copy.waiting(mac: mac))
-        }
     }
 
     // MARK: - The Mac
@@ -868,48 +749,6 @@ public enum MicrophonePolicy {
 
     /// Every word of the microphone, both ends. ‹device› is "iPad" or "iPhone", ‹Mac› the Mac's name.
     public enum Copy {
-        // The device's row (the Settings panel, This ‹device›).
-        public static let rowTitle = "Share Microphone"
-        public static func rowSpoken(mac: String, device: String) -> String { "Send this \(device)’s microphone to \(mac)" }
-        public static func ready(mac: String, device: String) -> String {
-            "Turn this on to use this \(device)’s microphone on \(mac): choose Palmdesk Microphone there, in a call, a recording or dictation. It turns off when Palmdesk closes."
-        }
-        public static func waiting(mac: String) -> String {
-            "Ready: \(mac) hears this microphone once an app there uses Palmdesk Microphone."
-        }
-        public static func inUse(mac: String, device: String) -> String {
-            "\(mac) hears this \(device)’s microphone as Palmdesk Microphone. While it’s on, sound from \(mac) plays as on a call."
-        }
-        public static func another(mac: String, other: String) -> String {
-            "\(mac) is using \(other.isEmpty ? "another device" : other)’s microphone. Turn this off and on again to use this one instead."
-        }
-        public static func anotherOff(mac: String, other: String, device: String) -> String {
-            "\(mac) is using \(other)’s microphone. Turn this on to use this \(device)’s instead."
-        }
-        public static func macOff(mac: String) -> String {
-            "Turn on Use phone and tablet microphones in Palmdesk’s settings on \(mac) to use this."
-        }
-        public static func notReady(mac: String) -> String {
-            "Set up Palmdesk Microphone in Palmdesk’s settings on \(mac) to use this."
-        }
-        public static func unpaired(mac: String, device: String) -> String {
-            "Pair this \(device) with \(mac) to use its microphone there."
-        }
-        public static func olderMac(mac: String) -> String { "Update Palmdesk on \(mac) to use this." }
-        public static func refused(mac: String, device: String) -> String {
-            "\(mac) stopped taking this \(device)’s microphone for a minute."
-        }
-        public static let denied = "Palmdesk isn’t allowed to use the microphone. You can allow it in Settings."
-        public static let openSettings = "Open Settings"
-        /// The sign over the stream while ‹Mac› hears this device's microphone (MicrophoneLight), and what VoiceOver
-        /// says of it.
-        public static let light = "Microphone"
-        public static func lightSpoken(mac: String) -> String { "\(mac) hears this microphone" }
-        public static func paused(device: String) -> String { "Paused during the call on this \(device)." }
-        public static func noInput(device: String) -> String { "This \(device) has no microphone to use right now." }
-        public static let otherWindow = "Your other Palmdesk window sends the microphone."
-
-        // The Mac's log.
         public static func live(name: String, format f: MicrophoneFormat) -> String {
             let kbps = (f.format.bitrate ?? MicrophoneCodec.bitrate) / 1000
             return "Microphone: \(name) is Palmdesk Microphone’s input now (AAC-ELD 48 kHz mono, \(kbps) kbps)."

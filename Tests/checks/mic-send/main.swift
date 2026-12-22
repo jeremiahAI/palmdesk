@@ -1,5 +1,6 @@
 import AVFAudio
 import Foundation
+import QuartzCore
 
 // The device's microphone on its way to the Mac (docs/microphone-plan.md §3.4, §5.6): MicrophoneSender (a capture
 // buffer in, kind 48's messages out) and MicrophoneCapture (a tap's buffers, at 48 kHz or another rate, and the
@@ -79,7 +80,7 @@ func decode(_ messages: [StreamMessage], format f: MicrophoneFormat, w0: Double,
 let h0 = 1_000.0, w0 = 1_800_000_000.0
 let sender = MicrophoneSender(lastEpoch: 41)
 check(sender.format == nil && sender.push([0.1, 0.2], hostTime: 1, wallOffset: 0).isEmpty, "no recording: nothing made")
-guard let f = sender.start() else { print("FAIL: no encoder: \(sender.failure ?? "?")"); exit(1) }
+guard let f = sender.start(.call) else { print("FAIL: no encoder: \(sender.failure ?? "?")"); exit(1) }
 check(sender.epoch == 42 && f.format.epoch == 42, "the next epoch: 42")
 check(f.isValid && f.isEpoch && f.format.codec == "aac-eld" && f.format.sampleRate == 48_000 && f.format.channels == 1
       && f.format.framesPerPacket == 480 && f.format.primingFrames == 240 && f.claim == nil && f.pause == nil,
@@ -131,7 +132,7 @@ check(taken == messages.count, "the Mac takes every message at a capture buffer'
 // MARK: - A lost buffer: a new segment
 
 let gapSender = MicrophoneSender(lastEpoch: 7)
-guard let gf = gapSender.start() else { print("FAIL: no encoder"); exit(1) }
+guard let gf = gapSender.start(.call) else { print("FAIL: no encoder"); exit(1) }
 let gapped = record(gapSender, seconds: 6.5, chunk: 4_800, h0: h0, w0: w0, gaps: [25])
 let flags = gapped.compactMap { m -> Bool? in if case .packets(let p)? = MicrophoneMessage.parse(m.payload) { return p.segmentStart }; return nil }
 check(gapped.count == 64 && flags.filter { $0 }.count == 2 && flags[25] == true, "the buffer after a gap starts a segment: \(flags.enumerated().filter { $0.element }.map(\.offset))")
@@ -145,7 +146,7 @@ check(gd.ok && gc.count == 6 && gc.values.allSatisfy { abs($0) <= 2 }, "across t
 
 for chunk in [4_096, 1_024, 19_200] {
     let s = MicrophoneSender(lastEpoch: 0)
-    guard let sf = s.start() else { check(false, "an encoder"); continue }
+    guard let sf = s.start(.call) else { check(false, "an encoder"); continue }
     let ms = record(s, seconds: 6.4, chunk: chunk, h0: h0, w0: w0)
     let counts = ms.compactMap { m -> Int? in if case .packets(let p)? = MicrophoneMessage.parse(m.payload) { return p.packets.count }; return nil }
     let total = counts.reduce(0, +)
@@ -159,13 +160,28 @@ for chunk in [4_096, 1_024, 19_200] {
 // MARK: - Epochs: the next, the wrap, and stopping
 
 let wrap = MicrophoneSender(lastEpoch: 65_535)
-check(wrap.start()?.format.epoch == 0, "after 65,535: epoch 0")
-check(wrap.start()?.format.epoch == 1, "the next recording: 1")
+check(wrap.start(.call)?.format.epoch == 0, "after 65,535: epoch 0")
+check(wrap.start(.call)?.format.epoch == 1, "the next recording: 1")
 wrap.stop()
 check(wrap.format == nil && wrap.push(MicrophoneCapture.tone(frames: 4_800, wallStart: w0), hostTime: h0, wallOffset: w0 - h0).isEmpty, "stopped: no format, nothing made")
 check(wrap.push([], hostTime: 1, wallOffset: 0).isEmpty, "an empty buffer: nothing")
-_ = wrap.start()
+_ = wrap.start(.call)
 check(wrap.push(MicrophoneCapture.tone(frames: 4_800, wallStart: w0), hostTime: .nan, wallOffset: 0).isEmpty, "a buffer with no time: nothing")
+
+// MARK: - Clean: the same, at 128 kbps
+
+let clean = MicrophoneSender(lastEpoch: 3)
+check(MicrophoneMode.call.bitrate == 64_000 && MicrophoneMode.clean.bitrate == 128_000, "64 kbps for a call, 128 for a recording")
+let cf = clean.start(.clean)
+check((120_000...136_000).contains(cf?.format.bitrate ?? 0) && cf?.isValid == true, "Clean's format says about 128 kbps (\(cf?.format.bitrate ?? 0))")
+let cm = record(clean, seconds: 4.5, chunk: 4_800, h0: h0, w0: w0)
+let cbits = Double(cm.reduce(0) { $0 + $1.payload.count } * 8) / 4.5 / 1000
+check(cbits < 150, "under 150 kbps with the messages' own bytes (\(cbits))")
+if let cf {
+    let cd = decode(cm, format: cf, w0: w0, seconds: 4.5)
+    let cc = clicks(cd.samples, wall0: w0, seconds: 1_800_000_001...1_800_000_004)
+    check(cd.ok && cc.count == 4 && cc.values.allSatisfy { abs($0) <= 2 }, "Clean's clicks at their seconds: \(cc.sorted { $0.key < $1.key })")
+}
 
 // MARK: - The capture: a tap's buffers at 48, 24 and 16 kHz
 
@@ -175,45 +191,122 @@ final class Collected: @unchecked Sendable {
     func add(_ m: StreamMessage, _ k: MicrophoneCapture.Kind) { lock.withLock { items.append((m, k)) } }
 }
 check(MicrophoneCapture.source == .microphone, "on the Mac (no simulator, no tone asked): the microphone's source")
+/// A tap's 100 ms buffers, one after the other on the host clock, each sample `value(its number)`.
+final class Microphone {
+    let capture: MicrophoneCapture, got = Collected(), format: AVAudioFormat, per: Int
+    var value: (Int) -> Float = { Float(0.1 * sin(2 * .pi * 440 * Double($0) / 48_000)) }
+    var seconds = 5_000.0, sample = 0
+    init(_ rate: Double = 48_000, wall: @escaping () -> Double = { Date().timeIntervalSince1970 }) {
+        capture = MicrophoneCapture(wallClock: wall)
+        format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)!
+        per = Int(rate * 0.1)
+        capture.onMessage = { [got] m, k in got.add(m, k) }
+    }
+    func hear(_ buffers: Int = 1) {
+        for _ in 0..<buffers {
+            let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(per))!
+            b.frameLength = AVAudioFrameCount(per)
+            for i in 0..<per { b.floatChannelData![0][i] = value(sample + i) }
+            capture.tap(b, AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: seconds)))
+            sample += per
+            seconds += 0.1
+        }
+        capture.queue.sync {}
+    }
+    func sending(_ on: Bool, _ mode: MicrophoneMode = .call) { capture.setSending(on, mode: mode); capture.queue.sync {} }
+    var items: [(StreamMessage, MicrophoneCapture.Kind)] { got.lock.withLock { got.items } }
+    var formats: [MicrophoneFormat] { items.compactMap { if case .format(let f)? = MicrophoneMessage.parse($0.0.payload) { return f }; return nil } }
+    func packets(_ kinds: Set<MicrophoneCapture.Kind> = [.kept, .packets]) -> [(p: AudioPackets, at: Double)] {
+        items.compactMap { m, k in
+            guard kinds.contains(k), case .packets(let p)? = MicrophoneMessage.parse(m.payload) else { return nil }
+            return (p, m.timestamp)
+        }
+    }
+}
+
+// MARK: Nothing leaves until the Mac listens; then the last 0.6 s first
+
+let first = Microphone()
+first.hear(3)
+check(first.items.isEmpty, "not recording: nothing")
+first.capture.start()
+first.hear(30)
+check(first.items.isEmpty, "recording, and nothing on the Mac listens: nothing is sent")
+let startsAt = first.seconds
+first.sending(true, .clean)
+check(first.formats.count == 1 && first.items.first?.1 == .format && (first.formats.first?.format.bitrate ?? 0) > 120_000, "the format first, Clean's")
+check(first.items.dropFirst().allSatisfy { $0.1 == .kept } && first.packets([.kept]).reduce(0) { $0 + $1.p.packets.count } == 60,
+      "then the last 0.6 s, marked as kept (\(first.packets([.kept]).map(\.p.packets.count)))")
+first.hear(5)
+let sent = first.packets()
+check(first.packets([.packets]).count == 5 && first.formats.count == 1, "then each buffer as it comes, one format in all")
+check(sent.map(\.p.seq) == [0, 40, 60, 70, 80, 90, 100], "unbroken from what was kept on: \(sent.map(\.p.seq))")
+check(sent.map(\.p.segmentStart) == [true] + Array(repeating: false, count: 6), "one segment through both")
+let base = sent[0].at
+check(sent.allSatisfy { abs($0.at - base - Double($0.p.seq) * 0.01) < 1e-4 }, "the stamps run through both")
+let offsetNow = Date().timeIntervalSince1970 - CACurrentMediaTime()
+check(abs(base - (startsAt - 0.6 - 240 / rate + offsetNow)) < 0.05, "the first stamp is when it was heard, 0.6 s before")
+
+// MARK: Stopping, starting, another mode
+
+let again = Microphone()
+again.capture.start()
+again.sending(true)
+again.hear(3)
+again.sending(false)
+let sentBefore = again.items.count
+again.hear(4)
+check(again.items.count == sentBefore, "nothing listens again: nothing is sent")
+again.sending(true)
+again.hear()
+check(again.formats.count == 2 && again.formats[1].format.epoch == ((again.formats[0].format.epoch ?? 0) + 1) & 0xFFFF, "an app listens again: a new epoch")
+let second = again.packets().filter { $0.p.epoch == again.formats[1].format.epoch }
+check(second.first?.p.seq == 0 && second.first?.p.segmentStart == true && second.reduce(0) { $0 + $1.p.packets.count } == 50,
+      "with what was heard meanwhile and no more (\(second.map(\.p.packets.count)))")
+again.sending(true)
+again.hear()
+check(again.formats.count == 2, "asked for what it does already: the same epoch")
+again.sending(true, .clean)
+again.hear()
+check(again.formats.count == 3 && (again.formats[2].format.bitrate ?? 0) > 120_000, "another mode: a new epoch at its bitrate")
+again.capture.stop()
+again.hear(20)
+let atStop = again.items.count
+again.sending(true)
+again.hear(3)
+check(again.items.count == atStop, "off: nothing until it records again")
+again.capture.start()
+again.hear()
+check(again.items.count == atStop, "a new recording waits for the Mac too")
+
+// MARK: The device's clock set right in the middle of a recording
+
+nonisolated(unsafe) var wallNow = 1_800_000_000.0
+let stepped = Microphone(wall: { wallNow })
+stepped.capture.start()
+stepped.sending(true)
+stepped.hear(5)
+wallNow += 0.4
+stepped.hear(5)
+let steps = stepped.packets()
+check(steps.count == 10 && steps.allSatisfy { abs($0.at - steps[0].at - Double($0.p.seq) * 0.01) < 1e-4 }, "the stamps don't jump with it")
+
 for inRate in [48_000.0, 24_000.0, 16_000.0] {
-    let capture = MicrophoneCapture()
-    let got = Collected()
-    capture.onMessage = { m, k in got.add(m, k) }
-    capture.start()
-    capture.queue.sync {}
-    let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: inRate, channels: 1, interleaved: false)!
-    let per = Int(inRate * 0.1)
-    var hostTicks = mach_absolute_time()
-    var info = mach_timebase_info_data_t(); mach_timebase_info(&info)
-    let ticksPerBuffer = UInt64(0.1 * 1e9 * Double(info.denom) / Double(info.numer))
-    for k in 0..<30 {
-        let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(per))!
-        b.frameLength = AVAudioFrameCount(per)
-        for i in 0..<per { b.floatChannelData![0][i] = Float(0.1 * sin(2 * .pi * 440 * Double(k * per + i) / inRate)) }
-        capture.tap(b, AVAudioTime(hostTime: hostTicks))
-        hostTicks += ticksPerBuffer
-    }
-    capture.queue.sync {}
-    let items = got.lock.withLock { got.items }
-    let firstIsFormat = items.first.map { m, k in k == .format && MicrophoneMessage.parse(m.payload).map { if case .format(let f) = $0 { return f.isEpoch } else { return false } } == true } ?? false
-    let packets = items.dropFirst().reduce(0) { n, item in
-        if case .packets(let p)? = MicrophoneMessage.parse(item.0.payload) { return n + p.packets.count }
-        return n
-    }
-    check(firstIsFormat, "\(Int(inRate)) Hz: the epoch's format first")
+    let mic = Microphone(inRate)
+    mic.value = { Float(0.1 * sin(2 * .pi * 440 * Double($0) / inRate)) }
+    mic.capture.start()
+    mic.sending(true)
+    mic.hear(30)
+    let items = mic.items
+    check(items.first?.1 == .format && mic.formats.first?.isEpoch == true, "\(Int(inRate)) Hz: the epoch's format first")
     check(items.dropFirst().allSatisfy { $0.1 == .packets }, "\(Int(inRate)) Hz: then packets only")
     // 3 s of sound: 300 packets of 10 ms, less what a resampler holds back (a few ms) and the priming's tail.
+    let packets = mic.packets().reduce(0) { $0 + $1.p.packets.count }
     check((290...300).contains(packets), "\(Int(inRate)) Hz: about 3 s of packets at 48 kHz (\(packets))")
-    check(capture.format?.isEpoch == true, "\(Int(inRate)) Hz: the recording's format readable for a move's offer")
-    capture.stop()
-    capture.queue.sync {}
-    check(capture.format == nil, "\(Int(inRate)) Hz: stopped, no format")
-    let before = got.lock.withLock { got.items.count }
-    let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(per))!
-    b.frameLength = AVAudioFrameCount(per)
-    capture.tap(b, AVAudioTime(hostTime: hostTicks))
-    capture.queue.sync {}
-    check(got.lock.withLock { got.items.count } == before, "\(Int(inRate)) Hz: a buffer after the stop sends nothing")
+    mic.capture.stop()
+    mic.capture.queue.sync {}
+    mic.hear()
+    check(mic.items.count == items.count, "\(Int(inRate)) Hz: a buffer after the stop sends nothing")
 }
 
 // MARK: - The test tone

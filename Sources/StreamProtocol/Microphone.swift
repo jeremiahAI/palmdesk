@@ -4,8 +4,8 @@ import Foundation
 // overview's §1). Device → host only. A kind 48 payload's first byte says what follows:
 //
 //   type 1: JSON `MicrophoneFormat`, kind 43's AudioFormat keys with the microphone's own `claim` and
-//           `pause`. Without `codec`: the device's offer of its microphone (its Share Microphone is on), its
-//           claim when its person just turned the switch on, and its pause and why. With `codec`: the
+//           `pause`. Without `codec`: the device's offer of its microphone (its Mic is on), its
+//           claim when its person just turned it on, and its pause and why. With `codec`: the
 //           format of the epoch whose packets follow too, sent before the epoch's first packet.
 //   type 2: binary `AudioPackets`, kind 43's layout byte for byte (the epoch, the first packet's seq, the
 //           segment flag, 1 to 255 AAC-ELD packets of 10 ms): ten packets a message, the 100 ms one capture
@@ -14,7 +14,7 @@ import Foundation
 //           Mac's); a device converts from the capture's host time by an elapsed time alone (the privacy
 //           manifest's reason 35F9.1). The Mac never needs the offset between the two clocks: its playout's
 //           floor does without it (AudioPlayout, rule 1).
-//   type 3: the single byte 3: the device's Share Microphone went off, and its offer ends.
+//   type 3: the single byte 3: the device's Mic went off, and its offer ends.
 //
 // A reader drops a message past its type's cap whole and skips a type it does not know; a writer refuses
 // rather than cuts (`serialized()` is nil for a format outside generation 1's bounds or past the cap).
@@ -77,7 +77,7 @@ public enum MicrophoneCodec {
 public struct MicrophoneFormat: Codable, Hashable, Sendable {
     /// Kind 43's keys. With `codec`: an epoch's format, whole (`isValid`).
     public var format: AudioFormat
-    /// True: the person just turned Share Microphone on, so this device becomes Palmdesk Microphone's even if
+    /// True: the person just turned Mic on, so this device becomes Palmdesk Microphone's even if
     /// another device is. Never on a session's start, a reconnect or a move.
     public var claim: Bool?
     /// Only a tap on Mic asks the Mac to change its default input. The ID ties the reply to this tap.
@@ -156,7 +156,7 @@ public struct MicrophoneFormat: Codable, Hashable, Sendable {
 public enum MicrophoneMessage: Hashable, Sendable {
     case format(MicrophoneFormat)
     case packets(AudioPackets)
-    /// Share Microphone went off on the device.
+    /// Mic went off on the device.
     case end
 
     public static let typeFormat: UInt8 = 1

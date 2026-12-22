@@ -96,9 +96,8 @@ enum MockCatalog {
         client.thumbnails = thumbnails
 
         seed(client, settings: settings)
-        // `-SillMicCase <state>` (docs/microphone-plan.md §10.3): Share Microphone's row in one of its states, the
-        // mock Mac a Sill.app that takes the microphone (its list's `microphone` and kind 16's `microphone` as the
-        // case has them). Without it the mock Mac lists no microphone and has no version: no row, as before.
+        // `-SillMicCase <state>`: the Mic button in one of its states (seedMicrophone). Without it the mock Mac says
+        // nothing of a microphone and there is no button.
         if let c = UserDefaults.standard.string(forKey: "SillMicCase") { seedMicrophone(client, c) }
         // `-SillMacLocked 1|2|unlocking|view` (docs/locked-mac-plan.md, docs/off-console-plan.md): the mock Mac's screen is locked (1), it is
         // switched to another user (2), as its LockPolicy sends it (no windows, thumbnails, apps or clipboard,
@@ -182,40 +181,13 @@ enum MockCatalog {
         return client
     }
 
-    /// Share Microphone's states for the harness's photos: `ready` (off, the Mac ready), `waiting` (on, no app on
-    /// the Mac uses Palmdesk Microphone), `inuse`, `another` (on, another device took it), `anotheroff` (off, another
-    /// device's in use), `off` (the Mac's switch off), `setup` (Palmdesk Microphone not set up), `unpaired`, `refused`,
-    /// `older` (a Sill.app without the field), `denied` (the permission refused), `interrupted` (a call), `noinput`
-    /// and `window` (another window sends it).
+    /// The Mic button for the harness's photos: `off`, `setup` (not installed on the Mac), `denied`, `connecting`, `on`,
+    /// `onclean`, `held`, and what ended it: `offbyyou`, `lost`, `another`, `failed`, `unpaired`. Nothing is recorded.
     private static func seedMicrophone(_ client: StreamClient, _ c: String) {
-        client.hostVersion = "0.7.0"
-        let codecs = MicrophoneCodec.hostTakes
-        var list: Int? = MicrophoneCodec.generation
-        var state: MicrophoneState? = MicrophoneState(state: MicrophoneState.idle, codecs: codecs)
-        var on = false
-        var permission = MicrophonePolicy.Permission.granted
-        switch c {
-        case "ready": break
-        case "waiting": on = true
-        case "inuse": on = true; state = MicrophoneState(state: MicrophoneState.inUse, codecs: codecs); MicrophoneLight.debugShown = true
-        case "another": on = true; state = MicrophoneState(state: MicrophoneState.another, codecs: codecs, device: "Noah’s iPhone")
-        case "anotheroff": state = MicrophoneState(state: MicrophoneState.another, codecs: codecs, device: "Noah’s iPhone")
-        case "off": list = 0; state = MicrophoneState(state: MicrophoneState.off)
-        case "setup": list = 0; state = MicrophoneState(state: MicrophoneState.notReady)
-        case "unpaired": state = MicrophoneState(state: MicrophoneState.unpaired)
-        case "refused": on = true; state = MicrophoneState(state: MicrophoneState.refused)
-        case "older": list = nil; state = nil
-        case "denied": permission = .denied
-        case "interrupted": on = true; client.micInterrupted = true
-        case "noinput": on = true; MicrophoneHub.debugNoInput = true
-        case "window": on = true; MicrophoneHub.debugOtherWindow = true
-        default: print("-SillMicCase \(c): not a case")
-        }
-        MicrophoneSwitch.shared.debugSet(on: on, permission: permission)
-        client.hostMicrophone = list
-        client.micState = state
         #if DEBUG
-        print("mic: mock case \(c): list \(list.map(String.init) ?? "none"), state \(state?.state ?? "none"), switch \(on ? "on" : "off"), permission \(permission)")
+        client.hostVersion = "0.7.0"
+        guard let state = MicController.mocks[c] else { return print("-SillMicCase \(c): not a case") }
+        client.mic.pose(state.0, said: state.1, mode: c == "onclean" ? .clean : .call)
         #endif
     }
 

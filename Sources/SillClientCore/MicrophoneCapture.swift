@@ -9,15 +9,17 @@ import StreamProtocol
 /// the Mac's sound included, out of what it hears), or the test tone: always in the simulator, whose microphone is
 /// the Mac's and is never opened, and in a DEBUG build asked with `-SillMicSource tone`. Each tap buffer is copied
 /// on the tap's thread (never a real-time one: AVFAudio's tap thread) and handed here, converted to 48 kHz mono if
-/// the route gives another rate (Bluetooth's call profile), and given to MicrophoneSender; the epoch's format goes
-/// first, then the packets, through `onMessage`, on this queue, so they reach the session's link in that order.
+/// the route gives another rate (Bluetooth's call profile). It records the whole time Mic is on, and until something
+/// on the Mac listens the last second is kept in memory (MicrophonePolicy.PreRoll) and nothing is encoded or sent.
+/// Then a new epoch: its format, the last 0.6 s kept, and the sound as it comes, through MicrophoneSender and
+/// `onMessage`, on this queue, so they reach the session's link in that order.
 ///
-/// Threads: `tap` on AVFAudio's tap thread (a copy and a hop, nothing else); everything else on `queue`; `format`
-/// under its lock from any thread.
+/// Threads: `tap` on AVFAudio's tap thread (a copy and a hop, nothing else); everything else on `queue`.
 final class MicrophoneCapture {
     enum Source: Equatable { case microphone, tone }
-    /// What the capture sends: a type 1 (the epoch's format) or a type 2.
-    enum Kind { case format, packets }
+    /// What the capture sends: a type 1 (the epoch's format), or a type 2 of what was kept (which goes whole) or
+    /// of live sound (which may be skipped).
+    enum Kind { case format, kept, packets }
 
     /// The source this process records from: the tone in the simulator and when a DEBUG build asks; else the
     /// microphone.
@@ -36,22 +38,27 @@ final class MicrophoneCapture {
     private let sender = MicrophoneSender(lastEpoch: Int.random(in: 0...65_535))
     /// Each message, on `queue`, in order: the session's link takes it.
     var onMessage: ((StreamMessage, Kind) -> Void)?
-    private let formatLock = NSLock()
-    private var currentFormat: MicrophoneFormat?
+    /// No encoder could be made: nothing can be sent. On `queue`.
+    var onFailed: (() -> Void)?
+    private let wallClock: () -> Double
     // On `queue`.
     private var recording = false
+    /// The mode it sends in; nil while nothing on the Mac listens.
+    private var sending: MicrophoneMode?
+    private var before = MicrophonePolicy.PreRoll()
+    /// How far the wall clock is ahead of the host clock, read once an epoch: the clock may be set right in the
+    /// middle of one, and stamps that jumped would reach the Mac as a hole in the sound.
+    private var wallOffset = 0.0
     private var converter: AVAudioConverter?
     private var converterRate = 0.0
     private let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(MicrophoneCodec.sampleRate), channels: 1, interleaved: false)!
     private var toneTimer: DispatchSourceTimer?
     private var toneHost = 0.0
     private var toneFrame = 0
+    private var toneWallOffset = 0.0
     #if DEBUG
     private var bufferSaid: (frames: Int, rate: Double)?
     #endif
-
-    /// The recording's epoch's format, for an offer on a move's new connection. Any thread.
-    var format: MicrophoneFormat? { formatLock.withLock { currentFormat } }
 
     /// The tap's block, which AudioOutput installs on its voice engine's input node: a copy of the buffer's
     /// first channel and its time, handed to `queue`.
@@ -66,23 +73,22 @@ final class MicrophoneCapture {
         }
     }
 
-    /// A recording starts: a new epoch, whose format goes at once, then its packets as the buffers come.
+    init(wallClock: @escaping () -> Double = { Date().timeIntervalSince1970 }) { self.wallClock = wallClock }
+
+    /// Mic is on: it records, and keeps the last second.
     func start() { queue.async { [self] in begin() } }
 
-    /// It stops: nothing more is sent, the encoder's state goes.
+    /// Something on the Mac listens, or no longer does. Another mode is another epoch.
+    func setSending(_ on: Bool, mode: MicrophoneMode) { queue.async { [self] in send(on ? mode : nil) } }
+
+    /// Mic is off: nothing more is recorded or sent, and what was kept goes.
     func stop() { queue.async { [self] in end() } }
 
     private func begin() {
         guard !recording else { return }
-        guard let f = sender.start() else {
-            print("mic: no encoder: \(sender.failure ?? "?")")
-            return
-        }
         recording = true
-        formatLock.withLock { currentFormat = f }
-        if let m = MicrophoneMessage.message(.format(f), now: Date().timeIntervalSince1970) { onMessage?(m, .format) }
         #if DEBUG
-        print("mic: on (aac-eld \((f.format.bitrate ?? 0) / 1000) kbps, epoch \(f.format.epoch ?? -1), \(Self.source == .tone ? "the test tone" : "the microphone"))")
+        print("mic: records (\(Self.source == .tone ? "the test tone" : "the microphone"))")
         bufferSaid = nil
         #endif
         if Self.source == .tone { startTone() }
@@ -90,12 +96,40 @@ final class MicrophoneCapture {
 
     private func end() {
         guard recording else { return }
+        send(nil)
         recording = false
         toneTimer?.cancel()
         toneTimer = nil
-        sender.stop()
         converter = nil
-        formatLock.withLock { currentFormat = nil }
+        before.clear()
+    }
+
+    private func send(_ mode: MicrophoneMode?) {
+        guard recording, mode != sending else { return }
+        sender.stop()
+        sending = nil
+        guard let mode else { return }
+        guard let format = sender.start(mode) else {
+            print("mic: no encoder: \(sender.failure ?? "?")")
+            onFailed?()
+            return
+        }
+        sending = mode
+        wallOffset = wallClock() - CACurrentMediaTime()
+        #if DEBUG
+        print("mic: sends (aac-eld \((format.format.bitrate ?? 0) / 1000) kbps, epoch \(format.format.epoch ?? -1), \(mode.rawValue))")
+        #endif
+        if let m = MicrophoneMessage.message(.format(format), now: wallClock()) { onMessage?(m, .format) }
+        if let kept = before.drain() { push(kept.samples, hostTime: kept.hostTime, as: .kept) }
+    }
+
+    /// 48 kHz mono: to the Mac while something there listens, else kept.
+    private func hear(_ samples: [Float], hostTime: Double) {
+        if sending == nil { before.push(samples, hostTime: hostTime) } else { push(samples, hostTime: hostTime, as: .packets) }
+    }
+
+    private func push(_ samples: [Float], hostTime: Double, as kind: Kind) {
+        for m in sender.push(samples, hostTime: hostTime, wallOffset: wallOffset) { onMessage?(m, kind) }
     }
 
     /// One buffer, mono at `rate`, from host time `hostTime`: at 48 kHz as it is, else through a converter kept
@@ -113,8 +147,7 @@ final class MicrophoneCapture {
             guard let converted = convert(samples, rate: rate) else { return }
             mono = converted
         }
-        let wallOffset = Date().timeIntervalSince1970 - CACurrentMediaTime()
-        for m in sender.push(mono, hostTime: hostTime, wallOffset: wallOffset) { onMessage?(m, .packets) }
+        hear(mono, hostTime: hostTime)
     }
 
     private func convert(_ samples: [Float], rate: Double) -> [Float]? {
@@ -148,6 +181,7 @@ final class MicrophoneCapture {
     private func startTone() {
         toneHost = CACurrentMediaTime()
         toneFrame = 0
+        toneWallOffset = wallClock() - toneHost
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 0.1, repeating: 0.1, leeway: .milliseconds(2))
         t.setEventHandler { [weak self] in self?.toneTick() }
@@ -158,12 +192,11 @@ final class MicrophoneCapture {
     private func toneTick() {
         let chunk = 4_800
         let now = CACurrentMediaTime()
-        let wallOffset = Date().timeIntervalSince1970 - now
         while recording, toneHost + Double(toneFrame + chunk) / 48_000 <= now {
             let start = toneHost + Double(toneFrame) / 48_000
-            let samples = Self.tone(frames: chunk, wallStart: start + wallOffset)
+            let samples = Self.tone(frames: chunk, wallStart: start + toneWallOffset)
             toneFrame += chunk
-            for m in sender.push(samples, hostTime: start, wallOffset: wallOffset) { onMessage?(m, .packets) }
+            hear(samples, hostTime: start)
         }
     }
 

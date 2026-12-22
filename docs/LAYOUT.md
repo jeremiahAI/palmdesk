@@ -1671,18 +1671,17 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   `sill.mic`: the tap's buffers copied off AVFAudio's tap thread, converted to 48 kHz if the route gives
   another rate, through the sender to the session's link; the test tone in the simulator, whose
   microphone is never opened, and in DEBUG with `-SillMicSource tone`; A191/F191; both checked on the
-  Mac, `Tests/checks/mic-send`) and `StreamClient+Microphone` (A192/F192: `MicrophoneSwitch`, Share
-  Microphone, the app's one switch, off at every launch, and the permission, asked only as it is turned
-  on; `MicrophoneHub`, the window the microphone goes from; the glue that steps MicrophonePolicy's
-  DeviceLink on every change and starts or stops the recording; an interruption's pause; and `MicrophoneLight`,
-  the sign over both stream screens while the Mac hears this window's microphone). AudioOutput's
+  Mac, `Tests/checks/mic-send`) and `MicController` (the Mic button's rules: off at every launch, held for 10 s through a lost connection or a
+  trip to the background, then off, and why; `Tests/checks/mic-button`) with `StreamClient+Microphone` (the device
+  behind it: the permission, asked at the first tap, the recording and the messages). These are in
+  `Sources/SillClientCore/`; `iOSClient/MicButton.swift` (A193/F193) draws the button, its Call and Clean menu, the
+  pill and full screen's badge. AudioOutput's
   engine runs in its voice mode while the window's microphone records (`setMicrophone`: voice
   processing, the tap on its input, other audio ducked as little as iOS allows), and `SharedSession`
   holds two needs, playing (`.playback`, mixing) and recording (`.playAndRecord`, `.voiceChat`, mixing,
   to the speaker, Bluetooth in call quality). `SessionLink.sendMicrophone` sends its packets only while
   no fence or hold stands and at most two are unsent, never queued, counted in the uplink ledger's own
-  `microphone` lane, so a file's message waits behind them (`Tests/checks/fence`'s `microphone` mode). The Settings panel's Share Microphone row (with a "Beta" tag) follows the clipboard's, its
-  words MicrophonePolicy's; Info.plist's `NSMicrophoneUsageDescription`, which release-ios.sh checks.
+  `microphone` lane, so a file's message waits behind them (`Tests/checks/fence`'s `microphone` mode). Info.plist's `NSMicrophoneUsageDescription`, which release-ios.sh checks.
   Recording the stream (#284, docs/recording-plan.md; addhumal's #303 began it): `StreamRecorder`
   (pbxproj AE90/FE90, #303's) records the stream as it came, never re-encoded, into a movie per
   picture size in Documents/Sill Recordings, which Files shows as On My iPad › Sill › Sill Recordings

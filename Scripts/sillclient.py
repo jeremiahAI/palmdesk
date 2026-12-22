@@ -226,8 +226,8 @@ the host says it, and each kind 16's line in mic=STATE (mic=- for none). As a de
                      first packet's capture time, as a device's capture buffers send them; a kind 16 that stops
                      saying inUse stops it, and a later one starts the next epoch. Prints "mic epoch E: sample 0
                      at W (wall)" and, at exit, a MIC line: messages and packets sent, epochs, the states seen
-  --mic-claim@T      the offer again, with its claim (the person turned Share Microphone off and on)
-  --mic-end@T        the end (type 3: Share Microphone off); no more recording
+  --mic-claim@T      the offer again, with its claim (the person turned Mic off and on)
+  --mic-end@T        the end (type 3: Mic off); no more recording
   --mic-flood@T      from T, the recording's messages three times as fast as their sound (a hostile client)
   --mic-formats=N@T  N new epochs' formats back to back (a hostile client)
   --raw48=HEX@T      this literal kind 48 payload (hex) T seconds in

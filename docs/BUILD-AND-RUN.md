@@ -448,10 +448,9 @@ to its edges, each page around the fold; none where the rows fit), `-SillSetting
 (Settings' scroll views keep iOS 26's own scroll edge effect, which the pane turns off on every
 edge: on the 13-inch iPad's sideways screen, drawn a quarter turn round, it blurs all but the
 last rows; for photos of what it does, never a device's look),
-`-SillMicCase ready|waiting|inuse|another|anotheroff|off|setup|unpaired|refused|older|denied|interrupted|noinput|window`
-(the mock Mac a Sill.app that takes the microphone, Share Microphone's row in that state; without it the
-mock lists no microphone and shows no row), `-SillSettingsScroll mic` (the pane at Share Microphone's row),
-and in the normal app and under `-SillLive 1` `-SillMicOn 1` (Share Microphone on at launch),
+`-SillMicCase off|setup|denied|connecting|on|onclean|held|offbyyou|lost|another|failed|unpaired`
+(the Mic button and its pill in that state, with nothing recorded; without it the mock Mac takes no microphone
+and there is no button), and in the normal app and under `-SillLive 1` `-SillMicOn 1` (Mic tapped once, as soon as it can be),
 `-SillMicPermission granted|denied` (the permission as if iOS said it, no prompt) and `-SillMicSource tone`
 (a device records the test tone, never its microphone; the simulator always does, and never opens the
 Mac's microphone through it); the console's "mic: …" lines say what happened (the offer, its claim and

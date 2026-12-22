@@ -179,18 +179,27 @@ extension BarMetrics {
     /// This bar in the book pose (DuoPosture.bookBar): the right group's buttons and gaps as they
     /// clear the fold, the strip's width so that it ends short of it (nil: as before). Unchanged
     /// anywhere else.
-    func clearing(_ fold: FoldInfo, width: CGFloat) -> (bar: BarMetrics, stripWidth: CGFloat?) {
-        // Menus, Aa, Keyboard, Desktop and Settings: Menus counted whether or not it shows, so the
+    func clearing(_ fold: FoldInfo, width: CGFloat, mic: Bool = false) -> (bar: BarMetrics, stripWidth: CGFloat?) {
+        // Menus, Aa, Keyboard, Mic where the Mac takes one, Desktop and Settings: Menus counted whether or not it shows, so the
         // bar never moves when the Mac's menus come and go.
         let book = DuoPosture.bookBar(width: width, fold: fold, padding: padding, gap: gap, buttonWidth: buttonWidth,
-                                      compactButtonWidth: BarMetrics.compact.buttonWidth, buttons: 5)
+                                      compactButtonWidth: BarMetrics.compact.buttonWidth, buttons: mic ? 6 : 5)
         guard book.stripWidth != nil else { return (self, nil) }
-        let bar = BarMetrics(height: height, padding: padding, gap: book.gap,
-                             buttonWidth: book.buttonWidth, buttonHeight: buttonHeight, buttonSpacing: buttonSpacing,
-                             thumbWidth: thumbWidth, thumbHeight: thumbHeight, thumbRadius: thumbRadius,
-                             thumbSpacing: thumbSpacing, thumbPad: thumbPad, thumbFade: thumbFade,
-                             showsTextSize: showsTextSize)
-        return (bar, book.stripWidth)
+        return (with(gap: book.gap, buttonWidth: book.buttonWidth), book.stripWidth)
+    }
+
+    /// This bar as it holds `buttons` across `width` (BarFit), once the Mic button joined it.
+    func fitting(width: CGFloat, buttons: Int) -> BarMetrics {
+        let fit = BarFit.of(width: width, buttons: buttons, buttonWidth: buttonWidth, gap: gap, thumbWidth: thumbWidth)
+        return with(gap: fit.gap, buttonWidth: fit.buttonWidth)
+    }
+
+    private func with(gap: CGFloat, buttonWidth: CGFloat) -> BarMetrics {
+        BarMetrics(height: height, padding: padding, gap: gap,
+                   buttonWidth: buttonWidth, buttonHeight: buttonHeight, buttonSpacing: buttonSpacing,
+                   thumbWidth: thumbWidth, thumbHeight: thumbHeight, thumbRadius: thumbRadius,
+                   thumbSpacing: thumbSpacing, thumbPad: thumbPad, thumbFade: thumbFade,
+                   showsTextSize: showsTextSize)
     }
 }
 

@@ -32,8 +32,6 @@ MUTANTS = [
     ("stamped at its end", "PreRoll.swift", "end - Double(taken.count) / Self.rate", "end"),
     ("kept sound skipped", "PreRoll.swift", "kept ? nil : maxUnsentMessages", "maxUnsentMessages"),
     ("lost input request", MW, "try c.encodeIfPresent(inputRequest, forKey: .inputRequest)", ""),
-    ("grant while inactive", MP, "guard answered, foreground else", "guard answered else"),
-    ("late permission starts", MP, "if permissionID == mark { answered = true }", "answered = true"),
     ("idle input never released", MP, " || d.state?.defaultInput == true || request != nil", ""),
     # The wire.
     ("kind 48 as 250", "StreamMessage.swift", "case microphone = 48", "case microphone = 250"),
@@ -55,7 +53,6 @@ MUTANTS = [
     ("offers taken while refused", "HostSettings.swift", "public var takesOffers: Bool { [Self.idle, Self.another, Self.inUse].contains(state) }", "public var takesOffers: Bool { [Self.idle, Self.another, Self.inUse, Self.refused].contains(state) }"),
     ("the list's microphone never kept", "Switcher.swift", "    public var microphone: Int?\n", "    public var microphone: Int? { get { nil } set {} }\n"),
     ("the card's session one off", MP, "            return id\n        }\n\n        // MARK: Events", "            return id + 1\n        }\n\n        // MARK: Events"),
-    ("the sign says another word", MP, 'public static let light = "Microphone"', 'public static let light = "Mic"'),
     # The device.
     ("offers without the permission", MP, "d.switchOn && d.permission == .granted && macTakes(d)", "d.switchOn && macTakes(d)"),
     ("offers from a window not chosen", MP, "macTakes(d) && d.chosen && (d.state", "macTakes(d) && (d.state"),
@@ -68,7 +65,6 @@ MUTANTS = [
     ("an end at every step while inUse", MP, "} else if needsEnd, !endedInUse || request != endedRequest {", "} else if needsEnd {"),
     ("no end for an inUse it will not record", MP, "} else if needsEnd, !endedInUse || request != endedRequest {", "} else if false {"),
     ("the claim never spent", MP, "return ([.format(f)], claimOwed)", "return ([.format(f)], false)"),
-    ("the window used first", MP, "if (w.lastUsedAt ?? -.infinity) > (b.lastUsedAt ?? -.infinity) { best = w }", "if (w.lastUsedAt ?? -.infinity) < (b.lastUsedAt ?? -.infinity) { best = w }"),
     ("300 ms unsent", MP, "public static let maxUnsentSeconds = 0.2", "public static let maxUnsentSeconds = 0.3"),
     # The Mac.
     ("an unpaired session's offer taken", MP, "if !s.paired || s.key == nil { return .unpaired }", "if s.key == nil { return .unpaired }"),

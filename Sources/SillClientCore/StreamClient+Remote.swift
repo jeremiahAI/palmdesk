@@ -631,6 +631,7 @@ extension StreamClient {
             savedMacs = next
             persistSavedMacs()
         }
+        if goodbye?.reason == Goodbye.quit || !outcome.reconnect { microphoneMacLeft() }
         tearDown(status: outcome.text)
         reconnect = outcome.reconnect ? lostReconnect(session: s, saved: saved, name: name, remoteAllowed: outcome.remoteAllowed,
                                                       afterQuit: goodbye?.reason == Goodbye.quit) : nil
@@ -676,6 +677,7 @@ extension StreamClient {
     /// not asked.
     private func endWithNotice(_ goodbye: Goodbye, session s: Session?, saved: SavedMac?, name: String) {
         let outcome = GoodbyePolicy.outcome(goodbye, mac: name, device: Self.deviceWord, saved: saved != nil)
+        microphoneMacLeft()
         tearDown(status: outcome.text, restartSearch: connected)
         notice = Notice(text: outcome.text, storeLink: outcome.storeLink)
         if s?.why == .afterPairing {

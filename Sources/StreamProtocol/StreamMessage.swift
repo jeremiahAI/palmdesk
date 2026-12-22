@@ -140,7 +140,7 @@ public enum StreamMessageKind: UInt8 {
     case microphone = 48     // device → host: MicrophoneMessage. Type 1 (JSON MicrophoneFormat: the offer, its
                              // claim and pause, an epoch's format: kind 43's AudioFormat keys), type 2 (binary
                              // AudioPackets, kind 43's layout: ten AAC-ELD packets, the header's timestamp the
-                             // capture time), type 3 (the single byte 3: Share Microphone off). Only to a host
+                             // capture time), type 3 (the single byte 3: Mic off). Only to a host
                              // whose window list says `microphone` 1 or more, packets only while kind 16's
                              // `microphone` says `inUse`. Never a person (DisplayWake)
     // Files and photos (Files.swift, docs/files-plan.md), after 48, which the allocation of 2026-11-18 gives

@@ -7,6 +7,11 @@ Mac's speakers, is redone, not built on: what it gave is kind 43's two types the
 Microphone. The assessment it rests on is kept beside the plan in the handoff folder. The "Progress" section at the
 end says what is built.
 
+### Palmdesk, 2026-12-22
+
+One Mic button on the stream screen replaces the Share Microphone switch and the Desktop Mic button below
+(`docs/superpowers/specs/2026-12-22-phone-microphone-design.md`). What follows is the plan as it was built upstream.
+
 ### Local follow-up, 2026-12-17
 
 The Desktop Mic button borrows the Mac’s default input for one foreground

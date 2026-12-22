@@ -65,6 +65,8 @@ final class FileHub: @unchecked Sendable {
         var staging: FileStore.Staging?
         /// The files kept so far, where they are.
         var saved: [URL] = []
+        /// Copies of the first of them for the card.
+        var previews: [URL] = []
         var shown = 0.0
 
         init(receiver: FileReceiver, connection: NWConnection, store: FileStore, device: String, started: Double) {
@@ -121,6 +123,11 @@ final class FileHub: @unchecked Sendable {
     /// it, never at launch, so a Mac whose devices never send a file never has Sill look into its Downloads
     /// (whether macOS asks about a folder Sill made at an earlier launch is not documented: the plan's §16).
     private var cleaned = Set<URL>()
+    /// The app's own folder for files on their way (FileStore.ownFolder); nil keeps them in the destination.
+    private let own: URL?
+    /// The card draws pictures of what arrived, and deletes the copies it drew them from.
+    private var wantsPreviews = false
+    private static let previewLimit = 4
     private lazy var refusals = RefusalSummary(queue: queue, categories: FileReason.allCases.map(\.rawValue),
                                                format: FilesCopy.refusedLine)
     /// TEST ONLY (SILL_TEST_FILES_LOG=1, a test host): each decision with its sizes, never a name or a byte.
@@ -143,7 +150,7 @@ final class FileHub: @unchecked Sendable {
     /// `send`: a transfer's kind 49 to a device (StreamServer.sendFileMessage); `sendPart`: one whole kind 34 of
     /// the Mac's to a device (StreamServer.sendFilePart, which calls `room` once it went); `lastInput`: when a
     /// device last sent input (StreamServer.lastInput), by ProcessInfo's uptime.
-    init(gate: LockGate, folder: URL, testLog: Bool = false, testFree: UInt64? = nil,
+    init(gate: LockGate, folder: URL, own: URL? = nil, testLog: Bool = false, testFree: UInt64? = nil,
          send: @escaping (FileTransfer, NWConnection) -> Void,
          sendPart: @escaping (Data, NWConnection) -> Void = { _, _ in },
          lastInput: @escaping (NWConnection) -> Double? = { _ in nil }) {
@@ -154,8 +161,11 @@ final class FileHub: @unchecked Sendable {
         self.testLog = testLog
         self.testFree = testFree
         context.folder = folder
-        store = FileStore(destination: folder)
+        self.own = own
+        store = FileStore(destination: folder, own: own)
     }
+
+    func givePreviews() { queue.async { self.wantsPreviews = true } }
 
     /// The monotonic clock every rule here compares.
     private static func clock() -> Double { ProcessInfo.processInfo.systemUptime }
@@ -169,7 +179,7 @@ final class FileHub: @unchecked Sendable {
         queue.async { [self] in
             let old = context
             context = new
-            if old.folder != new.folder { store = FileStore(destination: new.folder) }
+            if old.folder != new.folder { store = FileStore(destination: new.folder, own: own) }
             for id in Set(incoming.keys).union(outgoing.keys) {
                 if !new.share { stop(id, .off, tellPeer: true) }
                 else if new.peers[id] == nil { stop(id, .lost, tellPeer: false) }
@@ -210,7 +220,7 @@ final class FileHub: @unchecked Sendable {
         queue.async { [self] in
             for id in Set(incoming.keys).union(outgoing.keys) { stop(id, .lost, tellPeer: true) }
             if pick != nil { closePick(.lost, tellPeer: true) }
-            if cleaned.contains(store.destination) { store.cleanLeftovers(); store.removeStagingIfEmpty() }
+            if cleaned.contains(store.staging) { store.cleanLeftovers(); store.removeStagingIfEmpty() }
             done.signal()
         }
         _ = done.wait(timeout: .now() + 1)
@@ -263,6 +273,7 @@ final class FileHub: @unchecked Sendable {
         a.arrived = i.receiver.keptNames.count
         a.folder = logFolder(i.store)
         a.saved = i.saved
+        a.previews = i.previews
         onActivity(a)
     }
 
@@ -396,7 +407,7 @@ final class FileHub: @unchecked Sendable {
         }
         if let why { refusedHere(why); return }
         // What a crash or a quit left half written goes before the first transfer into this folder.
-        if cleaned.insert(store.destination).inserted {
+        if cleaned.insert(store.staging).inserted {
             let gone = store.cleanLeftovers()
             if gone > 0 { print("Files: deleted \(gone == 1 ? "1 partial file" : "\(gone) partial files") a transfer left before.") }
         }
@@ -442,7 +453,9 @@ final class FileHub: @unchecked Sendable {
                 i.staging = nil
                 let result: FileReceiver.Finish
                 do {
-                    let kept = try i.store.finish(s, size: entry.size, sha256: sha, name: entry.name, device: i.device)
+                    let kept = try i.store.finish(s, size: entry.size, sha256: sha, name: entry.name, device: i.device,
+                                                  preview: wantsPreviews && i.saved.count < Self.previewLimit)
+                    if let p = s.preview { i.previews.append(p) }
                     i.saved.append(i.store.destination.appendingPathComponent(kept))
                     result = .kept(kept)
                 }

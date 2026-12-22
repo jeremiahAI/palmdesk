@@ -1906,10 +1906,11 @@ not paired, locked, two offers a second, one transfer a device and four in all, 
 free); the device then sends 64 KiB parts (kind 34, #66's `FileChunk`) within a window of acknowledged bytes
 (512 KiB at home while idle, less while the person uses the stream or is away), each file's `end` with its
 SHA-256, and the Mac answers `done` once every file is kept. Kept files land in Downloads (`filesFolder`
-another folder), written first under a name of Sill's own in the hidden `.Sill Incoming` beside them, then
+another folder), written first under a name of Sill's own in `~/Library/Application Support/Palmdesk/Files` (the hidden
+`.Palmdesk Incoming` beside them on another volume), then
 quarantined with Sill as the agent, given a Where from, made 0644 and moved into place without replacing
 anything; nothing partial survives a cancel, a lock, a cut-off, the device leaving or a quit. Logs say counts and
-sizes ("Files: saved 2 files (12 MB) from iPad in Downloads/Sill in 4.1 s."), never a name.
+sizes ("Files: saved 2 files (12 MB) from iPad in Downloads in 4.1 s."), never a name.
 
 The other way: a device's hello says `files` 1, and the Mac offers it files its person chose (Sill's menu) or answers
 its Get Files from ‹Mac›… (a `pick`: the Mac's Open panel, so the window list says `files` 2 where the Mac answers

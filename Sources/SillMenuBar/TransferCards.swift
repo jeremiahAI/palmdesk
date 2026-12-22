@@ -60,7 +60,7 @@ final class TransferCards {
         }
         if spoken { announce(card) }
         guard activity.isOver else { return }
-        if !activity.saved.isEmpty { loadThumbnails(activity) }
+        if !activity.previews.isEmpty { loadThumbnails(activity) }
         expire(id, after: card.tone == .good ? 9 : card.tone == .quiet ? 6 : 15)
     }
 
@@ -123,9 +123,10 @@ final class TransferCards {
         let scale = panel?.screen?.backingScaleFactor ?? 2
         Task { [weak self] in
             var images: [NSImage] = []
-            for url in activity.saved.prefix(Self.thumbnailLimit) {
+            for url in activity.previews {
                 let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 160, height: 110), scale: scale, representationTypes: .thumbnail)
                 if let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { images.append(made.nsImage) }
+                try? FileManager.default.removeItem(at: url)
             }
             // All or none: a row with holes says less than the title alone.
             guard let self, images.count == min(activity.saved.count, Self.thumbnailLimit),
@@ -184,7 +185,7 @@ final class TransferCards {
 
     private func announce(_ card: FileActivityCopy.Card) {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: "\(card.title). \(card.detail)", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+                             userInfo: [.announcement: "\(card.title). \(card.detail.replacingOccurrences(of: "\n", with: ". "))", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 }
 
@@ -233,11 +234,14 @@ struct TransferCard: View {
                         .lineLimit(activity.names.count == 1 ? 1 : 2)
                         .truncationMode(.middle)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(card.detail)
-                        .font(.system(size: 12).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    let lines = card.detail.split(separator: "\n").map(String.init)
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: 12).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(lines.count == 1 ? 2 : 1)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 4)

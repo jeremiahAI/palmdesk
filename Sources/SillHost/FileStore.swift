@@ -4,8 +4,10 @@ import CoreServices
 import StreamProtocol
 
 /// Where files from devices land on the Mac, and how (docs/files-plan.md §7.1, §7.3 and §11): the
-/// destination (Downloads unless the Mac's person chose another folder) and its hidden staging folder
-/// `.Sill Incoming`, on the same volume so the last move is atomic. A file is written there under a name of
+/// destination (Downloads unless the Mac's person chose another folder) and a staging folder on the same volume, so
+/// the last move is atomic: the app's own (`own`), else, on another volume, a hidden one inside the destination.
+/// macOS lets an app put new files in Downloads with nothing asked but asks before it reads one there, so whatever
+/// needs reading (the card's pictures) is read before the move. A file is written there under a name of
 /// Sill's own (`<transfer>-<file>.part`, created new and never through a link, mode 0600), hashed as it is
 /// written, and only once it is whole and its size and SHA-256 are the sender's is it marked as downloaded
 /// (`com.apple.quarantine` with Palmdesk as the agent, so Gatekeeper checks an app, a package or a script in it
@@ -44,18 +46,30 @@ package final class FileStore {
         fileprivate var fd: Int32
         package fileprivate(set) var written: UInt64 = 0
         fileprivate var hash = SHA256()
+        /// A copy of the kept file for the Mac's card to draw from (`finish`), whoever draws it deletes it.
+        package fileprivate(set) var preview: URL?
 
         fileprivate init(url: URL, fd: Int32) { self.url = url; self.fd = fd }
         deinit { if fd >= 0 { close(fd) } }
     }
 
     package let destination: URL
-    package var staging: URL { destination.appendingPathComponent(Self.stagingName, isDirectory: true) }
+    package let staging: URL
+    /// Where `finish` leaves a copy for the card; nil without a folder of the app's own.
+    package let previews: URL?
     /// What a kept file is marked as coming from: "‹device›, through Sill" in Get Info's Where from.
     private let agentBundleID: String
 
-    package init(destination: URL, agentBundleID: String = Bundle.main.bundleIdentifier ?? "dev.palmdesk.mac") {
-        self.destination = destination.standardizedFileURL
+    /// `own`: a folder of the app's own for files on their way; nil keeps them inside the destination.
+    package init(destination: URL, own: URL? = nil, agentBundleID: String = Bundle.main.bundleIdentifier ?? "dev.palmdesk.mac") {
+        let destination = destination.standardizedFileURL
+        self.destination = destination
+        if let own, let a = Self.volume(own), a == Self.volume(destination) {
+            staging = own.appendingPathComponent("Incoming", isDirectory: true)
+        } else {
+            staging = destination.appendingPathComponent(Self.stagingName, isDirectory: true)
+        }
+        previews = own?.appendingPathComponent("Previews", isDirectory: true)
         self.agentBundleID = agentBundleID
     }
 
@@ -65,6 +79,22 @@ package final class FileStore {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
         return downloads
+    }
+
+    /// The app's own folder for files on their way.
+    package static var ownFolder: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Palmdesk/Files", isDirectory: true)
+    }
+
+    /// The volume `url` is on, or will be: its nearest folder that exists.
+    private static func volume(_ url: URL) -> dev_t? {
+        var u = url, st = stat()
+        while stat(u.path, &st) != 0 {
+            guard u.path != "/", errno == ENOENT else { return nil }
+            u.deleteLastPathComponent()
+        }
+        return st.st_dev
     }
 
     /// The destination and its staging folder, made if they are missing (0755 and 0700). Neither may be a
@@ -126,8 +156,8 @@ package final class FileStore {
 
     /// The file is whole: its size and SHA-256 checked against the sender's, then marked as downloaded from
     /// `device` and where from, 0644, and moved into the destination under a free name. Returns that name. On
-    /// any failure the staging file is deleted.
-    package func finish(_ s: Staging, size: UInt64, sha256: String, name: String, device: String) throws -> String {
+    /// any failure the staging file is deleted. `preview`: leave a copy for the card (`Staging.preview`).
+    package func finish(_ s: Staging, size: UInt64, sha256: String, name: String, device: String, preview: Bool = false) throws -> String {
         defer { discard(s) }
         guard s.fd >= 0 else { throw Failure.cantSave("closed") }
         let digest = Base64URL.encode(Data(s.hash.finalize()))
@@ -136,9 +166,23 @@ package final class FileStore {
         guard fchmod(s.fd, 0o644) == 0 else { throw Self.failure(errno) }
         close(s.fd); s.fd = -1
         try mark(s.url, device: device)
-        return try Self.place(FileNames.clean(name), exists: { self.exists($0) }) { candidate in
-            renamex_np(s.url.path, self.destination.appendingPathComponent(candidate).path, UInt32(RENAME_EXCL)) == 0 ? 0 : errno
+        if preview { s.preview = copyForCard(s.url, name: FileNames.clean(name)) }
+        do {
+            return try Self.place(FileNames.clean(name), exists: { self.exists($0) }) { candidate in
+                renamex_np(s.url.path, self.destination.appendingPathComponent(candidate).path, UInt32(RENAME_EXCL)) == 0 ? 0 : errno
+            }
+        } catch {
+            if let made = s.preview { unlink(made.path); s.preview = nil }
+            throw error
         }
+    }
+
+    /// A clone (no room taken) under a name of Palmdesk's own with the file's extension, which Quick Look reads its
+    /// type from. Nil when it cannot be made: the card goes without a picture.
+    private func copyForCard(_ url: URL, name: String) -> URL? {
+        guard let previews, (try? makeFolder(previews, mode: 0o700)) != nil else { return nil }
+        let copy = previews.appendingPathComponent(UUID().uuidString).appendingPathExtension((name as NSString).pathExtension)
+        return clonefile(url.path, copy.path, UInt32(CLONE_NOFOLLOW)) == 0 ? copy : nil
     }
 
     /// A kept file moved into place under a free name: `cleaned`, or its next number (FileNames.unique) against what
@@ -193,6 +237,11 @@ package final class FileStore {
     /// a link; never touches the destination's own files. Returns how many went.
     @discardableResult
     package func cleanLeftovers() -> Int {
+        if let previews { _ = Self.empty(previews) }
+        return Self.empty(staging)
+    }
+
+    private static func empty(_ staging: URL) -> Int {
         var st = stat()
         guard lstat(staging.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return 0 }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: staging.path)) ?? []

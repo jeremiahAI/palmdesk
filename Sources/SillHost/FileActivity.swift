@@ -37,9 +37,18 @@ package struct FileActivity: Equatable, Sendable, Identifiable {
     package var folder = FilesCopy.defaultPlace
     /// The files kept on this Mac, in order.
     package var saved: [URL] = []
+    /// Copies of the first few for the card's pictures: reading a kept file would have macOS ask about Downloads.
+    /// The card deletes them.
+    package var previews: [URL] = []
 
     package init(id: ID, device: String, names: [String], total: UInt64, phase: Phase) {
-        self.id = id; self.device = device; self.names = names; self.total = total; self.phase = phase
+        self.id = id; self.device = Self.short(device); self.names = names; self.total = total; self.phase = phase
+    }
+
+    /// "Galaxy Tab S11 Ultra (SM-X930)" without its model number.
+    private static func short(_ name: String) -> String {
+        guard let model = name.range(of: #" \([A-Z0-9]+-[A-Z0-9-]+\)$"#, options: .regularExpression), model.lowerBound != name.startIndex else { return name }
+        return String(name[..<model.lowerBound])
     }
 
     package var isOver: Bool {
@@ -59,7 +68,8 @@ package struct FileActivity: Equatable, Sendable, Identifiable {
     }
 }
 
-/// The card's words (docs/files-plan.md §10): a title and one short line.
+/// The card's words (docs/files-plan.md §10): a title and one short line, or two (a line break) where one file has the title
+/// to itself.
 package enum FileActivityCopy {
     package enum Tone: Equatable, Sendable { case progress, good, warning, quiet }
     package enum Button: Equatable, Sendable { case showInFinder, chooseFolder }
@@ -107,10 +117,12 @@ package enum FileActivityCopy {
         case .waiting:
             return Card(title: "Waiting for \(a.device)", detail: one ? "Accept the \(noun(a.names)) there" : "Accept the \(counted(a.names)) there", tone: .progress)
         case .moving:
+            // One file's name has the title to itself: a long one would crowd out whose it is.
+            if one { return Card(title: a.names[0], detail: "\(out ? "To" : "From") \(a.device)\n\(progress(a))", tone: .progress) }
             return Card(title: out ? "Sending \(what(a.names)) to \(a.device)" : "\(what(a.names)) from \(a.device)", detail: progress(a), tone: .progress)
         case .done:
             if out { return Card(title: "\(what(a.names)) sent", detail: "On \(a.device)", tone: .good) }
-            return one ? Card(title: what(a.names), detail: "From \(a.device) · in \(a.folder)", tone: .good, button: .showInFinder)
+            return one ? Card(title: what(a.names), detail: "From \(a.device)\nSaved in \(a.folder)", tone: .good, button: .showInFinder)
                        : Card(title: "\(what(a.names)) from \(a.device)", detail: "Saved in \(a.folder)", tone: .good, button: .showInFinder)
         case .stopped(let reason, let byPeer):
             return stopped(a, FileReason(rawValue: reason), byPeer: byPeer, out: out, one: one)

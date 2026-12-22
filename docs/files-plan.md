@@ -333,6 +333,9 @@ Changed:
 
 - **Downloads** itself by default, as AirDrop, with no folder of Palmdesk's own to look in (2026-12-22). The
   Mac's person can choose another folder in Settings (an Open panel: its choice is granted).
+- **Changed 2026-12-22**: parts wait in the app's own `~/Library/Application Support/Palmdesk/Files` when it is on the
+  destination's volume, else as below. macOS lets an app put new files in Downloads unasked but asks before it reads
+  one there, so the card's pictures come from a clone made before the move, which the card deletes.
 - Parts go to `.Sill Incoming` inside the destination (hidden, same volume, so the final rename is atomic); a
   file appears under its name only once whole, checked and marked. Leftovers go at quit and at the next launch.
 - A card under the menu bar (TransferCards, FileActivityCopy's words) shows each transfer both ways: a ring that

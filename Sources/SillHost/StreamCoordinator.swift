@@ -557,7 +557,7 @@ package final class StreamCoordinator {
     /// The pick's panel must close (its time ran out, the device left, the Mac locked, the switch went off). Main actor.
     package var onFilesPickClosed: ((FilesPick) -> Void)?
     /// Each transfer as it starts, moves and ends: Palmdesk.app's card (TransferCards). Main actor.
-    package var onFileActivity: ((FileActivity) -> Void)?
+    package var onFileActivity: ((FileActivity) -> Void)? { didSet { if onFileActivity != nil { files.givePreviews() } } }
     /// The card's Cancel.
     package func cancelFiles(_ id: FileActivity.ID) { files.cancel(id) }
     /// One device's pick: which connection and which transfer, and the device's name for the panel's message.
@@ -697,6 +697,7 @@ package final class StreamCoordinator {
                                   launchID: launch, synthetic: synthetic)
         let fileServer = server
         files = FileHub(gate: SessionLock.shared.gate, folder: fileHooks.folder ?? Self.filesFolder(config),
+                        own: fileHooks.folder == nil ? FileStore.ownFolder : nil,
                         testLog: fileHooks.log, testFree: fileHooks.free,
                         send: { t, c in fileServer.sendFileMessage(t, to: c) },
                         sendPart: { data, c in fileServer.sendFilePart(data, to: c) },

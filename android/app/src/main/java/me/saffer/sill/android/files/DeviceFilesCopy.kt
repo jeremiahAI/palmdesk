@@ -128,7 +128,7 @@ object DeviceFilesCopy {
     }
 
     fun sendShared(names: List<String>, mac: String) = "Send ${what(names)} to $mac?"
-    fun sharedWaits(names: List<String>) = "Connect to a Mac to send ${what(names)}."
+    const val NOT_TAKEN = "This computer isn’t taking files. Turn on Share files with devices in Palmdesk’s Settings there."
 
     // MARK: Receiving
 

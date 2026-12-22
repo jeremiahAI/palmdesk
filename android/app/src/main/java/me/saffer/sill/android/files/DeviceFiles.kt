@@ -64,6 +64,10 @@ class DeviceFiles(private val app: Context) {
     /** What Show opens: the last kept file, or the Downloads list for many. */
     var lastKept by mutableStateOf<List<Uri>>(emptyList()); private set
     var note by mutableStateOf<String?>(null); private set
+    /** What was chosen while no Mac could take it: sent as soon as one can. */
+    var waiting by mutableStateOf<List<Uri>>(emptyList()); private set
+    /** Whether the connected Mac is locked. */
+    var hostLocked by mutableStateOf(false); private set
     private var noteClear: Runnable? = null
     private var endClear: Runnable? = null
 
@@ -97,8 +101,12 @@ class DeviceFiles(private val app: Context) {
 
     fun onWindowList(list: me.saffer.sill.android.protocol.WindowList) {
         hostFiles = list.files
-        val waiting = pendingShare
-        if (waiting.isNotEmpty() && (list.files ?: 0) >= FilePolicy.TAKES && list.locked != true) { pendingShare = emptyList(); send(waiting) }
+        hostLocked = list.locked == true
+        val held = waiting
+        if (held.isNotEmpty() && !hostLocked) {
+            waiting = emptyList()
+            if ((list.files ?: 0) >= FilePolicy.TAKES) send(held) else showNote(DeviceFilesCopy.NOT_TAKEN)
+        }
         if (list.locked == true && engine.busy) worker.execute { engine.stop(FileReason.LOCKED, tellPeer = true) }
     }
 
@@ -118,32 +126,35 @@ class DeviceFiles(private val app: Context) {
 
     fun onSessionEnded() {
         hostFiles = null
+        hostLocked = false
         worker.execute { engine.stop(FileReason.LOST, tellPeer = false) }
     }
 
     // MARK: The person's actions (main thread)
 
-    /** Files another app shared to Palmdesk: sent now, or when a Mac that takes files is connected. */
-    fun share(uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        if (host?.session != null && (hostFiles ?: 0) >= FilePolicy.TAKES) { send(uris); return }
-        pendingShare = uris
-        showNote(DeviceFilesCopy.sharedWaits(uris.map { UriSource.nameOf(app.contentResolver, it) }))
-    }
-    private var pendingShare: List<Uri> = emptyList()
+    /** Files another app shared to Palmdesk. */
+    fun share(uris: List<Uri>) = send(uris)
 
+    /**
+     * Sent now, or held until a Mac that takes files is connected and unlocked. The picker and the share sheet put
+     * Palmdesk in the background, which can end the session, so what was chosen often arrives before the Mac is back.
+     */
     fun send(uris: List<Uri>) {
-        val session = host?.session
         if (uris.isEmpty()) return
+        val session = host?.session
+        val takes = hostFiles
+        if (session == null || takes == null || hostLocked) { waiting = waiting + uris; return }
         // Kinds 49/34 go only to a Mac that takes files (FilePolicy.TAKES).
-        if ((hostFiles ?: 0) < FilePolicy.TAKES) return
-        if (session == null) { showNote(DeviceFilesCopy.sharedWaits(uris.map { UriSource.nameOf(app.contentResolver, it) })); return }
+        if (takes < FilePolicy.TAKES) { showNote(DeviceFilesCopy.NOT_TAKEN); return }
         val resolver = app.contentResolver
         worker.execute {
             engine.send(uris.map { UriSource(resolver, it) }, session)
             keepTicking()
         }
     }
+
+    /** The files held for the Mac are let go. */
+    fun cancelWaiting() { waiting = emptyList() }
 
     fun cancelSending() = worker.execute { engine.cancel() }
     fun accept() = worker.execute { engine.acceptIncoming() }

@@ -1369,8 +1369,10 @@ do {
     l.message(10, stamp: 9.9, now: 10, start: true, quiet: { _ in true })
     for i in 0..<50 { l.message(10, stamp: 10 + Double(i) / 10, now: 10.1 + Double(i) / 10, quiet: { _ in true }) }
     check(l.m.startLag == 0 && l.discarded.isEmpty, "live from the start: nothing left out")
-    // A new recording of a device already heard: its floor is known, the kept words are late by it.
-    var again = l
+    // A new recording owes nothing of the one before it.
+    var again = Kept()
+    again.message(60, stamp: 9.4, now: 10, start: true)
+    check(again.m.startLag > 0.4, "the recording before it was behind")
     _ = again.m.format(epoch: 2, framesPerPacket: 480, primingFrames: 240, cookie: Data([1]))
     check(again.m.startLag == 0, "a new recording starts afresh")
     let loud = (0..<480).map { Float(0.02 * sin(Double($0) / 8)) }, hiss = (0..<480).map { Float($0 % 2 == 0 ? 0.002 : -0.002) }

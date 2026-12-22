@@ -31,7 +31,7 @@ MUTANTS = [
     ("the row with the switch off", "s != .unavailable && (switchOn || removable(s))", "s != .unavailable && switchOn"),
     ("removable when missing", "package static func removable(_ s: State) -> Bool { s == .notLoaded || s == .old || s == .setUp }",
      "package static func removable(_ s: State) -> Bool { s != .unavailable }"),
-    ("restart offered as install", "            case .notLoaded: return restart\n", "            case .notLoaded: return install\n"),
+    ("restart offered as install", "case .missing: return install\n            case .notLoaded: return restart\n", "case .missing: return install\n            case .notLoaded: return install\n"),
     ("a straight quote", "\"Palmdesk Microphone isn’t installed\"", "\"Palmdesk Microphone isn't installed\""),
     ("the password not said first", "case .missing, .old, .notLoaded: return passwordNote", "case .missing, .notLoaded: return passwordNote\n            case .old: return line(s)"),
     ("the off footnote only when missing", "guard on else { return", "guard on || s != .missing else { return"),

@@ -490,7 +490,7 @@ public struct AudioPlayout {
         guard let a = unheard, a.id == id else { return Output() }
         unheard = nil
         let length = Double(framesPerPacket) / Self.rate
-        if quiet, startLag > 0, Double(quietRun) * length > Self.quietKept + length / 2 {
+        if startLag > 0, Double(quietRun) * length > Self.quietKept + length / 2 {
             if startLag >= length {
                 startLag -= length
                 leftOut += 1

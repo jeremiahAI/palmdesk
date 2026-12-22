@@ -110,7 +110,7 @@ MUTANTS = {
     "M47 the rest of them a clock step": ("        if fall > (startLag > 0 ? 0 : Self.stepBelow) {", "        if false {"),
     "M48 their age in the cover": ("        if !kept, let m = coverValue(raw, arrival) {", "        if let m = coverValue(raw, arrival) {"),
     "M49 left out through speech": ("        quietRun = quiet ? quietRun + 1 : 0", "        quietRun += 1"),
-    "M50 a loud packet left out": ("        if quiet, startLag > 0, Double", "        if startLag > 0, Double"),
+    "M50 a loud packet left out": ("quietRun = quiet ? quietRun + 1 : 0", "quietRun += 1"),
     "M51 a pause left out from its start": ("Double(quietRun) * length > Self.quietKept + length / 2", "quietRun > 0"),
     "M52 left out for ever": ("                startLag -= length\n", ""),
     "M53 a cut at each packet left out": ("                leftOut += 1\n", ""),

@@ -191,6 +191,9 @@ final class StreamServer {
         /// Only the first hello can opt this connection into kind 64. Network queue only.
         var takesTextFocus = false
         var lastTextFocus: TextFocus?
+        /// Its hello said it shows macOS's password sheets (Hello.secrets): it is sent kind 65. Network queue only.
+        var takesPrompts = false
+        var takesWebPrompts = false
         /// One part of a file of the Mac's on its way to it (kind 34, from FileHub): it waits here, never more
         /// than one, until the connection holds little and the picture needs nothing (`pumpFileSlot`).
         var fileSlot: Data?
@@ -1376,6 +1379,8 @@ final class StreamServer {
         client.viewsOffConsole = (hello.offConsoleView ?? 0) >= LockedMac.viewGeneration
         client.takesFiles = (hello.files ?? 0) >= FilePolicy.deviceTakes
         client.takesTextFocus = TextFocusPolicy.takesTextFocus(hello)
+        client.takesPrompts = SystemPrompts.takesPrompts(hello)
+        client.takesWebPrompts = (hello.secrets ?? 0) >= SystemPrompt.webGeneration
         updateAudioListeners()
         onClientHello?(c, hello)
     }
@@ -1604,6 +1609,7 @@ final class StreamServer {
                 guard let client = clients[id], client.connection.state == .ready else { continue }
                 if lockGate.withholds(kind) { withheld(kind, for: id); continue }   // a locked Mac (LockPolicy)
                 if kind == .textFocus && !client.takesTextFocus { continue }
+                if kind == .systemPrompt && !client.takesPrompts { continue }
                 send(data, to: client)
             }
         }
@@ -1620,6 +1626,7 @@ final class StreamServer {
             }
             if lockGate.withholds(kind) { withheld(kind, for: ObjectIdentifier(connection)); return }   // a locked Mac (LockPolicy)
             if kind == .textFocus && !client.takesTextFocus { return }
+            if kind == .systemPrompt && !client.takesPrompts { return }
             send(data, to: client)
         }
     }
@@ -1647,6 +1654,26 @@ final class StreamServer {
             }
             // Log only: adding keyboard hints must not add bytes to the CLI's stdout.
             if sent { HostLog.shared.append((focus.editable ? "Text focus: editable" : "Text focus: none") + (force ? " (after a tap)" : "")) }
+        }
+    }
+
+    /// A macOS password sheet up or gone, or the answer to one device's kind 66 (`to`), to the devices whose
+    /// hello takes kind 65. Never withheld by the lock: the lock screen is where a password is most wanted.
+    /// Thread-safe.
+    func sendSystemPrompt(_ prompt: SystemPrompt, to connection: NWConnection? = nil) {
+        let target = connection.map(ObjectIdentifier.init)
+        let data = StreamMessage(kind: .systemPrompt, timestamp: Date().timeIntervalSince1970,
+                                 isKeyframe: false, payload: Wire.encode(prompt)).serialized()
+        // A device that did not ask for website prompts hears nothing is up (and the answer, if one is meant for it).
+        var hidden = SystemPrompt(up: false)
+        hidden.result = prompt.result
+        let hiddenData = StreamMessage(kind: .systemPrompt, timestamp: Date().timeIntervalSince1970,
+                                       isKeyframe: false, payload: Wire.encode(hidden)).serialized()
+        queue.async { [self] in
+            for (id, client) in clients where target == nil || target == id {
+                guard client.takesPrompts, !client.revoked, !client.evicted, client.connection.state == .ready else { continue }
+                send(prompt.web == true && !client.takesWebPrompts ? hiddenData : data, to: client)
+            }
         }
     }
 
@@ -1979,6 +2006,7 @@ final class StreamServer {
             }
             for client in clients.values where client.connection.state == .ready && !client.evicted {
                 if message.kind == .textFocus && !client.takesTextFocus { continue }
+                if message.kind == .systemPrompt && !client.takesPrompts { continue }
                 if message.kind == .parameterSets, !client.route.isRemote {
                     // Every admitted home keyframe sends `lastParameterSets` right ahead of itself,
                     // so parameter sets never raise `inflight` before `decide` or go out alone.

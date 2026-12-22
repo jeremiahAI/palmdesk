@@ -104,7 +104,9 @@ impl session::Observer for LiveObserver {
             | session::Event::Files(_)
             | session::Event::Menu(_)
             | session::Event::Recording(_)
-            | session::Event::Recorded(_) => {}
+            | session::Event::Recorded(_)
+            | session::Event::TextFocus(_)
+            | session::Event::SystemPrompt(_) => {}
         }
         Ok(())
     }

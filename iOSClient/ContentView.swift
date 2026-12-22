@@ -34,7 +34,7 @@ struct ContentView: View {
     private var app: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if client.connected {
+            if client.connected || client.keepsStreamForReconnect {
                 StreamScreen(client: client)
             } else {
                 ConnectScreen(client: client)
@@ -546,7 +546,7 @@ struct ContentView: View {
 ///   iPad… with that code, once, over a session at home over TLS).
 /// * Real pairing, in the normal app and under `-SillLive 1` (not the mock): `-SillPairURL
 ///   '<sill://pair…>'` pairs with that link at launch, without the confirmation, at the link's own
-///   addresses only, as Add a Mac… does (a link with none, a home-only one, pairs nothing): a
+///   addresses only, as Add a computer… does (a link with none, a home-only one, pairs nothing): a
 ///   confirmed link tries the home rows first, which the gates reach with `-SillTapRow` and
 ///   `-SillHomeLink` above; `-SillPairCode
 ///   <12 digits> -SillPairAddress host:port` the typed path; `-SillDialSaved 1` dials the first
@@ -1306,7 +1306,7 @@ enum SettingsScript {
 /// nothing when the device cannot tell), or, at home, in what a tap does first: "Not paired" (the
 /// Mac shows a code), "Wired" for an unpaired Mac on the USB cable (it pairs by itself), "Update
 /// Sill" (its Sill is too old for this build) (docs/home-pairing-plan.md §7.3); when none turns up
-/// on the network, why, with Search Nearby; and Add a Mac… last, which unfolds the pairing card in
+/// on the network, why, with Search Nearby; and Add a computer… last, which unfolds the pairing card in
 /// the column's place (docs/remote-access-plan.md §7.8, §7.10). When a tap's ask makes the Mac show
 /// its code, the home card unfolds there instead, for that row (§7.5, §7.8). A saved Mac's row has a
 /// menu: Connect or Connect Remotely, and Forget. Along the bottom, a footer says Sill needs its
@@ -1352,15 +1352,15 @@ struct ConnectScreen: View {
         _typed = State(initialValue: typed)
     }
 
-    /// A card is up in the rows' place: Add a Mac, or the home card.
+    /// A card is up in the rows' place: Add a computer, or the home card.
     private var carded: Bool { adding || homeCard != nil }
 
-    /// "Pair with Mac mini" over the home card; "Add a Mac" over Add a Mac and an outside link's
+    /// "Pair with Mac mini" over the home card; "Add a computer" over Add a computer and an outside link's
     /// confirmation.
     private var title: String {
-        if client.pendingLink != nil || adding { return "Add a Mac" }
+        if client.pendingLink != nil || adding { return "Add a computer" }
         if let mac = homeCard { return DiscoveryPolicy.HomeCopy.cardTitle(mac: mac) }
-        return "Connect to a Mac"
+        return "Connect to a computer"
     }
 
     private var device: String { StreamClient.deviceWord }
@@ -1579,7 +1579,7 @@ struct ConnectScreen: View {
             if let link = client.pendingLink {
                 LinkConfirmation(link: link, pair: {
                     // The card shows the pairing's progress; should it fail, the scanner (or the
-                    // typed path where there is none) is there to try again. Add a Mac's card, even
+                    // typed path where there is none) is there to try again. Add a computer's card, even
                     // over the home card: the link may name another Mac.
                     typed = !scannerUsable
                     adding = true
@@ -1681,7 +1681,7 @@ struct ConnectScreen: View {
         }
 
         if client.showsNearbyHint {
-            Text("Your Mac has to be on the same Wi\u{2011}Fi network as this \(device), or have Direct Wireless Connection turned on in Palmdesk or Sill. Away from home, add it once with a code from your Mac.")
+            Text("Your computer has to be on the same Wi\u{2011}Fi network as this \(device). A Mac can also use Direct Wireless Connection. Away from home, add it once with a code from your computer.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1715,7 +1715,7 @@ struct ConnectScreen: View {
 
         // Always the last line, from the first frame, so nothing moves when it is needed.
         Button(action: unfold) {
-            Text("Add a Mac…")
+            Text("Add a computer…")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Palette.accent)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1723,7 +1723,7 @@ struct ConnectScreen: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Pairs this \(device) with a Mac so you can reach it away from home.")
+        .accessibilityHint("Pairs this \(device) with a computer so you can reach it away from home.")
     }
 
     /// A saved Mac's row or tile: Connect (a Remote row) or Connect Remotely (its network row, to
@@ -1863,7 +1863,7 @@ struct ConnectScreen: View {
     }
 
     private func unfold() {
-        client.cancelHomeAsk()      // a tap's ask still waiting for its answer: Add a Mac is another way
+        client.cancelHomeAsk()      // a tap's ask still waiting for its answer: Add a computer is another way
         client.pairing = .idle
         typed = !scannerUsable
         withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .spring(duration: 0.3, bounce: 0.1)) { adding = true }
@@ -2003,7 +2003,7 @@ struct ConnectScreen: View {
     }
 
     private var needsMac: some View {
-        Text("Works with Palmdesk or Sill on your Mac.")
+        Text("Works with Palmdesk on a Mac or Windows PC, and with Sill on a Mac.")
             .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
     }

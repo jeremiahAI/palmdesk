@@ -245,7 +245,7 @@ write straight to the strong keychain and only your own dev Macs need the reset 
       and as the download, `~/Downloads/Sill_Developer_ID.provisionprofile`; all three byte for
       byte the same (SHA‑256 `4f9f99b0…d996ed65`). It holds no secret (Apple's signature, the
       public certificate, the entitlements), and the developer site downloads it again at any time.
-      `SILL_PROVISION_PROFILE` points make-app.sh at another copy.
+      `PALMDESK_PROVISION_PROFILE` points make-app.sh at another copy.
 - Check: `security cms -D -i Packaging/embedded.provisionprofile` prints its plist; a Mac profile
       names the app `Entitlements › com.apple.application-identifier` (`application-identifier` is
       the iOS key, and an app signed with it is killed at launch: docs/keychain-plan.md §9b).
@@ -1034,9 +1034,9 @@ environment kept the workflow to main) exported 0.5.1 (987), App Store-signed.
 
 | Name | Kind | What it holds |
 |---|---|---|
-| `SILL_TESTFLIGHT_KEY_ID` | secret of the environment `nightly` | The Key ID of an App Store Connect API key with the Admin role (Users and Access › Integrations › App Store Connect API › Team Keys › +). Cloud signing refuses any other role. |
-| `SILL_TESTFLIGHT_ISSUER_ID` | secret of the environment `nightly` | The Issuer ID above the keys (the same for every key of the team). |
-| `SILL_TESTFLIGHT_KEY_P8` | secret of the environment `nightly` | The key file `AuthKey_<Key ID>.p8`, in base64. Apple lets you download it once. |
+| `PALMDESK_TESTFLIGHT_KEY_ID` | secret of the environment `nightly` | The Key ID of an App Store Connect API key with the Admin role (Users and Access › Integrations › App Store Connect API › Team Keys › +). Cloud signing refuses any other role. |
+| `PALMDESK_TESTFLIGHT_ISSUER_ID` | secret of the environment `nightly` | The Issuer ID above the keys (the same for every key of the team). |
+| `PALMDESK_TESTFLIGHT_KEY_P8` | secret of the environment `nightly` | The key file `AuthKey_<Key ID>.p8`, in base64. Apple lets you download it once. |
 | `SILL_TESTFLIGHT_IN_CI` | variable (the repository's) | `true` also uploads, here (a commit on main's own line only) and in the nightlies. Absent or anything else: export only. |
 
 The environment `nightly` first (Releasing from GitHub Actions › Secrets and variables, step 1); the
@@ -1044,9 +1044,9 @@ three secrets are part of its step 2, and the repository keeps no copy (its step
 goes on after an export-only run has passed:
 
 ```
-gh secret set SILL_TESTFLIGHT_KEY_ID --env nightly
-gh secret set SILL_TESTFLIGHT_ISSUER_ID --env nightly
-base64 -i <backup folder>/AuthKey_YYYYYYYYYY.p8 | gh secret set SILL_TESTFLIGHT_KEY_P8 --env nightly
+gh secret set PALMDESK_TESTFLIGHT_KEY_ID --env nightly
+gh secret set PALMDESK_TESTFLIGHT_ISSUER_ID --env nightly
+base64 -i <backup folder>/AuthKey_YYYYYYYYYY.p8 | gh secret set PALMDESK_TESTFLIGHT_KEY_P8 --env nightly
 gh variable set SILL_TESTFLIGHT_IN_CI --body true
 ```
 
@@ -1146,7 +1146,7 @@ For a nightly tester:
   half (`UpdateManifest.nightlyKeys`: Noah's nightly key since 2026-11-15, key ID 3e6d90f4, PR #376; the
   first nightly signed with it is 0.6.2 (1604) of that day, run 43698591267). With it on, the daily check also reads
   the pre-release's `Sill-nightly.zip.manifest`, signed by the step "Sign the nightly for Update Now"
-  (`Scripts/sign-nightly.sh`, the secret `SILL_NIGHTLY_UPDATE_KEY` of the environment `nightly`; without it
+  (`Scripts/sign-nightly.sh`, the secret `PALMDESK_NIGHTLY_UPDATE_KEY` of the environment `nightly`; without it
   the step says so and the job stays green), and offers the build it names to Update Now: one click on Update
   Now installs each nightly, never the automatic update, which installs releases only (Noah's decision of
   2026-11-12, option 4: "Automatic for releases only. Nightlies take one click on Update Now each."; read the
@@ -1164,7 +1164,7 @@ For a nightly tester:
   non_fast_forward and pull_request.
   The nightly key, once (done 2026-11-15; a few minutes, Terminal.app; the plan's §16.8 has what each step shows):
   `Scripts/sign-nightly.sh --new-key --key-file "/Volumes/<encrypted image>/sill-nightly.key"`, then
-  `gh secret set SILL_NIGHTLY_UPDATE_KEY --env nightly --repo Saffsanity/sill < "<that file>"`, then the
+  `gh secret set PALMDESK_NIGHTLY_UPDATE_KEY --env nightly --repo Saffsanity/sill < "<that file>"`, then the
   public key it printed into `nightlyKeys` (a commit of its own), then eject the image. Never: the update key
   (or any key of `releaseKeys`) as the nightly key; the nightly key in the keychain item the release signer
   reads (`me.saffer.sill.update-signing`), or the update key in GitHub; a release signed with the nightly key,
@@ -1193,10 +1193,10 @@ A run by hand with "Verify only" ticked builds as if none were set; a run from a
 builds nothing (decide says so: both builds run in the environment `nightly`, which only main may
 use). The secrets are the environment `nightly`'s nine (Releasing from GitHub Actions › Secrets and
 variables: only main may use it, with no reviewer, so a night runs unattended; none is a repository
-secret), among them `SILL_PROVISION_PROFILE`, the Developer ID profile of part 1 §5 in base64
-(`base64 -i Packaging/embedded.provisionprofile | gh secret set SILL_PROVISION_PROFILE --env
+secret), among them `PALMDESK_PROVISION_PROFILE`, the Developer ID profile of part 1 §5 in base64
+(`base64 -i Packaging/embedded.provisionprofile | gh secret set PALMDESK_PROVISION_PROFILE --env
 nightly`): no secret inside, but a secret keeps it out of the tree; the workflow decodes it to
-`Packaging/embedded.provisionprofile` under another name than make-app.sh's `SILL_PROVISION_PROFILE`
+`Packaging/embedded.provisionprofile` under another name than make-app.sh's `PALMDESK_PROVISION_PROFILE`
 (a path there), and deletes it at the end. An environment without its secrets gives empty strings:
 with `SILL_SIGN_IN_CI` on, the Mac job stops before it builds and names the missing ones; with
 `SILL_TESTFLIGHT_IN_CI` on, so does the iOS job; otherwise the Mac job builds ad hoc and the iOS
@@ -1292,7 +1292,7 @@ above.
   files only to people signed in with access to it, so everyone else got a 404 even once v0.3.0
   existed. Saffsanity/sill is public now (the decision at launch: the history stays as it is), so
   the link works; the alternative, publishing in the public Saffsanity/sill-site with
-  `SILL_RELEASE_REPO` and `SILL_RELEASE_TOKEN`, was not needed.
+  `SILL_RELEASE_REPO` and `PALMDESK_RELEASE_TOKEN`, was not needed.
 
 ### What a tag does
 
@@ -1327,7 +1327,7 @@ above.
   environment lacks any of its six secrets. Then the same checks, then the Developer ID
   certificate goes into a temporary keychain with a random password, the notary key into a profile
   in it (`notarytool store-credentials`, which validates the key with Apple first), the Developer ID
-  provisioning profile (`SILL_PROVISION_PROFILE`) into `Packaging/embedded.provisionprofile`, so the
+  provisioning profile (`PALMDESK_PROVISION_PROFILE`) into `Packaging/embedded.provisionprofile`, so the
   release keeps its identity in the data-protection keychain as a release from this Mac does, and
   `Scripts/release.sh --publish` runs with `SILL_RELEASE_TAG` set: it builds, notarizes, staples,
   checks a copy unpacked from the zip the way Gatekeeper will, makes, notarizes, staples and checks
@@ -1362,8 +1362,8 @@ which Saffsanity/sill is since 2026-09-26.
 
 - `release`: release.yml's publish job. Only a tag `v*` may use it, and Noah is its required
   reviewer: a release waits for his click (What a tag does, above). Six secrets: the five
-  `SILL_DEVELOPER_ID_*` and `SILL_NOTARY_*` ones, and `SILL_PROVISION_PROFILE`; and
-  `SILL_RELEASE_TOKEN` should it ever be used.
+  `SILL_DEVELOPER_ID_*` and `SILL_NOTARY_*` ones, and `PALMDESK_PROVISION_PROFILE`; and
+  `PALMDESK_RELEASE_TOKEN` should it ever be used.
 - `nightly`: nightly.yml's Sill for Mac and Sill for iPhone and iPad jobs, and testflight.yml's job.
   Only the branch `main` may use it, with no reviewer, so a night runs unattended. Nine secrets: the
   same six and the App Store Connect key's three (TestFlight from GitHub Actions, above).
@@ -1426,16 +1426,16 @@ step 4), in this order:
 
    ```
    for env in release nightly; do
-     base64 -i <backup folder>/DeveloperID.p12 | gh secret set SILL_DEVELOPER_ID_P12 --env "$env"
-     gh secret set SILL_DEVELOPER_ID_P12_PASSWORD --env "$env"
-     gh secret set SILL_NOTARY_KEY_ID --env "$env"
-     gh secret set SILL_NOTARY_ISSUER_ID --env "$env"
-     base64 -i <backup folder>/AuthKey_ABC123DEFG.p8 | gh secret set SILL_NOTARY_KEY_P8 --env "$env"
-     base64 -i Packaging/embedded.provisionprofile | gh secret set SILL_PROVISION_PROFILE --env "$env"
+     base64 -i <backup folder>/DeveloperID.p12 | gh secret set PALMDESK_DEVELOPER_ID_P12 --env "$env"
+     gh secret set PALMDESK_DEVELOPER_ID_P12_PASSWORD --env "$env"
+     gh secret set PALMDESK_NOTARY_KEY_ID --env "$env"
+     gh secret set PALMDESK_NOTARY_ISSUER_ID --env "$env"
+     base64 -i <backup folder>/AuthKey_ABC123DEFG.p8 | gh secret set PALMDESK_NOTARY_KEY_P8 --env "$env"
+     base64 -i Packaging/embedded.provisionprofile | gh secret set PALMDESK_PROVISION_PROFILE --env "$env"
    done
-   gh secret set SILL_TESTFLIGHT_KEY_ID --env nightly
-   gh secret set SILL_TESTFLIGHT_ISSUER_ID --env nightly
-   base64 -i <backup folder>/AuthKey_YYYYYYYYYY.p8 | gh secret set SILL_TESTFLIGHT_KEY_P8 --env nightly
+   gh secret set PALMDESK_TESTFLIGHT_KEY_ID --env nightly
+   gh secret set PALMDESK_TESTFLIGHT_ISSUER_ID --env nightly
+   base64 -i <backup folder>/AuthKey_YYYYYYYYYY.p8 | gh secret set PALMDESK_TESTFLIGHT_KEY_P8 --env nightly
    gh secret list --env release
    gh secret list --env nightly
    ```
@@ -1444,8 +1444,8 @@ step 4), in this order:
    the end prints nothing:
 
    ```
-   for name in SILL_DEVELOPER_ID_P12 SILL_DEVELOPER_ID_P12_PASSWORD SILL_NOTARY_KEY_ID SILL_NOTARY_ISSUER_ID \
-       SILL_NOTARY_KEY_P8 SILL_PROVISION_PROFILE SILL_TESTFLIGHT_KEY_ID SILL_TESTFLIGHT_ISSUER_ID SILL_TESTFLIGHT_KEY_P8; do
+   for name in PALMDESK_DEVELOPER_ID_P12 PALMDESK_DEVELOPER_ID_P12_PASSWORD PALMDESK_NOTARY_KEY_ID PALMDESK_NOTARY_ISSUER_ID \
+       PALMDESK_NOTARY_KEY_P8 PALMDESK_PROVISION_PROFILE PALMDESK_TESTFLIGHT_KEY_ID PALMDESK_TESTFLIGHT_ISSUER_ID PALMDESK_TESTFLIGHT_KEY_P8; do
      gh secret delete "$name"
    done
    gh secret list
@@ -1477,14 +1477,14 @@ bypass is off since 2026-11-12 (`can_admins_bypass` false).
 | Name | Kind | What it holds |
 |---|---|---|
 | `SILL_SIGN_IN_CI` | variable (the repository's) | `true` turns on signing and publishing. Absent or anything else: verify only. |
-| `SILL_DEVELOPER_ID_P12` | secret of `release` and `nightly` | The Developer ID Application certificate with its private key, exported as a .p12 (part 1 §1), in base64. |
-| `SILL_DEVELOPER_ID_P12_PASSWORD` | secret of `release` and `nightly` | The password given when exporting that .p12. |
-| `SILL_NOTARY_KEY_ID` | secret of `release` and `nightly` | The App Store Connect API key's Key ID (part 1 §2, the API key). |
-| `SILL_NOTARY_ISSUER_ID` | secret of `release` and `nightly` | The Issuer ID shown above the keys in App Store Connect. |
-| `SILL_NOTARY_KEY_P8` | secret of `release` and `nightly` | The key file `AuthKey_<Key ID>.p8`, in base64. |
-| `SILL_PROVISION_PROFILE` | secret of `release` and `nightly` | The Developer ID provisioning profile (part 1 §5), in base64: the release and the nightlies embed it. |
+| `PALMDESK_DEVELOPER_ID_P12` | secret of `release` and `nightly` | The Developer ID Application certificate with its private key, exported as a .p12 (part 1 §1), in base64. |
+| `PALMDESK_DEVELOPER_ID_P12_PASSWORD` | secret of `release` and `nightly` | The password given when exporting that .p12. |
+| `PALMDESK_NOTARY_KEY_ID` | secret of `release` and `nightly` | The App Store Connect API key's Key ID (part 1 §2, the API key). |
+| `PALMDESK_NOTARY_ISSUER_ID` | secret of `release` and `nightly` | The Issuer ID shown above the keys in App Store Connect. |
+| `PALMDESK_NOTARY_KEY_P8` | secret of `release` and `nightly` | The key file `AuthKey_<Key ID>.p8`, in base64. |
+| `PALMDESK_PROVISION_PROFILE` | secret of `release` and `nightly` | The Developer ID provisioning profile (part 1 §5), in base64: the release and the nightlies embed it. |
 | `SILL_RELEASE_REPO` | variable, optional | `owner/name` of another repository to publish in, such as `Saffsanity/sill-site`. Default: this one, with the run's own token. |
-| `SILL_RELEASE_TOKEN` | secret of `release`, optional | Only with `SILL_RELEASE_REPO`: a fine-grained personal access token for that one repository, with Contents read and write. |
+| `PALMDESK_RELEASE_TOKEN` | secret of `release`, optional | Only with `SILL_RELEASE_REPO`: a fine-grained personal access token for that one repository, with Contents read and write. |
 
 The workflow takes only an App Store Connect API key, not the app-specific password that part 1 §2
 also allows. The keychain, its password, the profile name `sill-notary` and the token for this
@@ -1507,8 +1507,8 @@ Each secret lives in every environment that holds it (the table above), so set i
 three, never without `--env` (a repository secret would reach every run again).
 
 - The Developer ID certificate, before it expires or if its key may have leaked: make a new one
-  (part 1 §1), export it with a new password, and set both `SILL_DEVELOPER_ID_P12` and
-  `SILL_DEVELOPER_ID_P12_PASSWORD` again, in both environments. Sill's designated requirement names
+  (part 1 §1), export it with a new password, and set both `PALMDESK_DEVELOPER_ID_P12` and
+  `PALMDESK_DEVELOPER_ID_P12_PASSWORD` again, in both environments. Sill's designated requirement names
   the team, not the certificate, so users keep their permissions. Revoke the old certificate at
   developer.apple.com only if the key leaked: revoking it can also stop copies already signed with it
   from opening.
@@ -1516,7 +1516,7 @@ three, never without `--env` (a repository secret would reach every run again).
   make a new key, set the three `SILL_NOTARY_*` secrets in both environments, run a release (or
   `store-credentials` locally) to see it validate, then revoke the old key there; a revoked key stops
   working at once.
-- `SILL_RELEASE_TOKEN`: fine-grained tokens expire. Make a new one before that (github.com ›
+- `PALMDESK_RELEASE_TOKEN`: fine-grained tokens expire. Make a new one before that (github.com ›
   Settings › Developer settings › Personal access tokens), set it in `release`, and delete the old
   one.
 - After a suspected leak of any of them: revoke first, then replace, then look at the repository's

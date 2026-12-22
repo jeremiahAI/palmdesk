@@ -375,7 +375,7 @@ struct FilesSection: View {
         panel.allowsMultipleSelection = false
         panel.resolvesAliases = false
         panel.prompt = "Choose"
-        panel.message = "Choose where Palmdesk saves files from your iPhone and iPad."
+        panel.message = "Choose where Palmdesk saves files from your devices."
         panel.directoryURL = folder.deletingLastPathComponent()
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
@@ -596,7 +596,7 @@ private struct StreamingPane: View {
                     Warning("Palmdesk \(problem). The picture is unaffected.")
                 }
             } footer: {
-                Footnote("Beta. Devices play the sound of what you stream: all of the streamed window’s app, or every app for the Desktop. The Mac keeps playing it too. A connected iPhone or iPad can also turn this on or off from Palmdesk’s settings there, and mute it for itself alone. Nothing is recorded.")
+                Footnote("Beta. Devices play the sound of what you stream: all of the streamed window’s app, or every app for the Desktop. The Mac keeps playing it too. A connected device can also turn this on or off from Palmdesk’s settings there, and mute it for itself alone. Nothing is recorded.")
             }
             if let snapshot = model.coordinator?.status.snapshot, snapshot.softwareEncoder {
                 Section {

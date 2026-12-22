@@ -37,6 +37,15 @@ MUTANTS = [
      '    static func isActualSize(cmdChar: String?, modifiers: Int?) -> Bool { cmdChar == "0" }\n'),
     ("Z17 Actual Size never found", '    static func isActualSize(cmdChar: String?, modifiers: Int?) -> Bool { modifiers == 0 && cmdChar == "0" }\n',
      '    static func isActualSize(cmdChar: String?, modifiers: Int?) -> Bool { false }\n'),
+    ("Z18 covering the display read as full screen (the second bug: Claude at 1987 pt)", "        return !(stageFullScreen && coverage >= 0.9)\n",
+     "        return coverage < 0.9\n"),
+    ("Z19 AppKit's full screen ignored", "        if axFullScreen { return false }\n", ""),
+    ("Z20 the stage's full screen ignored", "        return !(stageFullScreen && coverage >= 0.9)\n", "        return true\n"),
+    ("Z21 regular mode zooms windows it did not size", "        guard staged else { return fitted }\n", "        guard staged else { return true }\n"),
+    ("Z22 titles must agree even where one is missing", "        guard let axTitle, !axTitle.isEmpty, let serverTitle, !serverTitle.isEmpty else { return true }\n",
+     "        guard let axTitle, let serverTitle else { return false }\n"),
+    ("Z23 titles ignored (stacked windows mixed up)", "        return axTitle == serverTitle\n", "        return true\n"),
+    ("Z24 frames ignored", "        guard framesAgree else { return false }\n", ""),
 ]
 caught = 0
 for name, old, new in MUTANTS:

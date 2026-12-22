@@ -147,6 +147,8 @@ struct HostSettingsPanel: View {
     /// This iPhone's Hide Thumbnails While Typing (PhoneKeyboardLift.switchKey): off unless turned on, read by
     /// the stream screen held upright while the keyboard is up, never sent; offered on an iPhone alone.
     @AppStorage(PhoneKeyboardLift.switchKey) private var hideThumbnailsWhileTyping = PhoneKeyboardLift.defaultOn
+    /// This iPhone's trackpad held upright (PhonePortraitLayout.trackpadKey), as row 1's Trackpad button sets it.
+    @AppStorage(PhonePortraitLayout.trackpadKey) private var trackpadShown = PhonePortraitLayout.trackpadDefault
     /// This device's switch for Follow the Pointer (PR #327, issue #311; StreamZoom.FollowPointer): off
     /// unless turned on, read by the on-screen trackpad at each move of its pointer, never sent.
     @AppStorage(StreamZoom.FollowPointer.key) private var followPointer = StreamZoom.FollowPointer.defaultOn
@@ -174,7 +176,7 @@ struct HostSettingsPanel: View {
     /// Photos' add-only access was refused as the switch went on: the footnote says where to allow it.
     @State private var photosDenied = false
 
-    private var mac: String { client.macName.isEmpty ? "the Mac" : client.macName }
+    private var mac: String { client.macName.isEmpty ? HostWords.the(client.hostOS) : client.macName }
     /// DEBUG `-SillSettingsEnd 1`: the rows start scrolled to their end, so a photo of a short
     /// screen shows the last groups (Direct Wireless, Away from home, This iPad, Take the Tour, the version);
     /// in the book pose's columns and the laptop pose's pages, each part at its end (the Mac's at Away from
@@ -487,7 +489,7 @@ struct HostSettingsPanel: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 // The page's title: the Mac's name, larger than the panel's headline.
-                Text(client.macName.isEmpty ? "Mac" : client.macName)
+                Text(client.macName.isEmpty ? HostWords.displayName(client.hostOS) : client.macName)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Palette.text)
                     .lineLimit(1)
@@ -1015,7 +1017,7 @@ struct HostSettingsPanel: View {
 
     /// With Remote Access off on the Mac: how to reach it away from home.
     static func turnOnRemoteAccess(_ mac: String) -> String {
-        "To reach \(mac) away from home, turn on Remote Access in the host app’s settings on your Mac."
+        "To reach \(mac) away from home, turn on Remote Access in the host app’s settings on \(mac)."
     }
 
     // MARK: This device
@@ -1067,7 +1069,7 @@ struct HostSettingsPanel: View {
         }
         .id(Self.recordingRowsID)
         Footnote(text: (dimmed ? RecordingPolicy.Copy.dimmedHint + " " : "")
-                 + RecordingPolicy.Copy.footnote(mac: client.macName.isEmpty ? nil : client.macName, device: device,
+                 + RecordingPolicy.Copy.footnote(mac: mac, device: device,
                                                  macShowsIt: RecordingPolicy.Copy.macShowsIt(recordings: client.hostRecordings),
                                                  soundRow: soundRow))
     }
@@ -1178,6 +1180,17 @@ struct HostSettingsPanel: View {
                 .rowFrame()
             }
             Footnote(text: Self.largerPictureFooter)
+        }
+        // The trackpad held upright (PhonePortraitLayout.trackpadOff), beside Larger Picture: on every iPhone, where
+        // row 1 may be too narrow for its button.
+        if DuoLayout.phoneArrangement {
+            Rows {
+                Toggle(isOn: $trackpadShown) {
+                    Text(PhonePortraitLayout.trackpadTitle).foregroundStyle(Palette.text)
+                }
+                .rowFrame()
+            }
+            Footnote(text: PhonePortraitLayout.trackpadFootnote)
         }
         // Hide Thumbnails While Typing (PhoneKeyboardLift), beside Larger Picture: both are about the thumbnails'
         // row of an iPhone held upright. On every iPhone, the iPhone Duo too (its cover), never on an iPad.
@@ -1303,14 +1316,14 @@ struct HostSettingsPanel: View {
             }
             .rowFrame()
         }
-        Footnote(text: "The keyboard comes up when you click into a text field on the Mac, in full screen too, and goes down when you leave it.")
+        Footnote(text: "The keyboard comes up when you click into a text field on \(mac), in full screen too, and goes down when you leave it.")
         Rows {
             Toggle(isOn: $gesturesOn) {
                 Text("Three-Finger Gestures").foregroundStyle(Palette.text)
             }
             .rowFrame()
             if gesturesOn, macTakesGestures {
-                ForEach(Self.gestureRows, id: \.gesture) { row in
+                ForEach(gestureRows, id: \.gesture) { row in
                     RowDivider()
                     GestureRow(symbol: row.symbol, gesture: row.gesture, action: row.action, does: row.does) {
                         _ = client.sendGesture($0, fingers: 3)
@@ -1385,7 +1398,9 @@ struct HostSettingsPanel: View {
             }
             .rowFrame()
         }
-        Footnote(text: ModifierLock.Copy.footnote)
+        Footnote(text: client.hostOS == "windows"
+                 ? "Touch and hold ctrl, alt or shift for a second to keep it on for every key and click, until you tap it again. A locked key shows a lock."
+                 : ModifierLock.Copy.footnote)
         // Send ⌘ Shortcuts to ‹Mac› (#129, PR #263; MacKeyCommands): on a Mac running the iPad app alone, on
         // unless turned off; the input view reads it at each ask for its key commands.
         if MacKeyCommands.offered(isiOSAppOnMac: Self.onAMac) {
@@ -1572,6 +1587,19 @@ struct HostSettingsPanel: View {
         ("arrow.up.left.and.arrow.down.right", "Spread", "Show Desktop", [GestureRow.Action(name: "Show Desktop", gesture: .spread)]),
     ]
 
+    private var gestureRows: [(symbol: String, gesture: String, action: String, does: [GestureRow.Action])] {
+        guard client.hostOS == "windows" else { return Self.gestureRows }
+        let items = TrackpadGestures.menu(hostOS: client.hostOS)
+        return Self.gestureRows.compactMap { row in
+            let actions = row.does.compactMap { action in
+                items.first { $0.gesture == action.gesture }.map { GestureRow.Action(name: $0.title, gesture: $0.gesture) }
+            }
+            guard !actions.isEmpty else { return nil }
+            let title = actions.map(\.name).joined(separator: " / ")
+            return (row.symbol, row.gesture, title, actions)
+        }
+    }
+
     /// Under the switch: where the gestures go and what they do, or why nothing happens.
     private var gesturesFooter: String {
         guard gesturesOn else { return "Three-finger strokes do nothing while this is off." }
@@ -1674,7 +1702,7 @@ struct HostSettingsPanel: View {
         let wanted = StreamClient.wantedFPS(remote: away)
         guard wanted < 120 else { return text }
         if away, StreamClient.wantedFPS() > wanted {
-            text += " Away from home, this \(device) asks for \(wanted) fps, which halves the data your Mac sends."
+            text += " Away from home, this \(device) asks for \(wanted) fps, which halves the data \(mac) sends."
         } else if ProcessInfo.processInfo.isLowPowerModeEnabled, StreamClient.screenMaximumFPS() >= 120 {
             text += " Low Power Mode holds this \(device) to \(wanted) fps."
         } else {

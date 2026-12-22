@@ -34,9 +34,14 @@ public struct Clipboard: Codable, Hashable, Sendable {
     /// Include Images on). Left out of a subscription (generation 1's `{}`), the host sends it text alone;
     /// left out of a Paste, what it said before stands.
     public var accepts: Int?
+    /// Either way, with `text`: a password manager's copy (on the Mac `org.nspasteboard.ConcealedType`, on
+    /// Android `ClipDescription.EXTRA_IS_SENSITIVE`). The side that writes it marks it so again, so clipboard
+    /// history apps skip it, and clears it after `ClipboardPolicy.deviceExpiry`. A peer that predates it
+    /// ignores it.
+    public var sensitive: Bool?
 
-    public init(text: String? = nil, image: Data? = nil, stop: Bool? = nil, accepts: Int? = nil) {
-        self.text = text; self.image = image; self.stop = stop; self.accepts = accepts
+    public init(text: String? = nil, image: Data? = nil, stop: Bool? = nil, accepts: Int? = nil, sensitive: Bool? = nil) {
+        self.text = text; self.image = image; self.stop = stop; self.accepts = accepts; self.sensitive = sensitive
     }
 
     /// The most image either way: 8 MiB of PNG or JPEG; a bigger copy is re-encoded to fit

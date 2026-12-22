@@ -8,8 +8,8 @@
 # What a run does depends on that key and the repository's variable (Settings › Secrets and
 # variables › Actions; docs/release-checklist.md, "TestFlight from GitHub Actions"):
 #
-# - Without the App Store Connect API key (the environment nightly's secrets SILL_TESTFLIGHT_KEY_ID,
-#   SILL_TESTFLIGHT_ISSUER_ID and SILL_TESTFLIGHT_KEY_P8): Scripts/release-ios.sh --unsigned. The
+# - Without the App Store Connect API key (the environment nightly's secrets PALMDESK_TESTFLIGHT_KEY_ID,
+#   PALMDESK_TESTFLIGHT_ISSUER_ID and PALMDESK_TESTFLIGHT_KEY_P8): Scripts/release-ios.sh --unsigned. The
 #   Release archive is built without signing and checked (the version and build, the export
 #   compliance key, the Local Network, Bonjour and camera entries, the privacy manifest, the
 #   required-reason APIs), and Sill-<version>-<build>-unsigned.ipa is kept for 14 days: to look
@@ -66,11 +66,12 @@ jobs:
     # without the key gives empty strings: the mode step says so, and stops when an upload is asked for.
     environment: nightly
     # As in ci.yml: the image with Xcode 27 (macOS 27, a public preview in September 2026).
+    # GitHub-hosted Xcode 27 image (arm64); requires runner access in this repository.
     runs-on: xcode-27
     # Above the upload step's limit (75 minutes) and the rest (Tests/checks/release-ios).
     timeout-minutes: 90
     env:
-      PALMDESK_TEAM_ID: ${{ vars.PALMDESK_TEAM_ID }}
+      PALMDESK_TEAM_ID: ${{ vars.PALMDESK_TEAM_ID || 'CXY2WY28N2' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,13 +79,11 @@ jobs:
           fetch-depth: 0 # the build number is the commit count
           persist-credentials: false
 
-      # A build for App Store Connect is made with the newest Xcode 27 that is not a beta or not at
-      # all, and release-ios.sh refuses one before 27.1 (the iOS 27.1 SDK the iPhone Duo's layouts
-      # need): until the image has a 27.1 release, this job stops there.
-      - name: Select Xcode 27
+      # App Store Connect builds need a stable Xcode 27.1 with the foldable APIs.
+      - name: Select Xcode 27.1
         uses: ./.github/actions/select-xcode
         with:
-          version: '27'
+          version: '27.1'
           fallback: 'false'
 
       # An if: can't read secrets, so this step reads them and says which run this is: unsigned,
@@ -92,14 +91,14 @@ jobs:
       - name: Which run this is
         id: mode
         env:
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_ISSUER_ID: ${{ secrets.SILL_TESTFLIGHT_ISSUER_ID }}
-          SILL_TESTFLIGHT_KEY_P8: ${{ secrets.SILL_TESTFLIGHT_KEY_P8 }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_ISSUER_ID: ${{ secrets.PALMDESK_TESTFLIGHT_ISSUER_ID }}
+          PALMDESK_TESTFLIGHT_KEY_P8: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_P8 }}
           SILL_TESTFLIGHT_IN_CI: ${{ vars.SILL_TESTFLIGHT_IN_CI }}
         run: |
           set_count=0
           missing=""
-          for name in SILL_TESTFLIGHT_KEY_ID SILL_TESTFLIGHT_ISSUER_ID SILL_TESTFLIGHT_KEY_P8; do
+          for name in PALMDESK_TESTFLIGHT_KEY_ID PALMDESK_TESTFLIGHT_ISSUER_ID PALMDESK_TESTFLIGHT_KEY_P8; do
             if [ -n "$(printenv "$name")" ]; then set_count=$((set_count + 1)); else missing="$missing $name"; fi
           done
           if [ "$set_count" -eq 0 ] && [ "$SILL_TESTFLIGHT_IN_CI" = true ]; then
@@ -141,21 +140,21 @@ jobs:
       - name: Put the API key in a file
         if: steps.mode.outputs.mode != 'unsigned'
         env:
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_KEY_P8: ${{ secrets.SILL_TESTFLIGHT_KEY_P8 }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_KEY_P8: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_P8 }}
         run: |
           dir="$RUNNER_TEMP/sill-testflight-key"
           mkdir -m 700 "$dir"
-          key="$dir/AuthKey_$SILL_TESTFLIGHT_KEY_ID.p8"
+          key="$dir/AuthKey_$PALMDESK_TESTFLIGHT_KEY_ID.p8"
           # Tested inside the if, so a secret that isn't base64 gets this message too: bash -e with
           # pipefail would otherwise end the step at base64's own complaint.
-          if ! printf '%s' "$SILL_TESTFLIGHT_KEY_P8" | base64 --decode > "$key" 2>/dev/null \
+          if ! printf '%s' "$PALMDESK_TESTFLIGHT_KEY_P8" | base64 --decode > "$key" 2>/dev/null \
               || ! grep -q -e '-----BEGIN PRIVATE KEY-----' "$key"; then
-            echo "::error::SILL_TESTFLIGHT_KEY_P8 is not an App Store Connect key file in base64 (base64 -i AuthKey_<Key ID>.p8 | gh secret set SILL_TESTFLIGHT_KEY_P8 --env nightly)."
+            echo "::error::PALMDESK_TESTFLIGHT_KEY_P8 is not an App Store Connect key file in base64 (base64 -i AuthKey_<Key ID>.p8 | gh secret set PALMDESK_TESTFLIGHT_KEY_P8 --env nightly)."
             exit 1
           fi
           chmod 600 "$key"
-          echo "SILL_TESTFLIGHT_KEY_FILE=$key" >> "$GITHUB_ENV"
+          echo "PALMDESK_TESTFLIGHT_KEY_FILE=$key" >> "$GITHUB_ENV"
 
       - name: Archive without signing and check it (Scripts/release-ios.sh --unsigned)
         if: steps.mode.outputs.mode == 'unsigned'
@@ -168,12 +167,12 @@ jobs:
         timeout-minutes: 40
         if: steps.mode.outputs.mode == 'export'
         env:
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_ISSUER_ID: ${{ secrets.SILL_TESTFLIGHT_ISSUER_ID }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_ISSUER_ID: ${{ secrets.PALMDESK_TESTFLIGHT_ISSUER_ID }}
           BUILD_NUMBER: ${{ steps.mode.outputs.build }}
         run: |
-          Scripts/release-ios.sh --sign-at-export --build-number "$BUILD_NUMBER" -v --api-key "$SILL_TESTFLIGHT_KEY_FILE" \
-            --api-key-id "$SILL_TESTFLIGHT_KEY_ID" --api-issuer "$SILL_TESTFLIGHT_ISSUER_ID"
+          Scripts/release-ios.sh --sign-at-export --build-number "$BUILD_NUMBER" -v --api-key "$PALMDESK_TESTFLIGHT_KEY_FILE" \
+            --api-key-id "$PALMDESK_TESTFLIGHT_KEY_ID" --api-issuer "$PALMDESK_TESTFLIGHT_ISSUER_ID"
 
       # release-ios.sh stops the export past 10 minutes and the upload past 15 and tries each once more
       # when it hung or Apple's service failed; an upload App Store Connect lists already is not sent
@@ -182,12 +181,12 @@ jobs:
         timeout-minutes: 75
         if: steps.mode.outputs.mode == 'upload'
         env:
-          SILL_TESTFLIGHT_KEY_ID: ${{ secrets.SILL_TESTFLIGHT_KEY_ID }}
-          SILL_TESTFLIGHT_ISSUER_ID: ${{ secrets.SILL_TESTFLIGHT_ISSUER_ID }}
+          PALMDESK_TESTFLIGHT_KEY_ID: ${{ secrets.PALMDESK_TESTFLIGHT_KEY_ID }}
+          PALMDESK_TESTFLIGHT_ISSUER_ID: ${{ secrets.PALMDESK_TESTFLIGHT_ISSUER_ID }}
           BUILD_NUMBER: ${{ steps.mode.outputs.build }}
         run: |
-          Scripts/release-ios.sh --sign-at-export --upload --build-number "$BUILD_NUMBER" -v --api-key "$SILL_TESTFLIGHT_KEY_FILE" \
-            --api-key-id "$SILL_TESTFLIGHT_KEY_ID" --api-issuer "$SILL_TESTFLIGHT_ISSUER_ID"
+          Scripts/release-ios.sh --sign-at-export --upload --build-number "$BUILD_NUMBER" -v --api-key "$PALMDESK_TESTFLIGHT_KEY_FILE" \
+            --api-key-id "$PALMDESK_TESTFLIGHT_KEY_ID" --api-issuer "$PALMDESK_TESTFLIGHT_ISSUER_ID"
 
       - name: Name the .ipa and summarize
         id: ipa

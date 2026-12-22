@@ -12,12 +12,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +59,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -99,59 +109,118 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
         val why = client.lockWhy
         if (why != null && !client.offConsoleView) {
             // A locked Mac's list has no windows and no apps: say why instead (LockedMac.line).
-            Text(LockedMac.line(client.macName, why), fontSize = 14.sp, color = SillColors.secondaryText,
+            Text(LockedMac.line(client.macName, why, client.hostOS), fontSize = 14.sp, color = SillColors.secondaryText,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
             return@PanelFrame
         }
-        // One search, above both lists (as the iOS drawer has it): it filters the open windows by title or app
-        // and All apps by name, so a long Open now list no longer hides the field.
-        val q = query.trim()
-        fun hit(text: String) = q.isEmpty() || text.contains(q, ignoreCase = true)
-        val windows = client.windows.filter { hit(it.title) || hit(it.appName) }
-        val apps = client.apps.filter { hit(it.name) }
+        // One search, at the panel's foot under the thumb: it filters the open windows by title or app and All
+        // apps by name. The list is drawn bottom-up from it, like a chat (AppsList): the Desktop and the frontmost
+        // windows just above the field, older ones and All apps further up, the best match nearest while searching.
+        // Each group is a card, 12 dp apart; the heading of the group at the list's top edge stays pinned there.
+        val entries = appsEntries(AppsList.groups(client.windows, client.apps, query))
+        val list = rememberLazyListState()
+        LaunchedEffect(query) { list.scrollToItem(0) }
+        val headingPx = with(LocalDensity.current) { 40.dp.roundToPx() }
+        val pinned by remember(entries) {
+            derivedStateOf {
+                // The group under the pinned heading's foot (offsets run up from the field: reverseLayout), so a
+                // sliver of a group at the very top never gets a heading over nothing. None while that group's own
+                // heading is fully in view, or it would show twice.
+                val info = list.layoutInfo
+                val at = info.viewportEndOffset - headingPx
+                val item = info.visibleItemsInfo.firstOrNull { at >= it.offset && at < it.offset + it.size } ?: return@derivedStateOf null
+                val group = entries.getOrNull(item.index)?.group ?: return@derivedStateOf null
+                val heading = group.kind.heading ?: return@derivedStateOf null
+                val header = entries.indexOfFirst { it.group == group && it.heading }
+                val shown = info.visibleItemsInfo.any { it.index == header && it.offset + it.size <= info.viewportEndOffset }
+                if (shown) null else heading
+            }
+        }
+        Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp), state = list, reverseLayout = true) {
+                items(entries, key = { it.key }) { e ->
+                    when {
+                        e.gap -> Spacer(Modifier.height(12.dp))
+                        e.heading -> Box(Modifier.fillMaxWidth().clip(e.shape).background(SillColors.card)) { Header(e.group.kind.heading!!) }
+                        else -> Box(Modifier.fillMaxWidth().clip(e.shape).background(SillColors.card)) { AppsRow(client, e.row!!, onDone) }
+                    }
+                }
+                // The off-console view's line tops the list: what the picture is, read before the rows.
+                if (client.offConsoleView) item {
+                    Text(LockedMac.viewPanelLine(client.macName, client.hostOS), fontSize = 13.sp, color = SillColors.secondaryText,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
+                }
+                if (query.isNotBlank() && entries.isEmpty()) item {
+                    Text("Nothing matches \u201c${query.trim()}\u201d", fontSize = 14.sp, color = SillColors.secondaryText,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 14.dp))
+                }
+            }
+            pinned?.let { h ->
+                // The group's own heading, held at the top edge: the card's top, so its rows slide under it.
+                // It takes its own taps, so one on the heading never opens the row hidden under it.
+                Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(SillColors.card)
+                    .pointerInput(Unit) { detectTapGestures { } }) { Header(h) }
+            }
+        }
         if (client.windows.isNotEmpty() || client.apps.isNotEmpty()) {
             OutlinedTextField(query, { query = it }, placeholder = { Text("Search windows and apps") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp))
+                leadingIcon = { Icon(Icons.Filled.Search, null, tint = SillColors.secondaryText) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp))
         }
-        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-            if (client.offConsoleView) item {
-                Text(LockedMac.VIEW_PANEL_LINE, fontSize = 13.sp, color = SillColors.secondaryText,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
-            }
-            if (hit("Desktop")) item {
-                Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Desktop); onDone() }.padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.DesktopMac, null, Modifier.size(28.dp), tint = SillColors.accent)
-                    Spacer(Modifier.size(14.dp))
-                    Text("Desktop", fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (client.active == StreamSource.Desktop) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
+    }
+}
+
+/** One line of the Apps list as drawn: a group's row, its heading, or the gap after it; [shape] rounds a card's ends. */
+private data class AppsEntry(val key: String, val group: AppsList.Group, val row: AppsList.Row? = null,
+                             val heading: Boolean = false, val gap: Boolean = false, val shape: Shape = RectangleShape)
+
+/** The groups as lazy items, in emission order (nearest the field first): each group's rows, then its heading. */
+private fun appsEntries(groups: List<AppsList.Group>): List<AppsEntry> = buildList {
+    val r = 16.dp
+    groups.forEachIndexed { gi, g ->
+        if (gi > 0) add(AppsEntry("gap${g.kind}", groups[gi - 1], gap = true))
+        g.rows.forEachIndexed { i, row ->
+            val bottom = i == 0
+            val top = i == g.rows.lastIndex && g.kind.heading == null
+            val shape = RoundedCornerShape(topStart = if (top) r else 0.dp, topEnd = if (top) r else 0.dp,
+                bottomStart = if (bottom) r else 0.dp, bottomEnd = if (bottom) r else 0.dp)
+            val key = when (row) { AppsList.Row.Desktop -> "desktop"; is AppsList.Row.Window -> "w${row.window.id}"; is AppsList.Row.App -> "a${row.app.bundleID}" }
+            add(AppsEntry(key, g, row = row, shape = shape))
+        }
+        if (g.kind.heading != null) add(AppsEntry("h${g.kind}", g, heading = true, shape = RoundedCornerShape(topStart = r, topEnd = r)))
+    }
+}
+
+@Composable
+private fun AppsRow(client: SillClient, row: AppsList.Row, onDone: () -> Unit) {
+    when (row) {
+        AppsList.Row.Desktop -> Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Desktop); onDone() }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.DesktopMac, null, Modifier.size(28.dp), tint = SillColors.accent)
+            Spacer(Modifier.size(14.dp))
+            Text("Desktop", fontSize = 16.sp, modifier = Modifier.weight(1f))
+            if (client.active == StreamSource.Desktop) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
+        }
+        is AppsList.Row.Window -> { val w = row.window
+            Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Window(w.id)); onDone() }.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(client, w.bundleID)
+                Spacer(Modifier.size(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(w.title.ifEmpty { w.appName }, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(w.appName, fontSize = 12.sp, color = SillColors.secondaryText, maxLines = 1)
                 }
+                if ((client.active as? StreamSource.Window)?.id == w.id) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
             }
-            if (windows.isNotEmpty()) item { Header("Open now") }
-            items(windows, key = { "w${it.id}" }) { w ->
-                Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Window(w.id)); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(client, w.bundleID)
-                    Spacer(Modifier.size(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(w.title.ifEmpty { w.appName }, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(w.appName, fontSize = 12.sp, color = SillColors.secondaryText, maxLines = 1)
-                    }
-                    if ((client.active as? StreamSource.Window)?.id == w.id) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
-                }
-            }
-            if (apps.isNotEmpty()) item { Header("All apps") }
-            items(apps, key = { "a${it.bundleID}" }) { a ->
-                Row(Modifier.fillMaxWidth().clickable { client.launch(a); onDone() }.padding(horizontal = 18.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(client, a.bundleID)
-                    Spacer(Modifier.size(14.dp))
-                    Text(a.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (q.isNotEmpty() && !hit("Desktop") && windows.isEmpty() && apps.isEmpty()) item {
-                Text("Nothing matches \u201c$q\u201d", fontSize = 14.sp, color = SillColors.secondaryText,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
+        }
+        is AppsList.Row.App -> { val a = row.app
+            Row(Modifier.fillMaxWidth().clickable { client.launch(a); onDone() }.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(client, a.bundleID)
+                Spacer(Modifier.size(14.dp))
+                Text(a.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -166,7 +235,7 @@ private fun AppIcon(client: SillClient, bundleID: String) {
 
 @Composable
 private fun Header(text: String) {
-    Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SillColors.secondaryText, modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp))
+    Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SillColors.secondaryText, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
 }
 
 /**
@@ -196,8 +265,8 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
         if (running?.onVirtualDisplay == true) Note("On the virtual display")
         Column(Modifier.weight(1f).widthIn(max = 620.dp).fillMaxWidth().align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 2.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val why = client.lockWhy
-            if (client.offConsoleView) Note(LockedMac.VIEW_PANEL_LINE)
-            else if (why != null) Text(LockedMac.line(client.macName, why), fontSize = 13.sp, color = SillColors.accent)
+            if (client.offConsoleView) Note(LockedMac.viewPanelLine(client.macName, client.hostOS))
+            else if (why != null) Text(LockedMac.line(client.macName, why, client.hostOS), fontSize = 13.sp, color = SillColors.accent)
             state?.away?.let { a ->
                 Text(
                     if (a.awayRunning) "Away: ${QualityPreset.shortTitle(a.awayBitrate, a.awayCaptureScale)}"
@@ -220,7 +289,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                     var expanded by remember { mutableStateOf(false) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Quality", fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        if (client.ledger.isPending(me.saffer.sill.android.client.SettingsLedger.Field.BITRATE)) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        if (delayedVisible(client.ledger.isPending(me.saffer.sill.android.client.SettingsLedger.Field.BITRATE))) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                         Box {
                             TextButton(onClick = { expanded = true }) {
                                 Text(QualityPreset.entries.firstOrNull { it.bitrate == s.bitrate }?.title ?: "${QualityPreset.mbps(s.bitrate)} Mbps")
@@ -307,7 +376,11 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
             if (word == "phone") {
                 Toggle("Larger Picture", client.largerPicture) { client.changeLargerPicture(it) }
                 Note("Held upright, a window’s picture takes the place of the window thumbnails and reaches down to where the keyboard comes up.")
+                Toggle(PhoneArrangement.SWITCH, client.trackpadShown) { client.changeTrackpadShown(it) }
+                Note(PhoneArrangement.NOTE)
             }
+            Toggle(me.saffer.sill.android.ui.input.TouchHold.TITLE, client.holdThenDrag) { client.changeHoldThenDrag(it) }
+            Note(me.saffer.sill.android.ui.input.TouchHold.FOOTNOTE)
             // The clipboard (docs/clipboard-plan.md): only while the Mac shares it, as on iOS.
             val clipboard = client.clipboard as? ClipboardSync
             if (clipboard != null && clipboard.shared) {
@@ -343,11 +416,17 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
             Note("Hold a window thumbnail to show its window controls.")
             Toggle("Three-Finger Gestures", client.gesturesEnabled) { client.setGestures(it) }
             if (client.gesturesEnabled && client.hostGestures >= 1) SettingsGroup {
-                listOf("Swipe Up" to ("Mission Control" to "swipeUp"), "Swipe Down" to ("App Exposé" to "swipeDown"),
-                    "Swipe Left" to ("Space on the Right" to "swipeLeft"), "Swipe Right" to ("Space on the Left" to "swipeRight"),
-                    "Pinch" to ("Apps" to "pinch"), "Spread" to ("Show Desktop" to "spread")).forEach { (gesture, action) ->
-                    TextButton(onClick = { client.gesture(action.second, 3) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(gesture, modifier = Modifier.weight(1f)); Text(action.first, color = SillColors.secondaryText)
+                val gestures = when (client.hostOS) {
+                    "macos" -> listOf(Triple("Swipe Up", "Mission Control", "swipeUp"), Triple("Swipe Down", "App Exposé", "swipeDown"),
+                        Triple("Swipe Right", "Previous Space", "swipeRight"), Triple("Swipe Left", "Next Space", "swipeLeft"),
+                        Triple("Pinch", "Apps", "pinch"), Triple("Spread", "Show Desktop", "spread"))
+                    "windows" -> listOf(Triple("Swipe Up", "Task View", "swipeUp"), Triple("Swipe Right", "Previous Desktop", "swipeRight"),
+                        Triple("Swipe Left", "Next Desktop", "swipeLeft"), Triple("Pinch", "Start", "pinch"), Triple("Spread", "Show Desktop", "spread"))
+                    else -> emptyList()
+                }
+                gestures.forEach { (gesture, title, action) ->
+                    TextButton(onClick = { client.gesture(action, if (action == "pinch" || action == "spread") 4 else 3) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(gesture, modifier = Modifier.weight(1f)); Text(title, color = SillColors.secondaryText)
                     }
                 }
             }
@@ -356,10 +435,13 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                 else "Three fingers on the trackpad or over the stream. While a window streams, a gesture shows the Desktop first, and the opposite gesture closes what one opened. ${client.macName} does these with its own keyboard shortcuts: one turned off in its Keyboard settings does nothing.")
             Group("Keyboard")
             Toggle("Show Keyboard in Text Fields", client.autoKeyboard) { client.changeAutoKeyboard(it) }
-            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs Palmdesk or Sill for Mac with text focus; some apps don’t say where their text fields are.")
+            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs a host that reports text fields: Palmdesk on a Mac or PC, or Sill; some apps don’t say where their text fields are.")
             Toggle("Fit Window Above Keyboard", client.fitAboveKeyboard) { client.changeFitAboveKeyboard(it) }
             Note(if (client.fitAboveKeyboard) "Held sideways with the keyboard up, ${client.macName}’s window fits the room above it, so text keeps its size."
                 else "With the keyboard up, the picture slides up just enough to keep the text field you’re typing in above it. Turn this on to resize a window to the room above the keyboard instead.")
+            Group("Experimental")
+            Toggle("Website Passwords", client.passwordAutofill) { client.changePasswordAutofill(it) }
+            Note("When a website or app on ${client.macName} asks for a password, Palmdesk will offer to type one, with your password manager’s suggestions. Takes effect the next time you connect.")
             Group("Diagnostics")
             Toggle("Show Stream Stats", client.showHud) { client.setHud(it) }
             Note("Palmdesk ${me.saffer.sill.android.BuildConfig.VERSION_NAME} (${me.saffer.sill.android.BuildConfig.VERSION_CODE})")
@@ -415,7 +497,7 @@ private fun FullScreenRows(client: SillClient, onFullScreen: () -> Unit) {
 private fun Toggle(label: String, on: Boolean, enabled: Boolean = true, pending: Boolean = false, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SillColors.surfaceHigh).padding(horizontal = 12.dp, vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f), color = if (enabled) Color.White else SillColors.tertiaryText)
-        if (pending) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp)
+        if (delayedVisible(pending)) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp)
         Switch(checked = on, onCheckedChange = onChange, enabled = enabled)
     }
 }
@@ -481,40 +563,41 @@ fun MenusPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
     val path = remember { mutableStateListOf<MacMenuItem>() }
     val state = client.menuState
     val current = path.lastOrNull()
-    PanelFrame(modifier, current?.title ?: (state.app ?: "Menus"), onDone, back = if (path.isEmpty()) null else ({ path.removeAt(path.lastIndex) })) {
-        val opened = current?.id?.let { state.menus[it] }
-        // A menu this panel shows that the client no longer holds (a reconnect): ask for it again.
-        androidx.compose.runtime.LaunchedEffect(current, opened == null) { if (current != null && opened == null) client.openMenu(current) }
-        val items = opened as? MenuState.Menu.Items
-        val rows: List<MacMenuItem>? = if (current == null) state.top else items?.items
-        val note = if (current == null) state.topNote else (opened as? MenuState.Menu.Failed)?.why ?: items?.note
-        // A stale read (the app did not answer in time): shown, never chosen from.
-        val stale = if (current == null) state.topStale else items?.stale == true
-        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-            note?.let { n -> item { Text(n, fontSize = 13.sp, color = SillColors.secondaryText, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) } }
-            if (rows == null && note == null) item {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
-            }
-            items(rows ?: emptyList()) { item ->
-                if (item.separator) { HorizontalDivider(color = SillColors.outline, modifier = Modifier.padding(vertical = 4.dp)); return@items }
-                val enabled = item.enabled && !(stale && current != null && !item.submenu)
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = enabled || current == null) {
-                        if (current == null || item.submenu) { path.add(item); client.openMenu(item) }
-                        else { client.chooseMenuItem(item); onDone() }
-                    }.padding(horizontal = 18.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.width(22.dp)) { item.mark?.let { Text(it, color = SillColors.accent, fontSize = 14.sp) } }
-                    Text(item.title ?: "", fontSize = 15.sp, color = if (enabled) Color.White else SillColors.tertiaryText,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    item.key?.let { Text(it, fontSize = 13.sp, color = SillColors.secondaryText) }
-                    if (current == null || item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = SillColors.secondaryText)
+    val opened = current?.id?.let { state.menus[it] }
+    // A menu this panel shows that the client no longer holds (a reconnect): ask for it again.
+    androidx.compose.runtime.LaunchedEffect(current, opened == null) { if (current != null && opened == null) client.openMenu(current) }
+    val items = opened as? MenuState.Menu.Items
+    val rows: List<MacMenuItem>? = if (current == null) state.top else items?.items
+    val note = if (current == null) state.topNote else (opened as? MenuState.Menu.Failed)?.why ?: items?.note
+    // A stale read (the app did not answer in time): shown, never chosen from.
+    val stale = if (current == null) state.topStale else items?.stale == true
+    Box(modifier) {
+        PanelFrame(Modifier, current?.title ?: (state.app ?: "Menus"), onDone, back = if (path.isEmpty()) null else ({ path.removeAt(path.lastIndex) })) {
+            LazyColumn(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                note?.let { n -> item { Text(n, fontSize = 13.sp, color = SillColors.secondaryText, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) } }
+                items(rows ?: emptyList()) { item ->
+                    if (item.separator) { HorizontalDivider(color = SillColors.outline, modifier = Modifier.padding(vertical = 4.dp)); return@items }
+                    val enabled = item.enabled && !(stale && current != null && !item.submenu)
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = enabled || current == null) {
+                            if (current == null || item.submenu) { path.add(item); client.openMenu(item) }
+                            else { client.chooseMenuItem(item); onDone() }
+                        }.padding(horizontal = 18.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.width(22.dp)) { item.mark?.let { Text(it, color = SillColors.accent, fontSize = 14.sp) } }
+                        Text(item.title ?: "", fontSize = 15.sp, color = if (enabled) Color.White else SillColors.tertiaryText,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        item.key?.let { Text(it, fontSize = 13.sp, color = SillColors.secondaryText) }
+                        if (current == null || item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = SillColors.secondaryText)
+                    }
+                }
+                (current?.id?.let { state.menus[it] } as? MenuState.Menu.Items)?.more?.let { more ->
+                    item { Note("…and $more more on ${client.macName}.") }
                 }
             }
-            (current?.id?.let { state.menus[it] } as? MenuState.Menu.Items)?.more?.let { more ->
-                item { Note("…and $more more on the Mac.") }
-            }
         }
+        Hairline(delayedVisible(rows == null && note == null),
+            Modifier.align(Alignment.TopCenter).padding(8.dp).widthIn(max = 380.dp))
     }
 }

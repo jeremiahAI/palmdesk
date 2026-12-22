@@ -86,6 +86,9 @@ pub struct Hello {
     /// 1: the device takes files from the host.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files: Option<u32>,
+    /// 1: the device shows the Mac's password sheets (kind 65) and sends a password as kind 66.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secrets: Option<u32>,
 }
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -661,6 +664,141 @@ pub struct TextFocus {
     pub editable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub secure: Option<bool>,
+}
+
+/// Kind 65, host → device: a password sheet on the Mac came up or went, or the answer to a kind 66.
+/// The host sends one with `up` false right after a hello with `secrets` 1; a device sends kind 66
+/// only to a host it has heard a kind 65 from. No text crosses in it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SystemPrompt {
+    pub up: bool,
+    /// One of `PromptKind`'s names while `up`; kept as sent so a newer one survives a round trip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The display the sheet is on (CGDirectDisplayID), while `up`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<u32>,
+    /// The answer to the device's last kind 66. Absent on a sheet's change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    #[serde(
+        default,
+        rename = "lockScreen",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lock_screen: Option<bool>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptKind {
+    /// An administrator's name and password, or a keychain's.
+    Password,
+    /// Touch ID, or the login password in its place.
+    TouchId,
+    Passkey,
+    Field,
+    Other,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptResult {
+    Typed,
+    /// Nothing on the Mac took a password: no password field had the keyboard and no sheet was up.
+    NotPasswordField,
+    /// Empty, or longer than `SecretText::MAX_CHARACTERS`.
+    Invalid,
+    /// Another came less than `SecretText::MIN_INTERVAL` seconds before.
+    TooSoon,
+    /// The Mac is locked and this device may not type there.
+    Locked,
+}
+impl SystemPrompt {
+    pub fn accepted(
+        &self,
+        current: Option<&Self>,
+        typed: bool,
+        elapsed: std::time::Duration,
+    ) -> bool {
+        typed
+            && elapsed <= std::time::Duration::from_secs(6)
+            && current.is_none_or(|p| !p.up || self.kind != p.kind)
+    }
+
+    /// What asks, while `up`; a kind this viewer predates is `Other`.
+    pub fn known_kind(&self) -> Option<PromptKind> {
+        if !self.up {
+            return None;
+        }
+        self.kind.as_deref().map(|k| match k {
+            "password" => PromptKind::Password,
+            "touchID" => PromptKind::TouchId,
+            "passkey" => PromptKind::Passkey,
+            "field" => PromptKind::Field,
+            _ => PromptKind::Other,
+        })
+    }
+    /// A password typed from the device can answer it: the Mac's password or a password field.
+    pub fn takes_password(&self) -> bool {
+        matches!(self.known_kind(), Some(PromptKind::Password | PromptKind::Field))
+    }
+    /// The device may keep the password it types here: only the lock screen's, the login password.
+    pub fn saves_password(&self) -> bool {
+        self.known_kind() == Some(PromptKind::Password) && self.lock_screen == Some(true)
+    }
+    pub fn known_result(&self) -> Option<PromptResult> {
+        Some(match self.result.as_deref()? {
+            "typed" => PromptResult::Typed,
+            "notPasswordField" => PromptResult::NotPasswordField,
+            "invalid" => PromptResult::Invalid,
+            "tooSoon" => PromptResult::TooSoon,
+            "locked" => PromptResult::Locked,
+            _ => return None,
+        })
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromptAction {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+}
+/// Kind 66, device → host: a password, sent once, typed only where a password goes.
+#[derive(Serialize, Deserialize)]
+pub struct SecretText {
+    pub text: String,
+    /// Press Return after it. Absent means true, so true is never sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enter: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+}
+impl SecretText {
+    pub const MAX_CHARACTERS: usize = 256;
+    /// The least time in seconds between two, per connection.
+    pub const MIN_INTERVAL: f64 = 1.;
+    pub fn new(text: String, enter: bool) -> Self {
+        Self {
+            text,
+            enter: (!enter).then_some(false),
+            prompt: None,
+        }
+    }
+    pub fn bound(mut self, prompt: &str) -> Self {
+        self.prompt = Some(prompt.into());
+        self
+    }
+    pub fn presses_return(&self) -> bool {
+        self.enter.unwrap_or(true)
+    }
+}
+impl std::fmt::Debug for SecretText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SecretText")
+            .field("text", &"<redacted>")
+            .field("enter", &self.enter)
+            .finish()
+    }
 }
 
 /// Kind 14: four big-endian f32 values followed by the RGBA PNG.

@@ -195,7 +195,7 @@ do {
     check(keys(e) == [1, 2] && e.allSatisfy { $0.content == .message("Mac mini didn’t answer. Open the menu again.") }, "at 4 s exactly, the fetch and the one that joined it")
     check(s.waitingKeys == [3] && s.oldestWait == 12, "the later fetch still waits")
     check(s.expire(now: 19.99, timeout: 8, mac: "").isEmpty, "a longer timeout (a slow link)")
-    check(s.expire(now: 20, timeout: 8, mac: "") == [S.Done(key: 3, content: .message("The Mac didn’t answer. Open the menu again."))], "no name: The Mac")
+    check(s.expire(now: 20, timeout: 8, mac: "") == [S.Done(key: 3, content: .message("The computer didn’t answer. Open the menu again."))], "no name: The Mac")
     check(s.receive(answer(3, token: 1, fileItems), now: 21).done.isEmpty, "an answer after its timeout is dropped")
     check(s.expire(now: 100, timeout: 4, mac: "x").isEmpty, "nothing twice")
 }
@@ -298,9 +298,9 @@ do {
     check(secs([]) == [["No items"]], "no items: No items")
     check(secs([sep, sep]) == [["No items"]], "only separators: No items")
     check(secs([], note: changed) == [[changed]], "a refusal: the note alone")
-    check(secs([], more: 5) == [["5 more on the Mac"]], "nothing read but more on the Mac: that row alone")
-    check(secs([a, b], more: 100) == [["A", "B"], ["100 more on the Mac"]], "more: a last row")
-    check(secs([a], note: "Blender isn’t responding.", more: 3) == [["Blender isn’t responding."], ["A"], ["3 more on the Mac"]], "the note first, then the items, then more")
+    check(secs([], more: 5) == [["5 more on the computer"]], "nothing read but more on the computer: that row alone")
+    check(secs([a, b], more: 100) == [["A", "B"], ["100 more on the computer"]], "more: a last row")
+    check(secs([a], note: "Blender isn’t responding.", more: 3) == [["Blender isn’t responding."], ["A"], ["3 more on the computer"]], "the note first, then the items, then more")
     let all = S.sections([a, item("1.1", "Sub", key: "⌘K", submenu: true), item("1.2", "Off", enabled: false),
                           item("1.3", "No id").with(id: nil), item("1.4", "Keyed", key: "  ⇧⌘S \n")],
                          stale: false, note: nil, more: 0, version: v)
@@ -328,7 +328,7 @@ do {
     let window = (0..<500).map { item("9.\($0)", "Window \($0)") }
     let r = s.receive(answer(3, token: 1, menu: "9", window, more: 100), now: 0.2)
     guard case .sections(let sections, let more)? = r.done.first?.content else { check(false, "the long menu's content"); exit(1) }
-    check(more == 100 && sections.count == 2 && sections[0].count == 500 && sections[1] == [Row.note("100 more on the Mac")], "500 rows and 100 more on the Mac")
+    check(more == 100 && sections.count == 2 && sections[0].count == 500 && sections[1] == [Row.note("100 more on the computer")], "500 rows and 100 more on the computer")
     _ = s.fetch("9", title: t("9"), version: 3, key: 2, token: 2, now: 1)
     let neg = s.receive(answer(3, token: 2, menu: "9", [], more: -4), now: 1)
     check(neg.done.first?.content == .sections([[Row.note("No items")]], more: 0), "a negative more counts as none")

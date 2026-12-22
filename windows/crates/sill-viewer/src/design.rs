@@ -364,6 +364,8 @@ pub enum LocalShortcut {
     Mute,
     /// Ctrl+O in a stream window: the source picker.
     Sources,
+    /// Ctrl+Shift+P in a stream window: the Password dialog, to type the Mac's password.
+    Password,
     /// Ctrl+= / Ctrl+- / Ctrl+0 (or the number pad's) in a stream window, with the keyboard released:
     /// the window's own zoom. Captured, those keys are the host's, as on the Mac.
     ZoomIn,
@@ -383,6 +385,9 @@ pub fn local_shortcut(
     }
     if (vk, ctrl, shift, alt) == (0x4d, true, true, false) && stream {
         return Some(LocalShortcut::Mute);
+    }
+    if (vk, ctrl, shift, alt) == (0x50, true, true, false) && stream {
+        return Some(LocalShortcut::Password);
     }
     match (vk, ctrl, alt) {
         (0x4b, true, false) => Some(LocalShortcut::Connect),
@@ -404,6 +409,13 @@ pub fn local_shortcut(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn password_shortcut_only_in_a_released_stream() {
+        assert_eq!(local_shortcut(false, true, 0x50, true, true, false), Some(LocalShortcut::Password));
+        assert_eq!(local_shortcut(true, true, 0x50, true, true, false), None);
+        assert_eq!(local_shortcut(false, false, 0x50, true, true, false), None);
+        assert_eq!(local_shortcut(false, true, 0x50, true, false, false), None);
+    }
     #[test]
     fn adaptive_columns_and_maximum_width() {
         for (width, columns) in [(520., 2), (640., 3), (700., 3), (820., 4), (1100., 5)] {

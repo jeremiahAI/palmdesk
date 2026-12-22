@@ -178,8 +178,11 @@ class KeyboardSink(context: Context, private val client: SillClient) : View(cont
         }
 
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            if (current) insertText(text?.toString() ?: "", viaKey = false)
-            return current
+            if (!current) return false
+            val t = text?.toString() ?: ""
+            if (latchedShortcutOnLive(t)) return true
+            insertText(t, viaKey = false)
+            return true
         }
 
         override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
@@ -191,6 +194,8 @@ class KeyboardSink(context: Context, private val client: SillClient) : View(cont
                 imeTold(restart = true)
                 return true
             }
+            // The same with a word already composing live: the letter it adds is the shortcut.
+            if (latchedShortcutOnLive(t)) return true
             // Which kind a composition is matters only as it starts (asking the system costs a call).
             val starts = !doc.composition.isComposing && doc.liveRegion == null
             val out = doc.setComposingText(t, newCursorPosition, latinTyping = starts && latinTyping())
@@ -309,15 +314,32 @@ class KeyboardSink(context: Context, private val client: SillClient) : View(cont
             sendLatched(if (text == "\n") Keys.ENTER else Keys.TAB)
             return
         }
-        edit(if (viaKey) doc.type(text) else doc.commitText(text))
-        consumeLatch()
+        val out = if (viaKey) doc.type(text) else doc.commitText(text)
+        edit(out)
+        // A word the input method accepts as it stands (SwiftKey commits the word it composed before a
+        // symbol) changes nothing on the Mac: the latch stays for the key that follows.
+        if (out.isNotEmpty() || viaKey) consumeLatch()
     }
 
     /** With ⌃, ⌥ or ⌘ latched, a single character with a key goes as that shortcut. True when it did. */
     private fun latchedShortcut(text: String): Boolean {
-        if (latched() and SHORTCUT_MAKERS == 0L || Graphemes.count(text) != 1) return false
-        val usage = if (text == "\u0008") Keys.BACKSPACE else Keys.usage(text[0]) ?: return false
-        sendLatched(usage)
+        val (usage, shift) = latchedKey(text) ?: return false
+        sendLatched(usage, shift)
+        return true
+    }
+
+    private fun latchedKey(text: String): Pair<Int, Long>? = LatchedShortcut.key(text, latched())
+
+    /**
+     * A latched ⌃, ⌥ or ⌘ while a word composes live: the input method's new text is the word with one
+     * more character, which goes as the shortcut; the word stays as it was typed and the input method
+     * starts over. Before, the letter joined the word and the latch was spent on it. True when it did.
+     */
+    private fun latchedShortcutOnLive(text: String): Boolean {
+        val (usage, shift) = LatchedShortcut.onLive(doc, text, latched()) ?: return false
+        edit(doc.finishComposingText())
+        sendLatched(usage, shift)
+        imeTold(restart = true)
         return true
     }
 
@@ -337,9 +359,9 @@ class KeyboardSink(context: Context, private val client: SillClient) : View(cont
     }
 
     /** One key, down and up, carrying the latched modifiers, then the latch is spent. */
-    private fun sendLatched(usage: Int) {
+    private fun sendLatched(usage: Int, extra: Long = 0L) {
         forgetTyped()
-        client.press(usage, latched())
+        client.press(usage, latched() or extra)
         consumeLatch()
     }
 
@@ -489,8 +511,23 @@ class KeyboardSink(context: Context, private val client: SillClient) : View(cont
         return KeyTyping.latinLayout(PROBE_KEYS.map { map.get(it, 0) and KeyCharacterMap.COMBINING_ACCENT_MASK })
     }
 
-    private companion object {
+    internal companion object {
         const val SHORTCUT_MAKERS = KeyMods.CONTROL or KeyMods.OPTION or KeyMods.COMMAND
         val PROBE_KEYS = intArrayOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_M).toList()
+    }
+}
+
+/** What a latched ⌃, ⌥ or ⌘ on the key row makes of the input method's text: a key and any shift it adds. */
+internal object LatchedShortcut {
+    /** One character with a key on a US keyboard ([Keys.shortcutKey]), or a backspace; null for anything else, or nothing latched. */
+    fun key(text: String, latched: Long): Pair<Int, Long>? {
+        if (latched and KeyboardSink.SHORTCUT_MAKERS == 0L || Graphemes.count(text) != 1) return null
+        return if (text == "\u0008") Keys.BACKSPACE to 0L else Keys.shortcutKey(text[0])
+    }
+
+    /** The input method's new text over a word composing live: the one character it adds, as [key]. */
+    fun onLive(doc: ImeDocument, text: String, latched: Long): Pair<Int, Long>? {
+        if (latched and KeyboardSink.SHORTCUT_MAKERS == 0L) return null
+        return doc.appendedToLive(text)?.let { key(it, latched) }
     }
 }

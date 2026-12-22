@@ -101,6 +101,18 @@ import CoreGraphics
     /// touch target's least, so the arrangement needs a stream screen 332 pt wide or more.
     public static let minButtonWidth: CGFloat = 44
 
+    // MARK: The trackpad off
+
+    /// The UserDefaults key of this iPhone's trackpad (`@AppStorage` in the stream screen and Settings' This
+    /// iPhone): on unless turned off, kept across launches and sessions, never sent. `-Palmdesk.trackpadShown 0` turns
+    /// it off for one run.
+    public static let trackpadKey = "Palmdesk.trackpadShown"
+    public static let trackpadDefault = true
+    /// Row 1's button and Settings' switch.
+    public static let trackpadTitle = "Trackpad"
+    public static func trackpadAction(shown: Bool) -> String { shown ? "Hide the trackpad" : "Show the trackpad" }
+    public static let trackpadFootnote = "Off, held upright, the picture takes the trackpad’s room and you touch it directly; the buttons and window thumbnails stay under it. The keys come up with the keyboard."
+
     /// Row 1, in the landscape bar's order.
     public enum Button: Int, CaseIterable { case apps, textSize, keyboard, desktop, settings }
     /// Row 3's caps: esc, tab, ctrl, opt, cmd, shift.
@@ -157,11 +169,28 @@ import CoreGraphics
 
     /// Whether this is the Larger Picture arrangement (no thumbnails' row).
     public var largerPicture: Bool { keyboard != nil }
+    /// The trackpad turned off (row 1's Trackpad button, or Settings › This iPhone › Trackpad): the key row and
+    /// the trackpad go and the picture takes their room, from the top down to row 1, which stays with the
+    /// thumbnails under it at the screen's foot. The viewport is that whole room, so the Mac fits windows (and
+    /// Aa) to it; the Desktop, which never resizes, is fitted into it. The key row comes back above the software
+    /// keyboard while it is up (PhoneKeyboardLift). Never with Larger Picture, which rearranges around a
+    /// trackpad: the trackpad off wins.
+    public let trackpadOff: Bool
+    /// Row 1's Trackpad button (`init`'s `trackpadButton`), between Desktop and Settings, lit while the trackpad
+    /// shows; nil where row 1 has five: not asked for, Larger Picture (whose row holds Menus), or a stream
+    /// screen too narrow for six buttons of `minButtonWidth`. Settings' switch is the way there.
+    public let trackpadToggle: CGRect?
 
     /// Everything but the picture and the trackpad, top to bottom: 240 pt.
     public static var fixedHeight: CGFloat {
         margin + margin + underPicture + band + buttonHeight + band + rowGap + stripHeight + rowGap + capHeight
             + rowGap + bottom
+    }
+
+    /// The trackpad off: everything but the picture, top to bottom: 176 pt (row 1 and the thumbnails, no key
+    /// row, no trackpad).
+    public static var trackpadOffFixedHeight: CGFloat {
+        margin + margin + underPicture + band + buttonHeight + band + rowGap + stripHeight + bottom
     }
 
     /// Larger Picture: everything but the picture above the keyboard's top, top to bottom: 152 pt
@@ -171,10 +200,14 @@ import CoreGraphics
     }
 
     /// `keyboard`: Larger Picture above a software keyboard this tall (`PhonePortraitLayout.keyboard(for:…)`),
-    /// or nil for the standard arrangement.
-    public init(size: CGSize, keyboard: CGFloat? = nil) {
+    /// or nil for the standard arrangement. `trackpadOff`: the trackpad turned off, over either (Larger
+    /// Picture's keyboard is then ignored). `trackpadButton`: row 1 has the Trackpad button where it fits
+    /// (`trackpadToggle`), the phone app's; false keeps row 1's five, as before the button.
+    public init(size: CGSize, keyboard: CGFloat? = nil, trackpadOff: Bool = false, trackpadButton: Bool = false) {
         self.size = size
+        let keyboard = trackpadOff ? nil : keyboard
         self.keyboard = keyboard
+        self.trackpadOff = trackpadOff
         let width = size.width, height = size.height
 
         // The picture: full width less the margins, 16:10, unless the trackpad would drop under
@@ -186,13 +219,23 @@ import CoreGraphics
         // keyboard's footprint is never less than the least trackpad and its margin.
         let footprint = keyboard.map { max($0, Self.minTrackpad + Self.bottom) }
         let largerHeight = footprint.map { max(0, (height - $0 - Self.largerFixedHeight).rounded(.down)) }
-        picture = CGRect(x: Self.margin, y: Self.margin, width: pictureWidth, height: largerHeight ?? pictureHeight)
+        // The trackpad off: every point but row 1's and the thumbnails', in whole points.
+        let offHeight: CGFloat? = trackpadOff ? max(0, (height - Self.trackpadOffFixedHeight).rounded(.down)) : nil
+        picture = CGRect(x: Self.margin, y: Self.margin, width: pictureWidth, height: offHeight ?? largerHeight ?? pictureHeight)
 
-        // Row 1: five equal buttons across the row, `gap` apart, centred in their band.
+        // Row 1: five equal buttons across the row, `gap` apart, centred in their band; six with the
+        // Trackpad button, fifth, where each still keeps a touch target's width.
         let rowWidth = max(0, width - 2 * Self.side)
         row1 = CGRect(x: Self.side, y: picture.maxY + Self.margin + Self.underPicture + Self.band,
                       width: rowWidth, height: Self.buttonHeight)
-        buttons = Self.split(row1, count: Button.allCases.count, gap: Self.gap)
+        let withToggle = Self.split(row1, count: Button.allCases.count + 1, gap: Self.gap)
+        if trackpadButton, footprint == nil, withToggle[0].width >= Self.minButtonWidth {
+            buttons = Array(withToggle.prefix(Button.settings.rawValue)) + [withToggle[Button.settings.rawValue + 1]]
+            trackpadToggle = withToggle[Button.settings.rawValue]
+        } else {
+            buttons = Self.split(row1, count: Button.allCases.count, gap: Self.gap)
+            trackpadToggle = nil
+        }
 
         let settingsButton = buttons[Button.settings.rawValue]
         if footprint == nil {
@@ -221,9 +264,11 @@ import CoreGraphics
         caps = Self.split(keys, count: Self.capCount, gap: Self.gap)
 
         // The trackpad: the rest, to `bottom` above the screen's edge. With Larger Picture the
-        // keyboard's footprint, from its top (`keyboardClearance` under the key row).
+        // keyboard's footprint, from its top (`keyboardClearance` under the key row). The trackpad off:
+        // none, at the screen's foot `bottom` up, and the key row only where PhoneKeyboardLift puts it.
         var padTop = keys.maxY + Self.rowGap
         if let footprint { padTop = max(keys.maxY + Self.keyboardClearance, height - footprint) }
+        if trackpadOff { padTop = max(0, height - Self.bottom) }
         trackpad = CGRect(x: Self.side, y: padTop, width: rowWidth, height: max(0, height - Self.bottom - padTop))
         trackpadSpan = trackpad.width / Self.aspect
 
@@ -238,7 +283,8 @@ import CoreGraphics
         // search field brings) would leave only the search field in view there.
         let panelTop = row1.maxY + Self.panelGap
         let panelHeight = max(0, height - Self.bottom - panelTop)
-        if footprint == nil {
+        // The trackpad off, row 1 is near the foot: the drawer opens upward too, over the picture.
+        if footprint == nil && !trackpadOff {
             drawer = CGRect(x: Self.side, y: panelTop, width: rowWidth, height: panelHeight)
         } else {
             drawer = CGRect(x: Self.side, y: Self.margin, width: rowWidth, height: max(0, row1.minY - Self.panelGap - Self.margin))

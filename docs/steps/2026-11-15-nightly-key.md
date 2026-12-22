@@ -1,7 +1,7 @@
 **Sill's nightly key: its public half in `nightlyKeys` (2026-11-15, branch `nightly-key` from main at a186881).**
 
 - **The key.** Noah made it on his Mac on 2026-11-15, by the plan's §16.8, in Terminal: an encrypted disk image,
-  `Scripts/sign-nightly.sh --new-key --key-file` a file on it, then `gh secret set SILL_NIGHTLY_UPDATE_KEY --env
+  `Scripts/sign-nightly.sh --new-key --key-file` a file on it, then `gh secret set PALMDESK_NIGHTLY_UPDATE_KEY --env
   nightly --repo Saffsanity/sill` straight from that file. Public key
   `LdPr0TWuzpFrPlCivrH1UGypmw65S2fQ76diCh+loRo=`, key ID 3e6d90f4. The private half is that secret (GitHub lists
   it since 08:50 UTC) and the file on his image; it was never in this repository, in his keychain or in a chat.

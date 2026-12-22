@@ -138,6 +138,9 @@ package final class SessionLock: @unchecked Sendable {
         }
     }
 
+    /// The witnesses' reading before the unlock settle.
+    var immediateReading: LockPolicy.Reading { state.withLockUnchecked { LockPolicy.reading($0.reader.witnesses) } }
+
     /// The ask rule's step 1: this Mac's console is this user's and its screen unlocked, now.
     package var unlocked: Bool { gate.established && gate.reading == .unlocked }
 

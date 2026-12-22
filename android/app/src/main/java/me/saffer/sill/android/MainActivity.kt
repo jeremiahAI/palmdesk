@@ -4,7 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.AlertDialog
@@ -24,7 +24,7 @@ import me.saffer.sill.android.ui.ConnectScreen
 import me.saffer.sill.android.ui.SillTheme
 import me.saffer.sill.android.ui.StreamScreen
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private lateinit var client: SillClient
     private var fullScreen by mutableStateOf(false)
     private var streaming = false
@@ -82,10 +82,21 @@ class MainActivity : ComponentActivity() {
         (client.clipboard as? me.saffer.sill.android.clipboard.ClipboardSync)?.onFocusChanged(hasFocus)
     }
 
+    override fun onResume() {
+        super.onResume()
+        client.onResuming()
+    }
+
+    override fun onPause() {
+        client.onPausing()
+        super.onPause()
+    }
+
     override fun onStop() {
         fullScreenControls.stop()
         super.onStop()
-        if (!isChangingConfigurations) client.onStopped()
+        client.onStopped(changingConfigurations = isChangingConfigurations)
+        if (isChangingConfigurations) client.onConfigurationLeaving()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -154,7 +165,7 @@ fun SillApp(client: SillClient, pendingLink: String?, onLinkAnswered: () -> Unit
         AlertDialog(
             onDismissRequest = onLinkAnswered,
             title = { Text(if (name != null) "Pair with $name?" else "Not a pairing link from Palmdesk or Sill") },
-            text = { Text(if (name != null) "A link asks this device to pair with $name. Pair only if you opened it from your own Mac." else "The link couldn’t be read.") },
+            text = { Text(if (name != null) "A link asks this device to pair with $name. Pair only if you opened it from your own computer." else "The link couldn’t be read.") },
             confirmButton = {
                 if (name != null) TextButton(onClick = { onLinkAnswered(); client.pairWithLink(pendingLink) }) { Text("Pair") }
             },

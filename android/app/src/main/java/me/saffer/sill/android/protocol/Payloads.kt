@@ -102,17 +102,19 @@ object Payloads {
      * Kind 23, the first message of every session connection. `audio`: the codecs of the Mac's sound
      * this device plays, best first (a host sends kind 43 only then); `offConsoleView`: this device
      * shows a Mac's off-console view (LockedMac.VIEW_GENERATION); `textFocus`: this device shows its keyboard
-     * by itself when the Mac's focus is in a text field (TextFocus.GENERATION), so a host sends it kind 64.
+     * by itself when the Mac's focus is in a text field (TextFocus.GENERATION), so a host sends it kind 64;
+     * `secrets`: this device sends passwords (SystemPrompt.GENERATION), so a host sends it kind 65.
      */
     fun hello(
         appVersion: String, build: String, device: String, audio: List<String>? = null, offConsoleView: Int? = null,
-        textFocus: Int? = null, files: Int? = null,
+        textFocus: Int? = null, secrets: Int? = null, files: Int? = null,
     ): String {
         val o = JSONObject().put("appVersion", appVersion).put("build", build).put("protocol", 1).put("device", device)
         audio?.let { o.put("audio", JSONArray(it)) }
         offConsoleView?.let { o.put("offConsoleView", it) }
         textFocus?.let { o.put("textFocus", it) }
         files?.let { o.put("files", it) }
+        secrets?.let { o.put("secrets", it) }
         return o.toString()
     }
 
@@ -195,7 +197,7 @@ data class WindowList(
                 WindowInfo(w.optLong("id"), w.optString("title"), w.optString("appName"), w.optString("bundleID"), w.optInt("width"), w.optInt("height"))
             }
             WindowList(
-                macName = o.optString("macName", "Mac"),
+                macName = o.optStringOrNull("macName") ?: "",
                 windows = windows,
                 active = StreamSource.parse(o.optJSONObject("active")),
                 launchID = o.optStringOrNull("launchID"),
@@ -453,6 +455,85 @@ data class TextFocus(val editable: Boolean, val secure: Boolean, val field: Fram
     }
 }
 
+/**
+ * Kind 65 (Secrets.swift): a macOS sheet asking for a password, Touch ID or a passkey came up or went, and
+ * the answer to this device's last kind 66. A kind this build does not know reads as OTHER.
+ */
+data class SystemPrompt(val up: Boolean, val kind: Kind? = null, val display: Long? = null, val result: Result? = null, val app: String? = null, val site: String? = null, val lockScreen: Boolean? = null, val displayAsleep: Boolean? = null) {
+    enum class Kind(val wire: String) { PASSWORD("password"), TOUCH_ID("touchID"), PASSKEY("passkey"), FIELD("field"), OTHER("other") }
+    enum class Result(val wire: String) { TYPED("typed"), NOT_PASSWORD_FIELD("notPasswordField"), INVALID("invalid"), TOO_SOON("tooSoon"), LOCKED("locked") }
+
+    companion object {
+        /** A hello's `secrets` at least this asks the host for website and app password fields too. */
+        const val WEB_GENERATION = 2
+        /** The generation of kind 65 and 66 this build speaks (the hello's `secrets`). */
+        const val GENERATION = 1
+        fun parse(bytes: ByteArray): SystemPrompt? = runCatching {
+            val o = JSONObject(String(bytes, Charsets.UTF_8))
+            val up = o.getBoolean("up")
+            val kind = if (!up) null else o.optStringOrNull("kind")?.let { k -> Kind.entries.firstOrNull { it.wire == k } ?: Kind.OTHER }
+            val display = if (up && o.has("display") && !o.isNull("display")) o.getLong("display").takeIf { it in 0..0xFFFF_FFFFL } else null
+            // A result this build does not know is left out: the person sees nothing rather than a wrong answer.
+            val result = o.optStringOrNull("result")?.let { r -> Result.entries.firstOrNull { it.wire == r } }
+            SystemPrompt(up, kind, display, result,
+                if (up) o.optStringOrNull("app") else null, if (up) o.optStringOrNull("site") else null,
+                if (up && o.has("lockScreen") && !o.isNull("lockScreen")) o.getBoolean("lockScreen") else null,
+                if (up && o.has("displayAsleep") && !o.isNull("displayAsleep")) o.getBoolean("displayAsleep") else null)
+        }.getOrNull()
+    }
+}
+
+/**
+ * Kind 66 (Secrets.swift): `{"text":…}`, with `"enter":false` only when Return is not to follow. Written
+ * straight from the characters into bytes, so the password never becomes a String; the caller wipes both.
+ */
+object PromptAction {
+    fun usePassword(): ByteArray = """{"action":"usePassword"}""".toByteArray()
+}
+
+object SecretText {
+    const val MAX_CHARACTERS = 256
+
+    fun encode(text: CharArray, enter: Boolean = true, prompt: SystemPrompt.Kind? = null): ByteArray {
+        // Keys in Swift's sorted order, as the shared fixtures have them.
+        val head = buildString {
+            append("{")
+            if (!enter) append("\"enter\":false,")
+            if (prompt != null) append("\"prompt\":\"${prompt.wire}\",")
+            append("\"text\":\"")
+        }.toByteArray(Charsets.US_ASCII)
+        val tail = "\"}".toByteArray(Charsets.US_ASCII)
+        val buf = ByteArray(head.size + text.size * 6 + tail.size)
+        var n = 0
+        fun put(b: Int) { buf[n++] = b.toByte() }
+        fun put(bs: ByteArray) { bs.copyInto(buf, n); n += bs.size }
+        put(head)
+        var i = 0
+        while (i < text.size) {
+            val c = text[i]
+            when {
+                c == '"' -> { put('\\'.code); put('"'.code) }
+                c == '\\' -> { put('\\'.code); put('\\'.code) }
+                c.code < 0x20 -> put("\\u%04x".format(c.code).toByteArray(Charsets.US_ASCII))
+                c.code < 0x80 -> put(c.code)
+                c.code < 0x800 -> { put(0xC0 or (c.code shr 6)); put(0x80 or (c.code and 0x3F)) }
+                Character.isHighSurrogate(c) && i + 1 < text.size && Character.isLowSurrogate(text[i + 1]) -> {
+                    val cp = Character.toCodePoint(c, text[i + 1]); i++
+                    put(0xF0 or (cp shr 18)); put(0x80 or ((cp shr 12) and 0x3F))
+                    put(0x80 or ((cp shr 6) and 0x3F)); put(0x80 or (cp and 0x3F))
+                }
+                Character.isSurrogate(c) -> { put(0xEF); put(0xBF); put(0xBD) }   // a lone half: U+FFFD
+                else -> { put(0xE0 or (c.code shr 12)); put(0x80 or ((c.code shr 6) and 0x3F)); put(0x80 or (c.code and 0x3F)) }
+            }
+            i++
+        }
+        put(tail)
+        val out = buf.copyOf(n)
+        buf.fill(0)
+        return out
+    }
+}
+
 data class Goodbye(val reason: String, val message: String?, val minimumVersion: String?, val reconnect: Boolean?) {
     companion object {
         fun parse(bytes: ByteArray): Goodbye? = runCatching {
@@ -485,7 +566,7 @@ data class MacAddress(val host: String, val port: Int?, val kind: String, val vi
 
 data class MacInfo(
     val macID: String, val name: String, val issuedAt: Double, val remoteAccess: Boolean, val remotePort: Int,
-    val internet: Boolean, val addresses: List<MacAddress>,
+    val internet: Boolean, val addresses: List<MacAddress>, val os: String? = null,
 ) {
     companion object {
         fun parse(bytes: ByteArray): MacInfo? = runCatching {
@@ -496,8 +577,8 @@ data class MacInfo(
                 MacAddress(a.getString("host"), a.optIntOrNull("port"), a.optString("kind"), a.optString("via"))
             }
             MacInfo(
-                o.getString("macID"), o.optString("name", "Mac"), o.optDouble("issuedAt", 0.0), o.optBoolean("remoteAccess"),
-                o.optInt("remotePort", 7455), o.optBoolean("internet"), addresses,
+                o.getString("macID"), HostWords.displayName(o.optStringOrNull("name"), HostWords.effectiveOS(o.optStringOrNull("os"))), o.optDouble("issuedAt", 0.0), o.optBoolean("remoteAccess"),
+                o.optInt("remotePort", 7455), o.optBoolean("internet"), addresses, o.optStringOrNull("os"),
             )
         }.getOrNull()
     }

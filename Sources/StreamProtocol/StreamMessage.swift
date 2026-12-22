@@ -117,6 +117,11 @@ public enum StreamMessageKind: UInt8 {
                              // of macOS's standard ones or an app's own (a brush outline). Older devices skip it
     case textFocus = 64      // host → device: JSON TextFocus (Compatibility.swift), only when Hello.textFocus >= 1
                              // says the device takes changes of editable focus and secure text entry
+    case systemPrompt = 65   // host → device: JSON SystemPrompt (Secrets.swift) — a macOS password, Touch ID or passkey
+                             // sheet up or gone, and the answer to a kind 66. Only when Hello.secrets >= 1
+    case secretText = 66     // device → host: JSON SecretText (Secrets.swift) — a password typed once, only into a
+                             // password field or a system sheet (SecretGate). Only to a host that sent a kind 65
+    case promptAction = 67  // device → host: JSON PromptAction (Secrets.swift), choose Use Password on Touch ID
     // The numbers held for work being built (2026-11-18), so that no two branches take one. None is a case
     // here yet: this build maps each to `.unknown` and skips it, and each joins the compatibility floor once
     // a public build carries it. A number becomes a case only in the work named for it, which takes its line
@@ -129,7 +134,7 @@ public enum StreamMessageKind: UInt8 {
     //             43's `AudioFormat` and `AudioPackets`), type 3 its end
     //   51–59     free
     //   60, 61    pull request #195's relay (`relayInvite`, `relayJoin`)
-    //   62, 63, 65–249 free
+    //   62, 63, 68–249 free
     //   250–254   never a kind: kept for the checks' mutants to renumber kinds onto (docs/audio-plan.md §3.1)
     // Files and photos (Files.swift, docs/files-plan.md), after 48, which the allocation of 2026-11-18 gives
     // the microphone (45 the pen, 46 the camera, 50 #175's cursor kind). Older readers map it to `.unknown`

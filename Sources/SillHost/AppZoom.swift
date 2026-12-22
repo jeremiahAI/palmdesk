@@ -44,6 +44,34 @@ enum AppZoom {
         return CGSize(width: (panel.width / s).rounded(), height: (panel.height / s).rounded())
     }
 
+    /// Whether the streamed window's refusal is Aa's to make up: a window the host sized (`fitted`, regular
+    /// mode) or staged on the virtual display (`staged`), and not one in full screen there. Full screen is
+    /// AppKit's word (`axFullScreen`), or the stage's record that it captured a full-screen Space
+    /// (`stageFullScreen`) while the window still covers 90 % of the display (`coverage`, the stage's
+    /// fallback for the frame AppKit reports mid-transition). Covering the display alone is not full
+    /// screen: a window that keeps a minimum as wide as the display the host built around it covers 98 %
+    /// of it, and Aa did nothing for Claude kept at 1987 pt (Sill.log, 2026-12-18: "Claude keeps
+    /// 1987×400 pt (asked 294×184)", the display 1987×1274). A window tiled to fill the virtual display
+    /// counts as sized too: the host resizes a staged window at every select, and nobody tiles on that display.
+    static func makesUp(staged: Bool, fitted: Bool, axFullScreen: Bool, stageFullScreen: Bool, coverage: Double) -> Bool {
+        guard staged else { return fitted }
+        if axFullScreen { return false }
+        return !(stageFullScreen && coverage >= 0.9)
+    }
+
+    /// Whether the app's focused window (Accessibility, `axTitle`) is the streamed window, whose presses are
+    /// owed: their frames agree, and so do their titles where both have one. The streamed window's title is
+    /// the window server's now (`serverTitle`), never one kept from an earlier press: Claude names its one
+    /// window after the open conversation, and with the first press's title kept, every other conversation
+    /// was another window and Aa pressed nothing (Palmdesk.log, 2026-12-20: presses only while the title was
+    /// "Sill remote desktop: Android client test", none for 1.25× and 1.5× in "CRM WhatsApp group review").
+    /// The title still tells two windows of one app at one frame apart (stacked new windows).
+    static func isStreamed(axTitle: String?, serverTitle: String?, framesAgree: Bool) -> Bool {
+        guard framesAgree else { return false }
+        guard let axTitle, !axTitle.isEmpty, let serverTitle, !serverTitle.isEmpty else { return true }
+        return axTitle == serverTitle
+    }
+
     /// Actual Size's command key, ⌘0: pressed only to take the presses back from an app that was at its own
     /// size before them (AppZoomer), never to zoom.
     static func isActualSize(cmdChar: String?, modifiers: Int?) -> Bool { modifiers == 0 && cmdChar == "0" }

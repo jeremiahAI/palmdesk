@@ -22,10 +22,10 @@ name: CI
 # design/DMGBackground.svg (the disk image's window).
 on:
   pull_request:
-    paths-ignore: ['**.md', 'docs/**', 'site/**', 'design/screenshots/**', 'LICENSE', 'android/**', 'windows/**', '.github/workflows/android-*.yml']
+    paths-ignore: ['**.md', 'docs/**', 'design/screenshots/**', 'LICENSE', 'android/**', 'windows/**', '.github/workflows/android-*.yml']
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**', 'site/**', 'design/screenshots/**', 'LICENSE', 'android/**', 'windows/**', '.github/workflows/android-*.yml']
+    paths-ignore: ['**.md', 'docs/**', 'design/screenshots/**', 'LICENSE', 'android/**', 'windows/**', '.github/workflows/android-*.yml']
   workflow_dispatch:
     inputs:
       mutants:
@@ -51,9 +51,8 @@ concurrency:
 jobs:
   build:
     name: Build and check
-    # The newest macOS image GitHub offers, and the only one with Xcode 27, which Sill is built
-    # with: macOS 27 with Xcode 27.0, Xcode_27.1_beta.app and a 27.2 beta, a public preview, in
-    # October 2026. macos-latest (macOS 26) has Xcode 26.6 at most. See docs/release-checklist.md.
+    # The iOS source requires the iOS 27.1 SDK; macos-26 only carries Xcode 26.
+    # GitHub-hosted Xcode 27 image (arm64); requires runner access in this repository.
     runs-on: xcode-27
     # 60 since set B (2026-12-08): the pure checks alone took 21 minutes on main and over 26 with set B's,
     # so the 30 this had cancelled the job before the iOS build.
@@ -65,13 +64,14 @@ jobs:
           persist-credentials: false
 
       # The Mac side (SwiftPM, the pure checks, the CLI) on the newest Xcode 27 that is not a beta, as
-      # Sill for Mac's releases are built; without one, a warning and the newest Xcode there. The iOS
+      # Palmdesk for Mac's releases are built. The iOS
       # app picks its own below.
       - name: Select Xcode 27
         id: xcode
         uses: ./.github/actions/select-xcode
         with:
           version: '27'
+          fallback: 'false'
 
       # The package has no dependencies (so no Package.resolved yet): the key is the toolchain and
       # the manifest. A checkout gives every source a new modification time, so most of them compile
@@ -95,16 +95,12 @@ jobs:
       - name: Pure checks (Tests/checks/run-all.sh)
         run: Tests/checks/run-all.sh
 
-      # The iOS app needs the iOS 27.1 SDK (the iPhone Duo's hinge and fold, docs/iphone-duo-plan.md):
-      # the newest Xcode 27.1 that is not a beta, else its newest beta (the image had only
-      # Xcode_27.1_beta.app, 27A9269, in October 2026); without either, a warning and the newest Xcode
-      # there, whose iOS build then fails if it is older. Selected only here, after the Mac side, so
-      # nothing of Sill for Mac is ever built with a beta.
+      # The foldable APIs require the iOS 27.1 SDK. Fail if the hosted image lacks it.
       - name: Select Xcode 27.1 for the iOS app
         uses: ./.github/actions/select-xcode
         with:
           version: '27.1'
-          allow-beta: 'true'
+          fallback: 'false'
 
       # Not -quiet: with it, Xcode 27 heads each compile that only warned with "error: the following
       # command failed with exit code 0", which reads like a failure. ARCHS=arm64: the generic
@@ -137,6 +133,7 @@ jobs:
   mutant-checks:
     name: Checks with mutants
     if: github.event_name == 'workflow_dispatch' && inputs.mutants
+    # GitHub-hosted Xcode 27 image (arm64); requires runner access in this repository.
     runs-on: xcode-27
     timeout-minutes: 5
     outputs:
@@ -155,6 +152,7 @@ jobs:
     name: Mutants (${{ matrix.check }})
     needs: mutant-checks
     if: github.event_name == 'workflow_dispatch' && inputs.mutants
+    # GitHub-hosted Xcode 27 image (arm64); requires runner access in this repository.
     runs-on: xcode-27
     # Noah's decision (2026-11-12): 120 minutes, from 60. remote-rules' 124 mutants took about 58 minutes
     # on an M2 Pro, and a job cut off at its limit shows red and loses every result it had, even when
@@ -175,6 +173,7 @@ jobs:
         uses: ./.github/actions/select-xcode
         with:
           version: '27'
+          fallback: 'false'
 
       - name: The check, then its mutants
         env:

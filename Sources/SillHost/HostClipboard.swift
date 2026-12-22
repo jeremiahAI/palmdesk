@@ -224,12 +224,16 @@ final class HostClipboard {
             subscribe(connection, who: who, images: images, away: away)
             // Locked: written nowhere and sent to nobody (LockPolicy); the subscription stays.
             guard !paused else { return false }
-            board.write(text)
+            // A password manager's copy on the device: concealed here too, and gone after deviceExpiry
+            // unless something else was copied meanwhile.
+            let sensitive = clip?.sensitive == true
+            board.write(text, concealed: sensitive)
+            if sensitive { board.clear(after: ClipboardPolicy.deviceExpiry) }
             copies += 1
             Stats.shared.bump("clip.recv")
             let others = ClipboardPolicy.forward(to: order, from: id).compactMap { subscribers[$0]?.connection }
             if testLog { print("Test clipboard: \(text.utf8.count) bytes from \(who) set on the pasteboard, sent to \(others.count) other device\(others.count == 1 ? "" : "s").") }
-            send(payload: ClipboardPolicy.payload(text: text), to: others)
+            send(payload: ClipboardPolicy.payload(text: text, sensitive: sensitive), to: others)
         case .setImage(let image):
             subscribe(connection, who: who, images: images, away: away)
             guard !paused else { return false }
@@ -485,8 +489,19 @@ final class HostClipboard {
         /// write's end and before it in 4 of 25 pastes on loopback, where with the main actor free it
         /// came 50 to 66 ms after. The cost: the write (about a millisecond) and a look the queue is in
         /// the middle of. Nothing on this queue ever waits for the main actor, so it cannot deadlock.
-        func write(_ text: String) {
-            write { $0.setString(text, forType: .string) }
+        func write(_ text: String, concealed: Bool = false) {
+            write {
+                $0.setString(text, forType: .string)
+                if concealed { $0.setString("", forType: NSPasteboard.PasteboardType(ClipboardPolicy.concealedType)) }
+            }
+        }
+
+        /// The pasteboard emptied `seconds` from now if it still holds what this host wrote last.
+        func clear(after seconds: Double) {
+            queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
+                guard let self, self.ownChangeCount == self.board.changeCount else { return }
+                self.board.clearContents()
+            }
         }
 
         private func write(_ fill: (NSPasteboardItem) -> Void) {

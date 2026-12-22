@@ -3,7 +3,7 @@
 # ticket stapled, in a disk image and in a zip, each checked the way Gatekeeper will check it on
 # someone else's Mac.
 #
-#   SILL_SIGN_IDENTITY='Developer ID Application: … (9B2KKVM937)' SILL_NOTARY_PROFILE=sill-notary \
+#   SILL_SIGN_IDENTITY='Developer ID Application: … (CXY2WY28N2)' SILL_NOTARY_PROFILE=sill-notary \
 #     Scripts/release.sh             build, zip, notarize, staple, zip again, verify; then the disk
 #                                    image of the stapled app, signed, notarized, stapled, verified
 #   Scripts/release.sh --dry-run     the same checks, build, first zip and a disk image signed with
@@ -185,7 +185,7 @@ publish_problems() {
     # (GET /user), which the release workflow's GITHUB_TOKEN can't answer although it may create
     # this repository's releases.
     if ! gh api "repos/$repo" --silent >/dev/null 2>&1; then
-        echo "gh can't reach $repo: run gh auth login (in the release workflow: GH_TOKEN, or the SILL_RELEASE_TOKEN secret for another repository)."
+        echo "gh can't reach $repo: run gh auth login (in the release workflow: GH_TOKEN, or the PALMDESK_RELEASE_TOKEN secret for another repository)."
         return 0
     fi
     version="$(plist_value CFBundleShortVersionString Packaging/Info.plist)" || return 0
@@ -237,8 +237,8 @@ preflight_problems() {
     fi
     # A nightly keeps its identity where the release does (the data-protection keychain), so a device
     # paired with one stays paired with the other: the profile is not optional for it.
-    if [ "$nightly" = 1 ] && [ "$dry_run" = 0 ] && [ ! -f "${SILL_PROVISION_PROFILE:-Packaging/embedded.provisionprofile}" ]; then
-        echo "A nightly embeds the Developer ID provisioning profile, as a release does, so it keeps its identity in the data-protection keychain and a device paired with it stays paired with the release: put the profile at ${SILL_PROVISION_PROFILE:-Packaging/embedded.provisionprofile} (docs/release-checklist.md, Part 1 §5)."
+    if [ "$nightly" = 1 ] && [ "$dry_run" = 0 ] && [ ! -f "${PALMDESK_PROVISION_PROFILE:-Packaging/embedded.provisionprofile}" ]; then
+        echo "A nightly embeds the Developer ID provisioning profile, as a release does, so it keeps its identity in the data-protection keychain and a device paired with it stays paired with the release: put the profile at ${PALMDESK_PROVISION_PROFILE:-Packaging/embedded.provisionprofile} (docs/release-checklist.md, Part 1 §5)."
     fi
     tag_problems
     if [ "$publish" = 1 ] && [ "$nightly" = 1 ]; then
@@ -319,6 +319,7 @@ check_signature() {
     for arch in $archs; do
         details="$(codesign -dvvv --architecture "$arch" "$app" 2>&1)"
         grep -q '^Authority=Developer ID Application: ' <<<"$details" || fail "$app ($arch) is not signed with Developer ID"
+        grep -Fxq "TeamIdentifier=${PALMDESK_TEAM_ID:-${DEVELOPMENT_TEAM:-CXY2WY28N2}}" <<<"$details" || fail "$app ($arch) is signed by a different Apple team"
         grep -q '^CodeDirectory .*flags=.*runtime' <<<"$details" || fail "$app ($arch) is not signed with the hardened runtime"
         grep -q '^Timestamp=' <<<"$details" || fail "$app ($arch) has no secure timestamp"
         entitlements="$(codesign -d --architecture "$arch" --entitlements - --xml "$app" 2>/dev/null)" || entitlements=""
@@ -623,13 +624,6 @@ publish_release() {
     fi
     rm -rf "$dir"
     echo "Published: https://github.com/$repo/releases/tag/v$version"
-    if [ -n "$verify" ]; then
-        echo "The site's Download button already points at the newest release. If site/download.html"
-        echo "still links Palmdesk.zip, this release is the one to move it to Palmdesk.dmg now: the comment there"
-        echo "has the new lines (docs/release-checklist.md, part 2)."
-    else
-        echo "The site's Download button links $feed_repo's newest release: point site/download.html's GitHub links at $repo while releases go there."
-    fi
 }
 
 # Nightlies (--nightly; docs/release-checklist.md, "Nightlies"). The nightly workflow

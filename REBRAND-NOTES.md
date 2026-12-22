@@ -114,7 +114,7 @@ directories use Palmdesk.
   manual, scheduled and nightly checks, cached offers and installs. Settings
   links to [Palmdesk releases](https://github.com/jeremiahAI/palmdesk/releases).
   The feed points to the fork. Both update key lists are empty, and the pinned
-  signing policy uses `PALMDESKTEAM` pending a Palmdesk Developer ID.
+  signing policy pins Palmdesk’s Developer ID team `CXY2WY28N2`.
 - **Windows** reads the fork’s GitHub releases and selects the highest stable
   `windows-v*` version on the first page that contains one, searching up to
   five pages of 30 releases. Feed, initial download and release-page URLs

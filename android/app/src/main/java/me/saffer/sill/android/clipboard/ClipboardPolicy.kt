@@ -32,6 +32,8 @@ data class Clipboard(
     val stop: Boolean? = null,
     /** Device → host, on a subscription: 2 takes images too (Include Images on); left out, text alone. */
     val accepts: Int? = null,
+    /** Either way: the text is a password or the like (Android's EXTRA_IS_SENSITIVE, macOS's concealed type). */
+    val sensitive: Boolean? = null,
 ) {
     fun encode(): ByteArray {
         val o = JSONObject()
@@ -39,17 +41,19 @@ data class Clipboard(
         image?.let { o.put("image", java.util.Base64.getEncoder().encodeToString(it)) }
         stop?.let { o.put("stop", it) }
         accepts?.let { o.put("accepts", it) }
+        sensitive?.let { o.put("sensitive", it) }
         return o.toString().toByteArray(Charsets.UTF_8)
     }
 
     override fun equals(other: Any?): Boolean {
         if (other !is Clipboard) return false
         val sameImage = if (image == null) other.image == null else other.image != null && image.contentEquals(other.image)
-        return text == other.text && stop == other.stop && accepts == other.accepts && sameImage
+        return text == other.text && stop == other.stop && accepts == other.accepts && sensitive == other.sensitive && sameImage
     }
 
     override fun hashCode(): Int =
-        31 * (31 * (31 * (text?.hashCode() ?: 0) + (image?.contentHashCode() ?: 0)) + (stop?.hashCode() ?: 0)) + (accepts ?: 0)
+        31 * (31 * (31 * (31 * (text?.hashCode() ?: 0) + (image?.contentHashCode() ?: 0)) + (stop?.hashCode() ?: 0)) + (accepts ?: 0)) +
+            (sensitive?.hashCode() ?: 0)
 
     companion object {
         /** The most text either way: 256 KB of UTF-8 (262,144 bytes). */
@@ -83,14 +87,15 @@ data class Clipboard(
             val image = field("image")
             val stop = field("stop")
             val accepts = field("accepts")
-            if ((text != null && text !is String) || (image != null && image !is String) || (stop != null && stop !is Boolean)) return null
-            if (accepts != null && (accepts !is Int)) return null
+            val sensitive = field("sensitive")
+            if ((text != null && text !is String) || (image != null && image !is String) || (stop != null && stop !is Boolean) ||
+                (accepts != null && accepts !is Int) || (sensitive != null && sensitive !is Boolean)) return null
             val imageBytes = image?.let { b64 ->
                 // Swift's Data(base64Encoded:): padded, nothing but the alphabet.
                 if (b64.length % 4 != 0) return null
                 java.util.Base64.getDecoder().decode(b64)
             }
-            Clipboard(text, imageBytes, stop, accepts as Int?)
+            Clipboard(text, imageBytes, stop, accepts as Int?, sensitive as Boolean?)
         }.getOrNull()
     }
 }
@@ -141,9 +146,9 @@ object ClipboardPolicy {
      * longer than `MAX_TEXT_BYTES` of UTF-8, or its JSON longer than `MAX_PAYLOAD` (a control character
      * is six bytes of JSON).
      */
-    fun payload(text: String): ByteArray? {
+    fun payload(text: String, sensitive: Boolean = false): ByteArray? {
         if (text.isEmpty() || !withinCap(text)) return null
-        val data = Clipboard(text = text).encode()
+        val data = Clipboard(text = text, sensitive = if (sensitive) true else null).encode()
         if (data.isEmpty() || data.size > MAX_PAYLOAD) return null
         return data
     }
@@ -342,10 +347,10 @@ object ClipboardPolicy {
     }
 
     /** What a Paste read (one string per item): the first that is not empty goes, to a connected Mac that takes it, with the switch on. */
-    fun deviceSends(strings: List<String>, connected: Boolean, hostClipboard: Int?, switchOn: Boolean): DeviceSend {
+    fun deviceSends(strings: List<String>, connected: Boolean, hostClipboard: Int?, switchOn: Boolean, sensitive: Boolean = false): DeviceSend {
         if (!connected || !hostTakes(hostClipboard) || !switchOn) return DeviceSend.Nothing
         val text = strings.firstOrNull { it.isNotEmpty() } ?: return DeviceSend.Nothing
-        val data = payload(text) ?: return DeviceSend.TooLong
+        val data = payload(text, sensitive) ?: return DeviceSend.TooLong
         return DeviceSend.Send(data)
     }
 

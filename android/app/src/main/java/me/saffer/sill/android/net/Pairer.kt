@@ -8,6 +8,7 @@ import me.saffer.sill.android.crypto.PairingProof
 import me.saffer.sill.android.crypto.SafeText
 import me.saffer.sill.android.crypto.Tls
 import me.saffer.sill.android.crypto.DialException
+import me.saffer.sill.android.protocol.HostWords
 import me.saffer.sill.android.protocol.Kind
 import me.saffer.sill.android.protocol.MessageReader
 import me.saffer.sill.android.protocol.PairResult
@@ -34,16 +35,16 @@ object Pairer {
      * By the typed code. `pin`: after an ask at a home door, the key that ask saw (the code the Mac
      * shows is for that connection's Mac); else none, and the proofs bind both keys.
      */
-    fun byCode(endpoint: Endpoint, code: String, deviceName: String, model: String, store: SavedMacs, pin: ByteArray? = null): PairOutcome {
+    fun byCode(endpoint: Endpoint, code: String, deviceName: String, model: String, store: SavedMacs, pin: ByteArray? = null, name: String? = null, os: String? = null): PairOutcome {
         val conn = try {
-            Tls.dial(endpoint.host, endpoint.port, Tls.PAIRING_ALPN, pin = pin)
+            Tls.dial(endpoint.host, endpoint.port, Tls.PAIRING_ALPN, pin = pin, name = name, os = os)
         } catch (e: DialException) {
             return PairOutcome.Failed(e.message ?: "Couldn’t reach ${endpoint.host}.")
         }
         val key = PairingProof.codeKey(code, conn.macFingerprint)
         // A home door's address changes with the network: only a remote one is worth typing again.
         val typed = if (pin == null) listOf(endpoint.toString()) else emptyList()
-        return exchange(conn, key, "code", deviceName, model, endpoint, store, typed = typed)
+        return exchange(conn, key, "code", deviceName, model, endpoint, store, typed = typed, name = name, os = os)
     }
 
     sealed class AskOutcome {
@@ -59,7 +60,7 @@ object Pairer {
      */
     fun ask(found: HomeMac, deviceName: String, model: String, cancel: Boolean = false, pin: ByteArray? = null): AskOutcome {
         val conn = try {
-            Tls.dial(found.host, found.port, Tls.PAIRING_ALPN, pin = pin)
+            Tls.dial(found.host, found.port, Tls.PAIRING_ALPN, pin = pin, name = found.serviceName, os = found.effectiveOS)
         } catch (e: DialException) {
             return AskOutcome.Refused(e.message ?: "Couldn’t reach ${found.serviceName}.")
         }
@@ -73,7 +74,7 @@ object Pairer {
             val r = PairResult.parse(msg.payload) ?: return AskOutcome.Refused("${found.serviceName}’s answer couldn’t be read.")
             return when (r.reason) {
                 "shown" -> AskOutcome.Shown(conn.macFingerprint)
-                "openOnMac" -> AskOutcome.Refused("In Palmdesk or Sill on ${found.serviceName}, choose Pair iPhone or iPad…, then tap it again.")
+                "openOnMac" -> AskOutcome.Refused("On ${found.serviceName}, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions), then tap it again.")
                 "locked" -> AskOutcome.Refused("Unlock ${found.serviceName}, then tap it again.")
                 "busy" -> AskOutcome.Refused("${found.serviceName} is pairing another device. Try again in a minute.")
                 "closed" -> AskOutcome.Refused(if (cancel) "Cancelled." else "${found.serviceName} isn’t taking pairing requests right now.")
@@ -86,14 +87,14 @@ object Pairer {
         }
     }
 
-    fun byLink(link: PairLink, deviceName: String, model: String, store: SavedMacs, also: Endpoint? = null): PairOutcome {
+    fun byLink(link: PairLink, deviceName: String, model: String, store: SavedMacs, also: Endpoint? = null, discoveredOS: String? = null): PairOutcome {
         val endpoints = buildList {
             also?.let { add(it) }
             link.addresses.mapNotNull { Endpoint.parse(it, link.port) }.forEach { add(it) }
         }.distinctBy { it.key }
-        if (endpoints.isEmpty()) return PairOutcome.Failed("The pairing link names no address. Type the Mac’s address instead.")
+        if (endpoints.isEmpty()) return PairOutcome.Failed("The pairing link names no address. Type ${link.name}’s address instead.")
         val conn = try {
-            Dialer.dial(endpoints, Tls.PAIRING_ALPN, link.fingerprint)
+            Dialer.dial(endpoints, Tls.PAIRING_ALPN, link.fingerprint, name = link.name, os = HostWords.effectiveOS(link.os ?: discoveredOS))
         } catch (e: DialException) {
             return PairOutcome.Failed(e.message ?: "Couldn’t reach ${link.name}.")
         }
@@ -101,13 +102,16 @@ object Pairer {
         // The link's addresses are the Mac's own list: keep them to dial until its kind 18 says more,
         // and its port, the Mac's remote port (SavedMacs.applyingLink, #140).
         val typed = endpoints.map { it.toString() }
-        return exchange(conn, link.secret, "qr", deviceName, model, endpoint, store, typed = typed, linkPort = link.port)
+        return exchange(conn, link.secret, "qr", deviceName, model, endpoint, store, typed = typed, linkPort = link.port, name = link.name, os = link.os ?: discoveredOS)
     }
 
     private fun exchange(
         conn: me.saffer.sill.android.crypto.TlsConnection, key: ByteArray, method: String, deviceName: String, model: String,
-        endpoint: Endpoint, store: SavedMacs, typed: List<String>, linkPort: Int? = null,
+        endpoint: Endpoint, store: SavedMacs, typed: List<String>, linkPort: Int? = null, name: String? = null, os: String? = null,
     ): PairOutcome {
+        val existing = store.byID(MacId.make(conn.macFingerprint))
+        val knownOS = os ?: existing?.os
+        val target = HostWords.subject(name ?: existing?.name, knownOS)
         val device = DeviceIdentity.get()
         val socket = conn.socket
         try {
@@ -116,20 +120,19 @@ object Pairer {
             socket.outputStream.apply { write(Wire.encodeJson(Kind.PAIR_REQUEST, req)); flush() }
             socket.soTimeout = 15_000
             val msg = runCatching { MessageReader(socket.inputStream) {}.next() }.getOrNull()
-                ?: return PairOutcome.Failed("The Mac closed the connection without answering.")
+                ?: return PairOutcome.Failed("$target closed the connection without answering.")
             if (msg.kind != Kind.PAIR_RESULT || msg.payload.size > Wire.MAX_PAIRING_PAYLOAD) {
-                return PairOutcome.Failed("The Mac answered something other than a pairing result.")
+                return PairOutcome.Failed("$target answered something other than a pairing result.")
             }
-            val r = PairResult.parse(msg.payload) ?: return PairOutcome.Failed("The Mac’s answer couldn’t be read.")
-            if (!r.ok) return PairOutcome.Failed(refusal(r))
+            val r = PairResult.parse(msg.payload) ?: return PairOutcome.Failed("$target’s answer couldn’t be read.")
+            if (!r.ok) return PairOutcome.Failed(refusal(r, SafeText.label(r.name ?: "", 64).ifEmpty { name ?: existing?.name ?: "" }, knownOS))
             val macProof = r.proof?.let { Base64Url.decode(it) }
             if (macProof == null || !PairingProof.isValidMacProof(macProof, key, conn.macFingerprint, device.fingerprint)) {
-                return PairOutcome.Failed("The Mac’s answer didn’t prove it knows the code. Nothing was saved.")
+                return PairOutcome.Failed("$target’s answer didn’t prove it knows the code. Nothing was saved.")
             }
             val macID = MacId.make(conn.macFingerprint)
-            if (r.macID != macID) return PairOutcome.Failed("The Mac’s answer named another key. Nothing was saved.")
+            if (r.macID != macID) return PairOutcome.Failed("$target’s answer named another key. Nothing was saved.")
             val now = Wire.now()
-            val existing = store.byID(macID)
             // What this pairing dialed first (the address that answered, then the link's or the typed
             // one), then what an earlier pairing kept: never a link-local or loopback address, which
             // names nothing from elsewhere (SavedMacs.keepable).
@@ -141,7 +144,7 @@ object Pairer {
             val mac = SavedMac(
                 macID = macID,
                 fingerprint = conn.macFingerprint,
-                name = SafeText.label(r.name ?: "", 64).ifEmpty { existing?.name ?: "Mac" },
+                name = SafeText.label(r.name ?: "", 64).ifEmpty { HostWords.displayName(name ?: existing?.name, HostWords.effectiveOS(knownOS)) },
                 recognitionKey = r.recognitionKey,
                 remotePort = port,
                 addresses = existing?.addresses ?: emptyList(),
@@ -150,6 +153,7 @@ object Pairer {
                 lastWorked = endpoint.key,
                 pairedAt = now,
                 lastConnectedAt = existing?.lastConnectedAt,
+                os = knownOS,
             )
             store.upsert(mac)
             return PairOutcome.Paired(mac, endpoint)
@@ -161,15 +165,19 @@ object Pairer {
     }
 
     /** Kind 20's refusals in this device's words (PairResult.knownReasons), else the Mac's own. */
-    private fun refusal(r: PairResult): String = when (r.reason) {
-        "code" -> "That code didn’t match." + (r.triesLeft?.let { " $it ${if (it == 1) "try" else "tries"} left." } ?: "")
-        "closed" -> "The Mac isn’t showing a pairing code. In Palmdesk or Sill on the Mac, choose Pair iPhone or iPad…"
-        "expired" -> "That code expired. Choose New Code on the Mac."
-        "stopped" -> "The Mac stopped pairing after too many wrong codes. Open its pairing window again."
-        "busy" -> "The Mac is busy." + (r.retryAfter?.let { " Try again in ${it.toInt().coerceAtLeast(1)} s." } ?: " Try again shortly.")
-        "locked" -> "Unlock the Mac, then try again."
-        "shown", "openOnMac" -> "Choose Pair iPhone or iPad… in Palmdesk or Sill on the Mac, then enter its code."
-        else -> r.message?.let { SafeText.label(it, 300) }?.takeIf { it.isNotEmpty() } ?: "The Mac refused (${r.reason ?: "no reason"})."
+    private fun refusal(r: PairResult, name: String?, os: String?): String {
+        val target = HostWords.the(name, os)
+        val subject = HostWords.subject(name, os)
+        return when (r.reason) {
+            "code" -> "That code didn’t match." + (r.triesLeft?.let { " $it ${if (it == 1) "try" else "tries"} left." } ?: "")
+            "closed" -> "$subject isn’t showing a pairing code. On it, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions)."
+            "expired" -> "That code expired. Choose New Code on $target."
+            "stopped" -> "$subject stopped pairing after too many wrong codes. Open its pairing window again."
+            "busy" -> "$subject is busy." + (r.retryAfter?.let { " Try again in ${it.toInt().coerceAtLeast(1)} s." } ?: " Try again shortly.")
+            "locked" -> "Unlock $target, then try again."
+            "shown", "openOnMac" -> "On $target, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions), then enter its code."
+            else -> r.message?.let { SafeText.label(it, 300) }?.takeIf { it.isNotEmpty() } ?: "$subject refused (${r.reason ?: "no reason"})."
+        }
     }
 }
 
@@ -179,7 +187,7 @@ object Pairer {
  * all.
  */
 object Dialer {
-    fun dial(endpoints: List<Endpoint>, alpn: String, pin: ByteArray?, overallMs: Long = 20_000): me.saffer.sill.android.crypto.TlsConnection {
+    fun dial(endpoints: List<Endpoint>, alpn: String, pin: ByteArray?, overallMs: Long = 20_000, name: String? = null, os: String? = null): me.saffer.sill.android.crypto.TlsConnection {
         require(endpoints.isNotEmpty())
         val pool = Executors.newCachedThreadPool { r -> Thread(r, "sill-dial").apply { isDaemon = true } }
         val results = LinkedBlockingQueue<Result<me.saffer.sill.android.crypto.TlsConnection>>()
@@ -192,7 +200,7 @@ object Dialer {
         fun start() {
             val e = endpoints[next++]
             pending++
-            pool.execute { results.put(runCatching { Tls.dial(e.host, e.port, alpn, pin) }) }
+            pool.execute { results.put(runCatching { Tls.dial(e.host, e.port, alpn, pin, name = name, os = os) }) }
             nextStart = System.currentTimeMillis() + 1_000
         }
         fun rank(r: DialException.Reason) = when (r) {
@@ -208,7 +216,7 @@ object Dialer {
             start()
             while (true) {
                 val now = System.currentTimeMillis()
-                if (now >= deadline) throw best ?: DialException(DialException.Reason.TIMEOUT, "The Mac didn’t answer.")
+                if (now >= deadline) throw best ?: DialException(DialException.Reason.TIMEOUT, "${HostWords.subject(name, os)} didn’t answer.")
                 val wake = if (next < endpoints.size) minOf(nextStart, deadline) else deadline
                 val r = results.poll(maxOf(1, wake - now), TimeUnit.MILLISECONDS)
                 if (r == null) {

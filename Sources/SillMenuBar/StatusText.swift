@@ -105,7 +105,7 @@ enum StatusText {
         let request = pairingRequest(s.remote, now: now)
         if let request { attention.append(request) }
         if let at = s.remote?.olderDeviceAt, now.timeIntervalSince(at) < olderDeviceShownFor {
-            attention.append(.init(title: "An iPhone or iPad Needs Palmdesk Updated", subtitle: "It tried to connect with an older Palmdesk.",
+            attention.append(.init(title: "A Device Needs Palmdesk Updated", subtitle: "It tried to connect with an older Palmdesk.",
                                    action: .none))
         }
         let homeDoorClosed = homeDoorUnavailable(s.remote)
@@ -214,7 +214,7 @@ enum StatusText {
             return ("Not Visible on the Network", "\(error). Quit and reopen Palmdesk to try again.")
         case .waiting:
             return ("Waiting for the Network",
-                    "Palmdesk appears on your iPhone and iPad once this Mac is on Wi-Fi or Ethernet and Local Network access is allowed.")
+                    "Palmdesk finds this Mac on your phones and tablets once this Mac is on Wi-Fi or Ethernet and Local Network access is allowed.")
         case .notAdvertised(let port):
             return ("Test Pattern Mode", "Not advertised; test clients connect to port \(port).")
         case .registering, .advertising:
@@ -235,7 +235,7 @@ enum StatusText {
             return ("\(connected) Connected", s.offConsoleView ? offConsoleViewSubtitle : s.captureNote ?? pick)
         }
         if case .advertising(let name) = s.network {
-            return ("Waiting for a Device", "Open Palmdesk or Sill on your iPhone or iPad. This Mac appears as “\(name)”.")
+            return ("Waiting for a Device", "Open Palmdesk on your phone or tablet, or Sill on an iPhone or iPad. This Mac appears as “\(name)”.")
         }
         return ("Waiting for a Device", "Registering on the local network…")
     }

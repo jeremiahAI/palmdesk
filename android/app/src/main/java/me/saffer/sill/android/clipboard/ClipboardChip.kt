@@ -72,7 +72,7 @@ private const val MAX_FONT_SCALE = 1.3f
  * open over the stream; it reports whether the chip itself shows (`onChipShown`, ClipboardSync.chipShown),
  * which runs its 20 s and tells TalkBack the first time.
  *
- * `mac`: the Mac's name (empty: "the Mac"). `device`: "phone" or "tablet". `chip`, `note`, `rightAway`:
+ * `mac`: the Mac's name (empty: "the computer"). `device`: "phone" or "tablet". `chip`, `note`, `rightAway`:
  * ClipboardSync's `chip`, `note` and `pasteRightAway`. `onPaste`: ClipboardSync.paste with the session's
  * ping and keys; `onDismiss`: ClipboardSync.dismissChip.
  */
@@ -89,7 +89,7 @@ fun ClipboardChip(
     modifier: Modifier = Modifier,
     images: Boolean = false,
 ) {
-    val macWord = mac.ifEmpty { "the Mac" }
+    val macWord = mac.ifEmpty { "the computer" }
     val showsChip = chip && note == null
     val report by rememberUpdatedState(onChipShown)
     DisposableEffect(showsChip) {

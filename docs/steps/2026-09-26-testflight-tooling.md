@@ -32,8 +32,8 @@ here; on 2026-09-26 the record was made ("Sill – Mac Streaming", Apple ID
   signs, so the notary key (Developer) can't run the script.
 - `.github/workflows/testflight.yml` (Layout): by hand only. Without the key
   `--unsigned` and that .ipa as the artifact; with the secrets
-  `SILL_TESTFLIGHT_KEY_ID`, `SILL_TESTFLIGHT_ISSUER_ID` and
-  `SILL_TESTFLIGHT_KEY_P8`, `--sign-at-export` and the signed .ipa; with the
+  `PALMDESK_TESTFLIGHT_KEY_ID`, `PALMDESK_TESTFLIGHT_ISSUER_ID` and
+  `PALMDESK_TESTFLIGHT_KEY_P8`, `--sign-at-export` and the signed .ipa; with the
   variable `SILL_TESTFLIGHT_IN_CI` true too, `--upload`.
 - docs/release-checklist.md, "TestFlight": the record field by field (§1),
   the App Store address (§2), the site (§3: sill-site holds main's `site/`

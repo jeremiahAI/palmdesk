@@ -108,6 +108,10 @@ class ProtocolTest {
         assertEquals(47455, r.link.port)
         assertEquals(listOf("127.0.0.1", "100.101.102.103", "[fd7a:115c:a1e0::1234]", "192.168.1.20"), r.link.addresses)
         assertEquals(16, r.link.secret.size)
+        assertNull(r.link.os)
+        val pc = PairLink.parse(text.replace("&n=Tom%E2%80%99s%20Mac%20mini%20%282%29", "&n=&os=windows")) as PairLink.Companion.Result.Ok
+        assertEquals("windows", pc.link.os)
+        assertEquals("PC", pc.link.name)
         // m must be k's Mac ID.
         assertTrue(PairLink.parse(text.replace("m=9MAGJQ55FET6EQ97", "m=9MAGJQ55FET6EQ98")) is PairLink.Companion.Result.Failed)
         assertTrue(PairLink.parse(text.replace("v=1", "v=2")) is PairLink.Companion.Result.Failed)

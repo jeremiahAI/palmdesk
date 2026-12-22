@@ -129,11 +129,15 @@ final class VirtualStage {
 
     /// Whether the staged window is still in its full-screen Space: AppKit's word first (the frame
     /// it reports mid-transition sits a little short of the display), else 90 % coverage.
-    var windowStillFullScreen: Bool {
-        guard let p = placement else { return false }
-        if WindowSizer.isFullScreen(p.element) { return true }
-        guard let d = display, let live = WindowSizer.liveBounds(of: p.windowID) else { return false }
-        return Self.fraction(of: CGDisplayBounds(d.displayID), inside: live) >= 0.9
+    var windowStillFullScreen: Bool { windowInFullScreenSpace || windowCoverage >= 0.9 }
+
+    /// AppKit's word that the staged window is in a full-screen Space.
+    var windowInFullScreenSpace: Bool { placement.map { WindowSizer.isFullScreen($0.element) } ?? false }
+
+    /// How much of the display the staged window covers (0 with no stage).
+    var windowCoverage: CGFloat {
+        guard let d = display, let p = placement, let live = WindowSizer.liveBounds(of: p.windowID) else { return 0 }
+        return Self.fraction(of: CGDisplayBounds(d.displayID), inside: live)
     }
 
     /// The window's rectangle in display-local points, trimmed to even output pixels.

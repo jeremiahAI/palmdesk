@@ -1,0 +1,9 @@
+{
+  "keyframe": false,
+  "kind": 65,
+  "note": "Kind 65 baseline after a hello with secrets 1: this host takes kind 66.",
+  "payload": {
+    "up": false
+  },
+  "timestamp": 1765300000.5
+}

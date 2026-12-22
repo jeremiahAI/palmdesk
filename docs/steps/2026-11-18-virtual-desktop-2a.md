@@ -193,7 +193,7 @@ no device update needed):
 **For Noah** (only he can: each makes a display, locks or switches his Mac, or needs a Mac with no screen; the same list is
 in the pull request). Install this branch as a release is built (his grants and pairings kept): `cd ~/Downloads/wt-vd-2a &&
 SILL_RELEASE_DRY_RUN=1 SILL_SIGN_IDENTITY='Developer ID Application: … (9B2KKVM937)'
-SILL_PROVISION_PROFILE=/Users/noah/Downloads/winstream/Packaging/embedded.provisionprofile Scripts/make-app.sh --release
+PALMDESK_PROVISION_PROFILE=/Users/noah/Downloads/winstream/Packaging/embedded.provisionprofile Scripts/make-app.sh --release
 --install --open`, and watch `grep -E "Headless|Displays:|Locked:|Unlocked:|Woke|Desktop:|Removed virtual display|Sill
 stopped|Try Again" ~/Library/Logs/Sill/Sill.log | tail -40`.
 1. **P1, the self test at the default sizes**, on a Mac at rest (Sill.app quit, no device connected, nothing streaming; each

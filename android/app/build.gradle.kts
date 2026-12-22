@@ -15,20 +15,20 @@ android {
         // CI passes the run number as SILL_VERSION_CODE so every release installs over the last.
         versionCode = System.getenv("SILL_VERSION_CODE")?.toIntOrNull() ?: 1
         // One version for every Sill app (docs/release-checklist.md): the Mac's floor reads it.
-        versionName = "0.6.2"
+        versionName = "0.1.0"
     }
 
-    // Release signing: a keystore named by SILL_KEYSTORE_FILE (with SILL_KEYSTORE_PASSWORD,
-    // SILL_KEY_ALIAS and SILL_KEY_PASSWORD), as the release workflow sets from the repository's
+    // Release signing: a keystore named by PALMDESK_ANDROID_RELEASE_KEYSTORE_FILE (with PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD,
+    // PALMDESK_ANDROID_RELEASE_KEY_ALIAS and PALMDESK_ANDROID_RELEASE_KEY_PASSWORD), as the release workflow sets from the repository's
     // secrets. Without it, a local release build signs with the debug key.
-    val releaseKeystore = System.getenv("SILL_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+    val releaseKeystore = System.getenv("PALMDESK_ANDROID_RELEASE_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let { file(it) }
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = releaseKeystore
-                storePassword = System.getenv("SILL_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("SILL_KEY_ALIAS")
-                keyPassword = System.getenv("SILL_KEY_PASSWORD")
+                storePassword = System.getenv("PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PALMDESK_ANDROID_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("PALMDESK_ANDROID_RELEASE_KEY_PASSWORD")
             }
         }
     }
@@ -66,8 +66,15 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.window:window:1.5.1")
-    // The QR scanner: Google's code scanner UI, which needs no camera permission.
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // A Mac's saved password: BiometricPrompt over a Keystore key (SavedSecrets), which needs a FragmentActivity.
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
+    // The QR scanner: CameraX for the camera, ZXing's core reader for the code. No Google Play services.
+    val camerax = "1.5.1"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")

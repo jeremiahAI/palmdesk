@@ -1106,28 +1106,6 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   `--status`, `--etag`, `--draft`, `--prerelease`, `--html-url`, `--body`,
   `--big`, `--slow`, `--reset`, `--redirect`, `--set-cookie`,
   `--all-headers`; `GET /__control?key=value` changes them while it runs).
-- `site/` — the website, for GitHub Pages at the domain in `site/CNAME`:
-  `index.html`, `download.html` (links the newest GitHub Release's `Sill.dmg`
-  and `Sill.dmg.sha256`; never edited per release), `privacy.html` (the policy
-  App Store Connect and the app link to), `support.html`, `contribute.html` (how to sponsor,
-  the public sponsors and the contributors by name, the rules for a pull request; linked from
-  every page's header and footer, README's Tips and Contributing, FUNDING.yml's custom link and
-  the issue chooser; its names refreshed with each release, docs/release-checklist.md), `terms.html` (the terms of service: the
-  Apache license, Apple's EULA for the App Store copy, no warranty, no fees;
-  linked in every footer), `style.css` (system
-  fonts, light and dark) `icon.svg` (a copy of design/AppIcon.svg) and `preview.jpg` (the
-  1200 × 630 share image that the Open Graph and Twitter card tags in every
-  page's head name). No
-  scripts and nothing loaded from elsewhere: every page's
-  Content-Security-Policy is `default-src 'none'`. Links are relative and
-  name a file (`download.html`; Home is `index.html`, since `./` opens nothing
-  from the folder), so it renders from the folder; GitHub Pages also serves
-  each page without `.html`, the form the app and App Store Connect use
-  (`/download`, `/privacy`, `/support`). Remote Access paragraphs sit between
-  `<!-- Remote Access` and `<!-- /Remote Access -->`, to cut for a release
-  without it. `docs/release-checklist.md` is the order of work: the one-time
-  setup (Developer ID, notary credentials, hosting and DNS, the App Store
-  Connect record) and every release's steps.
 - `Sources/PenProbe/` — step 0 of docs/pencil-pressure-plan.md, not shipped: posts three test
   strokes of synthesized tablet events where the pointer is (only with `--post-to-this-mac`), to
   see whether drawing apps take pressure and tilt; `--canvas` is a window that draws and prints
@@ -1723,7 +1701,7 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   the run's own commit, `github.sha`, and stops when the tag no longer names
   it), the Developer
   ID .p12 into a temporary keychain, the notary key stored as a profile in it, the Developer ID
-  profile decoded from `SILL_PROVISION_PROFILE` into
+  profile decoded from `PALMDESK_PROVISION_PROFILE` into
   `Packaging/embedded.provisionprofile` (since the nightlies), `release.sh
   --publish`, the published zip kept as the artifact `sill-zip-<tag>` for 30 days
   (`sign-update.sh --run`), Apple's notary logs kept as an artifact (`include-hidden-files:
@@ -1734,8 +1712,8 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   GitHub Actions". `testflight.yml`: by hand from main only (the environment
   `nightly`); `release-ios.sh
   --unsigned` without an App Store Connect key, `--sign-at-export` with one
-  (the secrets `SILL_TESTFLIGHT_KEY_ID`, `SILL_TESTFLIGHT_ISSUER_ID`,
-  `SILL_TESTFLIGHT_KEY_P8`, an Admin key: cloud signing, no certificate or
+  (the secrets `PALMDESK_TESTFLIGHT_KEY_ID`, `PALMDESK_TESTFLIGHT_ISSUER_ID`,
+  `PALMDESK_TESTFLIGHT_KEY_P8`, an Admin key: cloud signing, no certificate or
   profile stored), and `--upload` too when the variable `SILL_TESTFLIGHT_IN_CI`
   is `true` and the commit is on main's first-parent line (another branch's
   count can be a later nightly's), the build number the commit count
@@ -1751,7 +1729,7 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   `true`, the night's notes replacing What to Test only on a build that run
   uploaded, `--replace-whats-new` after the upload step's `uploaded=true`), and the nightly
   signed for Use nightly builds (`Scripts/sign-nightly.sh`: `Sill-nightly.zip` and its
-  manifest on the pre-release, only with the secret `SILL_NIGHTLY_UPDATE_KEY` and a
+  manifest on the pre-release, only with the secret `PALMDESK_NIGHTLY_UPDATE_KEY` and a
   nightly key compiled in; green without them); only main builds: both jobs run in the environment `nightly` (only
   main, no reviewer), which holds the nine secrets, none of them a repository
   secret (docs/release-checklist.md, "Nightlies", "Secrets and variables").

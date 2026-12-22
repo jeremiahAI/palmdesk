@@ -50,10 +50,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import me.saffer.sill.android.client.SillClient
+import me.saffer.sill.android.crypto.ScannedCode
+import me.saffer.sill.android.ui.scan.QrScanner
 import me.saffer.sill.android.net.ConnectionList
 import me.saffer.sill.android.net.ConnectionPrefs
 import me.saffer.sill.android.net.MacSnapshots
@@ -61,10 +60,10 @@ import me.saffer.sill.android.net.MacSnapshots
 /**
  * The connect screen (iOSClient/ContentView.swift's ConnectScreen, ConnectionList.swift): every Mac
  * this network lists and every saved Mac, as tiles with each Mac's screen as it was last left, or as
- * a list (the button beside Connect to a Mac; remembered). Touch and hold a saved Mac to put it in a
+ * a list (the button beside Connect to a computer; remembered). Touch and hold a saved Mac to put it in a
  * group (Home, Work, Personal, or a new one), shown as sections; the Macs in none come under Other.
  * A Mac on this Wi‑Fi this device has not paired with is a row or tile of its own ("Not paired"): a
- * tap asks it to show its code. Add a Mac, last, pairs by the Mac's QR code or by its address and
+ * tap asks it to show its code. Add a computer, last, pairs by the Mac's QR code or by its address and
  * 12-digit code; over Tailscale the address is the one the Mac's pairing window shows.
  */
 @Composable
@@ -100,6 +99,8 @@ fun ConnectScreen(client: SillClient) {
             groups = ConnectionList.settingGroup(null, mac.macID, groups); prefs.groups = groups
             MacSnapshots.remove(context, mac.macID)
         },
+        hasSavedPassword = { id -> client.hasSavedPassword(id) },
+        forgetPassword = { id -> client.forgetSavedPassword(id) },
     )
     val entries = remember(client.savedMacs, client.homeMacs) { macEntries(client.savedMacs, client.homeMacs) }
     val connectingID = if (connecting != null) client.currentMac?.macID else null
@@ -115,13 +116,13 @@ fun ConnectScreen(client: SillClient) {
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text("Palmdesk", fontSize = 40.sp, fontWeight = FontWeight.Bold)
-            Text("Your Mac’s windows on this ${deviceWord(context)}.", color = SillColors.secondaryText, fontSize = 17.sp)
+            Text("Your computer’s windows on this ${deviceWord(context)}.", color = SillColors.secondaryText, fontSize = 17.sp)
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // The switch between rows and tiles beside the title: always, whichever style is on and
                 // whether or not a Mac is listed, so a choice of the list always has its way back.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Connect to a Mac", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    Text("Connect to a computer", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() })
                     IconButton(onClick = actions.toggleStyle) {
                         val tiles = style == ConnectionList.Style.TILES
@@ -153,8 +154,8 @@ fun ConnectScreen(client: SillClient) {
             AddMacCard(client, expandedAtStart = entries.isEmpty())
 
             Text(
-                "Works with Palmdesk or Sill on your Mac. Turn on Remote Access in the host app’s settings. " +
-                    "Away from home, run Tailscale on the Mac and on this device; the Mac’s pairing window shows the address to type.",
+                "Works with Palmdesk on a Mac or Windows PC, and with Sill on a Mac. Turn on Remote Access in the host app’s settings. " +
+                    "Away from home, run Tailscale on the computer and on this device; its pairing window shows the address to type.",
                 color = SillColors.tertiaryText, fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
@@ -180,26 +181,7 @@ fun ConnectScreen(client: SillClient) {
     }
 
     // The Mac opened its pairing window for this device's ask: its code, over the same door.
-    client.homeAsk?.let { ask ->
-        var code by remember(ask) { mutableStateOf("") }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { client.cancelHomeAsk() },
-            title = { Text("Enter the Code from ${ask.found.serviceName}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${ask.found.serviceName} shows a 12-digit code now.", color = SillColors.secondaryText)
-                    OutlinedTextField(
-                        value = code, onValueChange = { v -> code = v.filter { it.isDigit() }.take(12); client.clearPairError() },
-                        label = { Text("Code") }, singleLine = true, visualTransformation = CodeGrouping,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                    )
-                    client.pairError?.let { Text(it, color = SillColors.danger, fontSize = 14.sp) }
-                }
-            },
-            confirmButton = { TextButton(enabled = code.length == 12, onClick = { client.pairHomeCode(code) }) { Text("Pair") } },
-            dismissButton = { TextButton(onClick = { client.cancelHomeAsk() }) { Text("Cancel") } },
-        )
-    }
+    client.homeAsk?.let { ask -> HomePairSheet(client, ask) }
 }
 
 @Composable
@@ -214,26 +196,35 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
     var expanded by rememberSaveable { mutableStateOf(expandedAtStart) }
     var address by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(false) }
+    if (scanning) {
+        QrScanner(
+            macName = null,
+            onScanned = { text ->
+                when (val r = ScannedCode.read(text)) {
+                    is ScannedCode.Outcome.Refused -> r.message
+                    is ScannedCode.Outcome.Pair -> { scanning = false; client.pairWithScannedLink(r.link, address); null }
+                }
+            },
+            onClose = { scanning = false },
+            onEnterCode = { scanning = false },
+        )
+    }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SillColors.surface).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
-            Text("Add a Mac", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("Add a computer", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (!expanded) Text("Pair", color = SillColors.accent)
         }
         if (!expanded) return@Column
         Text(
-            "On your Mac, choose Pair iPhone or iPad… in the Palmdesk or Sill menu. Scan its code, or type the address and the 12-digit code it shows.",
+            "On your computer, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions). Scan its code, or type the address and the 12-digit code it shows.",
             color = SillColors.secondaryText, fontSize = 14.sp, lineHeight = 19.sp,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(enabled = !client.pairing, onClick = {
-                val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-                GmsBarcodeScanning.getClient(context, options).startScan()
-                    .addOnSuccessListener { b -> b.rawValue?.let { client.pairWithLink(it, address.takeIf { a -> a.isNotBlank() }) } }
-                    .addOnFailureListener { client.clearPairError() }
-            }) {
+            FilledTonalButton(enabled = !client.pairing, onClick = { scanning = true }) {
                 Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp)); Text("Scan Code")
             }
             TextButton(enabled = !client.pairing, onClick = {
@@ -247,7 +238,7 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
         }
         OutlinedTextField(
             value = address, onValueChange = { address = it.trim(); client.clearPairError() },
-            label = { Text("Mac’s address") }, placeholder = { Text("mac.tail1234.ts.net") }, singleLine = true,
+            label = { Text("Computer’s address") }, placeholder = { Text("desk.tail1234.ts.net") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -272,7 +263,7 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
 }
 
 /** "123456789012" shown as "1234 5678 9012". */
-private val CodeGrouping = androidx.compose.ui.text.input.VisualTransformation { text ->
+internal val CodeGrouping = androidx.compose.ui.text.input.VisualTransformation { text ->
     val raw = text.text
     val out = raw.chunked(4).joinToString(" ")
     val spaces = if (raw.isEmpty()) 0 else (raw.length - 1) / 4

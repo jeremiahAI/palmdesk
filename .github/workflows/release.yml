@@ -15,7 +15,7 @@
 #   from a branch. The job builds the commit the run was started for, the one its page shows, and
 #   stops if the tag no longer names it. The same checks, then the Developer ID certificate goes
 #   into a temporary keychain, the notary credentials into a profile in it, the Developer ID
-#   provisioning profile (the secret SILL_PROVISION_PROFILE) into
+#   provisioning profile (the secret PALMDESK_PROVISION_PROFILE) into
 #   Packaging/embedded.provisionprofile, so the release keeps its identity in the data-protection
 #   keychain as every release since 0.4.0 does, and Scripts/release.sh --publish builds Palmdesk.app,
 #   has Apple notarize it, staples the ticket, checks a copy the way Gatekeeper will, puts the
@@ -61,7 +61,8 @@ jobs:
   verify:
     name: Verify (no signing, no release)
     if: vars.SILL_SIGN_IN_CI != 'true'
-    # As in ci.yml: the image with Xcode 27 (macOS 27, public preview).
+    # As in ci.yml: the image with Xcode 27 (macOS 27, generally available).
+    # GitHub-hosted Xcode 27 image (arm64); requires runner access in this repository.
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -151,6 +152,7 @@ jobs:
     # starts; and the secrets below are its own, the repository keeps none. A run that names an
     # environment that does not exist makes it, with no rule and no secret: the first step stops there.
     environment: release
+    # GitHub-hosted Xcode 27 image (arm64); requires runner access in this repository.
     runs-on: xcode-27
     timeout-minutes: 60
     permissions:
@@ -166,15 +168,15 @@ jobs:
       - name: Check the environment's secrets and the tag
         env:
           EVENT: ${{ github.event_name }}
-          SILL_DEVELOPER_ID_P12: ${{ secrets.SILL_DEVELOPER_ID_P12 }}
-          SILL_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.SILL_DEVELOPER_ID_P12_PASSWORD }}
-          SILL_NOTARY_KEY_ID: ${{ secrets.SILL_NOTARY_KEY_ID }}
-          SILL_NOTARY_ISSUER_ID: ${{ secrets.SILL_NOTARY_ISSUER_ID }}
-          SILL_NOTARY_KEY_P8: ${{ secrets.SILL_NOTARY_KEY_P8 }}
-          SILL_PROVISION_PROFILE: ${{ secrets.SILL_PROVISION_PROFILE }}
+          PALMDESK_DEVELOPER_ID_P12: ${{ secrets.PALMDESK_DEVELOPER_ID_P12 }}
+          PALMDESK_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.PALMDESK_DEVELOPER_ID_P12_PASSWORD }}
+          PALMDESK_NOTARY_KEY_ID: ${{ secrets.PALMDESK_NOTARY_KEY_ID }}
+          PALMDESK_NOTARY_ISSUER_ID: ${{ secrets.PALMDESK_NOTARY_ISSUER_ID }}
+          PALMDESK_NOTARY_KEY_P8: ${{ secrets.PALMDESK_NOTARY_KEY_P8 }}
+          PALMDESK_PROVISION_PROFILE: ${{ secrets.PALMDESK_PROVISION_PROFILE }}
         run: |
           missing=""
-          for name in SILL_DEVELOPER_ID_P12 SILL_DEVELOPER_ID_P12_PASSWORD SILL_NOTARY_KEY_ID SILL_NOTARY_ISSUER_ID SILL_NOTARY_KEY_P8 SILL_PROVISION_PROFILE; do
+          for name in PALMDESK_DEVELOPER_ID_P12 PALMDESK_DEVELOPER_ID_P12_PASSWORD PALMDESK_NOTARY_KEY_ID PALMDESK_NOTARY_ISSUER_ID PALMDESK_NOTARY_KEY_P8 PALMDESK_PROVISION_PROFILE; do
             if [ -z "$(printenv "$name")" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
@@ -230,8 +232,8 @@ jobs:
 
       - name: Put the Developer ID certificate in a temporary keychain
         env:
-          SILL_DEVELOPER_ID_P12: ${{ secrets.SILL_DEVELOPER_ID_P12 }}
-          SILL_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.SILL_DEVELOPER_ID_P12_PASSWORD }}
+          PALMDESK_DEVELOPER_ID_P12: ${{ secrets.PALMDESK_DEVELOPER_ID_P12 }}
+          PALMDESK_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.PALMDESK_DEVELOPER_ID_P12_PASSWORD }}
         run: |
           keychain="$RUNNER_TEMP/sill-release.keychain-db"
           p12="$RUNNER_TEMP/sill-developer-id.p12"
@@ -242,10 +244,10 @@ jobs:
           security unlock-keychain -p "$password" "$keychain"
           # Inside an if, so a secret that isn't a .p12 in base64, or a wrong password, ends with this
           # step's own words naming the secrets (security's are above them), not only security's.
-          if ! printf '%s' "$SILL_DEVELOPER_ID_P12" | base64 --decode > "$p12" 2>/dev/null \
-              || ! security import "$p12" -k "$keychain" -f pkcs12 -P "$SILL_DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign > /dev/null; then
+          if ! printf '%s' "$PALMDESK_DEVELOPER_ID_P12" | base64 --decode > "$p12" 2>/dev/null \
+              || ! security import "$p12" -k "$keychain" -f pkcs12 -P "$PALMDESK_DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign > /dev/null; then
             rm -f "$p12"
-            echo "::error::SILL_DEVELOPER_ID_P12 is not the Developer ID certificate and its key as a .p12 in base64, or SILL_DEVELOPER_ID_P12_PASSWORD is not its password (base64 -i DeveloperID.p12 | gh secret set SILL_DEVELOPER_ID_P12 --env release; docs/release-checklist.md, Releasing from GitHub Actions)."
+            echo "::error::PALMDESK_DEVELOPER_ID_P12 is not the Developer ID certificate and its key as a .p12 in base64, or PALMDESK_DEVELOPER_ID_P12_PASSWORD is not its password (base64 -i DeveloperID.p12 | gh secret set PALMDESK_DEVELOPER_ID_P12 --env release; docs/release-checklist.md, Releasing from GitHub Actions)."
             exit 1
           fi
           rm -f "$p12"
@@ -257,7 +259,7 @@ jobs:
           security default-keychain -d user -s "$keychain"
           identity="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / && !found { print $2; found = 1 }')"
           if [ -z "$identity" ]; then
-            echo "::error::SILL_DEVELOPER_ID_P12 holds no valid Developer ID Application identity (a certificate with its private key)."
+            echo "::error::PALMDESK_DEVELOPER_ID_P12 holds no valid Developer ID Application identity (a certificate with its private key)."
             exit 1
           fi
           echo "Signing with: $(security find-identity -v -p codesigning "$keychain" | grep "$identity" | sed 's/^[^"]*//')"
@@ -265,23 +267,23 @@ jobs:
 
       - name: Store the notary credentials in that keychain
         env:
-          SILL_NOTARY_KEY_ID: ${{ secrets.SILL_NOTARY_KEY_ID }}
-          SILL_NOTARY_ISSUER_ID: ${{ secrets.SILL_NOTARY_ISSUER_ID }}
-          SILL_NOTARY_KEY_P8: ${{ secrets.SILL_NOTARY_KEY_P8 }}
+          PALMDESK_NOTARY_KEY_ID: ${{ secrets.PALMDESK_NOTARY_KEY_ID }}
+          PALMDESK_NOTARY_ISSUER_ID: ${{ secrets.PALMDESK_NOTARY_ISSUER_ID }}
+          PALMDESK_NOTARY_KEY_P8: ${{ secrets.PALMDESK_NOTARY_KEY_P8 }}
         run: |
           keychain="$RUNNER_TEMP/sill-release.keychain-db"
           key="$RUNNER_TEMP/sill-notary-key.p8"
-          if ! printf '%s' "$SILL_NOTARY_KEY_P8" | base64 --decode > "$key" 2>/dev/null \
+          if ! printf '%s' "$PALMDESK_NOTARY_KEY_P8" | base64 --decode > "$key" 2>/dev/null \
               || ! grep -q -e '-----BEGIN PRIVATE KEY-----' "$key"; then
             rm -f "$key"
-            echo "::error::SILL_NOTARY_KEY_P8 is not an App Store Connect key file in base64 (base64 -i AuthKey_<Key ID>.p8 | gh secret set SILL_NOTARY_KEY_P8 --env release)."
+            echo "::error::PALMDESK_NOTARY_KEY_P8 is not an App Store Connect key file in base64 (base64 -i AuthKey_<Key ID>.p8 | gh secret set PALMDESK_NOTARY_KEY_P8 --env release)."
             exit 1
           fi
           # Validates the key with Apple before saving it, so a wrong key fails here.
-          if ! xcrun notarytool store-credentials sill-notary --key "$key" --key-id "$SILL_NOTARY_KEY_ID" \
-              --issuer "$SILL_NOTARY_ISSUER_ID" --keychain "$keychain"; then
+          if ! xcrun notarytool store-credentials sill-notary --key "$key" --key-id "$PALMDESK_NOTARY_KEY_ID" \
+              --issuer "$PALMDESK_NOTARY_ISSUER_ID" --keychain "$keychain"; then
             rm -f "$key"
-            echo "::error::Apple's notary service refused the key (notarytool's words above): SILL_NOTARY_KEY_ID and SILL_NOTARY_ISSUER_ID must be the Key ID and Issuer ID of the key in SILL_NOTARY_KEY_P8, and the key must not be revoked."
+            echo "::error::Apple's notary service refused the key (notarytool's words above): PALMDESK_NOTARY_KEY_ID and PALMDESK_NOTARY_ISSUER_ID must be the Key ID and Issuer ID of the key in PALMDESK_NOTARY_KEY_P8, and the key must not be revoked."
             exit 1
           fi
           rm -f "$key"
@@ -291,16 +293,16 @@ jobs:
       # the path make-app.sh --release embeds from, which .gitignore leaves out: without it a release
       # would keep its identity in the login keychain, and every Mac updating to it would pair its
       # devices again (docs/release-checklist.md, Part 1 §5). Not handed to make-app.sh as
-      # SILL_PROVISION_PROFILE: that name is a path there, and the secret is base64.
+      # PALMDESK_PROVISION_PROFILE: that name is a path there, and the secret is base64.
       - name: Put the provisioning profile in Packaging/embedded.provisionprofile
         env:
-          SILL_PROVISION_PROFILE_B64: ${{ secrets.SILL_PROVISION_PROFILE }}
+          PALMDESK_PROVISION_PROFILE_B64: ${{ secrets.PALMDESK_PROVISION_PROFILE }}
         run: |
           profile=Packaging/embedded.provisionprofile
-          if ! printf '%s' "$SILL_PROVISION_PROFILE_B64" | base64 --decode > "$profile" 2>/dev/null \
+          if ! printf '%s' "$PALMDESK_PROVISION_PROFILE_B64" | base64 --decode > "$profile" 2>/dev/null \
               || ! security cms -D -i "$profile" > "$RUNNER_TEMP/profile.plist" 2>/dev/null; then
             rm -f "$profile" "$RUNNER_TEMP/profile.plist"
-            echo "::error::SILL_PROVISION_PROFILE is not a provisioning profile in base64 (base64 -i Packaging/embedded.provisionprofile | gh secret set SILL_PROVISION_PROFILE --env release)."
+            echo "::error::PALMDESK_PROVISION_PROFILE is not a provisioning profile in base64 (base64 -i Packaging/embedded.provisionprofile | gh secret set PALMDESK_PROVISION_PROFILE --env release)."
             exit 1
           fi
           echo "The profile: $(plutil -extract Name raw -o - "$RUNNER_TEMP/profile.plist"), until $(plutil -extract ExpirationDate raw -o - "$RUNNER_TEMP/profile.plist"). make-app.sh checks it against the app's entitlements and certificate."
@@ -310,9 +312,9 @@ jobs:
         env:
           # This repository's releases with its own token. For another repository's (the public
           # sill-site, while this one is private): the variable SILL_RELEASE_REPO and a token for
-          # it in the environment release's secret SILL_RELEASE_TOKEN.
+          # it in the environment release's secret PALMDESK_RELEASE_TOKEN.
           SILL_RELEASE_REPO: ${{ vars.SILL_RELEASE_REPO || github.repository }}
-          GH_TOKEN: ${{ secrets.SILL_RELEASE_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.PALMDESK_RELEASE_TOKEN || github.token }}
         run: Scripts/release.sh --publish
 
       # The zip this run built and published, kept beside GitHub's record of the commit the run built: Noah signs it

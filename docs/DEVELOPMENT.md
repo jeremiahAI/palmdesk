@@ -213,7 +213,7 @@ release is newer by its version; a nightly is also offered the release of its ow
 when that release's signed build is at least its own (the same commit or a later one: it
 reads that release's manifest first, `AppUpdater.lookAtRelease`), and one built after the
 release waits for the next version. nightly.yml signs each night's zip with `Scripts/sign-nightly.sh`
-and the secret `SILL_NIGHTLY_UPDATE_KEY`, when the environment `nightly` has it;
+and the secret `PALMDESK_NIGHTLY_UPDATE_KEY`, when the environment `nightly` has it;
 `make-app.sh` marks a nightly with `SillChannel = nightly` and every build with
 its commit (`SillCommit`).
 
@@ -3347,7 +3347,7 @@ longer names that commit (a tag moved after the run began), so there
 Pushing the tag, which a `--publish` from your Mac needs first, starts it too
 (with `SILL_SIGN_IN_CI` on, its publish job then waits for Noah's approval).
 Since the nightlies the release workflow embeds the profile too (the secret
-`SILL_PROVISION_PROFILE`, decoded to `Packaging/embedded.provisionprofile`),
+`PALMDESK_PROVISION_PROFILE`, decoded to `Packaging/embedded.provisionprofile`),
 so with `SILL_SIGN_IN_CI` on a pushed tag publishes a release on the
 data-protection keychain, as one from your Mac. Apple's answers and logs for
 both submissions are the run's artifact `notary-v<version>` for 30 days: when
@@ -3464,10 +3464,6 @@ paired with the other. `swift Scripts/asc.swift groups --key-file â€¦ --key-id â
   ONLY, above). `Tests/keyrig/`: a hardware keyboard and mouse for the
   simulator (TEST ONLY, above). `.github/`: the CI, release and TestFlight workflows, and the
   Sponsor button.
-- `site/`: the website, plain HTML for GitHub Pages: home, download, privacy
-  policy, terms of service and support, with the App Store badge
-  (`app-store-badge.svg`) and the image link previews show (`preview.jpg`).
-  Preview it with `python3 -m http.server 8000 --directory site`.
 - `docs/`: the brief, the plans, `app-store-metadata.md` (what App Store
   Connect asks for) and `release-checklist.md` (the order of work for a
   release).

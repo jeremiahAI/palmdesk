@@ -754,7 +754,7 @@ do {
     same(W.lastDropped(G), "Privacy: the last device’s connection dropped; this Mac locks in 30 s unless one connects again.", "the drop's line")
     same(W.footnoteOn(G, drop: G), W.footnoteOn(G), "30 s chosen: the footnote as it was")
     same(W.footnoteOn(S, drop: G),
-         "This Mac locks 5 seconds after the last iPhone or iPad leaves (30 seconds if its connection drops, so one that comes back by then doesn’t lock it), and its display goes to sleep. A paired device can unlock it again with your password.",
+         "This Mac locks 5 seconds after the last device leaves (30 seconds if its connection drops, so one that comes back by then doesn’t lock it), and its display goes to sleep. A paired device can unlock it again with your password.",
          "5 s chosen: the footnote says 5 seconds, and a drop's 30")
     check(W.footnoteOn(S).contains("5 seconds") && !W.footnoteOn(S).contains("30 seconds"), "no drop given: no drop's wait said")
     same(W.startLine(G, drop: G), W.startLine(G), "30 s chosen: the start line as it was")

@@ -27,7 +27,7 @@ class QuietPictures<T : Any> {
     fun has(mac: String) = kept[mac] != null
 
     /** A wait begins: what was kept covers the screen; with nothing kept, the screen's own last frame stays. */
-    fun begin(mac: String?) { shown = kept[mac] }
+    fun begin(mac: String?) { shown = kept[mac]; dropOldTile() }
 
     /**
      * The picture on the screen was copied, asked for when `showing` was `since`. `waiting`: it covers the
@@ -41,16 +41,18 @@ class QuietPictures<T : Any> {
 
     /**
      * The stream itself is what the person sees again: every copy is older than the screen from here on, so
-     * none is left to cover it at the next stall (it was a window from minutes before).
+     * none is left to cover it at the next stall (it was a window from minutes before). What covers it now stays
+     * until `uncover`, to fade out.
      */
     fun live(mac: String?) {
         kept.remove(mac)
-        tile = null
         streamed = true
         showing++
     }
 
-    fun uncover() { shown = null }
+    fun uncover() { shown = null; dropOldTile() }
+
+    private fun dropOldTile() { if (streamed) tile = null }
 
     /** Nothing of this Mac's is kept or shown, a copy still on its way included: it was locked, or removed. */
     fun forget(mac: String?) {

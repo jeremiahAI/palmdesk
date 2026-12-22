@@ -227,19 +227,34 @@ package enum MicrophoneSetup {
     // MARK: Words
 
     package enum Copy {
-        /// Settings › Streaming's switch (HostConfig.deviceMicrophone, off unless turned on) and its footnote.
-        package static let switchTitle = "Use iPhone and iPad microphones (beta)"
-        package static let footnote = "Beta. An iPhone or iPad with Share Microphone on in its Palmdesk settings sends what its microphone hears to this Mac as “Palmdesk Microphone”: choose it in the app you use, as any microphone. One device at a time. Nothing is recorded or saved."
-        /// The section's line under the switch, while it is on; nil when there is nothing to say.
-        package static func line(_ s: State) -> String? {
+        /// Settings › Streaming's switch (HostConfig.deviceMicrophone, off unless turned on).
+        package static let switchTitle = "Use phone and tablet microphones (beta)"
+        /// The section's row under the switch, while it is on.
+        package static func line(_ s: State) -> String {
             switch s {
-            case .unavailable: return "This copy of Palmdesk has no Palmdesk Microphone inside. It comes with Palmdesk.app."
-            case .missing: return "Palmdesk Microphone isn’t installed. Installing it asks for an administrator’s password and restarts this Mac’s sound for a moment."
-            case .notLoaded: return "Palmdesk Microphone is installed but hasn’t started. Restart this Mac’s sound, or restart the Mac."
-            case .old: return "Palmdesk Microphone works, and an update for this version of Palmdesk is ready."
-            case .setUp: return nil
+            case .unavailable: return "This copy of Palmdesk can’t add Palmdesk Microphone"
+            case .missing: return "Palmdesk Microphone isn’t installed"
+            case .notLoaded: return "Your Mac hasn’t loaded it yet"
+            case .old: return "Palmdesk Microphone needs an update"
+            case .setUp: return "Palmdesk Microphone is ready"
             }
         }
+        /// The lines that stand out: something was working, or should be, and is not.
+        package static func warns(_ s: State) -> Bool { s == .old || s == .notLoaded || s == .unavailable }
+        /// Under the section: what comes before macOS asks for the password, or how the microphone is used.
+        package static func footnote(on: Bool, _ s: State) -> String {
+            guard on else { return "Tap Mic on your phone and this Mac will hear you through it." }
+            switch s {
+            case .missing, .old, .notLoaded: return passwordNote
+            case .setUp: return "Tap Mic on your phone and this Mac will switch to it, then switch back when you turn it off. An app set to a particular mic won’t follow: choose Palmdesk Microphone in that app."
+            case .unavailable: return "Palmdesk Microphone comes with Palmdesk.app."
+            }
+        }
+        package static let passwordNote = "Your Mac will ask for your password, and all sound will stop for a moment."
+        /// Removing asks first, in the same row.
+        package static let removing = "Remove Palmdesk Microphone?"
+        package static let cancel = "Cancel"
+        package static let confirmRemove = "Remove"
         /// The section's button for each state (nil: none), and the one that removes it while it is installed.
         package static func button(_ s: State) -> String? {
             switch s {
@@ -249,25 +264,25 @@ package enum MicrophoneSetup {
             case .old: return update
             }
         }
-        package static let install = "Install Palmdesk Microphone…"
-        package static let update = "Update Palmdesk Microphone…"
+        package static let install = "Install…"
+        package static let update = "Update…"
         package static let restart = "Restart Sound…"
-        package static let remove = "Remove Palmdesk Microphone…"
+        package static let remove = "Remove…"
         package static func removable(_ s: State) -> Bool { s == .notLoaded || s == .old || s == .setUp }
 
         /// Settings › Permissions' row (AGENT-RULES rule 16): its name, what it is for, its status in plain words, the
         /// button. Shown while the switch is on or the plug-in is installed (`rowShown`).
         package static let rowTitle = "Palmdesk Microphone"
-        package static let rowExplanation = "An audio device Palmdesk installs once, with an administrator’s password, so apps on this Mac can use an iPhone’s or iPad’s microphone."
+        package static let rowExplanation = "Lets apps on this Mac hear you through your phone or tablet."
         package static func rowShown(switchOn: Bool, _ s: State) -> Bool { s != .unavailable && (switchOn || removable(s)) }
         package static func rowAllowed(_ s: State) -> Bool { ready(s) }
         /// The row's right side when it is not "Installed": its button (the same as the section's, or, once set
         /// up, the way to its place in System Settings).
         package static func rowButton(_ s: State) -> String {
             switch s {
-            case .missing, .unavailable: return "Install…"
-            case .notLoaded: return "Restart Sound…"
-            case .old: return "Update…"
+            case .missing, .unavailable: return install
+            case .notLoaded: return restart
+            case .old: return update
             case .setUp: return openSound
             }
         }
@@ -275,9 +290,9 @@ package enum MicrophoneSetup {
         package static let openSound = "Open Sound Settings…"
 
         /// macOS's administrator prompt carries this line under its own "Palmdesk wants to make changes."
-        package static let installPrompt = "Palmdesk is installing Palmdesk Microphone, so apps on this Mac can use your iPhone’s or iPad’s microphone. This Mac’s sound restarts for a moment."
-        package static let removePrompt = "Palmdesk is removing Palmdesk Microphone. This Mac’s sound restarts for a moment."
-        package static let restartPrompt = "Palmdesk is restarting this Mac’s sound so Palmdesk Microphone starts."
+        package static let installPrompt = "Palmdesk will add Palmdesk Microphone, so apps on this Mac can hear you through your phone or tablet. All sound will stop for a moment."
+        package static let removePrompt = "Palmdesk will remove Palmdesk Microphone. All sound will stop for a moment."
+        package static let restartPrompt = "Palmdesk will restart this Mac’s sound so Palmdesk Microphone shows up. All sound will stop for a moment."
         /// A failure, under the section's buttons (never an alert); the person's Cancel says nothing.
         package static func failed(_ what: Action, detail: String?) -> String {
             let head: String

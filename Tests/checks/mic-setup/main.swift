@@ -236,8 +236,18 @@ check([0.0, 1, 5, 20, 80].map { recovery.retryDelay(at: $0) } == [1, 4, 15, 60, 
 // Words.
 let all = M.State.allCases
 check(all.count == 5, "five states")
-check(C.line(.setUp) == nil && all.filter { $0 != .setUp }.allSatisfy { C.line($0) != nil }, "a line for each state but set up")
-check((C.line(.missing) ?? "").contains("administrator’s password") && (C.line(.notLoaded) ?? "").contains("Restart"), "the lines say what is needed")
+// The approved words, exactly.
+check(C.switchTitle == "Use phone and tablet microphones (beta)", "the switch")
+check(C.line(.setUp) == "Palmdesk Microphone is ready" && C.line(.missing) == "Palmdesk Microphone isn’t installed"
+      && C.line(.old) == "Palmdesk Microphone needs an update" && C.line(.notLoaded) == "Your Mac hasn’t loaded it yet", "a line for each state")
+check(C.warns(.old) && C.warns(.notLoaded) && C.warns(.unavailable) && !C.warns(.missing) && !C.warns(.setUp), "the lines that stand out")
+let off = "Tap Mic on your phone and this Mac will hear you through it."
+let password = "Your Mac will ask for your password, and all sound will stop for a moment."
+let ready = "Tap Mic on your phone and this Mac will switch to it, then switch back when you turn it off. An app set to a particular mic won’t follow: choose Palmdesk Microphone in that app."
+check(all.allSatisfy { C.footnote(on: false, $0) == off }, "off: what it is")
+check([M.State.missing, .old, .notLoaded].allSatisfy { C.footnote(on: true, $0) == password }, "before macOS's prompt: the password, and that the sound stops")
+check(C.footnote(on: true, .setUp) == ready, "ready: how it is used, and the app set to a particular mic")
+check(C.removing == "Remove Palmdesk Microphone?" && C.cancel == "Cancel" && C.confirmRemove == "Remove" && C.passwordNote == password, "removing asks first")
 check(C.button(.missing) == C.install && C.button(.notLoaded) == C.restart && C.button(.old) == C.update
       && C.button(.setUp) == nil && C.button(.unavailable) == nil, "each state's button")
 check(C.removable(.setUp) && C.removable(.old) && C.removable(.notLoaded) && !C.removable(.missing) && !C.removable(.unavailable),
@@ -250,13 +260,14 @@ check(C.rowButton(.missing) == "Install…" && C.rowButton(.notLoaded) == "Resta
 check(C.inUse(device: "iPad") == "Palmdesk Microphone hears iPad." && C.inUse(device: nil) == "Palmdesk Microphone hears a device.", "the menu's line")
 check(C.failed(.install, detail: nil) == "Palmdesk Microphone wasn’t installed." && C.failed(.remove, detail: "x") == "Palmdesk Microphone wasn’t removed. x"
       && C.failed(.restart, detail: String(repeating: "y", count: 500)).count == "This Mac’s sound wasn’t restarted. ".count + 200, "a failure, its detail cut")
-var words = [C.switchTitle, C.footnote, C.install, C.update, C.restart, C.remove, C.rowTitle, C.rowExplanation, C.installed, C.openSound,
-             C.installPrompt, C.removePrompt, C.restartPrompt, C.rowWord] + all.compactMap(C.line) + all.map(C.rowButton)
+check(C.install == "Install…" && C.update == "Update…" && C.restart == "Restart Sound…" && C.remove == "Remove…", "the buttons")
+var words = [C.switchTitle, C.passwordNote, C.removing, C.install, C.update, C.restart, C.remove, C.rowTitle, C.rowExplanation, C.installed, C.openSound,
+             C.installPrompt, C.removePrompt, C.restartPrompt, C.rowWord] + all.map(C.line) + all.map(C.rowButton) + all.map { C.footnote(on: true, $0) } + all.map { C.footnote(on: false, $0) }
 words += [C.failed(.install, detail: nil), C.failed(.remove, detail: nil), C.failed(.restart, detail: nil)]
 check(words.allSatisfy { !$0.contains("'") && !$0.contains("\"") && !$0.contains("...") }, "typographic quotes and ellipses only")
 check([C.install, C.update, C.restart, C.remove, C.openSound].allSatisfy { $0.hasSuffix("…") }, "each button that asks more ends in …")
 check(!words.contains { $0.contains("Sill") }, "Palmdesk's name, never Sill's: \(words.filter { $0.contains("Sill") })")
-check(C.switchTitle.contains("(beta)") && C.footnote.hasPrefix("Beta.") && C.footnote.contains("Nothing is recorded"), "a beta, and nothing recorded")
+check(!words.contains { $0.contains("iPhone") || $0.contains("iPad") }, "any phone or tablet")
 
 // Names. The plug-in is Palmdesk's own: Sill's can be installed beside it.
 check(M.microphoneUID == "dev.palmdesk.microphone" && M.feedUID == "dev.palmdesk.microphone.feed", "the two devices' UIDs")

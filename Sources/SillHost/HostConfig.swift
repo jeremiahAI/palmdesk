@@ -247,7 +247,7 @@ package struct HostConfig: Equatable, Sendable {
         case short = 5, long = 30
         package var seconds: Double { Double(rawValue) }
     }
-    /// Use iPhone and iPad microphones (docs/microphone-plan.md §3.3): a paired device whose Share Microphone
+    /// Use phone and tablet microphones (docs/microphone-plan.md §3.3): a paired device whose Share Microphone
     /// is on may be Palmdesk Microphone, the microphone other apps on this Mac choose (MicrophoneReceiver, kind 48).
     /// Off in both `standard` and `app`: a switch that installs something into macOS starts off (the 2026-11-18
     /// overview, §2.1). The Mac's alone, like Share clipboard: absent from StreamSettings, HostSettingsChange,

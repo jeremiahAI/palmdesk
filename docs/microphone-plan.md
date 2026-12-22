@@ -55,7 +55,7 @@ The overview of the night's six plans settled where they disagreed. Where it dif
   switch off or Palmdesk Microphone not set up; left out by older hosts, the CLI and a locked Mac. A device sends kind
   48 only while it says 1 or more (the overview's rule 1).
 - **Unpaired devices are refused**, whatever Require pairing says (the camera's and files' rule, over this plan's §9).
-- **The Mac's switch** is `deviceMicrophone`, "Use iPhone and iPad microphones", off in both the CLI and Sill.app (a
+- **The Mac's switch** is `deviceMicrophone`, "Use phone and tablet microphones", off in both the CLI and Sill.app (a
   switch that installs something into macOS starts off); turning it on shows Palmdesk Microphone's setup. Its place:
   Settings › Streaming, the section "Camera and Microphone (beta)" after Send audio.
 - **The device's switch** is "Share Microphone (beta)", in This ‹device› after the clipboard's rows (the overview's
@@ -806,7 +806,7 @@ bundle ID, refused at StartIO and zeroed before the mix for anyone else; a one-s
 `Tests/checks/mic-plugin`), built and signed into Sill.app by make-app.sh and checked by release.sh; Sill.app's feed
 (`SillMicrophoneFeed`, the receiver's output) and `SillMicrophoneDevice` (its state, CoreAudio's listeners);
 `MicrophoneSetup` (states, words, the install, remove and restart scripts; `Tests/checks/mic-setup`); Settings ›
-Streaming's section (Use iPhone and iPad microphones (beta), off unless turned on, with Install, Update, Restart
+Streaming's section (Use phone and tablet microphones (beta), off unless turned on, with Install, Update, Restart
 Sound and Remove), its row in Settings › Permissions (AGENT-RULES rule 16), the menu's line and the device's row
 word while a device's microphone is heard; on the device, `MicrophoneLight`, the sign over the stream while the
 Mac hears it. Not yet: the device's auto-lock hold; the remaining gates (M7, M8, M11); the docs for people (the

@@ -624,7 +624,7 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   receiver for a test host's hook, or with the feed for Sill.app (`microphoneFeed`, from AppModel: Sill.app's
   own bundle only, never synthetic); the CLI never says `microphone`. The status carries `microphoneSetup` and
   each device's `microphone` (the receiver's `onInUse`, `MicrophonePolicy.Host.inUseSession`).
-  `HostConfig.deviceMicrophone` (Use iPhone and iPad microphones, the Mac's alone, off in `standard` and `app`;
+  `HostConfig.deviceMicrophone` (Use phone and tablet microphones, the Mac's alone, off in `standard` and `app`;
   Sill.app's key `deviceMicrophone`) is its switch.
   A sleeping display (issue #134): `DisplayWake` (which of a device's messages
   are a person at it, so the host declares user activity on the Mac for it, as

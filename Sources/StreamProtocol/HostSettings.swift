@@ -203,7 +203,7 @@ public struct LinkReport: Codable, Hashable, Sendable {
 /// `inUse`, so nothing records before an app on the Mac uses Palmdesk Microphone.
 public struct MicrophoneState: Codable, Hashable, Sendable {
     /// `state`'s values. A string, never an enum: a device reads one it does not know as `off`.
-    /// This Mac's Use iPhone and iPad microphones is off.
+    /// This Mac's Use phone and tablet microphones is off.
     public static let off = "off"
     /// The switch is on, but Palmdesk Microphone is not set up (or not loaded yet) on this Mac.
     public static let notReady = "notReady"

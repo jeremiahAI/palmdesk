@@ -5,7 +5,7 @@ import Foundation
 /// (DoorPolicy.isTestHost: one that does not advertise and is not Sill.app's own code), ignored with one line
 /// anywhere else. Pure: Foundation only, checked with swiftc (Tests/checks/mic-host).
 ///
-/// - `SILL_TEST_MIC_SINK=dry`: the test host takes devices' microphones (its Use iPhone and iPad microphones on,
+/// - `SILL_TEST_MIC_SINK=dry`: the test host takes devices' microphones (its Use phone and tablet microphones on,
 ///   its Palmdesk Microphone set up) and counts each frame it would play (`mic.dry`); `file:PATH` also writes
 ///   exactly what Palmdesk Microphone would hear to PATH, a WAV of 48 kHz mono 32-bit float from the moment the
 ///   first device's sound comes until the host quits, silence where nothing played (its sample 0's wall-clock

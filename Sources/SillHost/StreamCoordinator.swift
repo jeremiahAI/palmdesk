@@ -1399,7 +1399,7 @@ package final class StreamCoordinator {
         if clipboard.setEnabled(new.shareClipboard) { broadcastList() }
         // Include images, the same way: the lists say 2 or 1 (ClipboardPolicy.hostGeneration).
         if clipboard.setImages(new.shareClipboardImages) { broadcastList() }
-        // Use iPhone and iPad microphones, at once too (MicrophoneReceiver: the lists and kind 16 follow its word).
+        // Use phone and tablet microphones, at once too (MicrophoneReceiver: the lists and kind 16 follow its word).
         microphone?.setSwitch(new.deviceMicrophone)
         // Show this account while another user is on the screen (docs/off-console-plan.md), at once too: the
         // gate takes it now (off stops this session's pictures before the next frame), the stream follows.

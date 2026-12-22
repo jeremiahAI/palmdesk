@@ -869,7 +869,7 @@ Server Plug-in (`Sources/SillMicrophone/`, C) that ships inside Sill.app at `Con
 Microphone.driver`; macOS loads such plug-ins only from `/Library/Audio/Plug-Ins/HAL`, so it is installed once by a
 person:
 
-1. Sill for Mac › Settings › Streaming › **Use iPhone and iPad microphones (beta)** (off until turned on).
+1. Sill for Mac › Settings › Streaming › **Use phone and tablet microphones (beta)** (off until turned on).
 2. **Install Sill Microphone…**: macOS asks for an administrator's password in its own prompt. Sill copies the
    plug-in from itself into a folder only root can change, checks its signature, moves it into
    `/Library/Audio/Plug-Ins/HAL` and restarts the Mac's sound (every app's sound stops for a moment).

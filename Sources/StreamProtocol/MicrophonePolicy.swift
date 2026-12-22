@@ -22,7 +22,7 @@ import Foundation
 ///   locked Mac): the overview's rule 1.
 ///
 /// The Mac (`Host`, a reducer the receiver feeds on its own queue):
-/// - Takes a device's microphone while Use iPhone and iPad microphones is on, Palmdesk Microphone is set up, this
+/// - Takes a device's microphone while Use phone and tablet microphones is on, Palmdesk Microphone is set up, this
 ///   Mac is unlocked with this user on its console (LockPolicy refuses kind 48 at a locked screen and off
 ///   console before it reaches here), and the session's key is on the trust list now (Require pairing off
 ///   lets an unpaired device in, never its microphone).
@@ -886,7 +886,7 @@ public enum MicrophonePolicy {
             "\(mac) is using \(other)’s microphone. Turn this on to use this \(device)’s instead."
         }
         public static func macOff(mac: String) -> String {
-            "Turn on Use iPhone and iPad microphones in Palmdesk’s settings on \(mac) to use this."
+            "Turn on Use phone and tablet microphones in Palmdesk’s settings on \(mac) to use this."
         }
         public static func notReady(mac: String) -> String {
             "Set up Palmdesk Microphone in Palmdesk’s settings on \(mac) to use this."
@@ -922,7 +922,7 @@ public enum MicrophonePolicy {
         public static let whyOffConsole = "another user is on the screen"
         public static func why(_ r: Host.Refusal) -> String {
             switch r {
-            case .off: return "Use iPhone and iPad microphones is off"
+            case .off: return "Use phone and tablet microphones is off"
             case .notReady: return "Palmdesk Microphone isn’t set up"
             case .unpaired: return "it isn’t paired with this Mac"
             case .refused: return "it sent more than this Mac takes"

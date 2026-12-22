@@ -643,6 +643,11 @@ enum DebugHooks {
         for state in MicrophoneSetup.State.allCases { micSamples.append((state.rawValue, true, state, nil, nil)) }
         micSamples.append(("installing", true, .missing, .install, nil))
         micSamples.append(("failed", true, .missing, nil, MicrophoneSetup.Copy.failed(.install, detail: "The copy’s signature didn’t check out.")))
+        for (name, appearance) in appearances {
+            render(Form { MicrophoneSection(on: .constant(true), state: .setUp, removing: true) }
+                .formStyle(.grouped).frame(width: 520).background(Color(nsColor: .windowBackgroundColor)),
+                   appearance: appearance, to: out.appendingPathComponent("pane-microphone-removing-\(name).png"))
+        }
         for (sampleName, on, state, busy, failure) in micSamples {
             for (name, appearance) in appearances {
                 render(Form { MicrophoneSection(on: .constant(on), state: state, busy: busy, failure: failure) }

@@ -61,9 +61,11 @@ struct SettingsPane: View {
 /// one-window step's copy cut): a long footnote shows its first sentence, and the whole of it behind ⓘ.
 struct Footnote: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    /// Everything on the pane, however long: what the person has to know to use the thing at all.
+    let whole: Bool
+    init(_ text: String, whole: Bool = false) { self.text = text; self.whole = whole }
     var body: some View {
-        let caption = Self.caption(text)
+        let caption = whole ? text : Self.caption(text)
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(caption)
                 .font(.footnote)

@@ -98,40 +98,53 @@ final class MicrophoneInstaller {
     }
 }
 
-/// Settings › Streaming's section, after Send audio: Use iPhone and iPad microphones (beta), off unless turned on
-/// (HostConfig.deviceMicrophone), its footnote, and while it is on, what Palmdesk Microphone needs with the button that
-/// does it; Remove whenever it is installed. Plain values in, so the previews draw every state.
+/// Settings › Streaming's section, after Send audio: Use phone and tablet microphones (beta), off unless turned on
+/// (HostConfig.deviceMicrophone), and one row under it: what Palmdesk Microphone needs with the button that does it, or
+/// that it is ready, with Remove. The row stays while it is installed, the switch on or off, so turning the feature
+/// off never strands it in /Library. The footnote says what macOS will ask before it asks. Plain values in, so the
+/// previews draw every state.
 struct MicrophoneSection: View {
     @Binding var on: Bool
     let state: MicrophoneSetup.State
     var busy: MicrophoneSetup.Action?
     var failure: String?
+    /// Remove was clicked, and the row asks.
+    @State var removing = false
     var run: (MicrophoneSetup.Action) -> Void = { _ in }
+
+    private typealias Copy = MicrophoneSetup.Copy
+    private var asks: Bool { removing && Copy.removable(state) }
 
     var body: some View {
         Section {
-            Toggle(MicrophoneSetup.Copy.switchTitle, isOn: $on)
-            // While the switch is on: what Palmdesk Microphone needs and the button that does it. Remove whenever it is
-            // installed, the switch on or off, so turning the feature off never strands it in /Library.
-            let main = on ? MicrophoneSetup.Copy.button(state) : nil
-            if on, let line = MicrophoneSetup.Copy.line(state) {
-                if state == .old { Text(line).font(.callout).foregroundStyle(.secondary) } else { Warning(line) }
-            }
-            if main != nil || MicrophoneSetup.Copy.removable(state) {
-                HStack(spacing: 8) {
-                    if let main {
-                        Button(main) { run(state == .notLoaded ? .restart : .install) }
+            Toggle(Copy.switchTitle, isOn: $on)
+            if on || Copy.removable(state) {
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        if busy != nil { ProgressView().controlSize(.small) }
+                        if asks {
+                            Button(Copy.cancel) { removing = false }
+                            Button(Copy.confirmRemove) { removing = false; run(.remove) }
+                        } else if on, let main = Copy.button(state) {
+                            Button(main) { run(state == .notLoaded ? .restart : .install) }
+                        } else if Copy.removable(state) {
+                            Button(Copy.remove) { removing = true }
+                        }
                     }
-                    if MicrophoneSetup.Copy.removable(state) {
-                        Button(MicrophoneSetup.Copy.remove) { run(.remove) }
+                    .disabled(busy != nil)
+                } label: {
+                    if asks {
+                        Text(Copy.removing)
+                    } else if Copy.warns(state) {
+                        Label(Copy.line(state), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    } else {
+                        Text(Copy.line(state))
                     }
-                    if busy != nil { ProgressView().controlSize(.small) }
                 }
-                .disabled(busy != nil)
             }
             if let failure { Warning(failure) }
         } footer: {
-            Footnote(MicrophoneSetup.Copy.footnote)
+            Footnote(asks ? Copy.passwordNote : Copy.footnote(on: on, state), whole: true)
         }
     }
 }

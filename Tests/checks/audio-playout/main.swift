@@ -1279,6 +1279,120 @@ for k in 0..<total {
 }
 check(failures == failuresBeforeRandom && runs > 0, "\(runs) random runs, \(steadyRuns) of them on a steady link, \(played) packets played: every invariant held")
 
+// MARK: - The kept words, then caught up in the pauses
+
+/// A device whose recording began before anyone listened: its kept 0.6 s come at once, then live sound.
+struct Kept {
+    var m = AudioPlayout(mode: .microphone)
+    var placed: [AudioPlayout.Schedule] = [], discarded: [Int] = [], ids: [Int] = []
+    var seq: UInt32 = 0
+    var readings = true
+    init() {
+        m.latency(output: 0, io: 0.005, refresh: 1.0 / 60, streamFPS: 60)
+        _ = m.format(epoch: 1, framesPerPacket: 480, primingFrames: 240, cookie: Data([1]))
+    }
+    mutating func take(_ o: AudioPlayout.Output) { placed += o.schedules; discarded += o.discards }
+    /// `count` packets in one message at `now`, the first of them said at `stamp`.
+    mutating func message(_ count: Int, stamp: Double, now: Double, start: Bool = false, quiet: (Int) -> Bool = { _ in false }) {
+        if readings { take(m.played(sample: now * 48_000, at: now, now: now)) }
+        take(m.tick(now: now))
+        m.message(epoch: 1, seq: seq, count: count, stamp: stamp, arrival: now)
+        for i in 0..<count {
+            let p = m.packet(epoch: 1, seq: seq, stamp: stamp + Double(i) / 100, segmentStart: start && i == 0, arrival: now, recorded: true, now: now)
+            take(p.output)
+            if let id = p.id { ids.append(id); take(m.heard(id: id, quiet: quiet(i), now: now)) }
+            seq += 1
+        }
+    }
+    /// Live sound from `from` for `seconds`, 100 ms a message.
+    mutating func live(from: Double, seconds: Double, quiet: Bool) {
+        for i in 0..<Int((seconds * 10).rounded()) {
+            let stamp = from + Double(i) / 10
+            message(10, stamp: stamp, now: stamp + 0.1, quiet: { _ in quiet })
+        }
+    }
+    /// The packets that went out (the first has no body: its priming goes).
+    var out: Int { Set(placed.map(\.id)).count }
+    /// Every part follows the one before it on the timeline.
+    var endToEnd: Bool { zip(placed, placed.dropFirst()).allSatisfy { abs($0.end - $1.start) < 0.5 && ($1.at == nil) } }
+}
+for split in [60, 40, 10] {
+    var k = Kept()
+    var sent = 0
+    while sent < 60 { let n = min(split, 60 - sent); k.message(n, stamp: 9.4 + Double(sent) / 100, now: 10, start: sent == 0); sent += n }
+    let label = "the kept words, \(split) a message"
+    check(k.out == 60 && k.discarded.isEmpty && k.endToEnd, "\(label): all scheduled, end to end (\(k.out), \(k.discarded.count) dropped)")
+    check(k.m.startLag > 0.4 && k.m.startLag < 0.62, "\(label): behind by \(k.m.startLag)")
+    check(k.placed.first.map { $0.goesOut - 10 < 0.06 } == true, "\(label): the first word goes out at once (\((k.placed.first?.goesOut ?? 0) - 10))")
+    let lag = k.m.startLag
+    k.live(from: 10, seconds: 5, quiet: false)
+    var s = k.m.takeSecond(now: 15)
+    check(s.late == 0 && s.jumps == 0 && s.jumpDrops == 0 && k.discarded.isEmpty && k.endToEnd, "\(label): speech is never cut (late \(s.late), jumps \(s.jumps), dropped \(k.discarded.count))")
+    check(abs(k.m.startLag - lag) < 0.011, "\(label): no quicker through speech (\(k.m.startLag))")
+    // A pause: its first 200 ms are played, what follows is left out until it has caught up.
+    let before = k.ids.count
+    k.live(from: 15, seconds: 0.2, quiet: true)
+    check(k.discarded.isEmpty, "\(label): the first 200 ms of a pause stay")
+    k.live(from: 15.2, seconds: 1, quiet: true)
+    let gone = k.discarded.count
+    check(k.m.startLag == 0 && abs(Double(gone) / 100 - lag) < 0.02, "\(label): caught up by \(gone) packets")
+    check(k.discarded == Array(k.ids[(before + 20)..<(before + 20 + gone)]), "\(label): only that pause's")
+    k.live(from: 16.2, seconds: 1, quiet: false)
+    s = k.m.takeSecond(now: 17.2)
+    check(k.discarded.count == gone && s.late == 0 && s.jumps == 0 && k.endToEnd, "\(label): the words after it whole")
+    // The cover fell from its 110 ms start to the 90 ms of a message meanwhile: rule 11 closes that slowly.
+    check(abs(s.error ?? 1) < 0.021, "\(label): on time again (\(s.error ?? 1))")
+}
+do {
+    // Speech that comes back in the middle of the catching up is kept from its first packet.
+    var k = Kept()
+    k.message(60, stamp: 9.4, now: 10, start: true)
+    k.live(from: 10, seconds: 0.4, quiet: true)
+    let half = k.m.startLag, gone = k.discarded.count
+    check(gone == 20 && half > 0.2, "half caught up: \(gone) left out, \(half) to go")
+    k.live(from: 10.4, seconds: 0.5, quiet: false)
+    check(k.discarded.count == gone && k.m.startLag == half && k.endToEnd, "the first loud packet and all after it")
+    k.live(from: 10.9, seconds: 0.2, quiet: true)
+    k.live(from: 11.1, seconds: 0.1, quiet: false)
+    check(k.discarded.count == gone, "a pause between words is left alone")
+    // The engine starts late: the kept words wait for it.
+    var e = Kept()
+    e.readings = false
+    e.message(60, stamp: 9.4, now: 10, start: true)
+    e.live(from: 10, seconds: 0.2, quiet: false)
+    e.readings = true
+    e.live(from: 10.2, seconds: 1, quiet: false)
+    let s = e.m.takeSecond(now: 11.3)
+    check(e.discarded.isEmpty && s.late == 0 && s.jumps == 0 && e.endToEnd, "a slow start loses nothing (late \(s.late), \(e.discarded.count) dropped)")
+    // Live sound from the first: nothing to catch up, quiet or not.
+    var l = Kept()
+    l.message(10, stamp: 9.9, now: 10, start: true, quiet: { _ in true })
+    for i in 0..<50 { l.message(10, stamp: 10 + Double(i) / 10, now: 10.1 + Double(i) / 10, quiet: { _ in true }) }
+    check(l.m.startLag == 0 && l.discarded.isEmpty, "live from the start: nothing left out")
+    // A new recording of a device already heard: its floor is known, the kept words are late by it.
+    var again = l
+    _ = again.m.format(epoch: 2, framesPerPacket: 480, primingFrames: 240, cookie: Data([1]))
+    check(again.m.startLag == 0, "a new recording starts afresh")
+    let loud = (0..<480).map { Float(0.02 * sin(Double($0) / 8)) }, hiss = (0..<480).map { Float($0 % 2 == 0 ? 0.002 : -0.002) }
+    check(!AudioPlayout.quiet(loud) && AudioPlayout.quiet(hiss) && !AudioPlayout.quiet(hiss.map { $0 * 2 }), "quiet is under -50 dBFS")
+    // The sound's mode has none of it.
+    var sound = AudioPlayout()
+    sound.latency(output: 0, io: 0.005, refresh: 1.0 / 60, streamFPS: 60)
+    _ = sound.format(epoch: 1, framesPerPacket: 480, primingFrames: 240, cookie: Data([1]))
+    sound.message(epoch: 1, seq: 0, count: 60, stamp: 9.4, arrival: 10)
+    check(sound.startLag == 0 && sound.floor == nil, "the Mac's sound is timed as before")
+    // The app opens the microphone again, twice in ten seconds: the kept words never widen the cover.
+    var twice = AudioPlayout(mode: .microphone)
+    twice.latency(output: 0, io: 0.005, refresh: 1.0 / 60, streamFPS: 60)
+    for (e, at) in [(1, 10.0), (2, 14.0), (3, 17.0)] {
+        _ = twice.format(epoch: e, framesPerPacket: 480, primingFrames: 240, cookie: Data([1]))
+        twice.message(epoch: e, seq: 0, count: 60, stamp: at - 0.6, arrival: at)
+        check(twice.startLag > 0.4 && twice.startLag < 0.62, "recording \(e) starts \(twice.startLag) behind")
+        for i in 0..<200 { twice.message(epoch: e, seq: UInt32(60 + i), count: 1, stamp: at + Double(i) / 100, arrival: at + Double(i + 1) / 100) }
+    }
+    check(twice.cover(now: 19.1) < 0.05, "the cover is the live sound's (\(twice.cover(now: 19.1)))")
+}
+
 // MARK: - 1,000 random runs in the microphone's mode
 
 // A device's microphone on the Mac: no picture; the capture's 100 ms buffers, each one message whose ten

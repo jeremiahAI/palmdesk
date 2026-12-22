@@ -67,6 +67,11 @@ import Foundation
 /// packets a message arrive in), away as the sound's; and a message's packets, which arrive together, count
 /// for rule 1 and rule 2 all before its first is placed (`message`), so the first message of a session is
 /// not placed by a floor its own last packet lowers 90 ms later. Every other rule is the sound's.
+///
+/// The kept words (the microphone's mode): a device that recorded before anyone listened sends what it kept
+/// (0.6 s) at once, then live sound. All of it is played, end to end, so what follows is heard `startLag`
+/// later than live; the pauses then give it back: past a pause's first `quietKept`, each quiet packet is left
+/// out until nothing is owed (`heard`). Never through speech.
 public struct AudioPlayout {
     /// What the model times: the Mac's sound on the device (with the picture's guard), or a device's
     /// microphone on the Mac (none).
@@ -105,6 +110,14 @@ public struct AudioPlayout {
     public static let fadeSeconds = 0.005
     /// Rule 7.
     public static let dedupeCount = 256
+    /// The kept words: a live message's first packet is this much older than its last; how long after an epoch's
+    /// first message the rest of what was kept may come (at once; and, once some came, over a slow link); what a
+    /// pause keeps before the rest of it is left out; and quiet, in dBFS (RMS).
+    public static let liveBurst = 0.090
+    public static let openingAtOnce = 0.1
+    public static let openingSeconds = 1.0
+    public static let quietKept = 0.2
+    public static let quietBelow = -50.0
     /// Packets kept while the engine starts, before its first render gives a timeline (a second's).
     public static let waitingLimit = 100
 
@@ -281,6 +294,8 @@ public struct AudioPlayout {
         let frames: Int
         let fadeIn: Bool
         let segmentStart: Bool
+        /// The packets of a pause left out just before it.
+        var leftOut: UInt32 = 0
     }
     private struct Planned {
         let packet: Admitted
@@ -301,7 +316,7 @@ public struct AudioPlayout {
         /// Whether `next` can follow it on the timeline: the next packet of its segment, decoded on
         /// the decoder's running state.
         func takes(_ next: Admitted) -> Bool {
-            next.epoch == packet.epoch && next.seq == packet.seq &+ 1 && !next.segmentStart && !next.fadeIn
+            next.epoch == packet.epoch && next.seq == packet.seq &+ 1 &+ next.leftOut && !next.segmentStart && !next.fadeIn
         }
 
         /// The body, which goes out as the packet is placed; nil for a packet no longer than a fade.
@@ -343,6 +358,19 @@ public struct AudioPlayout {
     /// The error of the last packet that followed another.
     public private(set) var lastError: Double?
 
+    // The kept words.
+    /// How far the sound plays behind live, seconds, beyond the delay: what was kept, less what the pauses gave
+    /// back. The microphone's mode only.
+    public private(set) var startLag = 0.0
+    /// When the epoch's first message came, and whether a packet of it was placed.
+    private var openedAt: Double?
+    private var opened = false
+    /// The packet that waits for `heard`, while something is owed.
+    private var unheard: Admitted?
+    /// Quiet packets in a row, and those left out since the last one kept.
+    private var quietRun = 0
+    private var leftOut: UInt32 = 0
+
     // The second being counted.
     private var second = Second()
     private var behind: [Double] = []
@@ -370,6 +398,10 @@ public struct AudioPlayout {
         expectedSeq = nil
         primingLeft = 0
         fadeNext = true
+        startLag = 0
+        openedAt = nil
+        opened = false
+        quietRun = 0
         return true
     }
 
@@ -424,11 +456,58 @@ public struct AudioPlayout {
     /// (`recorded`). Duplicates (rule 7) and packets of another epoch count nowhere, as in `packet`.
     public mutating func message(epoch: Int, seq: UInt32, count: Int, stamp: Double, arrival: Double) {
         guard mode == .microphone, let playing = self.epoch, epoch == playing, stamp.isFinite, arrival.isFinite else { return }
-        for i in 0..<max(0, count) {
-            let key = Int64(epoch & 0xFFFF) << 32 | Int64(seq &+ UInt32(i))
-            guard !recentSet.contains(key) else { continue }
-            record(raw: arrival - (stamp + Double(i * framesPerPacket) / Self.rate), arrival: arrival)
+        let raws = (0..<max(0, count)).filter { !recentSet.contains(Int64(epoch & 0xFFFF) << 32 | Int64(seq &+ UInt32($0))) }
+            .map { arrival - (stamp + Double($0 * framesPerPacket) / Self.rate) }
+        guard let oldest = raws.first, let newest = raws.last else { return }
+        let kept = opening(oldest: oldest, newest: newest, arrival: arrival)
+        for raw in raws { record(raw: raw, arrival: arrival, kept: kept) }
+    }
+
+    /// Whether a message at an epoch's start carries kept words, and what they add to `startLag`: the first by
+    /// its own age, over the floor as far as it is known; the next by how far they lower that floor, which would
+    /// be the clock stepping (rule 13) anywhere else.
+    private mutating func opening(oldest: Double, newest: Double, arrival: Double) -> Bool {
+        guard let began = openedAt else {
+            openedAt = arrival
+            let behind = oldest - Swift.min(floor ?? newest, newest)
+            if behind > cover(now: arrival) { startLag = behind - Self.liveBurst }
+            return startLag > 0
         }
+        let atOnce = arrival - began < Self.openingAtOnce
+        guard let floor, startLag > 0 ? arrival - began < Self.openingSeconds : atOnce else { return false }
+        let fall = floor - newest
+        if fall > (startLag > 0 ? 0 : Self.stepBelow) {
+            startLag += fall
+            record(raw: newest, arrival: arrival, kept: true)
+        }
+        return atOnce && startLag > 0
+    }
+
+    /// The microphone's mode: the packet the last `packet` gave `id`, now decoded, is `quiet` or not. While the
+    /// sound is behind live it is placed only here, or left out in a pause; otherwise it was placed already.
+    public mutating func heard(id: Int, quiet: Bool, now: Double) -> Output {
+        quietRun = quiet ? quietRun + 1 : 0
+        guard let a = unheard, a.id == id else { return Output() }
+        unheard = nil
+        let length = Double(framesPerPacket) / Self.rate
+        if quiet, startLag > 0, Double(quietRun) * length > Self.quietKept + length / 2 {
+            if startLag >= length {
+                startLag -= length
+                leftOut += 1
+                // What is left of a packet is closed a frame at a time (rule 11).
+                if startLag < length { startLag = 0 }
+                return Output(discards: [id])
+            }
+            startLag = 0
+        }
+        return admit(a, now: now)
+    }
+
+    /// Whether decoded mono samples are quiet.
+    public static func quiet(_ mono: [Float]) -> Bool {
+        guard !mono.isEmpty else { return true }
+        let power = mono.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(mono.count)
+        return power < pow(10, quietBelow / 10)
     }
 
     /// One packet of kind 43's type 2, with its own stamp (the message's + its place × F ÷ rate), taken
@@ -484,20 +563,34 @@ public struct AudioPlayout {
         nextID += 1
         fadeNext = false
         plan.id = a.id
+        if let u = unheard { unheard = nil; plan.output.add(admit(u, now: now)) }
+        if startLag > 0 {
+            unheard = a
+        } else {
+            plan.output.add(admit(a, now: now))
+        }
+        return plan
+    }
+
+    /// A packet that is kept: placed, or waiting for the timeline.
+    private mutating func admit(_ packet: Admitted, now: Double) -> Output {
+        var a = packet
+        a.leftOut = leftOut
+        leftOut = 0
         guard mapping != nil else {
+            var out = Output()
             waiting.append(a)
             if waiting.count > Self.waitingLimit {
-                plan.output.discards.append(waiting.removeFirst().id)
+                out.discards.append(waiting.removeFirst().id)
                 // What follows the first kept one no longer follows anything: placed by time.
                 if let first = waiting.first {
                     waiting[0] = Admitted(id: first.id, epoch: first.epoch, seq: first.seq, stamp: first.stamp,
                                           frames: first.frames, fadeIn: true, segmentStart: first.segmentStart)
                 }
             }
-            return plan
+            return out
         }
-        plan.output.add(place(a, now: now))
-        return plan
+        return place(a, now: now)
     }
 
     /// The decoder could not decode a packet the plan kept: the caller plays silence in its place,
@@ -529,6 +622,11 @@ public struct AudioPlayout {
             var out = Output()
             if let h = hand { out.discards.append(h.packet.id) }
             out.discards += waiting.map(\.id)
+            if let u = unheard { out.discards.append(u.id) }
+            unheard = nil
+            leftOut = 0
+            quietRun = 0
+            startLag = 0
             hand = nil
             waiting = []
             chainEnd = nil
@@ -542,6 +640,8 @@ public struct AudioPlayout {
             fadeNext = true
             if kind == .session {
                 epoch = nil
+                openedAt = nil
+                opened = false
                 cookie = Data()
                 buckets = []
                 floorKept = nil
@@ -644,7 +744,7 @@ public struct AudioPlayout {
         expireFrames(now: now)
         let lag = pictureLag(now: now)
         let delay = self.delay(now: now, lag: lag)
-        let due = a.stamp + floor + delay
+        var due = a.stamp + floor + delay + startLag
         let picture = lag.map { a.stamp + floor + $0 } ?? -.infinity
         var placed: Planned?
         if let h = hand, !jumpOwed, h.takes(a) {
@@ -668,6 +768,20 @@ public struct AudioPlayout {
         if placed == nil {
             // Rule 5: by time.
             var start = sample(atTime: due - outputLatency)
+            if mode == .microphone, !opened {
+                // An epoch's first packet: kept words wait for an engine that starts late, and for what the
+                // recording before it still plays, rather than lose their start.
+                var wait = 0.0
+                if startLag > 0 { wait = max(0, now + ioBuffer + 2 * Self.margin - time(ofSample: start)) }
+                if !jumpOwed, let chain = hand?.end ?? chainEnd, chain - start > Self.jumpOver * Self.rate {
+                    wait = max(wait, (chain - start) / Self.rate)
+                }
+                if wait > 0 {
+                    startLag += wait
+                    due += wait
+                    start = sample(atTime: due - outputLatency)
+                }
+            }
             if jumpOwed, let cause = owedCause, let chain = hand?.end ?? chainEnd {
                 // The jump's size: where this packet goes by time against where it would have followed.
                 madeJump = ((start - chain) / Self.rate, cause)
@@ -703,6 +817,7 @@ public struct AudioPlayout {
         if let h = hand { out.schedules.append(h.tail(fadeOut: !p.contiguous, goesOut: time(ofSample: h.tailStart))) }
         if let body = p.body(goesOut: time(ofSample: p.start)) { out.schedules.append(body) }
         hand = p
+        opened = true
         chainEnd = nil
         second.placed += 1
         placedThisSession = true
@@ -763,11 +878,12 @@ public struct AudioPlayout {
     // MARK: - The windows
 
     /// Rules 1, 2 and 13: one packet's (arrival − stamp).
-    private mutating func record(raw: Double, arrival: Double) {
+    /// `kept`: words the device kept, whose age is not the link's: they lower the floor and nothing else.
+    private mutating func record(raw: Double, arrival: Double, kept: Bool = false) {
         if sessionStart == nil { sessionStart = arrival }
         let now = Int(arrival.rounded(.down))
         buckets.removeAll { $0.second <= now - Self.floorSeconds }
-        if let floor {
+        if let floor, !kept {
             // Rule 13, below: a packet 20 ms under the floor.
             if raw < floor - Self.stepBelow {
                 restart(from: Bucket(second: now, min: raw, max: coverValue(raw, arrival), count: 1), was: floor)
@@ -792,7 +908,7 @@ public struct AudioPlayout {
         let i = buckets.count - 1
         buckets[i].min = min(buckets[i].min, raw)
         buckets[i].count += 1
-        if let m = coverValue(raw, arrival) { buckets[i].max = max(buckets[i].max ?? m, m) }
+        if !kept, let m = coverValue(raw, arrival) { buckets[i].max = max(buckets[i].max ?? m, m) }
         floorKept = floor
     }
 

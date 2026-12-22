@@ -260,6 +260,7 @@ final class MicrophoneReceiver: @unchecked Sendable {
                 }
             }
             apply(plan.output)
+            if let pid = plan.id, let pcm = kept[pid] { apply(model.heard(id: pid, quiet: AudioPlayout.quiet(pcm), now: t)) }
         }
         armDeadline()
     }
@@ -425,7 +426,7 @@ final class MicrophoneReceiver: @unchecked Sendable {
         let s = model.takeSecond(now: t)
         if testLog, source != nil || s.placed > 0 {
             print("Test microphone: delay \(Int((s.delay * 1000).rounded())) ms (cover \(Int((s.cover * 1000).rounded())) ms), placed \(s.placed), late \(s.late), "
-                  + "jumps \(s.jumps), frames +\(s.framesAdded) -\(s.framesDropped), joins \(s.joins), duplicates \(s.duplicates)")
+                  + "jumps \(s.jumps), behind live \(Int((model.startLag * 1000).rounded())) ms, frames +\(s.framesAdded) -\(s.framesDropped), joins \(s.joins), duplicates \(s.duplicates)")
         }
         if s.placed > 0, let error = s.error, error.isFinite {
             // Negative error means the sound trails the target. Keep the sign

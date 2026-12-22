@@ -179,7 +179,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     fun onResuming() {
         if (!waitingInBackground) {
             // Paused and back with the stream on screen all along: the copy made at the pause is old now.
-            if (loading.wait == null) pictures.live(currentMac?.macID)
+            if (phase is Phase.Streaming && loading.wait == null) pictures.live(currentMac?.macID)
             return
         }
         waitingInBackground = false
@@ -1275,7 +1275,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
      */
     private fun keepPicture() {
         val mac = currentMac ?: return
-        if (openSession || !sessionReady) return
+        if (openSession || !sessionReady || lockShade != null) return   // a locked Mac's screen is not kept
         if (!me.saffer.sill.android.net.ConnectionList.takesPreview(me.saffer.sill.android.net.ConnectionPrefs(app).style, foreground, store.byID(mac.macID) != null)) return
         val (w, _) = videoSize?.let { me.saffer.sill.android.net.ConnectionList.previewPixels(it.first, it.second) } ?: return
         decoder.capture(w) { bmp -> bmp?.let { me.saffer.sill.android.net.MacSnapshots.save(app, mac.macID, it) } }

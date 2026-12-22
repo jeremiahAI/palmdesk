@@ -59,6 +59,22 @@ class QuietPicturesTest {
         assertNull(pictures.standIn(Picture.STALE, null))
     }
 
+    /** The first picture of a session: the tile fades out over it, and goes for good once it has. */
+    @Test fun theTileStaysWhileItFadesOut() {
+        pictures.saved("yesterday")
+        pictures.live("mac")
+        assertEquals("yesterday", pictures.standIn(Picture.TILE, null))
+        pictures.uncover()
+        assertNull(pictures.standIn(Picture.TILE, null))
+    }
+
+    @Test fun aWaitDuringTheTilesFadeDropsIt() {
+        pictures.saved("yesterday")
+        pictures.live("mac")
+        pictures.begin("mac")
+        assertNull(pictures.standIn(Picture.STALE, null))
+    }
+
     @Test fun aNewSessionMayShowItsTileAgain() {
         pictures.live("mac")
         pictures.begins()

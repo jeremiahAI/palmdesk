@@ -113,9 +113,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     var videoSize by mutableStateOf<Pair<Int, Int>?>(null); private set
     private val loading = QuietLoading()
     var loadingDraw by mutableStateOf(loading.draw(0)); private set
-    private val oldPictures = mutableStateMapOf<String, ImageBitmap>()
-    private var tile by mutableStateOf<ImageBitmap?>(null)
-    private var shownOld by mutableStateOf<ImageBitmap?>(null)
+    private val pictures = QuietPictures<ImageBitmap>()
     var optimisticSource by mutableStateOf<StreamSource?>(null); private set
     private var switchThumbnail by mutableStateOf<ImageBitmap?>(null)
     private var pendingSource: StreamSource? = null
@@ -124,46 +122,44 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     private var appsReceived by mutableStateOf(false)
     private var windowsReceived by mutableStateOf(false)
     val appsLoading get() = !appsReceived || !windowsReceived
-    val oldPicture get() = when (loadingDraw.picture) {
-        QuietLoading.Picture.NONE -> null
-        QuietLoading.Picture.THUMBNAIL -> switchThumbnail ?: shownOld ?: tile
-        QuietLoading.Picture.TILE -> tile
-        else -> shownOld ?: tile
-    }
+    val oldPicture get() = pictures.standIn(loadingDraw.picture, switchThumbnail)
     val pictureSize get() = videoSize ?: oldPicture?.let { it.width to it.height }
     val reconnectQuiet get() = autoReconnect?.quiet == true
     private val loadingTick = Runnable { refreshLoading() }
 
     private fun refreshLoading() {
         val now = SystemClock.elapsedRealtime()
+        val waited = loading.wait != null
         loadingDraw = loading.draw(now, reconnectQuiet, Settings.Global.getFloat(app.contentResolver,
             Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f)
         if (loading.wait != QuietLoading.Wait.SOURCE) optimisticSource = null
         if (loading.wait == null) { pendingSource = null; sourceConfirmed = true }
-        if (loadingDraw.picture == QuietLoading.Picture.NONE) shownOld = null
+        // Timed out: the stream shows as it is, unless its surface is new and still empty.
+        if (waited && loading.wait == null && decoder.screenHasFrame) pictures.live(currentMac?.macID)
+        if (loadingDraw.picture == QuietLoading.Picture.NONE) pictures.uncover()
         main.removeCallbacks(loadingTick)
         if (loading.needsTick(now) || loading.wait == null && loadingDraw.indicator != QuietLoading.Indicator.NONE)
             main.postDelayed(loadingTick, 30)
     }
 
     private fun startLoading(kind: QuietLoading.Wait, thumbnail: Boolean = false) {
-        if (loading.wait != kind || shownOld == null) shownOld = oldPictures[currentMac?.macID]
-        loading.start(kind, SystemClock.elapsedRealtime(), shownOld != null, thumbnail)
+        if (loading.wait != kind || pictures.shown == null) pictures.begin(currentMac?.macID)
+        loading.start(kind, SystemClock.elapsedRealtime(), pictures.shown != null, thumbnail)
         refreshLoading()
     }
 
     fun captureOldPicture() {
         val id = currentMac?.macID ?: return
-        decoder.capture(960) { bitmap ->
-            bitmap?.let {
-                val image = it.asImageBitmap()
-                main.post {
-                    oldPictures[id] = image
-                    if (currentMac?.macID == id && loading.wait != null && !loadingDraw.crossfade) shownOld = image
-                    refreshLoading()
-                }
-            }
+        if (lockShade != null) return   // a locked Mac's screen is not kept
+        val since = pictures.showing
+        decoder.capture(VideoDecoder.COVER_WIDTH) { bitmap ->
+            bitmap?.asImageBitmap()?.let { image -> main.post { tookPicture(id, image, since) } }
         }
+    }
+
+    private fun tookPicture(id: String, image: ImageBitmap, since: Int) {
+        pictures.took(id, image, waiting = currentMac?.macID == id && loading.wait != null && !loadingDraw.crossfade, since)
+        refreshLoading()
     }
 
     /** A pause alone (the notification shade, a dialog) keeps the surface: only the picture is kept. */
@@ -181,7 +177,11 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     fun onConfigurationLeaving() = leavingScreen(QuietLoading.Wait.SCALE)
 
     fun onResuming() {
-        if (!waitingInBackground) return
+        if (!waitingInBackground) {
+            // Paused and back with the stream on screen all along: the copy made at the pause is old now.
+            if (loading.wait == null) pictures.live(currentMac?.macID)
+            return
+        }
         waitingInBackground = false
         if (loading.wait != QuietLoading.Wait.SCALE && loading.wait != QuietLoading.Wait.LINK)
             startLoading(QuietLoading.Wait.LINK)
@@ -661,7 +661,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
 
     fun forget(mac: SavedMac) {
         if (currentMac?.macID == mac.macID) disconnect()
-        oldPictures.remove(mac.macID)
+        pictures.forget(mac.macID)
         store.remove(mac.macID)
         forgetSavedPassword(mac.macID)
         savedMacs = store.all()
@@ -680,19 +680,19 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         // A live session replaced (a pairing link confirmed while streaming): nothing of it carries over.
         session?.let { it.close("another connection"); session = null; endSessionState() }
         val gen = ++generation
-        if (currentMac?.macID != mac.macID) tile = null
+        if (currentMac?.macID != mac.macID) pictures.begins()
         currentMac = mac.copy(os = mac.os ?: homeOf(mac)?.os)
         macName = HostWords.displayName(mac.name, hostOS)
         if (!reconnecting) {
             loading.clear()
-            tile = null
-            startLoading(if (oldPictures[mac.macID] == null) QuietLoading.Wait.FIRST else QuietLoading.Wait.LINK)
+            pictures.begins()
+            startLoading(if (pictures.has(mac.macID)) QuietLoading.Wait.LINK else QuietLoading.Wait.FIRST)
         } else if (loading.wait != QuietLoading.Wait.LINK) {
             startLoading(if (autoReconnect?.showsStream == true) QuietLoading.Wait.LINK else QuietLoading.Wait.FIRST)
         }
         Thread {
             val saved = MacSnapshots.load(app, mac.macID)?.asImageBitmap()
-            main.post { if (currentMac?.macID == mac.macID) tile = saved }
+            main.post { if (currentMac?.macID == mac.macID && loading.wait != null) pictures.saved(saved) }
         }.start()
         userClosed = false
         goodbye = null
@@ -935,6 +935,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         unsupportedSize = null
         route = null
         hostClipboard = 0; hostKeyRepeat = 0
+        // Its cover goes with the session: what it covered must not show during a reconnect.
+        if (lockShade != null) pictures.forget(currentMac?.macID)
         lockWhy = null; offConsoleView = false; setShade(null)
         macTextFocus = null
         systemPrompt = null; lockDisplayAsleep = false; hostTakesSecrets = false; passwordSheet = false; pendingSave = null; dismissedPrompt = null; savedAttempt++; secretSends = 0; secretAnswers = 0
@@ -1226,12 +1228,21 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         main.post { handleUnsupported(width, height) }
     }
 
+    override fun onPictureLeaving(copy: () -> android.graphics.Bitmap?) {
+        val expected = session ?: return    // read before the copy: another connection can replace it meanwhile
+        val image = copy()?.asImageBitmap() ?: return
+        main.post {
+            val id = currentMac?.macID
+            if (session === expected && id != null && lockShade == null) tookPicture(id, image, pictures.showing)
+        }
+    }
+
     override fun onPictureInterrupted() {
         main.post {
             if (session == null) return@post
             Log.i(TAG, "picture interrupted: waiting for a keyframe")
-            if (loading.wait == null) shownOld = oldPictures[currentMac?.macID]
-            loading.pictureInterrupted(SystemClock.elapsedRealtime(), shownOld != null)
+            if (loading.wait == null) pictures.begin(currentMac?.macID)
+            loading.pictureInterrupted(SystemClock.elapsedRealtime(), pictures.shown != null)
             refreshLoading()
             recovery.interrupted(uptime())
             considerKeyframe()
@@ -1246,6 +1257,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             if (lockShade == LockedMac.Shade.Unlocking) setShade(null)
             if (waitingInBackground || !sourceConfirmed || lockShade != null) return@post
             loading.firstFrame(SystemClock.elapsedRealtime())
+            pictures.live(currentMac?.macID)
             refreshLoading()
         }
     }

@@ -86,11 +86,15 @@ final class HEVCDisplayView: UIView {
         previousPixel = nil
     }
 
-    private func interruptPicture() {
+    /// Whether the client was handed a copy of what the layer shows, to cover it with. `copy` false: none is made.
+    @discardableResult
+    private func interruptPicture(copy: Bool = true) -> Bool {
         let size = formatDescription.map { CMVideoFormatDescriptionGetDimensions($0) }
-        onQuietInterruption?(captureQuietPicture(),
+        let picture = copy ? captureQuietPicture() : nil
+        onQuietInterruption?(picture,
                              size.map { CGSize(width: Int($0.width), height: Int($0.height)) } ?? .zero)
         awaitDisplayedFrame()
+        return picture != nil
     }
 
     private func pollDisplayedFrame(generation: Int, enqueuedAt: CFTimeInterval) {
@@ -384,7 +388,7 @@ final class HEVCDisplayView: UIView {
             parameterSetSizes: sizes, nalUnitHeaderLength: Int32(ps.nalUnitHeaderLength),
             extensions: nil, formatDescriptionOut: &desc)
         guard status == noErr, let desc else { print("format description failed: \(status)"); return }
-        interruptPicture()
+        let covered = interruptPicture()
         formatDescription = desc
         waitingForKeyframe = true
         let dimensions = CMVideoFormatDescriptionGetDimensions(desc)
@@ -396,8 +400,9 @@ final class HEVCDisplayView: UIView {
             self.placeCursor()
             self.onVideoSizeForPointer?(size)
         }
-        // The overlay holds the previous picture while the new format is decoded.
-        displayLayer.flushAndRemoveImage()
+        // The previous picture stays while the new format is decoded: in the overlay, or on the layer itself
+        // when no copy could be made.
+        if covered { displayLayer.flushAndRemoveImage() } else { displayLayer.flush() }
     }
 
     /// Picture in Picture's pause (`on`) and play: paused, frames are dropped before they are decoded and the
@@ -418,7 +423,7 @@ final class HEVCDisplayView: UIView {
     /// A locked Mac (docs/locked-mac-plan.md): the picture removed at once, nothing shown until the next
     /// keyframe, the format kept. On `renderQueue` (the client's network queue), as `apply` and `enqueue`.
     func blank() {
-        interruptPicture()
+        interruptPicture(copy: false)
         waitingForKeyframe = true
         displayLayer.flushAndRemoveImage()
     }

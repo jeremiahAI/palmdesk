@@ -626,7 +626,7 @@ import StreamProtocol
     @Published public private(set) var quietWindowsListed = false
     private var quietHadSession = false
     private var quietMacKey: String?
-    private var quietMacPictures: [String: QuietPicture] = [:]
+    private var quietKept = QuietPictures<QuietPicture>()
     private var quietGeneration = 0
     private var quietTick: DispatchWorkItem?
     private var quietFade: DispatchWorkItem?
@@ -677,7 +677,7 @@ import StreamProtocol
         if !returning {
             resetQuietLoading()
             quietMacKey = key
-            quietPicture = quietMacPictures[key]
+            quietPicture = quietKept[key]
             let hasOldPicture = quietPicture != nil
             if !hasOldPicture, let id = session?.macID, let preview = savedQuietPreview(id) {
                 quietPicture = QuietPicture(image: preview, size: preview.size)
@@ -709,7 +709,8 @@ import StreamProtocol
         beginQuietWait(.viewport, arm: false)
     }
 
-    public func beginQuietWait(_ kind: QuietLoading.Wait, capture: Bool = true, arm: Bool = true) {
+    /// `ending`: the session goes, and the layer's picture with it.
+    public func beginQuietWait(_ kind: QuietLoading.Wait, capture: Bool = true, arm: Bool = true, ending: Bool = false) {
         guard connected || kind == .reconnect else { return }
         #if DEBUG
         guard !mockDiscovery else { quietPicked = nil; quietLaunchBundle = nil; return }
@@ -720,7 +721,13 @@ import StreamProtocol
         if kind == .reconnect {
             quietPicked = nil
             quietLaunchBundle = nil
-            if let key = quietMacKey, let picture = quietMacPictures[key] { quietPicture = picture }
+            if let picture = quietKept[quietMacKey] { quietPicture = picture }
+        }
+        // A locked Mac's screen: nothing of it is kept, and nothing kept shows once the cover goes.
+        let covered = lockShade != nil
+        if covered {
+            quietKept.live(quietMacKey)
+            quietPicture = nil
         }
         quietGeneration += 1
         let generation = quietGeneration
@@ -728,12 +735,16 @@ import StreamProtocol
         quietReceivedFrame = false
         let wasFading = quietLoading.fading
         quietLoading.begin(kind, now: ProcessInfo.processInfo.systemUptime)
-        if capture, quietHasFrame, quietPicture == nil || wasFading || kind == .reconnect {
+        if capture, !covered, quietHasFrame, quietPicture == nil || wasFading || kind == .reconnect {
             let size = videoSize
             if let picture = display.captureQuietPicture() {
                 storeQuietPicture(picture, size: size)
-            } else if quietPicture == nil {
-                decodeQuietFallback(generation: generation, size: size)
+            } else {
+                // A picture that was fading out is older than the frame the layer still shows.
+                if wasFading { quietPicture = nil }
+                // Only the session's end clears the layer. Until then its own last frame stays in view, newer
+                // than the last keyframe, which can be minutes old for a still window.
+                if ending, quietPicture == nil { decodeQuietFallback(generation: generation, size: size) }
             }
         }
         if kind == .window, case .window(let id) = quietPicked, let thumb = thumbnails[id] {
@@ -747,7 +758,7 @@ import StreamProtocol
         let old = QuietPicture(image: Platform.image(picture, scale: 1),
                                size: size == .zero ? CGSize(width: picture.width, height: picture.height) : size)
         if show { quietPicture = old }
-        if let key = quietMacKey { quietMacPictures[key] = old }
+        if let key = quietMacKey { quietKept.took(old, of: key) }
     }
 
     private func decodeQuietFallback(generation: Int, size: CGSize) {
@@ -755,11 +766,10 @@ import StreamProtocol
             guard let self else { return }
             let finish: (Result<CGImage, KeyframePicture.Failure>) -> Void = { result in
                 DispatchQueue.main.async {
-                    guard self.quietGeneration == generation, !self.quietLoading.fading else { return }
+                    // Too late once the stream is back: nothing would take it away again.
+                    guard self.quietGeneration == generation, self.quietLoading.wait != nil else { return }
                     if case .success(let image) = result {
                         self.storeQuietPicture(image, size: size, show: self.quietPicture == nil)
-                    } else if self.quietPicture == nil, let id = self.quietMacKey, let preview = self.savedQuietPreview(id) {
-                        self.quietPicture = QuietPicture(image: preview, size: size == .zero ? preview.size : size)
                     }
                 }
             }
@@ -773,11 +783,13 @@ import StreamProtocol
 
     private func quietInterrupted(_ image: CGImage?, size: CGSize) {
         guard connected, lockShade == nil else { return }
-        if quietLoading.wait == nil, quietHasFrame {
+        let waiting = quietLoading.wait != nil
+        if !waiting, quietHasFrame {
             beginQuietWait(.viewport, capture: false, arm: false)
         }
-        if quietPicture == nil, let image { storeQuietPicture(image, size: size) }
-        if quietPicture == nil, quietHasFrame { decodeQuietFallback(generation: quietGeneration, size: size) }
+        let current = quietPicture
+        if let image, !waiting || current == nil { storeQuietPicture(image, size: size) }
+        quietPicture = QuietPictures.atInterruption(current: current, fresh: image == nil ? nil : quietPicture, waiting: waiting)
     }
 
     private func quietFrameDisplayed() {
@@ -803,12 +815,12 @@ import StreamProtocol
         quietPicked = nil
         quietLaunchBundle = nil
         quietReceivedFrame = false
+        quietKept.live(quietMacKey)
         quietLoading.displayed(now: ProcessInfo.processInfo.systemUptime)
         let generation = quietGeneration
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.quietGeneration == generation else { return }
             self.quietPicture = nil
-            if let key = self.quietMacKey { self.quietMacPictures[key] = nil }
             self.quietLoading.finishFade()
         }
         quietFade = work
@@ -826,7 +838,7 @@ import StreamProtocol
             if waiting != nil, self.quietLoading.wait == nil {
                 self.quietPicked = nil
                 self.quietLaunchBundle = nil
-                if let key = self.quietMacKey, let picture = self.quietMacPictures[key] {
+                if let picture = self.quietKept[self.quietMacKey] {
                     self.quietPicture = picture
                 }
                 // A failed selection can leave the previous source streaming.
@@ -4363,10 +4375,10 @@ import StreamProtocol
         #if os(iOS)
         if connected {
             if let id = session?.macID, id != quietMacKey {
-                if let oldKey = quietMacKey { quietMacPictures[oldKey] = nil }
+                quietKept.live(quietMacKey)
                 quietMacKey = id
             }
-            beginQuietWait(.reconnect)
+            beginQuietWait(.reconnect, ending: true)
             quietHadSession = true
         }
         quietAppsListed = false

@@ -182,6 +182,38 @@ struct TypedAddressDialPolicyTests {
     #expect(ViewerReconnectPolicy.line(lost: lost, dialing: true) == "")
 }
 
+final class QuietPicturesTests: XCTestCase {
+    func testKeptPictureGoesOnceTheStreamShowsAgain() {
+        var pictures = QuietPictures<String>()
+        pictures.took("Mail at 9:00", of: "mac")
+        XCTAssertEqual(pictures["mac"], "Mail at 9:00")
+        pictures.live("mac")
+        XCTAssertNil(pictures["mac"])
+    }
+
+    func testLiveStreamLeavesOtherMacsPictures() {
+        var pictures = QuietPictures<String>()
+        pictures.took("Mail", of: "mac")
+        pictures.took("Notes", of: "studio")
+        pictures.live("mac")
+        XCTAssertEqual(pictures["studio"], "Notes")
+        XCTAssertNil(pictures[nil])
+    }
+
+    func testInterruptionWhileFadingShowsTheFreshPicture() {
+        XCTAssertEqual(QuietPictures.atInterruption(current: "old", fresh: "now", waiting: false), "now")
+    }
+
+    func testInterruptionWithNoCopyLeavesTheLayersFrameInView() {
+        XCTAssertNil(QuietPictures<String>.atInterruption(current: "old", fresh: nil, waiting: false))
+    }
+
+    func testInterruptionDuringAWaitKeepsWhatCoversIt() {
+        XCTAssertEqual(QuietPictures.atInterruption(current: "thumbnail", fresh: "now", waiting: true), "thumbnail")
+        XCTAssertEqual(QuietPictures.atInterruption(current: nil, fresh: "now", waiting: true), "now")
+    }
+}
+
 final class QuietLoadingTests: XCTestCase {
     func testQuickWaitNeverShows() {
         var loading = QuietLoading()

@@ -67,3 +67,24 @@ public struct QuietLoading: Equatable {
         return shownAt.map { $0 + 0.5 }
     }
 }
+
+/// The last picture copied of each Mac's stream, to stand in while the next one comes. A copy is kept only
+/// until the stream shows again: from then on it is older than the screen, and at the next stall it would
+/// cover the last frame with a window from minutes before.
+struct QuietPictures<Picture> {
+    private var kept: [String: Picture] = [:]
+
+    subscript(mac: String?) -> Picture? { mac.flatMap { kept[$0] } }
+
+    mutating func took(_ picture: Picture, of mac: String) { kept[mac] = picture }
+
+    /// The stream itself is what the person sees again.
+    mutating func live(_ mac: String?) { if let mac { kept[mac] = nil } }
+
+    /// What covers the screen as the picture is interrupted. `fresh`: the copy made at that moment. `current`:
+    /// what covers it now, which stays only while `waiting`: one that was fading out is older than the screen.
+    /// Nil leaves the layer's own last frame in view.
+    static func atInterruption(current: Picture?, fresh: Picture?, waiting: Bool) -> Picture? {
+        waiting ? current ?? fresh : fresh
+    }
+}

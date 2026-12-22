@@ -28,6 +28,14 @@ object EldConfig {
         return if (cookie[from] in DESCRIPTORS) find(cookie, from, cookie.size, 0) else cookie.copyOf()
     }
 
+    /** The way back: this device's own AudioSpecificConfig as the Mac's decoder takes it (it refuses a bare one). */
+    fun esDescriptor(asc: ByteArray): ByteArray {
+        // Object type 0x40 (MPEG-4 audio), stream type 5 (audio); the buffer size and bitrates are left out.
+        val decoder = byteArrayOf(0x40, 0x15) + ByteArray(11) + byteArrayOf(5, asc.size.toByte()) + asc
+        val stream = byteArrayOf(0, 0, 0, 4, decoder.size.toByte()) + decoder + byteArrayOf(6, 1, 2)
+        return byteArrayOf(3, stream.size.toByte()) + stream
+    }
+
     /** The AudioSpecificConfig's fields, or nil for one cut short or of a form this does not read. */
     fun parse(asc: ByteArray): Info? {
         val r = Bits(asc)

@@ -11,8 +11,13 @@
     <!-- Scan Code: the Mac's pairing QR code. Asked when Scan Code is tapped, never at launch. -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Mic: this device as the computer's microphone. Asked when Mic is tapped, never at launch. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
         android:allowBackup="false"

@@ -16,6 +16,7 @@ android {
         versionCode = System.getenv("SILL_VERSION_CODE")?.toIntOrNull() ?: 1
         // One version for every Sill app (docs/release-checklist.md): the Mac's floor reads it.
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Release signing: a keystore named by PALMDESK_ANDROID_RELEASE_KEYSTORE_FILE (with PALMDESK_ANDROID_RELEASE_KEYSTORE_PASSWORD,
@@ -34,6 +35,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Instrumented tests install and remove their app: SILL_ID_SUFFIX=.checks keeps them off the one in use.
+            System.getenv("SILL_ID_SUFFIX")?.takeIf { it.isNotBlank() }?.let { applicationIdSuffix = it }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -78,4 +83,6 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

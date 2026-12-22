@@ -63,7 +63,7 @@ final class Rig {
     func context(share: Bool = true, gives: Bool = false, takers: Set<NWConnection> = [], away: Bool = false,
                  peers: [NWConnection: (String, Bool)]) {
         var c = FileHub.Context()
-        c.share = share; c.gives = gives; c.folder = folder; c.place = "Downloads › Palmdesk"
+        c.share = share; c.gives = gives; c.folder = folder; c.place = "Downloads"
         for (conn, (name, paired)) in peers {
             c.peers[ObjectIdentifier(conn)] = FileHub.Peer(name: name, paired: paired, takesFiles: takers.contains(conn), away: away)
         }
@@ -135,7 +135,7 @@ do {
     check(rig.sent.first.map { $0.knownOp == .answer && $0.accept == true && $0.transfer == 7 } == true, "the offer accepted at once")
     let acks = rig.sent.filter { $0.knownOp == .ack }
     check(acks.count == 6 && acks.last.map { $0.file == 3 && $0.offset == 3 } == true, "an ack for each part, the last at the last byte: \(acks.count)")
-    check(last.map { $0.knownOp == .done && $0.kept == ["File..-report-final.pdf", "empty", "File.hidden"] && $0.place == "Downloads › Palmdesk" } == true,
+    check(last.map { $0.knownOp == .done && $0.kept == ["File..-report-final.pdf", "empty", "File.hidden"] && $0.place == "Downloads" } == true,
           "done, with the names as kept and the place: \(String(describing: last))")
     check(listing(rig.folder) == ["File..-report-final.pdf", "File.hidden", "empty"], "three files kept: \(listing(rig.folder))")
     check((try? Data(contentsOf: rig.folder.appendingPathComponent("File..-report-final.pdf"))) == big, "byte for byte")

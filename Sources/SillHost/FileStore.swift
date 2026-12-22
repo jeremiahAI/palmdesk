@@ -4,7 +4,7 @@ import CoreServices
 import StreamProtocol
 
 /// Where files from devices land on the Mac, and how (docs/files-plan.md §7.1, §7.3 and §11): the
-/// destination (Downloads › Sill unless the Mac's person chose another folder) and its hidden staging folder
+/// destination (Downloads unless the Mac's person chose another folder) and its hidden staging folder
 /// `.Sill Incoming`, on the same volume so the last move is atomic. A file is written there under a name of
 /// Sill's own (`<transfer>-<file>.part`, created new and never through a link, mode 0600), hashed as it is
 /// written, and only once it is whole and its size and SHA-256 are the sender's is it marked as downloaded
@@ -59,11 +59,12 @@ package final class FileStore {
         self.agentBundleID = agentBundleID
     }
 
-    /// Downloads › Sill: a folder Sill makes, so macOS asks nothing (NSDownloadsFolderUsageDescription).
+    /// Downloads itself, as a browser or AirDrop saves there. An app may make new files in it with nothing asked
+    /// (NSDownloadsFolderUsageDescription); a name already there is never replaced (`place`).
     package static var defaultDestination: URL {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
-        return downloads.appendingPathComponent("Palmdesk", isDirectory: true)
+        return downloads
     }
 
     /// The destination and its staging folder, made if they are missing (0755 and 0700). Neither may be a
@@ -184,6 +185,9 @@ package final class FileStore {
         if s.fd >= 0 { close(s.fd); s.fd = -1 }
         unlink(s.url.path)
     }
+
+    /// The staging folder gone once nothing is on its way: only when empty (rmdir), and never through a link.
+    package func removeStagingIfEmpty() { rmdir(staging.path) }
 
     /// Every leftover in the staging folder deleted: at launch, at quit, when the folder changes. Never follows
     /// a link; never touches the destination's own files. Returns how many went.

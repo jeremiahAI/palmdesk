@@ -168,8 +168,8 @@ check((store.freeSpace() ?? 0) > 0, "the free space reads")
 check(FileStore.failure(ENOSPC) == .noRoom && FileStore.failure(EDQUOT) == .noRoom, "a full volume or quota: noRoom")
 check(FileStore.failure(EACCES) != .noRoom && FileStore.failure(EACCES).reason == .cantSave, "anything else: cantSave")
 check(FileStore.Failure.damaged.reason == .damaged && FileStore.Failure.noRoom.reason == .noRoom, "each failure's reason")
-check(FileStore.defaultDestination.lastPathComponent == "Palmdesk" && FileStore.defaultDestination.deletingLastPathComponent().lastPathComponent == "Downloads",
-      "Downloads › Palmdesk by default")
+check(FileStore.defaultDestination.lastPathComponent == "Downloads",
+      "Downloads by default")
 
 print("file-store: \(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

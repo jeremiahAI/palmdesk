@@ -469,7 +469,7 @@ package struct HostConfig: Equatable, Sendable {
             parts.append("apps on the virtual desktop \(onOff(virtualDesktopApps)) → \(onOff(new.virtualDesktopApps))")
         }
         if shareFiles != new.shareFiles { parts.append("share files \(onOff(shareFiles)) → \(onOff(new.shareFiles))") }
-        if filesFolder != new.filesFolder { parts.append("files folder \(filesFolder == nil ? "Downloads/Palmdesk" : "another") → \(new.filesFolder == nil ? "Downloads/Palmdesk" : "another")") }
+        if filesFolder != new.filesFolder { parts.append("files folder \(filesFolder == nil ? "Downloads" : "another") → \(new.filesFolder == nil ? "Downloads" : "another")") }
         if virtualDesktopWait != new.virtualDesktopWait {
             parts.append("virtual desktop kept after no device shows it \(virtualDesktopWait.rawValue) → \(new.virtualDesktopWait.rawValue) s")
         }

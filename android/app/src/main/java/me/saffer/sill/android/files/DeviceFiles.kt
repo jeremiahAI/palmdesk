@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Files and photos between this device and the Mac (DeviceFiles.swift on Android): the transfer engine on
  * its own thread, files read through the ContentResolver, received ones kept through MediaStore (Downloads,
- * Pictures and Movies, each in a Palmdesk folder: no storage permission), and the chip's and rows' state.
+ * Pictures and Movies: no storage permission), and the chip's and rows' state.
  * SillClient feeds it the session's kind 49/34 and window lists; the UI reads its state on the main thread.
  */
 class DeviceFiles(private val app: Context) {
@@ -245,9 +245,9 @@ class MediaInbox(private val resolver: ContentResolver) : Transfers.Inbox {
         val ext = name.substringAfterLast('.', "").lowercase()
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
         return when {
-            mime.startsWith("image/") -> Place(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), Environment.DIRECTORY_PICTURES + "/Palmdesk", mime)
-            mime.startsWith("video/") -> Place(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), Environment.DIRECTORY_MOVIES + "/Palmdesk", mime)
-            else -> Place(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), Environment.DIRECTORY_DOWNLOADS + "/Palmdesk", mime)
+            mime.startsWith("image/") -> Place(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), Environment.DIRECTORY_PICTURES, mime)
+            mime.startsWith("video/") -> Place(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), Environment.DIRECTORY_MOVIES, mime)
+            else -> Place(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), Environment.DIRECTORY_DOWNLOADS, mime)
         }
     }
 

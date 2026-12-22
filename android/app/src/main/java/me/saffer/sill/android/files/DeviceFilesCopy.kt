@@ -52,7 +52,7 @@ object DeviceFilesCopy {
     const val CANCEL_PICK_SPOKEN = "Stop asking for files"
     const val ASK_BEFORE_TITLE = "Ask Before Receiving Files"
     /** Where received files go, in the device's words (and the `done`'s `place`). */
-    const val PLACE = "Downloads › Palmdesk"
+    const val PLACE = "Downloads"
 
     fun sendFiles(mac: String) = "Send Files to $mac…"
     fun sendPhotos(mac: String) = "Send Photos to $mac…"
@@ -76,7 +76,7 @@ object DeviceFilesCopy {
     }
 
     fun receiveFootnote(askBefore: Boolean, mac: String): String {
-        var out = "Files from $mac go to $PLACE, photos to Pictures › Palmdesk and videos to Movies › Palmdesk."
+        var out = "Files from $mac go to $PLACE, photos to Pictures and videos to Movies."
         out += if (askBefore) " Palmdesk asks before saving files $mac sends you; files you get with Get Files come at once."
         else " Files $mac sends you are saved without asking."
         return out
@@ -137,7 +137,7 @@ object DeviceFilesCopy {
         IncomingFiles.Phase.Asking -> "$mac wants to send you ${what(i.names)} (${FilesCopy.size(i.total)})."
         IncomingFiles.Phase.Receiving -> "Receiving ${what(i.names)} from $mac"
         is IncomingFiles.Phase.Done ->
-            if (p.kept.size == 1) "“${p.kept[0]}” from $mac is in Downloads › Palmdesk." else "${p.kept.size} files from $mac are in Downloads › Palmdesk."
+            if (p.kept.size == 1) "“${p.kept[0]}” from $mac is in Downloads." else "${p.kept.size} files from $mac are in Downloads."
         is IncomingFiles.Phase.Stopped -> incomingStopped(p.reason, p.message, p.byPeer, p.name, i.names, mac, device)
     }
 

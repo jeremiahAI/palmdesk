@@ -659,7 +659,7 @@ public struct FileSender: Equatable, Sendable {
 /// iOSClient/FilesCopy+Device.swift, the Mac's menu and Settings in StatusText and SettingsPanes.
 public enum FilesCopy {
     /// Where the Mac keeps files from devices, as its menu, its log and a device say it.
-    public static let defaultPlace = "Downloads › Palmdesk"
+    public static let defaultPlace = "Downloads"
 
     /// A reason as the person reads it. `mac`, `device`: the names; `name`: the file it is about, if one;
     /// `message`: the other end's own words for a reason this build does not know (cleaned here).

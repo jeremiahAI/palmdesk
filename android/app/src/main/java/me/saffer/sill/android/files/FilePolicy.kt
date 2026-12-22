@@ -409,7 +409,7 @@ class FileSender(val transfer: Long, val files: List<Entry>, now: Double) {
 
 /** The words both ends show for a transfer (FilePolicy.swift's FilesCopy): the reasons and sizes. */
 object FilesCopy {
-    const val DEFAULT_PLACE = "Downloads › Palmdesk"
+    const val DEFAULT_PLACE = "Downloads"
 
     fun reasonLine(reason: String, mac: String, device: String, name: String? = null, message: String? = null): String {
         val file = name?.let { "“$it”" } ?: "The file"

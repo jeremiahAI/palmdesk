@@ -37,7 +37,7 @@ final class FileHub: @unchecked Sendable {
         var gives = false
         /// Where kept files go.
         var folder = FileStore.defaultDestination
-        /// That place in a device's words ("Downloads › Sill").
+        /// That place in a device's words ("Downloads").
         var place = FilesCopy.defaultPlace
         /// Each connected session: its name for the log and Where from, whether its key is on the trust list now
         /// (StreamCoordinator.sessionPaired), whether its hello takes files, and what its window reads.
@@ -201,7 +201,7 @@ final class FileHub: @unchecked Sendable {
         queue.async { [self] in
             for id in Set(incoming.keys).union(outgoing.keys) { stop(id, .lost, tellPeer: true) }
             if pick != nil { closePick(.lost, tellPeer: true) }
-            if cleaned.contains(store.destination) { store.cleanLeftovers() }
+            if cleaned.contains(store.destination) { store.cleanLeftovers(); store.removeStagingIfEmpty() }
             done.signal()
         }
         _ = done.wait(timeout: .now() + 1)
@@ -412,7 +412,7 @@ final class FileHub: @unchecked Sendable {
 
     /// The destination as the log names it: "Downloads/Sill" for the default, else the folder's own name.
     private func logFolder(_ s: FileStore) -> String {
-        s.destination == FileStore.defaultDestination.standardizedFileURL ? "Downloads/Palmdesk" : s.destination.lastPathComponent
+        s.destination == FileStore.defaultDestination.standardizedFileURL ? "Downloads" : s.destination.lastPathComponent
     }
 
     private func fail(_ i: Incoming, id: ObjectIdentifier, _ error: Error, now: Double) {
@@ -432,6 +432,7 @@ final class FileHub: @unchecked Sendable {
     private func finished(_ id: ObjectIdentifier, _ i: Incoming) {
         if let s = i.staging { i.store.discard(s); i.staging = nil }
         if incoming[id] === i { incoming[id] = nil }
+        i.store.removeStagingIfEmpty()
         running()
     }
 

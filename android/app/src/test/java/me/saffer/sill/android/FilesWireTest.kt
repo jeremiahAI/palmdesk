@@ -38,8 +38,8 @@ class FilesWireTest {
         assertEquals("""{"op":"answer","transfer":9,"accept":false,"reason":"tooMany"}""", json(FileTransfer.refused(9, FileReason.TOO_MANY)))
         assertEquals("""{"op":"ack","transfer":9,"file":2,"offset":65536}""", json(FileTransfer.ack(9, 2, 65536)))
         assertEquals("""{"op":"end","transfer":9,"file":2,"sha256":"abc"}""", json(FileTransfer.end(9, 2, "abc")))
-        assertEquals("""{"op":"done","transfer":9,"kept":["a.txt","b 2.txt"],"place":"Downloads › Palmdesk"}""",
-            json(FileTransfer.done(9, listOf("a.txt", "b 2.txt"), "Downloads › Palmdesk")))
+        assertEquals("""{"op":"done","transfer":9,"kept":["a.txt","b 2.txt"],"place":"Downloads"}""",
+            json(FileTransfer.done(9, listOf("a.txt", "b 2.txt"), "Downloads")))
         assertEquals("""{"op":"cancel","transfer":9,"reason":"cancelled"}""", json(FileTransfer.cancel(9, FileReason.CANCELLED)))
         assertEquals("""{"op":"pick","transfer":9}""", json(FileTransfer.pick(9)))
         assertEquals("""{"op":"offer","transfer":1,"files":[{"id":1,"name":"x","size":1}],"drop":{"x":0.5,"y":1},"asked":true}""",

@@ -51,7 +51,7 @@ class TransfersTest {
         class P(val name: String) : Transfers.Inbox.Part { val out = ByteArrayOutputStream() }
         val kept = mutableMapOf<String, ByteArray>()
         var discarded = 0
-        override val place = "Downloads › Palmdesk"
+        override val place = "Downloads"
         override fun open(transfer: Long, file: Long, name: String, size: Long) = P(name)
         override fun write(part: Transfers.Inbox.Part, bytes: ByteArray, from: Int, count: Int) { (part as P).out.write(bytes, from, count) }
         override fun finish(part: Transfers.Inbox.Part, size: Long, sha256: String, name: String): String {
@@ -101,7 +101,7 @@ class TransfersTest {
 
         mac(FileTransfer.ack(offer.transfer!!, offer.files!![0].id, 150_000))
         mac(FileTransfer.ack(offer.transfer!!, offer.files!![1].id, 5))
-        mac(FileTransfer.done(offer.transfer!!, listOf("a.bin", "dir-b.txt"), "Downloads › Palmdesk"))
+        mac(FileTransfer.done(offer.transfer!!, listOf("a.bin", "dir-b.txt"), "Downloads"))
         assertTrue(outs.last().phase is OutgoingFiles.Phase.Done)
         assertFalse(engine.sending)
         assertTrue(srcs.all { it.released })
@@ -212,7 +212,7 @@ class TransfersTest {
         val done = link.control.last()
         assertEquals(FileOp.DONE, done.knownOp)
         assertEquals(listOf("Report.pdf", "-etc-x"), done.kept)
-        assertEquals("Downloads › Palmdesk", done.place)
+        assertEquals("Downloads", done.place)
         assertArrayEquals(data, inbox.kept["Report.pdf"])
         assertEquals(listOf(65536L, 100_000L), link.control.filter { it.knownOp == FileOp.ACK && it.file == 1L }.map { it.offset })
         assertEquals(IncomingFiles.Phase.Done(listOf("Report.pdf", "-etc-x")), ins.last().phase)

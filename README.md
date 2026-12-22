@@ -124,7 +124,7 @@ Mac and iOS also support wired and direct wireless connections.
   on. Palmdesk for Mac shows in its menu that a device is recording.
 - **Files and photos** go from your device to your Mac: Send Files and Send
   Photos in Settings, or Palmdesk in another app's share sheet. They land in
-  Downloads › Palmdesk, or a folder you choose, marked as downloaded so macOS
+  Downloads, or a folder you choose, marked as downloaded so macOS
   checks them before they open, never while your Mac is locked. Share files
   with devices, in Palmdesk's Settings › General on your Mac, is on unless you
   turn it off. Both apps need 0.7.0 or later.

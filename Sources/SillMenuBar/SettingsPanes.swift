@@ -349,7 +349,6 @@ struct FilesSection: View {
             }
             HStack(spacing: 8) {
                 Button("Show in Finder") {
-                    try? FileStore(destination: folder).prepare()
                     NSWorkspace.shared.activateFileViewerSelecting([folder])
                 }
                 Button("Other Folder…") { chooseFolder() }

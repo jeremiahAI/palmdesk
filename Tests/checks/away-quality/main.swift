@@ -139,7 +139,7 @@ do {
           "a device's change never moves it, at home or away")
 }
 
-// Use iPhone and iPad microphones (docs/microphone-plan.md §3.3), the Mac's alone: off in `standard` and `app`,
+// Use phone and tablet microphones (docs/microphone-plan.md §3.3), the Mac's alone: off in `standard` and `app`,
 // named in the log's line, kept by `validated`, and never moved by a device's change.
 do {
     check(!standard.deviceMicrophone && !HostConfig.app.deviceMicrophone, "standard and app: device microphones off")

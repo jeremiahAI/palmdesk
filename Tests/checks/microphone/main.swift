@@ -361,7 +361,7 @@ check(row({ $0.list = nil }, version: nil) == .hidden, "the CLI: no row")
 check(row({ $0.list = nil }) == .shown(enabled: false, footnote: "Update Palmdesk on Studio to use this."), "an older Palmdesk.app: update")
 check(row({ $0.locked = true }) == .hidden, "locked: no row (the header says why)")
 check(row({ $0.connected = false }) == .hidden, "not connected: no row")
-check(row({ $0.list = 0; $0.state = S(state: S.off) }) == .shown(enabled: false, footnote: "Turn on Use iPhone and iPad microphones in Palmdesk’s settings on Studio to use this."),
+check(row({ $0.list = 0; $0.state = S(state: S.off) }) == .shown(enabled: false, footnote: "Turn on Use phone and tablet microphones in Palmdesk’s settings on Studio to use this."),
       "the Mac's switch off")
 check(row({ $0.list = 0; $0.state = S(state: S.notReady) }) == .shown(enabled: false, footnote: "Set up Palmdesk Microphone in Palmdesk’s settings on Studio to use this."),
       "Palmdesk Microphone not set up")
@@ -380,7 +380,7 @@ check(row({ $0.switchOn = true; $0.interrupted = true }) == .shown(enabled: true
 check(row({ $0.switchOn = true; $0.inputAvailable = false }) == .shown(enabled: true, footnote: "This iPad has no microphone to use right now."), "no input")
 check(row({ $0.switchOn = true }, other: true) == .shown(enabled: true, footnote: "Your other Palmdesk window sends the microphone."), "another window")
 check(row({ $0.permission = .denied }) == .shown(enabled: true, footnote: "Palmdesk isn’t allowed to use the microphone. You can allow it in Settings."), "refused permission")
-check(row({ $0.switchOn = true; $0.state = S(state: "later", codecs: ["aac-eld"]) }) == .shown(enabled: false, footnote: "Turn on Use iPhone and iPad microphones in Palmdesk’s settings on Studio to use this."),
+check(row({ $0.switchOn = true; $0.state = S(state: "later", codecs: ["aac-eld"]) }) == .shown(enabled: false, footnote: "Turn on Use phone and tablet microphones in Palmdesk’s settings on Studio to use this."),
       "an unknown state reads as off")
 check(P.Copy.rowTitle == "Share Microphone" && P.Copy.rowSpoken(mac: "Studio", device: "iPad") == "Send this iPad’s microphone to Studio", "the row's title and VoiceOver")
 check(P.Copy.openSettings == "Open Settings", "the button")

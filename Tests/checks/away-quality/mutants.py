@@ -29,7 +29,7 @@ MUTANTS = [
     ("AQ-O2 the off-console view's change unnamed", H + "HostConfig.swift",
      '        if offConsoleView != new.offConsoleView { parts.append("off-console view \\(onOff(offConsoleView)) → \\(onOff(new.offConsoleView))") }\n', ""),
     ("AQ-O3 the off-console view's switch never stored", H + "HostConfig.swift", "        self.offConsoleView = offConsoleView\n", "        self.offConsoleView = false\n"),
-    # Use iPhone and iPad microphones (docs/microphone-plan.md §3.3), the Mac's alone.
+    # Use phone and tablet microphones (docs/microphone-plan.md §3.3), the Mac's alone.
     ("AQ-M1 standard takes devices' microphones", H + "HostConfig.swift", "lockWait: .long, deviceMicrophone: false)",
      "lockWait: .long, deviceMicrophone: true)"),
     ("AQ-M2 the device microphones' change unnamed", H + "HostConfig.swift",

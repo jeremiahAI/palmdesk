@@ -12,7 +12,6 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.os.Process
 import android.util.Log
-import kotlin.math.abs
 
 /**
  * The phone's microphone, 48 kHz mono in 20 ms buffers, each with the wall clock time of its first sample. Call
@@ -105,8 +104,10 @@ class MicCapture(context: Context, private val onBuffer: (FloatArray, Double) ->
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val buffer = FloatArray(BUFFER)
             val stamp = AudioTimestamp()
+            val clock = MicClock()
             var frames = 0L
-            var wall = wallOffset()
+            // Once: the phone setting its clock while it records must not look like a hole, or like time gone back.
+            val wall = System.currentTimeMillis() / 1e3 - System.nanoTime() / 1e9
             while (on) {
                 val n = record.read(buffer, 0, BUFFER, AudioRecord.READ_BLOCKING)
                 if (n <= 0) { if (on) lost(Lost.UNAVAILABLE); break }
@@ -115,15 +116,11 @@ class MicCapture(context: Context, private val onBuffer: (FloatArray, Double) ->
                 val heard = if (known) stamp.nanoTime + (frames - stamp.framePosition) * 1_000_000_000L / RATE
                     else now - n * 1_000_000_000L / RATE
                 frames += n
-                // Read again only once it has moved: a clock in milliseconds must not shake every stamp.
-                wallOffset().let { if (abs(it - wall) > 0.005) wall = it }
-                if (on) onBuffer(buffer.copyOf(n), heard / 1e9 + wall)
+                if (on) onBuffer(buffer.copyOf(n), clock.heard(n, heard / 1e9) + wall)
             }
             runCatching { echo?.release() }
             runCatching { record.release() }
         }
-
-        private fun wallOffset() = System.currentTimeMillis() / 1e3 - System.nanoTime() / 1e9
     }
 
     private companion object {

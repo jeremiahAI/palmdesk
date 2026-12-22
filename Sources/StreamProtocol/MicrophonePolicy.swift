@@ -169,12 +169,13 @@ public enum MicrophonePolicy {
         public mutating func update(_ d: Device, streaming: Bool, at now: Double) -> Outcome {
             if let ended { return .stop(ended) }
             let next = judge(d, streaming: streaming)
+            // A return counts too: suspended through the gap, nothing looked until now.
+            if next == .keep || next == .hold, let since = heldSince {
+                if now - since >= Host.grace { ended = .lost; return .stop(.lost) }
+            }
             switch next {
             case .keep: heldSince = nil
-            case .hold:
-                let since = heldSince ?? now
-                heldSince = since
-                if now - since >= Host.grace { ended = .lost; return .stop(.lost) }
+            case .hold: heldSince = heldSince ?? now
             case .stop(let why): ended = why
             case .failed: ended = .off
             }
@@ -366,7 +367,7 @@ public enum MicrophonePolicy {
         public static let grace: Double = 10
         /// Type 1 a second, per session; epochs (type 1 with a codec) a minute, per session.
         public static let maxOffersPerSecond = 10
-        public static let maxEpochsPerMinute = 6
+        public static let maxEpochsPerMinute = 60
         /// Seconds of sound a second, measured over `soundWindow` seconds: a device sends one a second, and a
         /// burst after a stall a little more.
         public static let maxSoundPerSecond = 1.5

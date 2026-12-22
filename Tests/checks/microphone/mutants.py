@@ -20,6 +20,7 @@ MUTANTS = [
     ("any new session goes on", MP, "r.key == key, r.session == id || f.inputRequest == r.token {", "r.key == key {"),
     ("a renewal claims", MP, "if claimOwed ? pause == nil && d.state?.defaultInput != nil : first {", "if claimOwed {"),
     ("the tap held for good", MP, "if now - since >= Host.grace { ended", "if false { ended"),
+    ("a late return goes on", MP, "next == .keep || next == .hold,", "next == .hold,"),
     ("a stopped tap starts again", MP, "if let ended { return .stop(ended) }", ""),
     ("idle before the renewal ends it", MP, "} else if selected, !renewing {", "} else if selected {"),
     ("a move is not a renewal", MP, "public mutating func moved() { renewing = true }", "public mutating func moved() {}"),
@@ -82,7 +83,7 @@ MUTANTS = [
     ("slowdown looks like a burst", MP, "return excess > 0 && gained >= 0.150 && available", "return available"),
     ("twice the sound a second", MP, "public static let maxSoundPerSecond = 1.5", "public static let maxSoundPerSecond = 3.0"),
     ("eleven offers a second", MP, "public static let maxOffersPerSecond = 10", "public static let maxOffersPerSecond = 11"),
-    ("seven epochs a minute", MP, "public static let maxEpochsPerMinute = 6", "public static let maxEpochsPerMinute = 7"),
+    ("one more epoch a minute", MP, "public static let maxEpochsPerMinute = 60", "public static let maxEpochsPerMinute = 61"),
     ("refused for no time", MP, "sessions[id]?.refusedUntil = now + Self.refusedFor", "sessions[id]?.refusedUntil = now"),
     ("packets of any epoch", MP, "guard let s = sessions[id], s.epoch?.format.epoch == epoch else", "guard let s = sessions[id] else"),
     ("an end from any session of the device", MP, "guard let key = sessions[id]?.key, offers[key]?.session == id else { break }\n                out += withdraw(key, why: .stopped, at: now)", "guard let key = sessions[id]?.key else { break }\n                out += withdraw(key, why: .stopped, at: now)"),
@@ -115,7 +116,7 @@ def tried(mutant):
         if c.returncode != 0:
             return False, f"{name}: did not compile\n{c.stderr[:400]}"
         try:
-            r = subprocess.run([exe, os.path.join(root, "Tests/Fixtures/wire")], capture_output=True, text=True, timeout=300)
+            r = subprocess.run([exe, os.path.join(WT, "Tests/Fixtures/wire")], capture_output=True, text=True, timeout=300)
             code, out = r.returncode, r.stdout
         except subprocess.TimeoutExpired:
             code, out = -1, "FAIL timed out"

@@ -39,6 +39,13 @@ class PhoneArrangementTest {
         assertFalse(PhoneArrangement.trackpadButton(Kind.LARGER, 412.0, 5))
     }
 
+    @Test fun trackpadKeepsItsPlaceBesideMic() {
+        // 384 dp with Menus and Mic: eight buttons of 40.75.
+        assertTrue(PhoneArrangement.trackpadButton(Kind.STANDARD, 384.0, 7, mic = true))
+        assertFalse(PhoneArrangement.trackpadButton(Kind.STANDARD, 360.0, 7, mic = true))
+        assertFalse(PhoneArrangement.trackpadButton(Kind.LARGER, 412.0, 6, mic = true))
+    }
+
     @Test fun keyboardCoverOfThePicture() {
         // Picture to 1500 px, keyboard top 1200, key row 130 px: 430 px covered.
         assertEquals(430, PhoneArrangement.coveredPx(1500f, 1200f, 130f))

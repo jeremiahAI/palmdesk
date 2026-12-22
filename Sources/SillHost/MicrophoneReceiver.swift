@@ -67,7 +67,21 @@ final class MicrophoneReceiver: @unchecked Sendable {
         if let feed = output as? SillMicrophoneFeed {
             inputRoute = SillMicrophoneDevice.inputRoute()
             feed.onInputChange = { [weak self] in self?.apply([] as [MicrophonePolicy.Host.Effect]) }
+        } else if output is MicrophoneTestOutput {
+            inputRoute = Self.testInputRoute()
         }
+    }
+
+    /// TEST ONLY: a default input held in memory, so a test host answers a tap as Palmdesk.app does. This Mac's own
+    /// is never read or changed.
+    private static func testInputRoute() -> MicrophoneSetup.InputRoute {
+        var input = "test.own"
+        return MicrophoneSetup.InputRoute(previous: nil, read: { input }, select: { expected, uid in
+            guard input == expected else { return false }
+            input = uid
+            print("Test input: \(uid) is the default (in memory).")
+            return true
+        }, save: { _ in })
     }
 
     /// Starts: the switch, Palmdesk Microphone's readiness, the apps and the lock's reading pushed in, the output's

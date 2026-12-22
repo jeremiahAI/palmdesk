@@ -5,3 +5,7 @@ merged with its commits kept. Design: `docs/superpowers/specs/2026-12-22-phone-m
 
 - The device's side moved from `iOSClient/` to `Sources/SillClientCore/`, where the client lives here. Its capture is
   iOS alone: the Mac viewer sends no microphone. `MicrophoneLight` stays in `iOSClient/`.
+- The host switches the Mac's default input while a device is on, and puts it back: at once when it is turned off,
+  10 s after the device goes quiet. 60 recordings a minute, not 6: turning it on and off for each phrase is normal use.
+- Android: `MicController` holds the rules and `PhoneMic` the phone. The recorder's clock jumps when the phone is busy,
+  so `MicClock` believes a jump only once it lasts.

@@ -15,6 +15,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** One second of what this device saw, for the Mac's log (ClientStats) and the HUD. */
@@ -42,6 +43,7 @@ class Session(
         fun onStats(session: Session, stats: LinkStats) {}
     }
 
+    @Volatile private var writer: Thread? = null
     private val outbox = LinkedBlockingQueue<ByteArray>()
     private val ended = AtomicBoolean(false)
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "sill-timer").apply { isDaemon = true } }
@@ -76,7 +78,7 @@ class Session(
         // The timers first: a reader that meets an end at once shuts the timer down after them.
         timer.scheduleWithFixedDelay({ tick() }, 0, 250, TimeUnit.MILLISECONDS)
         timer.scheduleWithFixedDelay({ closeSecond() }, 1, 1, TimeUnit.SECONDS)
-        Thread({ writeLoop() }, "sill-writer").apply { isDaemon = true }.start()
+        writer = Thread({ writeLoop() }, "sill-writer").apply { isDaemon = true; start() }
         Thread({ readLoop() }, "sill-reader").apply { isDaemon = true; priority = Thread.MAX_PRIORITY }.start()
     }
 
@@ -87,6 +89,19 @@ class Session(
             outbox.put(Wire.encode(kind, payload))
             if (kind == Kind.INPUT) inputsOnSession++
         }
+    }
+
+    private val micWaiting = AtomicInteger()
+
+    /**
+     * The microphone (kind 48), stamped with when it was heard. `atMost`: skipped, and false, with that many of its
+     * messages still waiting for the connection; null: whatever waits. Any thread.
+     */
+    fun sendMicrophone(payload: ByteArray, at: Double, atMost: Int?): Boolean = synchronized(lock) {
+        if (ended.get() || atMost != null && micWaiting.get() >= atMost) return false
+        micWaiting.incrementAndGet()
+        outbox.put(Wire.encode(Kind.MICROPHONE, payload, timestamp = at))
+        true
     }
 
     fun sendJson(kind: Int, json: String) = send(kind, json.toByteArray(Charsets.UTF_8))
@@ -137,6 +152,15 @@ class Session(
 
     fun close(why: String? = null) = end(why, closeSocket = true)
 
+    /** Ends the session with what was sent first on its way: the Mac then knows it was meant. */
+    fun closeAfterSending(why: String) {
+        end(why, closeSocket = false)
+        Thread({
+            writer?.join(FAREWELL_MS)
+            runCatching { conn.socket.close() }
+        }, "sill-farewell").apply { isDaemon = true }.start()
+    }
+
     private fun end(why: String?, closeSocket: Boolean) {
         synchronized(lock) {
             if (!ended.compareAndSet(false, true)) return
@@ -157,13 +181,16 @@ class Session(
         val out = BufferedOutputStream(conn.socket.outputStream, 64 * 1024)
         try {
             while (true) {
+                var mic = 0
                 var m = outbox.take()
                 while (true) {
                     if (m === POISON) { out.flush(); return }
                     out.write(m)
+                    if (m[0].toInt() == Kind.MICROPHONE) mic++
                     m = outbox.poll() ?: break
                 }
                 out.flush()
+                if (mic > 0) micWaiting.addAndGet(-mic)
             }
         } catch (e: Exception) {
             end("write failed: ${e.message}", closeSocket = true)
@@ -232,6 +259,7 @@ class Session(
     companion object {
         private const val TAG = "Palmdesk"
         private val POISON = ByteArray(0)
+        private const val FAREWELL_MS = 300L
         fun monotonic(): Double = SystemClock.elapsedRealtimeNanos() / 1e9
     }
 }

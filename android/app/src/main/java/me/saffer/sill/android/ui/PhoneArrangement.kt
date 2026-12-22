@@ -25,6 +25,9 @@ object PhoneArrangement {
     /** PhoneButtons' row: 8 dp in from each side, 8 dp between buttons. */
     const val ROW_INSET = 8.0
     const val GAP = 8.0
+    /** With Mic, one button more: closer together and a little narrower, so Trackpad keeps its place at 384 dp. */
+    const val GAP_WITH_MIC = 6.0
+    const val MIN_BUTTON_WITH_MIC = 40.0
 
     fun kind(trackpadShown: Boolean, largerSwitch: Boolean, windowStreaming: Boolean, widthDp: Double): Kind = when {
         !trackpadShown -> Kind.TRACKPAD_OFF
@@ -33,12 +36,13 @@ object PhoneArrangement {
     }
 
     /** Each of [count] buttons' width across a row [widthDp] wide. */
-    fun buttonWidth(widthDp: Double, count: Int): Double =
-        if (count <= 0) 0.0 else (widthDp - 2 * ROW_INSET - GAP * (count - 1)) / count
+    fun buttonWidth(widthDp: Double, count: Int, gap: Double = GAP): Double =
+        if (count <= 0) 0.0 else (widthDp - 2 * ROW_INSET - gap * (count - 1)) / count
 
-    /** Whether row 1 shows the Trackpad button beside its [others] (Apps, Aa, Keyboard, Desktop, Settings, Menus). */
-    fun trackpadButton(kind: Kind, widthDp: Double, others: Int): Boolean =
-        kind != Kind.LARGER && buttonWidth(widthDp, others + 1) >= MIN_BUTTON
+    /** Whether row 1 shows the Trackpad button beside its [others] (Apps, Aa, Keyboard, Mic, Desktop, Settings, Menus). */
+    fun trackpadButton(kind: Kind, widthDp: Double, others: Int, mic: Boolean = false): Boolean = kind != Kind.LARGER &&
+        if (mic) buttonWidth(widthDp, others + 1, GAP_WITH_MIC) >= MIN_BUTTON_WITH_MIC
+        else buttonWidth(widthDp, others + 1) >= MIN_BUTTON
 
     /**
      * The trackpad off and the keyboard up: how many px of the picture's foot the keyboard and the key row over it

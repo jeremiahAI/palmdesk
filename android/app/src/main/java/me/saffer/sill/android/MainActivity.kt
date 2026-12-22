@@ -41,6 +41,11 @@ class MainActivity : FragmentActivity() {
         if (::fullScreenControls.isInitialized) fullScreenControls.dispatch(event) { super.dispatchTouchEvent(it) }
         else super.dispatchTouchEvent(event)
 
+    private val askForMic = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        client.phoneMic.answered(granted, mayAskAgain = shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO))
+        client.mic.answered(granted)
+    }
+
     /** A sill://pair link another app handed over: always confirmed first (iOS does the same). */
     private var pendingLink by mutableStateOf<String?>(null)
 
@@ -51,6 +56,7 @@ class MainActivity : FragmentActivity() {
         fullScreenControls = me.saffer.sill.android.ui.FullScreenControls(this,
             shakeEnabled = { client.shakeShowsControls }, showControls = { changeFullScreen(false) })
         changeFullScreen(savedInstanceState?.getBoolean("fullScreen") == true)
+        client.phoneMic.prompt = { askForMic.launch(android.Manifest.permission.RECORD_AUDIO) }
         if (client.clipboard == null) client.clipboard = me.saffer.sill.android.clipboard.ClipboardSync(applicationContext)
         if (client.sound == null) client.sound = me.saffer.sill.android.audio.MacSound(applicationContext).also { it.onHeadphonesOut = client::headphonesOut }
         handle(intent)

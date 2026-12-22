@@ -111,6 +111,10 @@ class MicrophonePolicyTest {
             assertEquals("gap $n: off at 10 s", Outcome.Stop(Why.LOST), gone.update(gap(d), streaming = true, now = 110.0))
             assertEquals("gap $n: for good", Outcome.Stop(Why.LOST), gone.update(d, streaming = true, now = 111.0))
 
+            val (late, l) = selected()
+            late.update(gap(l), streaming = true, now = 100.0)
+            assertEquals("gap $n: back too late, nothing having looked", Outcome.Stop(Why.LOST), late.update(l, streaming = true, now = 160.0))
+
             val (back, e) = selected()
             back.update(gap(e), streaming = true, now = 100.0)
             assertEquals("gap $n: back in time", Outcome.Keep, back.update(e, streaming = true, now = 109.95))

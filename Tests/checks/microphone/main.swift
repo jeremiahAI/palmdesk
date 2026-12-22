@@ -409,7 +409,7 @@ func states(_ fx: [H.Effect]) -> [Int: S?] {
 func lines(_ fx: [H.Effect]) -> [String] { fx.compactMap { if case .line(let l) = $0 { return l } else { return nil } } }
 func playout(_ fx: [H.Effect]) -> H.Effect? { fx.last { if case .playout = $0 { return true }; if case .noPlayout = $0 { return true }; return false } }
 
-check(H.grace == 10 && H.maxOffersPerSecond == 10 && H.maxEpochsPerMinute == 6 && H.maxSoundPerSecond == 1.5 && H.soundWindow == 2
+check(H.grace == 10 && H.maxOffersPerSecond == 10 && H.maxEpochsPerMinute == 60 && H.maxSoundPerSecond == 1.5 && H.soundWindow == 2
       && H.refusedFor == 60 && H.silenceAfter == 2 && H.refusalLineSpacing == 60, "the Mac's limits")
 var h = H()
 var fx = h.handle(.joined(1, key: "kA", paired: true, name: "iPad"), at: 0)
@@ -586,10 +586,11 @@ check(lim.refusal(1, at: 60.6) == nil && states(fx)[1] == .some(S(state: S.idle,
 var ep = H(); ready(&ep); _ = ep.handle(.appChanged(true), at: 0)
 _ = ep.handle(.joined(1, key: "k", paired: true, name: "iPad"), at: 0)
 _ = ep.handle(.format(1, F(claim: true)), at: 0)
-for i in 0..<6 { _ = ep.handle(.format(1, epoch(i)), at: Double(i) * 5) }
-check(ep.refusal(1, at: 30) == nil, "six epochs a minute: taken")
+// Dictation held down for each phrase starts one a phrase.
+for i in 0..<60 { _ = ep.handle(.format(1, epoch(i)), at: Double(i) * 0.5) }
+check(ep.refusal(1, at: 30) == nil, "sixty epochs a minute: taken")
 fx = ep.handle(.format(1, epoch(6)), at: 30)
-check(ep.refusal(1, at: 30) == .refused && lines(fx) == ["Microphone: iPad started more than 6 recordings in a minute: refused for a minute."], "the seventh: refused")
+check(ep.refusal(1, at: 30) == .refused && lines(fx) == ["Microphone: iPad started more than 60 recordings in a minute: refused for a minute."], "one more: refused")
 _ = ep.handle(.tick, at: 90)
 _ = ep.handle(.format(1, F()), at: 90)
 check(ep.refusal(1, at: 90) == nil && ep.wanted(1, at: 90), "a plain offer after the minute must recover")
@@ -598,8 +599,8 @@ check(ep.takesPackets(1, epoch: 8, packets: 10, framesPerPacket: 480, at: 90.2).
 var ep2 = H(); ready(&ep2); _ = ep2.handle(.appChanged(true), at: 0)
 _ = ep2.handle(.joined(1, key: "k", paired: true, name: "iPad"), at: 0)
 _ = ep2.handle(.format(1, F(claim: true)), at: 0)
-for i in 0..<7 { _ = ep2.handle(.format(1, epoch(i)), at: Double(i) * 10.1) }
-check(ep2.refusal(1, at: 61) == nil, "seven epochs over more than a minute: taken")
+for i in 0..<61 { _ = ep2.handle(.format(1, epoch(i)), at: Double(i) * 1.01) }
+check(ep2.refusal(1, at: 61) == nil, "sixty-one epochs over more than a minute: taken")
 // Sound: 1.5 s a second over 2 s, at the edge.
 var snd = H(); ready(&snd); _ = snd.handle(.appChanged(true), at: 0)
 _ = snd.handle(.joined(1, key: "k", paired: true, name: "iPad"), at: 0)
@@ -842,6 +843,11 @@ do {
         var back = t
         check(t.update(gone, streaming: true, at: 110) == .stop(.lost), "gap \(n): off at 10 s")
         check(t.update(d, streaming: true, at: 111) == .stop(.lost), "gap \(n): off for good")
+        // Suspended by iOS, nothing looked in between.
+        var late = back
+        _ = late.update(gone, streaming: true, at: 100)
+        check(late.update(d, streaming: true, at: 160) == .stop(.lost), "gap \(n): back too late")
+        _ = back.update(gone, streaming: true, at: 100)
         check(back.update(d, streaming: true, at: 109.95) == .keep, "gap \(n): back in time")
         check(back.update(gone, streaming: true, at: 115) == .hold && back.update(gone, streaming: true, at: 124.9) == .hold, "gap \(n): the next gap has its own ten seconds")
     }

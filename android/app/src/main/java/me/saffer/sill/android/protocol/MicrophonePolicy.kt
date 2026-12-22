@@ -87,12 +87,13 @@ class InputTap {
     fun update(d: MicrophonePolicy.Device, streaming: Boolean, now: Double): Outcome {
         ended?.let { return Outcome.Stop(it) }
         val next = judge(d, streaming)
+        // A return counts too: frozen through the gap, nothing looked until now.
+        if (next == Outcome.Keep || next == Outcome.Hold) heldSince?.let {
+            if (now - it >= MicrophonePolicy.GRACE) return Outcome.Stop(Why.LOST).also { ended = Why.LOST }
+        }
         when (next) {
             Outcome.Keep -> heldSince = null
-            Outcome.Hold -> {
-                val since = heldSince ?: now.also { heldSince = it }
-                if (now - since >= MicrophonePolicy.GRACE) return Outcome.Stop(Why.LOST).also { ended = Why.LOST }
-            }
+            Outcome.Hold -> heldSince = heldSince ?: now
             is Outcome.Stop -> ended = next.why
             Outcome.Failed -> ended = Why.OFF
         }

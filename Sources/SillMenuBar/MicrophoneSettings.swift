@@ -19,13 +19,17 @@ final class MicrophoneInstaller {
     private(set) var busy: MicrophoneSetup.Action?
     private(set) var failure: String?
 
-    /// The running Sill.app and its signing team (nil: ad hoc, or no Sill.app).
+    /// The running Sill.app and who signed it.
     @ObservationIgnored private let app: URL? = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.bundleURL : nil
-    @ObservationIgnored private lazy var team: String? = Self.signingTeam()
+    @ObservationIgnored private lazy var signer = Self.signer()
 
     func run(_ action: MicrophoneSetup.Action) {
         guard busy == nil else { return }
-        guard let app, let script = MicrophoneSetup.script(action, app: app.path, team: team) else {
+        if action == .install, signer.team == nil, !signer.adHoc {
+            failure = MicrophoneSetup.Copy.failed(action, detail: "Palmdesk’s own signature couldn’t be read. Quit Palmdesk, open it again and try once more.")
+            return
+        }
+        guard let app, let script = MicrophoneSetup.script(action, app: app.path, team: signer.team, adHoc: signer.adHoc) else {
             failure = MicrophoneSetup.Copy.failed(action, detail: "Only Palmdesk.app can do this.")
             return
         }
@@ -84,17 +88,18 @@ final class MicrophoneInstaller {
         return .failed(said.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// This process's signing team, from its own signature; nil when ad hoc.
-    nonisolated private static func signingTeam() -> String? {
+    /// This process's signing team, or that it is ad hoc, from its own signature; neither when that can't be read.
+    nonisolated private static func signer() -> (team: String?, adHoc: Bool) {
         var code: SecCode?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return (nil, false) }
         var staticCode: SecStaticCode?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return (nil, false) }
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let dict = info as? [String: Any], let team = dict[kSecCodeInfoTeamIdentifier as String] as? String,
-              MicrophoneSetup.validTeam(team) else { return nil }
-        return team
+              let dict = info as? [String: Any] else { return (nil, false) }
+        if let team = dict[kSecCodeInfoTeamIdentifier as String] as? String { return (MicrophoneSetup.validTeam(team) ? team : nil, false) }
+        let flags = (dict[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+        return (nil, SecCodeSignatureFlags(rawValue: flags).contains(.adhoc))
     }
 }
 

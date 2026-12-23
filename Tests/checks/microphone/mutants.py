@@ -9,6 +9,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MP = "MicrophonePolicy.swift"
 MW = "Microphone.swift"
 MUTANTS = [
+    ("a burst refused for a minute", MP, "guard now - since >= Self.tooMuchFor else", "guard false else"),
+    ("a flood never refused", MP, "guard now - since >= Self.tooMuchFor else", "guard now - since >= .infinity else"),
+    ("an old burst counts towards the next", MP, "now - s.tooMuchLast > Self.soundWindow ? now : s.tooMuchSince", "s.tooMuchSince == -.infinity ? now : s.tooMuchSince"),
+    ("control messages wait without end", MP, "waiting + size <= (sound ? maxSoundWaiting : maxWaiting)", "!sound || waiting + size <= maxSoundWaiting"),
+    ("sound never gives way", MP, "waiting + size <= (sound ? maxSoundWaiting : maxWaiting)", "waiting + size <= maxWaiting"),
     ("old host gets an input request", MP, "pause == nil && d.state?.defaultInput != nil : first", "pause == nil : first"),
     ("a lock keeps the input", MP, "let r = inputRequest, !available || holder", "let r = inputRequest, holder"),
     ("a call keeps the input", MP, "default: inputRequest = nil     //", "default: break //"),

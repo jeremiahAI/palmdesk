@@ -315,9 +315,9 @@ package enum MicrophoneSetup {
     package enum Action: String, Equatable, Sendable { case install, remove, restart }
 
     /// The shell script for `action`, run as root by macOS's administrator prompt. `app` is the running Sill.app's
-    /// path; `team` its signing team (a ten-character team ID), nil for an ad hoc build, which then checks the
-    /// identifier alone. Nil when `app` or `team` is not one Sill would ever have.
-    package static func script(_ action: Action, app: String, team: String?) -> String? {
+    /// path; `team` its signing team (a ten-character team ID), nil for an `adHoc` build, which then checks the
+    /// identifier alone: with neither, its own signature could not be read, and nothing is installed. Nil when `app` or `team` is not one Sill would ever have.
+    package static func script(_ action: Action, app: String, team: String?, adHoc: Bool = false) -> String? {
         switch action {
         case .remove:
             return "set -eu; /bin/rm -rf \(quote(installedPath)); /usr/bin/killall coreaudiod || true"
@@ -326,7 +326,7 @@ package enum MicrophoneSetup {
         case .install:
             let app = app.hasSuffix("/") ? String(app.dropLast()) : app
             guard app.hasPrefix("/"), app.hasSuffix(".app"), !app.contains("\0"), !app.contains("\n") else { return nil }
-            if let team, !validTeam(team) { return nil }
+            if let team { guard validTeam(team) else { return nil } } else if !adHoc { return nil }
             let source = app + "/" + bundledSubpath
             let folder = (installedPath as NSString).deletingLastPathComponent
             return [
@@ -334,13 +334,14 @@ package enum MicrophoneSetup {
                 "umask 022",
                 "tmp=$(/usr/bin/mktemp -d /private/tmp/palmdesk-microphone.XXXXXX)",
                 "trap '/bin/rm -rf \"$tmp\"' EXIT",
-                // A copy only root can change, checked before it goes anywhere the audio server looks.
+                // A copy only root can reach, made root's and then checked, before it goes anywhere the audio
+                // server looks: `ditto` keeps its owner, who could change it once it is out of this folder.
                 "/usr/bin/ditto \(quote(source)) \"$tmp/\(driverName)\"",
+                "/usr/sbin/chown -R root:wheel \"$tmp/\(driverName)\"",
                 "/usr/bin/codesign --verify --strict -R=\(quote(requirement(team: team))) \"$tmp/\(driverName)\"",
                 "/bin/mkdir -p \(quote(folder))",
                 "/bin/rm -rf \(quote(installedPath))",
                 "/bin/mv \"$tmp/\(driverName)\" \(quote(installedPath))",
-                "/usr/sbin/chown -R root:wheel \(quote(installedPath))",
                 "/usr/bin/killall coreaudiod || true",
             ].joined(separator: "; ")
         }

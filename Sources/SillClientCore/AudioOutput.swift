@@ -170,7 +170,7 @@ import AppKit
     public func sessionStarted(away: Bool) {
         formatSeenLock.withLock { formatSeen = false; framesBeforeFormat = [] }
         queue.async { [self] in
-            stopEngine(reason: nil, fade: true)
+            stopEngine(reason: nil, fade: micTap == nil)
             _ = model.reset(.session)
             kept = [:]
             decoder = nil
@@ -178,6 +178,8 @@ import AppKit
             sessionLive = true
             self.away = away
             model.away(away)
+            // Mic was held through the gap: the engine that records went with the last connection.
+            if micTap != nil { startEngine() }
             statsLock.withLock { lastSecond = nil; lateSinceTaken = 0; anyPlayed = false }
             #if DEBUG
             clicks = ClickFinder()

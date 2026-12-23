@@ -166,6 +166,13 @@ class MicrophonePolicyTest {
         assertFalse("a call", MicrophonePolicy.captures(wanted.copy(interrupted = true), on = true))
         assertFalse(MicrophonePolicy.sends(wanted.copy(interrupted = true), on = true))
         assertEquals("what was kept goes whole", null, MicrophonePolicy.unsentAtMost(kept = true))
-        assertEquals(2, MicrophonePolicy.unsentAtMost(kept = false))
+        assertEquals("0.2 s of 20 ms messages", 10, MicrophonePolicy.unsentAtMost(kept = false))
+    }
+
+    @Test fun inFrontIsStartedWithNothingOverIt() {
+        assertTrue(MicrophonePolicy.inFront(started = true, focused = true, besideAnother = false))
+        assertFalse("the notification shade, a system prompt", MicrophonePolicy.inFront(started = true, focused = false, besideAnother = false))
+        assertTrue("split screen: the other app is in use, this one still shows", MicrophonePolicy.inFront(started = true, focused = false, besideAnother = true))
+        assertFalse(MicrophonePolicy.inFront(started = false, focused = true, besideAnother = true))
     }
 }

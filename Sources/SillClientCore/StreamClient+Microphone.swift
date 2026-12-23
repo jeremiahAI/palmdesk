@@ -59,7 +59,7 @@ final class PhoneMic: MicController.Device {
         let real = MicrophoneCapture.source == .microphone
         guard !real || AVAudioSession.sharedInstance().isInputAvailable else { return false }
         let link = client.sessionLink
-        capture.onMessage = { message, kind in
+        let send = { (message: StreamMessage, kind: MicrophoneCapture.Kind) in
             switch kind {
             case .format: link.send(message.serialized())      // in order, as every type 1 goes
             case .kept, .packets:
@@ -70,9 +70,8 @@ final class PhoneMic: MicController.Device {
                 #endif
             }
         }
-        capture.onFailed = { [weak self] in DispatchQueue.main.async { self?.client?.mic.lost() } }
         if real { client.sound.setMicrophone(capture.tap, mode: mode) }
-        capture.start()
+        capture.start(onMessage: send, onFailed: { [weak self] in DispatchQueue.main.async { self?.client?.mic.lost() } })
         return true
     }
 

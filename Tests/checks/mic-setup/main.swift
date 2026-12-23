@@ -198,6 +198,16 @@ do {
     check(current == ours, "nothing saved: nothing to put back")
 }
 
+// The microphone's queue tells the route it opened before anything else, or an update would take macOS's fallback
+// for the person's choice and forget their own.
+do {
+    let s = (try? String(contentsOfFile: "Sources/SillHost/MicrophoneReceiver.swift", encoding: .utf8)) ?? ""
+    let body = s.range(of: "func start(switchOn: Bool) {").map { String(s[$0.upperBound...].prefix(1_600)) } ?? ""
+    if let opened = body.range(of: "inputRoute?.launched("), let first = body.range(of: "handle(.switchChanged(switchOn))") {
+        check(opened.lowerBound < first.lowerBound, "the route opens before the first event")
+    } else { check(false, "start's order not found") }
+}
+
 // States.
 check(M.state(installed: nil, bundled: nil, feedFound: false) == .unavailable, "no plug-in anywhere: unavailable")
 check(M.state(installed: nil, bundled: 1304, feedFound: false) == .missing, "inside Sill only: missing")
@@ -320,16 +330,19 @@ check(parts.contains("/usr/bin/ditto " + M.quote(app + "/Contents/Library/Audio/
 check(parts.contains("/usr/bin/codesign --verify --strict -R=" + M.quote(M.requirement(team: "9B2KKVM937")) + " \"$tmp/Palmdesk Microphone.driver\""),
       "and checks the copy's signature against Sill's team")
 check(at("tmp=$(/usr/bin/mktemp -d /private/tmp/") >= 0 && at("trap ") > at("tmp="), "into a folder only root can change, removed at the end")
-check(at("/usr/bin/ditto") < at("/usr/bin/codesign") && at("/usr/bin/codesign") < at("/bin/rm -rf")
-      && at("/bin/rm -rf") < at("/bin/mv") && at("/bin/mv") < at("/usr/sbin/chown") && at("/usr/sbin/chown") < at("/usr/bin/killall")
-      && at("/usr/bin/ditto") > 0, "copy, check, replace, own, then restart the sound, in that order")
+// Root's before it is checked, and checked before it leaves the folder only root can enter: in the HAL folder a
+// bundle still the person's could be changed after the check.
+check(at("/usr/bin/ditto") < at("/usr/sbin/chown") && at("/usr/sbin/chown") < at("/usr/bin/codesign")
+      && at("/usr/bin/codesign") < at("/bin/rm -rf") && at("/bin/rm -rf") < at("/bin/mv") && at("/bin/mv") < at("/usr/bin/killall")
+      && at("/usr/bin/ditto") > 0, "copy, own, check, replace, then restart the sound, in that order")
 check(parts.contains("/bin/mv \"$tmp/Palmdesk Microphone.driver\" '/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver'"), "into the HAL folder")
-check(parts.contains("/usr/sbin/chown -R root:wheel '/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver'"), "owned by root")
-check(M.script(.install, app: app, team: nil)?.contains(M.quote(M.requirement(team: nil))) == true, "an ad hoc Sill checks the identifier")
-check(M.script(.install, app: "Sill.app", team: nil) == nil && M.script(.install, app: "/Applications/Sill", team: nil) == nil
-      && M.script(.install, app: "/Applications/Si\nll.app", team: nil) == nil && M.script(.install, app: app, team: "bad team") == nil,
+check(parts.contains("/usr/sbin/chown -R root:wheel \"$tmp/Palmdesk Microphone.driver\""), "owned by root")
+check(M.script(.install, app: app, team: nil) == nil, "Palmdesk's own signature not read: no install")
+check(M.script(.install, app: app, team: nil, adHoc: true)?.contains(M.quote(M.requirement(team: nil))) == true, "an ad hoc Sill checks the identifier")
+check(M.script(.install, app: "Sill.app", team: nil, adHoc: true) == nil && M.script(.install, app: "/Applications/Sill", team: nil, adHoc: true) == nil
+      && M.script(.install, app: "/Applications/Si\nll.app", team: nil, adHoc: true) == nil && M.script(.install, app: app, team: "bad team") == nil,
       "no install from a relative path, a non-app, a line break, or a bad team")
-check(M.script(.install, app: app + "/", team: nil)?.contains(M.quote(app + "/Contents/Library/Audio/Palmdesk Microphone.driver")) == true, "a trailing slash dropped")
+check(M.script(.install, app: app + "/", team: nil, adHoc: true)?.contains(M.quote(app + "/Contents/Library/Audio/Palmdesk Microphone.driver")) == true, "a trailing slash dropped")
 check(M.script(.remove, app: app, team: nil) == "set -eu; /bin/rm -rf '/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver'; /usr/bin/killall coreaudiod || true",
       "remove: that bundle alone, then the sound")
 check(M.script(.restart, app: "", team: nil) == "/usr/bin/killall coreaudiod", "restart: the sound alone")

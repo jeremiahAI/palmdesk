@@ -32,8 +32,9 @@ import Foundation
 /// - The holder's offering session is wanted (kind 16 `inUse`) exactly while it may, an app uses Sill
 ///   Microphone and its offer stands. Its packets count only from that session, of the epoch its last format
 ///   announced, within the limits: at most `maxOffersPerSecond` type 1 a second and `maxEpochsPerMinute`
-///   epochs a minute, and at most `maxSoundPerSecond` seconds of sound a second over `soundWindow`; past any,
-///   the session is refused for `refusedFor`, with one line, and its kind 16 says `refused`.
+///   epochs a minute, and at most `maxSoundPerSecond` seconds of sound a second over `soundWindow`. Sound past
+///   that is skipped; past either of the others, or sound past it for `tooMuchFor`, the session is refused for
+///   `refusedFor`, with one line, and its kind 16 says `refused`.
 public enum MicrophonePolicy {
     // MARK: - The device
 
@@ -252,6 +253,17 @@ public enum MicrophonePolicy {
         /// Seconds of sound a second, measured over `soundWindow` seconds: a device sends one a second, and a
         /// burst after a stall a little more.
         public static let maxSoundPerSecond = 1.5
+        /// Too much sound for this long is no burst: the session is refused. A shorter one is only skipped, since
+        /// all that a slow start or a stall held back comes at once, and would cost a minute without a microphone.
+        public static let tooMuchFor: Double = 4
+        /// Bytes that may wait to be dealt with: sound gives way first, so an end or an offer still gets through.
+        public static let maxSoundWaiting = 256 << 10
+        public static let maxWaiting = 512 << 10
+
+        /// A message of `size` bytes may wait behind `waiting` more.
+        public static func queues(_ size: Int, waiting: Int, sound: Bool) -> Bool {
+            waiting + size <= (sound ? maxSoundWaiting : maxWaiting)
+        }
         public static let soundWindow: Double = 2
         /// How long a session that broke a limit is refused.
         public static let refusedFor: Double = 60
@@ -362,6 +374,9 @@ public enum MicrophonePolicy {
             public var offersThisSecond = 0
             public var epochTimes: [Double] = []
             public var sound: [Sound] = []
+            /// The first and the last sound skipped as too much, in one go.
+            public var tooMuchSince = -Double.infinity
+            public var tooMuchLast = -Double.infinity
             var catchUp = CatchUp()
             public var lastPacketAt: Double?
             public var silenceSaid = false
@@ -545,9 +560,12 @@ public enum MicrophonePolicy {
             sound.append(Sound(at: now, frames: frames))
             let total = sound.reduce(0) { $0 + $1.frames }
             if Double(total) > Self.maxSoundPerSecond * Self.soundWindow * Double(MicrophoneCodec.sampleRate) {
+                let since = now - s.tooMuchLast > Self.soundWindow ? now : s.tooMuchSince
+                sessions[id]?.tooMuchSince = since
+                sessions[id]?.tooMuchLast = now
+                guard now - since >= Self.tooMuchFor else { return (false, [.count("mic.dropped.tooMuch")]) }
                 let before = snapshot(at: now)
-                let seconds = Double(total) / Double(MicrophoneCodec.sampleRate) / Self.soundWindow
-                var out = refuse(id, line: Copy.tooMuch(name: s.name, seconds: seconds), at: now)
+                var out = refuse(id, line: Copy.tooMuch(name: s.name), at: now)
                 out += settle(before, at: now)
                 return (false, out + [.count("mic.refused.refused")])
             }
@@ -770,8 +788,8 @@ public enum MicrophonePolicy {
             }
         }
         public static func refusedLine(name: String, why: String) -> String { "Microphone: refused from \(name): \(why)." }
-        public static func tooMuch(name: String, seconds: Double) -> String {
-            "Microphone: \(name) sent \(String(format: "%.1f", seconds)) s of sound in a second: refused for a minute."
+        public static func tooMuch(name: String) -> String {
+            "Microphone: \(name) sent too much sound for \(Int(Host.tooMuchFor)) s: refused for a minute."
         }
         public static func tooManyOffers(name: String) -> String {
             "Microphone: \(name) sent more than \(Host.maxOffersPerSecond) offers in a second: refused for a minute."

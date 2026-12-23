@@ -561,8 +561,14 @@ var taken = 0
 for i in 0..<30 { if snd.takesPackets(1, epoch: 1, packets: 10, framesPerPacket: 480, at: 1 + Double(i) * 0.0666).take { taken += 1 } }
 check(taken == 30 && snd.refusal(1, at: 3) == nil, "3 s of sound in 2 s: taken whole (\(taken))")
 t = snd.takesPackets(1, epoch: 1, packets: 1, framesPerPacket: 480, at: 2.95)
-check(!t.take && snd.refusal(1, at: 2.95) == .refused && t.effects.contains(.line("Microphone: iPad sent 1.5 s of sound in a second: refused for a minute.")),
-      "10 ms more: refused, its line: \(t.effects)")
+check(!t.take && snd.refusal(1, at: 2.95) == nil && t.effects == [.count("mic.dropped.tooMuch")], "10 ms more: skipped, and the microphone goes on: \(t.effects)")
+// Kept up for four seconds it is no burst.
+var kept = 2.95
+while kept < 6.9 { kept += 0.05; t = snd.takesPackets(1, epoch: 1, packets: 10, framesPerPacket: 480, at: kept) }
+check(snd.refusal(1, at: kept) == nil, "nearly four seconds of too much: still only skipped")
+t = snd.takesPackets(1, epoch: 1, packets: 100, framesPerPacket: 480, at: 6.96)
+check(!t.take && snd.refusal(1, at: 6.96) == .refused && t.effects.contains(.line("Microphone: iPad sent too much sound for 4 s: refused for a minute.")),
+      "four: refused, its line: \(t.effects)")
 check(t.effects.contains(.state(1, S(state: S.refused))) && t.effects.contains(.noPlayout), "refused: its state, silence")
 var steady = H(); ready(&steady); _ = steady.handle(.appChanged(true), at: 0)
 _ = steady.handle(.joined(1, key: "k", paired: true, name: "iPad"), at: 0)
@@ -570,6 +576,22 @@ _ = steady.handle(.format(1, F(claim: true)), at: 0); _ = steady.handle(.format(
 var all = true
 for i in 0..<3600 { all = all && steady.takesPackets(1, epoch: 1, packets: 10, framesPerPacket: 480, at: Double(i) * 0.1).take }
 check(all, "an hour of one second a second: every message taken")
+// The first second and a half late (a codec's slow start, a stall as the tap goes out) and all at once, with the 0.6 s
+// kept before it: nothing came before to measure it by, and it must not cost the person a minute without a microphone.
+do {
+    var slow = H(); ready(&slow); _ = slow.handle(.appChanged(true), at: 0)
+    _ = slow.handle(.joined(1, key: "k", paired: true, name: "Phone"), at: 0)
+    _ = slow.handle(.format(1, F(claim: true)), at: 0); _ = slow.handle(.format(1, epoch(1)), at: 0)
+    var lost = 0, late = 0
+    for i in 0..<600 {
+        let heard = Double(i) * 0.02 - 0.6, arrives = max(1.5, heard)
+        if !slow.takesPackets(1, epoch: 1, packets: 2, framesPerPacket: 480, capturedAt: 900 + heard, at: 10 + arrives).take { lost += 1; if heard > 4 { late += 1 } }
+    }
+    check(slow.refusal(1, at: 22) == nil && lost > 0 && lost <= 60 && late == 0, "a late start is skipped into place, never refused (\(lost) lost, \(late) of them later)")
+    // Another stall minutes later is another burst.
+    for i in 0..<40 { _ = slow.takesPackets(1, epoch: 1, packets: 10, framesPerPacket: 480, at: 60 + Double(i) * 0.001) }
+    check(slow.refusal(1, at: 61) == nil, "a second burst, a minute on: skipped too")
+}
 // A stalled ordered connection delivers a burst of old audio. Wall clocks can differ.
 // A genuine fast sender with no receive gap still faces the same limit.
 for offset in [-3600.0, 3600.0] {
@@ -584,10 +606,10 @@ for offset in [-3600.0, 3600.0] {
     }
     check((12...14).contains(skipped) && stalled.refusal(1, at: 410) == nil, "skip stale audio without a minute of silence")
     var flood = steady
-    for i in 0..<31 {
+    for i in 0..<150 {
         _ = flood.takesPackets(1, epoch: 1, packets: 10, framesPerPacket: 480, capturedAt: offset - Double(i), at: 400 + Double(i) * 0.04)
     }
-    check(flood.refusal(1, at: 402) == .refused, "old timestamps cannot excuse a sustained flood")
+    check(flood.refusal(1, at: 406) == .refused, "old timestamps cannot excuse a sustained flood")
 }
 check(H.validCaptureTime(3600, wallTime: 0) && !H.validCaptureTime(100_000, wallTime: 0)
       && !H.validCaptureTime(.nan, wallTime: 0), "validate stamps before tracking transit time")
@@ -1213,6 +1235,15 @@ do {
         check(bytes.first == 48 && M.parse(read) == c.message, "the fixture microphone-\(c.name) reads as it was written")
         check(payload[0] == M.typeFormat ? object(Data(read.dropFirst())) == object(Data(payload.dropFirst())) : read == payload, "the fixture microphone-\(c.name) is what this side writes")
     }
+}
+
+// What waits for the microphone's queue: sound first gives way, and nothing waits without end.
+do {
+    typealias H = MicrophonePolicy.Host
+    check(H.queues(100, waiting: 0, sound: true) && H.queues(100, waiting: 0, sound: false), "an empty queue takes both")
+    check(!H.queues(100, waiting: 256 << 10, sound: true), "sound past 256 KB waiting is dropped")
+    check(H.queues(100, waiting: 256 << 10, sound: false), "an end still gets through then")
+    check(!H.queues(100, waiting: 512 << 10, sound: false), "but a flood of them does not")
 }
 
 print(failures == 0 ? "microphone: all \(checks) checks passed" : "microphone: \(failures) of \(checks) checks FAILED")

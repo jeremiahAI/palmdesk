@@ -200,8 +200,8 @@ final class Microphone {
         capture = MicrophoneCapture(wallClock: wall)
         format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)!
         per = Int(rate * 0.1)
-        capture.onMessage = { [got] m, k in got.add(m, k) }
     }
+    func start(_ to: Collected? = nil) { capture.start(onMessage: { [got] m, k in (to ?? got).add(m, k) }, onFailed: {}) }
     func hear(_ buffers: Int = 1) {
         for _ in 0..<buffers {
             let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(per))!
@@ -229,7 +229,7 @@ final class Microphone {
 let first = Microphone()
 first.hear(3)
 check(first.items.isEmpty, "not recording: nothing")
-first.capture.start()
+first.start()
 first.hear(30)
 check(first.items.isEmpty, "recording, and nothing on the Mac listens: nothing is sent")
 let startsAt = first.seconds
@@ -250,7 +250,7 @@ check(abs(base - (startsAt - 0.6 - 240 / rate + offsetNow)) < 0.05, "the first s
 // MARK: Stopping, starting, another mode
 
 let again = Microphone()
-again.capture.start()
+again.start()
 again.sending(true)
 again.hear(3)
 again.sending(false)
@@ -275,15 +275,37 @@ let atStop = again.items.count
 again.sending(true)
 again.hear(3)
 check(again.items.count == atStop, "off: nothing until it records again")
-again.capture.start()
+again.start()
 again.hear()
 check(again.items.count == atStop, "a new recording waits for the Mac too")
+again.sending(true)
+check(again.packets([.kept]).suffix(1).reduce(0) { $0 + $1.p.packets.count } == 10, "and has nothing heard while off")
+
+// Off and on in one breath, the way another mode starts: what the first recording still had goes where it went.
+let swapped = Microphone(), later = Collected()
+swapped.start()
+swapped.sending(true)
+swapped.capture.queue.suspend()
+swapped.capture.setSending(false, mode: .call)
+swapped.capture.setSending(true, mode: .clean)
+swapped.capture.stop()
+swapped.start(later)
+swapped.capture.queue.resume()
+swapped.capture.queue.sync {}
+check(swapped.formats.count == 2 && later.lock.withLock { later.items.isEmpty }, "the last recording's messages never reach the next one's connection")
+
+// The Mac's sound stops with each connection; the engine that records must not stay stopped with it.
+do {
+    let s = (try? String(contentsOfFile: "Sources/SillClientCore/AudioOutput.swift", encoding: .utf8)) ?? ""
+    let body = s.range(of: "public func sessionStarted(away: Bool) {").map { String(s[$0.upperBound...].prefix(1_100)) } ?? ""
+    check(body.contains("if micTap != nil { startEngine() }"), "a reconnect while Mic is held records again")
+}
 
 // MARK: The device's clock set right in the middle of a recording
 
 nonisolated(unsafe) var wallNow = 1_800_000_000.0
 let stepped = Microphone(wall: { wallNow })
-stepped.capture.start()
+stepped.start()
 stepped.sending(true)
 stepped.hear(5)
 wallNow += 0.4
@@ -294,7 +316,7 @@ check(steps.count == 10 && steps.allSatisfy { abs($0.at - steps[0].at - Double($
 for inRate in [48_000.0, 24_000.0, 16_000.0] {
     let mic = Microphone(inRate)
     mic.value = { Float(0.1 * sin(2 * .pi * 440 * Double($0) / inRate)) }
-    mic.capture.start()
+    mic.start()
     mic.sending(true)
     mic.hear(30)
     let items = mic.items

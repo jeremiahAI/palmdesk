@@ -468,7 +468,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         if (micLink?.session !== s) micLink = s?.let(::SessionMic)
         mic.saw(MicController.Seen(
             link = micLink, onStream = phase is Phase.Streaming, list = hostMicrophone, locked = lockWhy != null,
-            state = hostState?.microphone, foreground = foreground,
+            state = hostState?.microphone, foreground = foreground && !covered,
         ))
     }
     /** The last window list's `microphone`. */
@@ -844,6 +844,15 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
 
     /** Whether the app is on screen (onStart … onStop). */
     private var foreground = true
+
+    /** Something of the system's is over Palmdesk: the microphone waits (MicrophonePolicy.inFront). */
+    private var covered = false
+
+    fun onCovered(on: Boolean) {
+        if (covered == on) return
+        covered = on
+        lookAtMic()
+    }
 
     /**
      * How many of the app's screens are started. A second MainActivity can start before the first one

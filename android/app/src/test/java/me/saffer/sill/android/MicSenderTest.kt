@@ -18,9 +18,11 @@ class MicSenderTest {
         override val primingFrames = 256
         override val cookie = byteArrayOf(1, 2)
         var released = false
+        var broken = false
         val heard = ArrayList<Float>()
         private var made = 0
-        override fun encode(mono: FloatArray): List<ByteArray> {
+        override fun encode(mono: FloatArray): List<ByteArray>? {
+            if (broken) return null
             heard += mono.asList()
             return buildList {
                 while ((made + 1) * 512 <= heard.size) add(heard[made++ * 512].toInt().let { byteArrayOf((it shr 16).toByte(), (it shr 8).toByte(), it.toByte()) })
@@ -52,6 +54,20 @@ class MicSenderTest {
     private val packets get() = tried.filter { it.message is MicrophoneMessage.Packets }
     private fun Sent.p() = (message as MicrophoneMessage.Packets).packets
     private fun value(b: ByteArray) = (b[0].toInt() and 255 shl 16) or (b[1].toInt() and 255 shl 8) or (b[2].toInt() and 255)
+
+    @Test fun anEncoderThatBreaksIsAFailure() {
+        sender.setSending(true, MicMode.CALL)
+        hear(2)
+        assertFalse(sender.failed)
+        encoders.last().broken = true
+        hear()
+        assertTrue("Mic must not stay on with nothing sent", sender.failed)
+        assertTrue(encoders.last().released)
+        val sent = tried.size
+        hear(3)
+        assertEquals("not tried again by itself", 1, encoders.size)
+        assertEquals(sent, tried.size)
+    }
 
     @Test fun nothingIsEncodedUntilTheMacListens() {
         hear(30)

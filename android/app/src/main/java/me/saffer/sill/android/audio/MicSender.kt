@@ -15,7 +15,8 @@ interface MicEncoder {
     val framesPerPacket: Int
     val primingFrames: Int
     val cookie: ByteArray
-    fun encode(mono: FloatArray): List<ByteArray>
+    /** Null: it broke, and gives nothing more. */
+    fun encode(mono: FloatArray): List<ByteArray>?
     fun release()
 }
 
@@ -50,7 +51,7 @@ class MicSender(
     private var epoch = Random.nextInt(0x10000)
     private var refused: Wanted? = null
 
-    /** This phone could not make an encoder for what was asked last. */
+    /** This phone could not make an encoder for what was asked last, or it broke. */
     val failed: Boolean get() = refused != null && refused === wanted
 
     fun setSending(on: Boolean, mode: MicMode) {
@@ -76,6 +77,7 @@ class MicSender(
         }
         val hole = atWallTime - r.end
         if (hole > SLIP) hear(r, FloatArray((hole * RATE).roundToInt()), r.end, kept = false)
+        if (recording !== r) return
         hear(r, mono, atWallTime, kept = false)
     }
 
@@ -102,7 +104,9 @@ class MicSender(
         r.anchors.addLast(r.samples to at)
         r.samples += mono.size
         r.end = at + mono.size / RATE
-        for (packets in r.encoder.encode(mono).chunked(MAX_PACKETS)) {
+        val encoded = r.encoder.encode(mono)
+        if (encoded == null) { refused = r.wanted; return end() }
+        for (packets in encoded.chunked(MAX_PACKETS)) {
             val stamp = r.time(r.seq * r.encoder.framesPerPacket - r.encoder.primingFrames)
             val message = AudioPackets(epoch = r.epoch, seq = r.seq, segmentStart = r.seq == 0L, packets = packets)
             r.seq += packets.size

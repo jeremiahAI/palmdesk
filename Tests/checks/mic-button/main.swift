@@ -401,6 +401,39 @@ func anotherWindowsTapEndsIt() {
     check(r.phone.recording == nil && r.link.ended, "stopped, and the Mac told")
 }
 
+/// Off and tapped again before the Mac answered the first: the first's limit is not the second's.
+func eachTapHasItsOwnLimit() {
+    let r = Rig()
+    r.ready(); r.mic.press(); r.phone.pass(4)
+    r.mic.press(); r.mic.press()
+    same(r.mic.state, .connecting)
+    r.phone.pass(2)
+    same(r.mic.state, .connecting, "the first tap's five seconds are over")
+    r.phone.pass(4)
+    same(r.mic.state, .off(.failed), "and now the second's")
+}
+
+func aReasonGoesWithTheStream() {
+    let r = Rig()
+    r.turnOn(); r.drop(); r.phone.pass(11)
+    same(r.mic.state, .off(.lost))
+    r.mic.left()
+    r.see { $0.link = Link(); $0.onStream = true; $0.list = 1; $0.state = Rig.word(MicrophoneState.idle) }
+    same(r.mic.state, .off(nil), "nothing to explain on the next stream")
+}
+
+func eachWordHasItsOwnTime() {
+    let r = Rig()
+    r.turnOn(); r.phone.pass(3)
+    r.mic.press()
+    same(r.mic.said, .offByYou)
+    r.phone.pass(2)
+    same(r.mic.said, .offByYou, "the first word's time is over, not this one's")
+    r.phone.pass(3)
+    same(r.mic.said, nil)
+}
+
+eachTapHasItsOwnLimit(); aReasonGoesWithTheStream(); eachWordHasItsOwnTime()
 olderMacShowsNoButton(); macNotSetUpSaysSo(); buttonStaysThroughAReconnectAndGoesWithTheMac()
 firstTapAsksThenConnectsThenIsOn(); answerBeforeTheScreenIsBackWaits(); macThatDoesNotSwitchLeavesItOff()
 deniedForGoodExplainsAndOpensSettings(); deniedLongAgoIsToldFirst(); answerAfterLeavingTurnsNothingOn()

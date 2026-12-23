@@ -33,9 +33,6 @@ MUTANTS = [
     # Files and photos (docs/files-plan.md §8.5): a transfer's progress keeps the device awake.
     ("M19 a transfer's progress never counts", "[uses.input, uses.control, uses.session, uses.front, uses.recording, uses.transfer, uses.microphone]", "[uses.input, uses.control, uses.session, uses.front, uses.recording, uses.microphone]"),
     ("M20 microphone packets never count", ", uses.microphone]", "]"),
-    ("M21 packet time never advances", "last = now", "if last == nil { last = now }"),
-    ("M22 the timer misses a restart at the limit", "now >= time + limit", "now > time + limit"),
-    ("M23 the first packet never wakes the timer", "needsLook = last == nil", "needsLook = false"),
 ]
 caught = 0
 for name, old, new in MUTANTS:

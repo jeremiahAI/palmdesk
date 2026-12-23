@@ -36,10 +36,11 @@ final class MicrophoneCapture {
 
     let queue = DispatchQueue(label: "sill.mic", qos: .userInteractive)
     private let sender = MicrophoneSender(lastEpoch: Int.random(in: 0...65_535))
-    /// Each message, on `queue`, in order: the session's link takes it.
-    var onMessage: ((StreamMessage, Kind) -> Void)?
-    /// No encoder could be made: nothing can be sent. On `queue`.
-    var onFailed: (() -> Void)?
+    // This recording's, on `queue`: `start` brings them.
+    /// Each message, in order: the session's link takes it.
+    private var onMessage: ((StreamMessage, Kind) -> Void)?
+    /// No encoder could be made: nothing can be sent.
+    private var onFailed: (() -> Void)?
     private let wallClock: () -> Double
     // On `queue`.
     private var recording = false
@@ -75,8 +76,15 @@ final class MicrophoneCapture {
 
     init(wallClock: @escaping () -> Double = { Date().timeIntervalSince1970 }) { self.wallClock = wallClock }
 
-    /// Mic is on: it records, and keeps the last second.
-    func start() { queue.async { [self] in begin() } }
+    /// Mic is on: it records, and keeps the last second. Both are called on `queue`, for this recording alone.
+    func start(onMessage: @escaping (StreamMessage, Kind) -> Void, onFailed: @escaping () -> Void) {
+        queue.async { [self] in
+            guard !recording else { return }
+            self.onMessage = onMessage
+            self.onFailed = onFailed
+            begin()
+        }
+    }
 
     /// Something on the Mac listens, or no longer does. Another mode is another epoch.
     func setSending(_ on: Bool, mode: MicrophoneMode) { queue.async { [self] in send(on ? mode : nil) } }
@@ -85,7 +93,6 @@ final class MicrophoneCapture {
     func stop() { queue.async { [self] in end() } }
 
     private func begin() {
-        guard !recording else { return }
         recording = true
         #if DEBUG
         print("mic: records (\(Self.source == .tone ? "the test tone" : "the microphone"))")
@@ -102,6 +109,8 @@ final class MicrophoneCapture {
         toneTimer = nil
         converter = nil
         before.clear()
+        onMessage = nil
+        onFailed = nil
     }
 
     private func send(_ mode: MicrophoneMode?) {

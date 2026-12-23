@@ -12,8 +12,8 @@ import StreamProtocol
 /// window list says reach the main actor only when they change, never per packet. Nothing here touches AppKit or
 /// any audio device; the output alone would (Palmdesk Microphone's feed, the plan's next part; a test host's sink now).
 ///
-/// Threads: `received` on the network queue (it never waits: past `maxBacklog` bytes not yet dealt with, packets
-/// are dropped before they are queued); the coordinator's calls (sessions, the trust list, the switch, the lock)
+/// Threads: `received` on the network queue (it never waits: past MicrophonePolicy.Host.queues' limits a
+/// message is dropped before it is queued); the coordinator's calls (sessions, the trust list, the switch, the lock)
 /// on the main actor, each hopping here; the output's readiness and apps here.
 final class MicrophoneReceiver: @unchecked Sendable {
     /// `sill.mic`: the policy, the decoder, the playout, the output; every member below is touched only on it.
@@ -49,7 +49,6 @@ final class MicrophoneReceiver: @unchecked Sendable {
     /// Bytes of kind 48 handed over by the network queue and not yet dealt with here; past it packets are dropped
     /// before they are queued (latency beats quality): about 30 s of sound at 64 kbps.
     private let backlog = OSAllocatedUnfairLock(initialState: 0)
-    static let maxBacklog = 256 << 10
 
     /// Each connection's kind 16 microphone when it changes (nil: none), the window list's `microphone` (1 or
     /// 0) when it changes, and the connection whose sound is Palmdesk Microphone's while an app records it (nil:
@@ -101,12 +100,13 @@ final class MicrophoneReceiver: @unchecked Sendable {
                 self.apply(self.model.reset(.playback))
                 self.armDeadline()
             }
+            // Before the first event: each one looks at the input.
+            inputRoute?.launched(at: now)
             handle(.switchChanged(switchOn))
             handle(.readyChanged(output.ready))
             handle(.appChanged(output.appUses))
             handle(.unlockedChanged(unlocked))
             output.watch()
-            inputRoute?.launched(at: now)
             let t = DispatchSource.makeTimerSource(queue: queue)
             t.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(100))
             t.setEventHandler { [weak self] in self?.second() }
@@ -191,13 +191,13 @@ final class MicrophoneReceiver: @unchecked Sendable {
 
     // MARK: From the network queue: kind 48
 
-    /// A kind 48 from `connection`, with the lock's reading as it arrived. Never waits: past `maxBacklog` bytes
-    /// not yet dealt with, a packets message is dropped here and counted.
+    /// A kind 48 from `connection`, with the lock's reading as it arrived. Never waits: past
+    /// MicrophonePolicy.Host.queues' limits it is dropped here and counted.
     func received(_ message: StreamMessage, from connection: NWConnection, arrived: LockPolicy.Reading) {
         let size = message.payload.count
         let isPackets = message.payload.first == MicrophoneMessage.typePackets
         let taken = backlog.withLock { pending -> Bool in
-            guard pending + size <= Self.maxBacklog || !isPackets else { return false }
+            guard MicrophonePolicy.Host.queues(size, waiting: pending, sound: isPackets) else { return false }
             pending += size
             return true
         }

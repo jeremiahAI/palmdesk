@@ -9,8 +9,8 @@ import java.util.UUID
 object MicrophonePolicy {
     /** How long a short gap is held, as the Mac holds it (`Host.grace`), seconds. */
     const val GRACE = 10.0
-    /** Live messages that may wait for the connection: 0.2 s. Past it one is skipped, since a late word is worse. */
-    private const val MAX_UNSENT_MESSAGES = 2
+    /** Live messages that may wait for the connection: 0.2 s of MicCapture's 20 ms. Past it one is skipped, since a late word is worse. */
+    private const val MAX_UNSENT_MESSAGES = 10
 
     /** Everything the rules read. */
     data class Device(
@@ -44,6 +44,12 @@ object MicrophonePolicy {
     }
 
     fun codec(d: Device) = MicrophoneCodec.choose(d.state?.codecs)
+
+    /**
+     * Palmdesk is in front: started, and none of its windows without the person's touch, as under the notification
+     * shade or a system prompt. Beside another app (split screen) it is, whichever of the two is in use.
+     */
+    fun inFront(started: Boolean, focused: Boolean, besideAnother: Boolean) = started && (focused || besideAnother)
 
     /** Record now: the whole time Mic is on, through a lost connection too, so the first word is kept. */
     fun captures(d: Device, on: Boolean) = on && d.allowed && pause(d) == null

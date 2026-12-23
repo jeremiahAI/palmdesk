@@ -25,12 +25,12 @@ internal class EldEncoder private constructor(private val codec: MediaCodec) : M
     private var made = 0L
     private var broken = false
 
-    override fun encode(mono: FloatArray): List<ByteArray> {
-        if (broken) return emptyList()
+    override fun encode(mono: FloatArray): List<ByteArray>? {
+        if (broken) return null
         return try { run(mono, OUTPUT_WAIT_NS) } catch (e: Exception) {
             Log.w(TAG, "mic: encoding failed: $e")
             broken = true
-            emptyList()
+            null
         }
     }
 

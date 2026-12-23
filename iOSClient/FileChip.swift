@@ -5,7 +5,7 @@ import StreamProtocol
 
 /// The chip over the stream for files and photos (docs/files-plan.md §10), in the clipboard chip's corner, which
 /// waits while this one shows (files first, then the clipboard: the overview's §2.3): a transfer to the Mac with
-/// its percentage and Cancel; its end for a moment ("Saved in Downloads › Sill on ‹Mac›.", or why it stopped);
+/// its percentage and Cancel; its end for a moment ("Saved in Downloads on ‹Mac›.", or why it stopped);
 /// and a file shared into Sill, "Send ‹name› to ‹Mac›?" with Send and Cancel. From the Mac: its question ("‹Mac›
 /// wants to send you…", Accept, Decline), this device's Get Files waiting for the Mac's panel, the percentage and
 /// Cancel, and the end with Show (Quick Look, which carries the system's Share) and Save to Photos. Which transfer

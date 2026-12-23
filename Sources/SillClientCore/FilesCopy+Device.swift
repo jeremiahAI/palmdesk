@@ -83,7 +83,7 @@ import StreamProtocol
         return "\(Int((f * 100).rounded(.down)))%"
     }
 
-    /// The Mac's `done`: "Saved in Downloads › Sill on Mac mini.", in the Mac's own words for where.
+    /// The Mac's `done`: "Saved in Downloads on Mac mini.", in the Mac's own words for where.
     public static func saved(_ t: FileTransfer, count: Int, mac: String) -> String {
         let place = SafeText.label(t.place ?? "", limit: 120)
         let where_ = place.isEmpty ? FilesCopy.defaultPlace : place

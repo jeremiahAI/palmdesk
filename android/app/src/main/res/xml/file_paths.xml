@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Palmdesk's FileProvider lends: the Mac's last clipboard image (ClipboardSync.IMAGE_FOLDER). -->
+<paths>
+    <cache-path name="clipboard" path="clipboard/" />
+</paths>

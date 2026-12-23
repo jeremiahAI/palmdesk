@@ -30,6 +30,8 @@ data class Clipboard(
     val image: ByteArray? = null,
     /** Device → host: this device's Share Clipboard went off. Never from a host. */
     val stop: Boolean? = null,
+    /** Device → host, on a subscription: 2 takes images too (Include Images on); left out, text alone. */
+    val accepts: Int? = null,
     /** Either way: the text is a password or the like (Android's EXTRA_IS_SENSITIVE, macOS's concealed type). */
     val sensitive: Boolean? = null,
 ) {
@@ -38,6 +40,7 @@ data class Clipboard(
         text?.let { o.put("text", it) }
         image?.let { o.put("image", java.util.Base64.getEncoder().encodeToString(it)) }
         stop?.let { o.put("stop", it) }
+        accepts?.let { o.put("accepts", it) }
         sensitive?.let { o.put("sensitive", it) }
         return o.toString().toByteArray(Charsets.UTF_8)
     }
@@ -45,14 +48,28 @@ data class Clipboard(
     override fun equals(other: Any?): Boolean {
         if (other !is Clipboard) return false
         val sameImage = if (image == null) other.image == null else other.image != null && image.contentEquals(other.image)
-        return text == other.text && stop == other.stop && sensitive == other.sensitive && sameImage
+        return text == other.text && stop == other.stop && accepts == other.accepts && sensitive == other.sensitive && sameImage
     }
 
-    override fun hashCode(): Int = 31 * (31 * (31 * (text?.hashCode() ?: 0) + (image?.contentHashCode() ?: 0)) + (stop?.hashCode() ?: 0)) + (sensitive?.hashCode() ?: 0)
+    override fun hashCode(): Int =
+        31 * (31 * (31 * (31 * (text?.hashCode() ?: 0) + (image?.contentHashCode() ?: 0)) + (stop?.hashCode() ?: 0)) + (accepts ?: 0)) +
+            (sensitive?.hashCode() ?: 0)
 
     companion object {
         /** The most text either way: 256 KB of UTF-8 (262,144 bytes). */
         const val MAX_TEXT_BYTES = 256 * 1024
+        /** The most image either way: 8 MiB of PNG or JPEG; a bigger copy is re-encoded to fit (ClipboardImage.fitted). */
+        const val MAX_IMAGE_BYTES = 8 shl 20
+
+        enum class ImageType(val mime: String, val ext: String) { PNG("image/png", "png"), JPEG("image/jpeg", "jpg") }
+
+        /** PNG or JPEG by the image's first bytes, else nil: what either side takes. */
+        fun imageType(data: ByteArray): ImageType? {
+            val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+            if (data.size >= png.size && png.indices.all { data[it] == png[it] }) return ImageType.PNG
+            if (data.size >= 3 && data[0] == 0xFF.toByte() && data[1] == 0xD8.toByte() && data[2] == 0xFF.toByte()) return ImageType.JPEG
+            return null
+        }
 
         /**
          * Swift's JSONDecoder of Clipboard: one JSON object in valid UTF-8; `text` a string, `image` a
@@ -69,15 +86,16 @@ data class Clipboard(
             val text = field("text")
             val image = field("image")
             val stop = field("stop")
+            val accepts = field("accepts")
             val sensitive = field("sensitive")
             if ((text != null && text !is String) || (image != null && image !is String) || (stop != null && stop !is Boolean) ||
-                (sensitive != null && sensitive !is Boolean)) return null
+                (accepts != null && accepts !is Int) || (sensitive != null && sensitive !is Boolean)) return null
             val imageBytes = image?.let { b64 ->
                 // Swift's Data(base64Encoded:): padded, nothing but the alphabet.
                 if (b64.length % 4 != 0) return null
                 java.util.Base64.getDecoder().decode(b64)
             }
-            Clipboard(text, imageBytes, stop, sensitive as Boolean?)
+            Clipboard(text, imageBytes, stop, accepts as Int?, sensitive as Boolean?)
         }.getOrNull()
     }
 }
@@ -85,6 +103,21 @@ data class Clipboard(
 object ClipboardPolicy {
     /** `WindowList.clipboard` from a host that takes and sends text. */
     const val GENERATION = 1
+    /** The generation from which a host and a subscription take images. */
+    const val IMAGE_GENERATION = 2
+    /** The most image a sender sends away from home: 2 MiB, a bigger one made smaller to fit. */
+    const val AWAY_IMAGE_BYTES = 2 shl 20
+    /** Kind 32 either way: an 8 MiB image as base64 JSON, with room (StreamMessage.maxClipboardPayload). */
+    const val MAX_CLIPBOARD_PAYLOAD = 12 shl 20
+    /** The slowest uplink a Paste's receipt allows for: 2 Mbit/s. */
+    const val RECEIPT_FLOOR_BYTES_PER_SECOND = 250_000.0
+    /** A Paste this big says "Sending to ‹Mac›…" until its receipt or its time comes. */
+    const val SENDING_NOTE_BYTES = 256 * 1024
+
+    /** The most image a sender sends: `MAX_IMAGE_BYTES` at home, `AWAY_IMAGE_BYTES` away. */
+    fun imageCap(away: Boolean): Int = if (away) AWAY_IMAGE_BYTES else Clipboard.MAX_IMAGE_BYTES
+
+    fun showsSending(bytes: Int): Boolean = bytes > SENDING_NOTE_BYTES
     /** The most a kind 32's JSON may be, either way: the host's cap on a device's message (1 MiB). */
     const val MAX_PAYLOAD = 1 shl 20
     /** A device's subscriptions and texts a second, per connection, that a host takes. */
@@ -122,6 +155,18 @@ object ClipboardPolicy {
 
     /** A device's subscription: `{}`. */
     val subscription: ByteArray get() = Clipboard().encode()
+    /** `{"accepts":2}` with Include Images on (a host of generation 1 reads it as `{}`), `{}` with it off. */
+    fun subscription(images: Boolean): ByteArray = if (images) Clipboard(accepts = IMAGE_GENERATION).encode() else Clipboard().encode()
+
+    /**
+     * A kind 32 that sets the other side's clipboard to this PNG or JPEG image, or nil when it is
+     * neither, empty, over `MAX_IMAGE_BYTES`, or its JSON over `MAX_CLIPBOARD_PAYLOAD`.
+     */
+    fun payload(image: ByteArray): ByteArray? {
+        if (image.size > Clipboard.MAX_IMAGE_BYTES || Clipboard.imageType(image) == null) return null
+        val data = Clipboard(image = image).encode()
+        return if (data.size > MAX_CLIPBOARD_PAYLOAD) null else data
+    }
     /** A device's switch going off: `{"stop":true}`. */
     val stopping: ByteArray get() = Clipboard(stop = true).encode()
 
@@ -215,9 +260,11 @@ object ClipboardPolicy {
      * when it has and the switch went off. A Mac that stopped saying it forgot every subscription, so
      * the connection has none. What to send, and whether the connection is subscribed after it.
      */
-    fun deviceSubscription(hostClipboard: Int?, switchOn: Boolean, subscribed: Boolean): Pair<Subscription, Boolean> {
+    fun deviceSubscription(
+        hostClipboard: Int?, switchOn: Boolean, subscribed: Boolean, imagesOn: Boolean = false, subscribedImages: Boolean = false,
+    ): Pair<Subscription, Boolean> {
         if (!hostTakes(hostClipboard)) return Subscription.NONE to false
-        if (switchOn && !subscribed) return Subscription.SUBSCRIBE to true
+        if (switchOn && (!subscribed || subscribedImages != imagesOn)) return Subscription.SUBSCRIBE to true
         if (!switchOn && subscribed) return Subscription.STOP to false
         return Subscription.NONE to subscribed
     }
@@ -246,8 +293,52 @@ object ClipboardPolicy {
      * device's clipboard has text, and its change is not the one Sill last handled (sent, written from
      * the Mac, or the chip dismissed or timed out for it).
      */
-    fun offersChip(connected: Boolean, hostClipboard: Int?, switchOn: Boolean, hasStrings: Boolean, changeCount: Long, handled: Long?): Boolean =
-        connected && hostTakes(hostClipboard) && switchOn && hasStrings && changeCount != handled
+    fun offersChip(
+        connected: Boolean, hostClipboard: Int?, switchOn: Boolean, hasStrings: Boolean, changeCount: Long, handled: Long?,
+        hasImages: Boolean = false, imagesOn: Boolean = false,
+    ): Boolean {
+        val has = hasStrings || (hasImages && deviceOffersImages(imagesOn, hostClipboard))
+        return connected && hostTakes(hostClipboard) && switchOn && has && changeCount != handled
+    }
+
+    /** Whether Settings' Paste is enabled: text, or an image while images go to this Mac. */
+    fun pasteEnabled(hasText: Boolean, hasImage: Boolean, imagesOn: Boolean, hostTakesImages: Boolean): Boolean =
+        hasText || (hasImage && imagesOn && hostTakesImages)
+
+    /**
+     * The Mac's copies in the order they came. An image is written to a file before it reaches the clipboard,
+     * and one that a newer copy overtook meanwhile is dropped.
+     */
+    class Arrivals {
+        private var last = 0
+        fun came(): Int = ++last
+        fun isNewest(copy: Int): Boolean = copy == last
+    }
+
+    /** Whether the Mac's list says it takes and sends images too. */
+    fun hostTakesImages(hostClipboard: Int?): Boolean = (hostClipboard ?: 0) >= IMAGE_GENERATION
+
+    /** Whether this device offers images: its Include Images on and a Mac that takes them. */
+    fun deviceOffersImages(imagesOn: Boolean, hostClipboard: Int?): Boolean = imagesOn && hostTakesImages(hostClipboard)
+
+    /**
+     * A kind 32 from the Mac: the image the device writes to its clipboard, or nil. Only with Share
+     * Clipboard and Include Images on, from a Mac that takes images, a PNG or JPEG within the cap.
+     */
+    fun deviceWritesImage(clip: Clipboard?, switchOn: Boolean, imagesOn: Boolean, hostClipboard: Int?): ByteArray? {
+        if (!switchOn || !deviceOffersImages(imagesOn, hostClipboard)) return null
+        val image = clip?.image ?: return null
+        if (image.size > Clipboard.MAX_IMAGE_BYTES || Clipboard.imageType(image) == null) return null
+        return image
+    }
+
+    /** An image a Paste read, fitted for this session (`imageCap(away)`): to a connected Mac that takes images. */
+    fun deviceSendsImage(image: ByteArray, connected: Boolean, hostClipboard: Int?, switchOn: Boolean, imagesOn: Boolean, away: Boolean): DeviceSend {
+        if (!connected || !switchOn || !deviceOffersImages(imagesOn, hostClipboard)) return DeviceSend.Nothing
+        if (image.size > imageCap(away)) return DeviceSend.TooLong
+        val data = payload(image = image) ?: return DeviceSend.TooLong
+        return DeviceSend.Send(data)
+    }
 
     /** The chip's `CHIP_LIFETIME` runs only while it is on screen, Sill is in front and TalkBack is off. */
     fun chipCounts(onScreen: Boolean, active: Boolean, voiceOver: Boolean): Boolean = onScreen && active && !voiceOver
@@ -278,7 +369,8 @@ object ClipboardPolicy {
     }
 
     /** How long a Paste waits for its receipt (s): four times the worst recent round trip, at least 4 s. */
-    fun receiptWait(worstRttMs: Int?): Double = maxOf(4.0, 4.0 * (worstRttMs ?: 0) / 1000.0)
+    fun receiptWait(worstRttMs: Int?, bytes: Int = 0): Double =
+        maxOf(4.0, 4.0 * (worstRttMs ?: 0) / 1000.0) + bytes / RECEIPT_FLOOR_BYTES_PER_SECOND
 
     /**
      * Paste right away: a receipt also presses ⌘V on the Mac only with the switch on, for a receipt in
@@ -314,17 +406,19 @@ object ClipboardPolicy {
         fun chipTitle(mac: String) = "Paste on $mac"
         const val CHIP_SUBTITLE = "Then press ⌘V there."
         fun chipSubtitle(rightAway: Boolean) = if (rightAway) "Where the cursor is." else CHIP_SUBTITLE
-        fun chipSpoken(mac: String, device: String) =
-            "Paste on $mac. Sends the text you copied on this $device to $mac’s clipboard. Then press Command-V there."
-        fun chipSpoken(mac: String, device: String, rightAway: Boolean) =
-            if (rightAway) "Paste on $mac. Pastes the text you copied on this $device where $mac’s cursor is." else chipSpoken(mac, device)
+        fun chipSpoken(mac: String, device: String) = sendsSpoken(mac, device, false)
+        private fun sendsSpoken(mac: String, device: String, images: Boolean) =
+            "Paste on $mac. Sends the ${what(images)} you copied on this $device to $mac’s clipboard. Then press Command-V there."
+        fun chipSpoken(mac: String, device: String, rightAway: Boolean, images: Boolean = false) =
+            if (rightAway) "Paste on $mac. Pastes the ${what(images)} you copied on this $device where $mac’s cursor is." else sendsSpoken(mac, device, images)
         const val DISMISS = "Dismiss"
         /** Told to TalkBack when the chip first shows for a copy. */
         fun chipAnnouncement(mac: String) = "Paste on $mac is available, near the bar."
         /** The Paste button's hint, on the chip and in Settings. */
-        fun pasteHint(mac: String, device: String) = "Sends the text you copied on this $device to $mac’s clipboard."
-        fun pasteHint(mac: String, device: String, rightAway: Boolean) =
-            if (rightAway) "Pastes the text you copied on this $device where $mac’s cursor is." else pasteHint(mac, device)
+        fun pasteHint(mac: String, device: String) = sendsHint(mac, device, false)
+        private fun sendsHint(mac: String, device: String, images: Boolean) = "Sends the ${what(images)} you copied on this $device to $mac’s clipboard."
+        fun pasteHint(mac: String, device: String, rightAway: Boolean, images: Boolean = false) =
+            if (rightAway) "Pastes the ${what(images)} you copied on this $device where $mac’s cursor is." else sendsHint(mac, device, images)
         /** The Paste button's own word (iOS's system control says "Paste"). */
         const val PASTE = "Paste"
 
@@ -334,6 +428,18 @@ object ClipboardPolicy {
         fun tooLong(mac: String) = "Too long to send: $mac takes up to $cap of text."
         fun notSent(mac: String) = "Didn’t reach $mac. Try Paste again."
         fun pasted(mac: String) = "Pasted on $mac."
+        fun imageTooBig(mac: String, away: Boolean = false) =
+            "Too big to send: $mac takes images up to ${if (away) "2 MB away from home" else "8 MB"}."
+        const val IMAGE_UNREADABLE = "Couldn’t send the image you copied: it couldn’t be read."
+        fun sending(mac: String) = "Sending to $mac…"
+        fun sendingSpoken(mac: String) = "Sending to $mac."
+        fun what(images: Boolean) = if (images) "text or image" else "text"
+
+        // Include Images: under Paste on ‹Mac› Right Away, shown while Share Clipboard is on and the Mac takes images.
+        const val IMAGES_TITLE = "Include Images"
+        fun imagesNote(on: Boolean, mac: String, device: String) =
+            if (on) "Images you copy on $mac come to this $device too, and Paste can send an image you copied here. A big one is made smaller to fit 8 MB (2 MB away from home) and takes a moment to arrive."
+            else "With Include Images on, images you copy on $mac come to this $device too, and Paste can send an image you copied here."
 
         // The Settings panel's This phone / This tablet group.
         const val SWITCH_TITLE = "Share Clipboard"

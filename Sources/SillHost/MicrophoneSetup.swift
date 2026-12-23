@@ -246,7 +246,7 @@ package enum MicrophoneSetup {
             guard on else { return "Tap Mic on your phone and this Mac will hear you through it." }
             switch s {
             case .missing, .old, .notLoaded: return passwordNote
-            case .setUp: return "Tap Mic on your phone and this Mac will switch to it, then switch back when you turn it off. An app set to a particular mic won’t follow: choose Palmdesk Microphone in that app."
+            case .setUp: return "Tap Mic on your phone and this Mac will switch to it, then switch back when you turn it off. An app set to a particular mic won’t follow: set that app to use the system’s default mic."
             case .unavailable: return "Palmdesk Microphone comes with Palmdesk.app."
             }
         }
@@ -271,10 +271,15 @@ package enum MicrophoneSetup {
         package static func removable(_ s: State) -> Bool { s == .notLoaded || s == .old || s == .setUp }
 
         /// Settings › Permissions' row (AGENT-RULES rule 16): its name, what it is for, its status in plain words, the
-        /// button. Shown while the switch is on or the plug-in is installed (`rowShown`).
+        /// button. Always shown, so it is found while setting up, and optional until the switch is on: Palmdesk works
+        /// without it, so it warns of nothing and isn't in the list's count.
         package static let rowTitle = "Palmdesk Microphone"
-        package static let rowExplanation = "Lets apps on this Mac hear you through your phone or tablet."
-        package static func rowShown(switchOn: Bool, _ s: State) -> Bool { s != .unavailable && (switchOn || removable(s)) }
+        package static let rowPurpose = "Lets apps on this Mac hear you through your phone or tablet."
+        /// The purpose, and before a button that brings up macOS's prompt, what that asks.
+        package static func rowExplanation(_ s: State) -> String { button(s) == nil ? rowPurpose : rowPurpose + " " + passwordNote }
+        package static func rowShown(_ s: State) -> Bool { s != .unavailable }
+        package static func rowOptional(switchOn: Bool, _ s: State) -> Bool { !switchOn && s == .missing }
+        package static let optional = "Optional"
         package static func rowAllowed(_ s: State) -> Bool { ready(s) }
         /// The row's right side when it is not "Installed": its button (the same as the section's, or, once set
         /// up, the way to its place in System Settings).
@@ -313,6 +318,10 @@ package enum MicrophoneSetup {
     // MARK: Scripts
 
     package enum Action: String, Equatable, Sendable { case install, remove, restart }
+
+    /// A first install from the setup list turns Use phone and tablet microphones on: one click, not two places. An
+    /// update leaves the switch as the person had it.
+    package static func turnsOn(_ before: State) -> Bool { before == .missing }
 
     /// The shell script for `action`, run as root by macOS's administrator prompt. `app` is the running Sill.app's
     /// path; `team` its signing team (a ten-character team ID), nil for an `adHoc` build, which then checks the

@@ -23,7 +23,8 @@ final class MicrophoneInstaller {
     @ObservationIgnored private let app: URL? = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.bundleURL : nil
     @ObservationIgnored private lazy var signer = Self.signer()
 
-    func run(_ action: MicrophoneSetup.Action) {
+    /// `done` runs once it worked: not on Cancel, not on a failure.
+    func run(_ action: MicrophoneSetup.Action, done: @escaping @MainActor () -> Void = {}) {
         guard busy == nil else { return }
         if action == .install, signer.team == nil, !signer.adHoc {
             failure = MicrophoneSetup.Copy.failed(action, detail: "Palmdesk’s own signature couldn’t be read. Quit Palmdesk, open it again and try once more.")
@@ -50,6 +51,7 @@ final class MicrophoneInstaller {
                 switch result {
                 case .done:
                     print("Microphone: \(action.rawValue) done.")
+                    done()
                 case .cancelled:
                     print("Microphone: \(action.rawValue) cancelled at macOS's prompt.")
                 case .failed(let detail):
@@ -155,9 +157,10 @@ struct MicrophoneSection: View {
 }
 
 /// Palmdesk Microphone's row in Settings › Permissions (AGENT-RULES rule 16), in the form of the others: its name, what
-/// it is for, "Installed" or the button that installs, restarts the sound or updates it, and once installed the way
+/// it is for, "Optional" while the switch is off and it isn't installed, "Installed" or the button that installs, restarts the sound or updates it, and once installed the way
 /// to Sound in System Settings, where it shows under Input. DebugHooks draws it in each state.
 struct MicrophoneRow: View {
+    let on: Bool
     let state: MicrophoneSetup.State
     var busy = false
     let action: () -> Void
@@ -172,15 +175,21 @@ struct MicrophoneRow: View {
                 }
             } else {
                 HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                    if busy {
+                        ProgressView().controlSize(.small)
+                    } else if MicrophoneSetup.Copy.rowOptional(switchOn: on, state) {
+                        Text(MicrophoneSetup.Copy.optional).foregroundStyle(.secondary)
+                    } else {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
                     Button(MicrophoneSetup.Copy.rowButton(state), action: action)
                         .disabled(busy)
                 }
             }
         } label: {
             Text(MicrophoneSetup.Copy.rowTitle)
-            Text(MicrophoneSetup.Copy.rowExplanation)
+            Text(MicrophoneSetup.Copy.rowExplanation(state))
         }
     }
 }

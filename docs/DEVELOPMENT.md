@@ -870,6 +870,8 @@ Microphone.driver`; macOS loads such plug-ins only from `/Library/Audio/Plug-Ins
 person:
 
 1. Palmdesk for Mac › Settings › Streaming › **Use phone and tablet microphones (beta)** (off until turned on).
+   Or, while setting up: **Install…** on Palmdesk Microphone's row in the Readiness list (This Mac), marked Optional
+   and left out of the list's count; a first install there turns the switch on.
 2. **Install Palmdesk Microphone…**: macOS asks for an administrator's password in its own prompt. Palmdesk copies the
    plug-in from itself into a folder only root can change, checks its signature, moves it into
    `/Library/Audio/Plug-Ins/HAL` and restarts the Mac's sound (every app's sound stops for a moment).

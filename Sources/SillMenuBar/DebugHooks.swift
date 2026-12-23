@@ -655,9 +655,14 @@ enum DebugHooks {
                        appearance: appearance, to: out.appendingPathComponent("pane-microphone-\(sampleName)-\(name).png"))
             }
         }
+        for (name, appearance) in appearances {
+            render(Form { MicrophoneRow(on: false, state: .missing) {} }
+                .formStyle(.grouped).frame(width: 520).background(Color(nsColor: .windowBackgroundColor)),
+                   appearance: appearance, to: out.appendingPathComponent("pane-permissions-microphone-optional-\(name).png"))
+        }
         for state in MicrophoneSetup.State.allCases where state != .unavailable {
             for (name, appearance) in appearances {
-                render(Form { MicrophoneRow(state: state) {} }
+                render(Form { MicrophoneRow(on: true, state: state) {} }
                     .formStyle(.grouped).frame(width: 520).background(Color(nsColor: .windowBackgroundColor)),
                        appearance: appearance, to: out.appendingPathComponent("pane-permissions-microphone-\(state.rawValue)-\(name).png"))
             }

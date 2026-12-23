@@ -253,7 +253,7 @@ check(C.line(.setUp) == "Palmdesk Microphone is ready" && C.line(.missing) == "P
 check(C.warns(.old) && C.warns(.notLoaded) && C.warns(.unavailable) && !C.warns(.missing) && !C.warns(.setUp), "the lines that stand out")
 let off = "Tap Mic on your phone and this Mac will hear you through it."
 let password = "Your Mac will ask for your password, and all sound will stop for a moment."
-let ready = "Tap Mic on your phone and this Mac will switch to it, then switch back when you turn it off. An app set to a particular mic won’t follow: choose Palmdesk Microphone in that app."
+let ready = "Tap Mic on your phone and this Mac will switch to it, then switch back when you turn it off. An app set to a particular mic won’t follow: set that app to use the system’s default mic."
 check(all.allSatisfy { C.footnote(on: false, $0) == off }, "off: what it is")
 check([M.State.missing, .old, .notLoaded].allSatisfy { C.footnote(on: true, $0) == password }, "before macOS's prompt: the password, and that the sound stops")
 check(C.footnote(on: true, .setUp) == ready, "ready: how it is used, and the app set to a particular mic")
@@ -262,8 +262,13 @@ check(C.button(.missing) == C.install && C.button(.notLoaded) == C.restart && C.
       && C.button(.setUp) == nil && C.button(.unavailable) == nil, "each state's button")
 check(C.removable(.setUp) && C.removable(.old) && C.removable(.notLoaded) && !C.removable(.missing) && !C.removable(.unavailable),
       "Remove while installed")
-check(C.rowShown(switchOn: true, .missing) && !C.rowShown(switchOn: false, .missing) && C.rowShown(switchOn: false, .setUp)
-      && C.rowShown(switchOn: false, .notLoaded) && !C.rowShown(switchOn: true, .unavailable), "the row: switch on, or installed; never unavailable")
+// Setup shows the row from the first launch, so it is found there, as something to skip until the switch is on.
+check(all.allSatisfy { C.rowShown($0) == ($0 != .unavailable) }, "the row: always, unless this copy can’t install it")
+check(all.allSatisfy { C.rowOptional(switchOn: false, $0) == ($0 == .missing) && !C.rowOptional(switchOn: true, $0) },
+      "optional: only while it is off and not installed")
+check(C.optional == "Optional" && C.rowExplanation(.missing) == C.rowPurpose + " " + password && C.rowExplanation(.old) == C.rowPurpose + " " + password
+      && C.rowExplanation(.notLoaded) == C.rowPurpose + " " + password && C.rowExplanation(.setUp) == C.rowPurpose, "the row says the password comes, before its button asks")
+check(all.allSatisfy { M.turnsOn($0) == ($0 == .missing) }, "a first install turns the switch on; an update leaves it as it was")
 check(C.rowAllowed(.setUp) && C.rowAllowed(.old) && !C.rowAllowed(.notLoaded) && !C.rowAllowed(.missing), "Installed once loaded")
 check(C.rowButton(.missing) == "Install…" && C.rowButton(.notLoaded) == "Restart Sound…" && C.rowButton(.old) == "Update…"
       && C.rowButton(.setUp) == "Open Sound Settings…", "the row's buttons")
@@ -271,7 +276,7 @@ check(C.inUse(device: "iPad") == "Palmdesk Microphone hears iPad." && C.inUse(de
 check(C.failed(.install, detail: nil) == "Palmdesk Microphone wasn’t installed." && C.failed(.remove, detail: "x") == "Palmdesk Microphone wasn’t removed. x"
       && C.failed(.restart, detail: String(repeating: "y", count: 500)).count == "This Mac’s sound wasn’t restarted. ".count + 200, "a failure, its detail cut")
 check(C.install == "Install…" && C.update == "Update…" && C.restart == "Restart Sound…" && C.remove == "Remove…", "the buttons")
-var words = [C.switchTitle, C.passwordNote, C.removing, C.install, C.update, C.restart, C.remove, C.rowTitle, C.rowExplanation, C.installed, C.openSound,
+var words = [C.switchTitle, C.passwordNote, C.removing, C.install, C.update, C.restart, C.remove, C.rowTitle, C.rowPurpose, C.optional, C.installed, C.openSound,
              C.installPrompt, C.removePrompt, C.restartPrompt, C.rowWord] + all.map(C.line) + all.map(C.rowButton) + all.map { C.footnote(on: true, $0) } + all.map { C.footnote(on: false, $0) }
 words += [C.failed(.install, detail: nil), C.failed(.remove, detail: nil), C.failed(.restart, detail: nil)]
 check(words.allSatisfy { !$0.contains("'") && !$0.contains("\"") && !$0.contains("...") }, "typographic quotes and ellipses only")

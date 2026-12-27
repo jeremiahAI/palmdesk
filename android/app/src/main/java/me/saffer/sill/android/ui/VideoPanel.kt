@@ -138,7 +138,7 @@ fun VideoPanel(
         fun y(f: Double) = z.zoomed(Pt(0.0, r.top + f * r.height()), w, h).y
         fun span(f: TextFocus.Frame?) = f?.let { KeyboardSlide.Span(y(it.y), y(it.bottom)) }
         val tap = press?.let { (_, py) -> KeyboardSlide.Span(y(py) - margin * 1.5, y(py) + margin * 2) }
-        val anchor = if (focus?.editable == true) KeyboardSlide.anchor(span(focus.field), span(focus.caret), tap, h - keyboard - 2 * margin) else null
+        val anchor = KeyboardSlide.anchor(span(focus?.field), span(focus?.caret), tap, h - keyboard - 2 * margin)
         KeyboardSlide.offset(anchor, kept[0], h, keyboard.toDouble(), margin, picture = KeyboardSlide.Span(y(0.0), y(1.0)))
     }
     // Only a composition that is applied moves it on.

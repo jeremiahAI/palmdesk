@@ -2,8 +2,8 @@ import CoreGraphics
 
 /// How far full screen's picture slides up while the keyboard is up, instead of the Mac's window being
 /// resized: just enough to keep what is being typed into between the room's top and the keyboard. The
-/// host sends the field's and the caret's frames with text focus (TextFocus `field`, `caret`); with none,
-/// the line this device last pressed stands in. Points of the picture's pane throughout, y down; `keyboard`
+/// host can send field and caret frames. The last pressed line can anchor the slide without those frames,
+/// including when the keyboard opens by its button. Points of the pane throughout, y down; `keyboard`
 /// is how much of the pane's bottom the keyboard covers. Android's `KeyboardSlide` is the same rule.
 @_spi(iOSApp) public enum KeyboardSlide {
     /// A vertical span of the pane.

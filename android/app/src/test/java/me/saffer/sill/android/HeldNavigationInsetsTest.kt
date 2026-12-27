@@ -28,6 +28,18 @@ class HeldNavigationInsetsTest {
         assertNull(state.nextUpdateAt)
     }
 
+    @Test fun aBarThatLeavesWithTheKeyboardAndComesBackNeverChangesThePicture() {
+        var state = HeldNavigationInsets.start(bar, keyboardUp = false)
+        state = HeldNavigationInsets.update(state, zero, keyboardUp = true, now = 100)
+        state = HeldNavigationInsets.update(state, zero, keyboardUp = false, now = 200)
+        assertEquals(bar, state.insets)
+        state = HeldNavigationInsets.update(state, bar, keyboardUp = false, now = 260)
+        assertEquals(bar, state.insets)
+        assertNull(state.nextUpdateAt)
+        state = HeldNavigationInsets.update(state, zero, keyboardUp = false, now = 900)
+        assertEquals(zero, state.insets)
+    }
+
     @Test fun aPersistentBarIsAcceptedAtSixHundredMilliseconds() {
         var state = HeldNavigationInsets.start(zero, keyboardUp = false)
         state = HeldNavigationInsets.update(state, bar, keyboardUp = false, now = 100)

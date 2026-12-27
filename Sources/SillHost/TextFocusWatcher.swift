@@ -144,7 +144,6 @@ final class TextFocusWatcher {
     private func poll() {
         guard running else { return }
         let reading = readSourceFocus()
-        if reading.place == nil { currentPlace = nil }
         // A place set while its window could not be read takes the window once it can.
         if let place = reading.place, currentPlace?.window == nil, place.matches(currentPlace) { currentPlace = place }
         let next = TextFocusPolicy.polled(ax: reading.focus, last: current,
@@ -217,7 +216,8 @@ final class TextFocusWatcher {
                 HostLog.shared.append("Text focus: Accessibility is not allowed")
                 loggedUntrusted = true
             }
-            return (forTap && pid != nil ? nil : none, nil)
+            // No answer rather than "none", so a tap's I-beam guess is held here too.
+            return pid.map { (nil, FocusPlace(pid: $0, window: nil)) } ?? (none, nil)
         }
         arm(pid)
         guard let pid, let application else { return (none, nil) }
@@ -236,7 +236,8 @@ final class TextFocusWatcher {
         AXUIElementSetMessagingTimeout(element, 0.25)
         // No owner-pid check: the app's own focused element is the source's, and a web field's element
         // can come from a WebKit helper process with another pid.
-        let role = attribute(element, kAXRoleAttribute) as? String
+        // An element that cannot even say its role is stale or too busy: no answer, not "no field".
+        guard let role = attribute(element, kAXRoleAttribute) as? String else { return nil }
         let subrole = attribute(element, kAXSubroleAttribute) as? String
         var settable: DarwinBoolean = false
         AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable)

@@ -107,6 +107,17 @@ check(ledger.shouldAsk(42, at: 15, unanswered: true), "manual accessibility: ret
 check(!ledger.shouldAsk(42, at: 19.999, unanswered: true), "manual accessibility: a retry starts a new interval")
 check(!ledger.shouldAsk(43, at: 25), "manual accessibility: an answered app is not re-asked")
 check(ledger.shouldAsk(43, at: 26, unanswered: true), "manual accessibility: retry if that app stops answering")
+var silence = TextFocusSilence()
+check(!silence.ends(.noElement, pid: 7, at: 0) && !silence.ends(.noElement, pid: 7, at: 500),
+      "silence: an app that never answered keeps its hold")
+check(!silence.ends(.live, pid: 7, at: 501) && !silence.ends(.noElement, pid: 7, at: 502)
+      && !silence.ends(.noElement, pid: 7, at: 511.9), "silence: an app that has answered is given ten seconds")
+check(silence.ends(.noElement, pid: 7, at: 512), "silence: then nothing is focused")
+check(!silence.ends(.unavailable, pid: 7, at: 513), "silence: a busy app never ends the hold")
+silence.tapped()
+check(!silence.ends(.noElement, pid: 7, at: 514) && silence.ends(.noElement, pid: 7, at: 524), "silence: a tap starts the wait again")
+check(!silence.ends(.live, pid: 7, at: 525) && !silence.ends(.noElement, pid: 7, at: 526), "silence: a live answer starts the wait again")
+check(!silence.ends(.live, pid: 8, at: 527) && !silence.ends(.noElement, pid: 8, at: 540), "silence: one app's wait is not another's")
 // Field and caret frames: fractions of the streamed picture, optional on the wire.
 let picture = CGRect(x: 100, y: 50, width: 1000, height: 500)
 let mapped = TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 200, height: 50), in: picture)

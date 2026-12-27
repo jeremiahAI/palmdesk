@@ -28,6 +28,11 @@ final class TextFocusWatcher {
             if let window, let otherWindow = other.window { return CFEqual(window, otherWindow) }
             return true
         }
+
+        /// This place, with the window `last` knew when this reading could not name it.
+        func keepingWindow(of last: FocusPlace?) -> FocusPlace {
+            window == nil && matches(last) ? FocusPlace(pid: pid, window: last?.window) : self
+        }
     }
 
     private var currentPlace: FocusPlace?
@@ -49,6 +54,7 @@ final class TextFocusWatcher {
     private var debounce = TextFocusDebouncer()
     private var loggedUntrusted = false
     private var manualAccessibility = ManualAccessibilityLedger()
+    private var silence = TextFocusSilence()
     private var tapReads = 0
     /// The focused text element watched for caret and value changes, so its frames follow typing.
     private var observedField: AXUIElement?
@@ -152,7 +158,7 @@ final class TextFocusWatcher {
         let changed = debounce.sample(next, at: now)
         // A live answer can establish the same focus in another window without sending it again.
         if changed != nil || (reading.focus != nil && next == current) {
-            currentPlace = reading.place
+            currentPlace = reading.place?.keepingWindow(of: currentPlace)
         }
         if let value = changed {
             current = value
@@ -187,9 +193,13 @@ final class TextFocusWatcher {
                     // Taken as the watcher's state, so focus leaving without a tap (an I-beam guess most of
                     // all) is still sent when the poll sees it.
                     self.debounce.adopt(focus)
+                    let changed = focus != self.current
                     self.current = focus
-                    self.currentPlace = reading.place
+                    self.currentPlace = reading.place?.keepingWindow(of: self.currentPlace)
+                    self.silence.tapped()
                     reply(focus)
+                    // The other devices too: the poll, having adopted this, will not send it.
+                    if changed { self.onChange?(focus) }
                 }
                 else if !last { read(at: TextFocusPolicy.secondRead - TextFocusPolicy.firstRead, last: true) }
             }
@@ -222,36 +232,42 @@ final class TextFocusWatcher {
         arm(pid)
         guard let pid, let application else { return (none, nil) }
         let window = attribute(application, kAXFocusedWindowAttribute)
-        let focus = readFocus(application, pid: pid)
+        let (focus, answer) = readFocus(application, pid: pid)
         guard mayRead(), frontmostPID() == pid else { return (none, nil) }
         if focus == nil { askManualAccessibility(application, pid: pid, unanswered: true) }
-        return (focus, FocusPlace(pid: pid, window: window))
+        let ended = silence.ends(answer, pid: pid, at: ProcessInfo.processInfo.systemUptime)
+        // A tap keeps the missing answer, so the I-beam can stand in for it.
+        return (ended && !forTap ? none : focus, FocusPlace(pid: pid, window: window))
     }
 
-    /// The focused element's reading; nil when the app gives no focused element at all.
-    private func readFocus(_ application: AXUIElement, pid: pid_t) -> TextFocus? {
-        guard let raw = attribute(application, kAXFocusedUIElementAttribute),
-              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+    /// The focused element's reading; nil when the app gives no focused element at all, or was too busy.
+    private func readFocus(_ application: AXUIElement, pid: pid_t) -> (TextFocus?, TextFocusSilence.Answer) {
+        var value: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &value)
+        guard result == .success, let raw = value, CFGetTypeID(raw) == AXUIElementGetTypeID() else {
+            return (nil, result == .noValue ? .noElement : .unavailable)
+        }
         let element = unsafeBitCast(raw, to: AXUIElement.self)
         AXUIElementSetMessagingTimeout(element, 0.25)
         // No owner-pid check: the app's own focused element is the source's, and a web field's element
         // can come from a WebKit helper process with another pid.
-        // An element that cannot even say its role is stale or too busy: no answer, not "no field".
-        guard let role = attribute(element, kAXRoleAttribute) as? String else { return nil }
+        let role = attribute(element, kAXRoleAttribute) as? String
         let subrole = attribute(element, kAXSubroleAttribute) as? String
         var settable: DarwinBoolean = false
         AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable)
         let editable = attribute(element, "AXEditable") as? Bool
+        // An element that can say nothing of itself is stale or too busy: no answer, not "no field".
+        if role == nil && subrole == nil && editable == nil { return (nil, .unavailable) }
         // The app may have lost the foreground while an AX call waited on it.
         let focus = TextFocusPolicy.focused(role: role, subrole: subrole, valueSettable: settable.boolValue,
                                             axEditable: editable, belongsToSource: frontmostPID() == pid && mayRead())
-        guard focus.editable else { return focus }
+        guard focus.editable else { return (focus, .live) }
         watchField(element)
-        guard let picture = pictureRect(), !picture.isEmpty else { return focus }
+        guard let picture = pictureRect(), !picture.isEmpty else { return (focus, .live) }
         let field = frame(of: element).flatMap { TextFocusPolicy.frame($0, in: picture) }
         // A secure field's caret would tell how many characters it holds: its frame only.
         let caret = focus.secure ? nil : caretFrame(of: element).flatMap { TextFocusPolicy.frame($0, in: picture) }
-        return TextFocus(editable: true, secure: focus.secure, field: field, caret: caret)
+        return (TextFocus(editable: true, secure: focus.secure, field: field, caret: caret), .live)
     }
 
     /// Caret and value changes on the focused field re-read it, so its frames follow typing (a

@@ -319,8 +319,9 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         val stripFits = KeyboardSlide.keysStripFits(constraints.maxHeight.toDouble(), imePx.toDouble(), stripPx.toDouble())
         val keysOnKeyboard = fullScreen && imeVisible && (stripFits || keysAsked)
         val keyboardPx = if (imeVisible && !fits) imePx + (if (keysOnKeyboard) stripPx else 0) else 0
-        // The trackpad off: the keyboard and the key row above it cover the picture's foot.
-        val padOffCover = if (padOff && imeVisible) PhoneArrangement.coveredPx(pictureBottom,
+        // The trackpad off, or a keyboard taller than Larger Picture's trackpad: the keyboard and the key row
+        // above it cover the picture's foot.
+        val footCover = if ((padOff || larger) && imeVisible) PhoneArrangement.coveredPx(pictureBottom,
             (constraints.maxHeight - imePx).toFloat(), with(density) { KEY_ROW.toPx() }) else 0
         when {
             fullScreen -> StreamPicture(client,
@@ -359,7 +360,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 // over it, and the picture slides to keep what is typed in view.
                 StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp)
                     .onGloballyPositioned { pictureBottom = it.positionInRoot().y + it.size.height },
-                    onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText, keyboard = padOffCover)
+                    onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText, keyboard = footCover)
                 Box(trackBar) { PhoneButtons(bar, trackpad = true) }
                 Strip(client, Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp))
             }
@@ -367,7 +368,9 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 // Larger Picture (PhonePortraitLayout): no thumbnails' row; the picture takes every point
                 // above the buttons and the key row, and the trackpad is the keyboard's footprint, so
                 // nothing moves when the keyboard comes up.
-                StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
+                StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp)
+                    .onGloballyPositioned { pictureBottom = it.positionInRoot().y + it.size.height },
+                    onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText, keyboard = footCover)
                 Box(trackBar) { PhoneButtons(bar, withMenus = true) }
                 KeyRow(client, latch, full = false, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 BoxWithConstraints(Modifier.height(keyboardHeight).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {

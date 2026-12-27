@@ -67,6 +67,32 @@ struct ManualAccessibilityLedger {
     }
 }
 
+/// When "no focused element" ends the hold. An Electron app whose tree is not built and a native app
+/// with nothing focused give the same answer (kAXErrorNoValue). An app that never answered is silent,
+/// so its hold lasts. One that has answered gets `limit` seconds: a lost tree is asked for again within
+/// five and took about 2.5 s to come back (Claude, 2026-12-27); after that, nothing is focused.
+struct TextFocusSilence {
+    enum Answer { case live, noElement, unavailable }
+    static let limit = 10.0
+    private var answered: Set<Int32> = []
+    private var since: (pid: Int32, at: Double)?
+
+    /// Whether `pid`'s missing answer now means that nothing is focused.
+    mutating func ends(_ answer: Answer, pid: Int32, at now: Double) -> Bool {
+        switch answer {
+        case .live: answered.insert(pid); since = nil; return false
+        case .unavailable: return false
+        case .noElement:
+            guard answered.contains(pid) else { return false }
+            guard let since, since.pid == pid else { self.since = (pid, now); return false }
+            return now - since.at >= Self.limit
+        }
+    }
+
+    /// A tap's reading starts the wait again.
+    mutating func tapped() { since = nil }
+}
+
 /// Monotonic seconds supplied by the caller. A new observation must remain stable for 120 ms.
 /// A fresh lifetime sends its baseline once, including false, to clear a device's pre-lock state.
 struct TextFocusDebouncer {

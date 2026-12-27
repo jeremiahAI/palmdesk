@@ -79,10 +79,46 @@ check(!TextFocusPolicy.sendsAfterTap(none, lastRead: false), "tap: no field on t
 check(TextFocusPolicy.sendsAfterTap(none, lastRead: true), "tap: the second read is sent whatever it found")
 check(TextFocusPolicy.firstRead >= 0.1 && TextFocusPolicy.firstRead < TextFocusPolicy.secondRead && TextFocusPolicy.secondRead <= 0.6,
       "tap: reads at ~150 ms then by 0.6 s")
+let guess = TextFocusPolicy.afterTap(ax: nil, pointerIsIBeam: true)
+d = TextFocusDebouncer()
+d.adopt(guess)
+var allHeld = true
+for now in 0..<100 {
+    let held = TextFocusPolicy.polled(ax: nil, last: guess, samePlace: true)
+    let sent = d.sample(held, at: Double(now))
+    allHeld = allHeld && held == guess && sent == nil && d.remaining(at: Double(now)) == nil
+}
+check(allHeld, "poll: the I-beam guess holds silently across repeated missing answers")
+let answered = TextFocusPolicy.polled(ax: none, last: guess, samePlace: true)
+check(answered == none && d.sample(answered, at: 100) == nil && d.sample(answered, at: 100.121) == none,
+      "poll: a real none ends the guess through the debounce")
+let moved = TextFocusPolicy.polled(ax: nil, last: guess, samePlace: false)
+check(moved == none, "poll: another app or window ends the guess")
+check(TextFocusPolicy.polled(ax: secure, last: none, samePlace: false) == secure, "poll: live AX wins")
+let baseline = TextFocusPolicy.polled(ax: nil, last: none, samePlace: false)
+d = TextFocusDebouncer()
+check(d.sample(baseline, at: 0) == nil && d.sample(baseline, at: 0.121) == none
+      && d.sample(baseline, at: 1) == nil, "poll: a fresh lifetime sends its unchanged baseline once")
 var ledger = ManualAccessibilityLedger()
-check(ledger.shouldAsk(42), "manual accessibility: a new app is asked")
-check(!ledger.shouldAsk(42), "manual accessibility: the same app is asked once")
-check(ledger.shouldAsk(43), "manual accessibility: another app is asked too")
+check(ledger.shouldAsk(42, at: 10), "manual accessibility: a new app is asked")
+check(!ledger.shouldAsk(42, at: 14.999, unanswered: true), "manual accessibility: no retry before five seconds")
+check(ledger.shouldAsk(43, at: 14.999), "manual accessibility: pids are independent")
+check(ledger.shouldAsk(42, at: 15, unanswered: true), "manual accessibility: retry at five seconds despite a refusal")
+check(!ledger.shouldAsk(42, at: 19.999, unanswered: true), "manual accessibility: a retry starts a new interval")
+check(!ledger.shouldAsk(43, at: 25), "manual accessibility: an answered app is not re-asked")
+check(ledger.shouldAsk(43, at: 26, unanswered: true), "manual accessibility: retry if that app stops answering")
+var silence = TextFocusSilence()
+check(!silence.ends(.noElement, pid: 7, at: 0) && !silence.ends(.noElement, pid: 7, at: 500),
+      "silence: an app that never answered keeps its hold")
+check(!silence.ends(.live, pid: 7, at: 501) && !silence.ends(.noElement, pid: 7, at: 502)
+      && !silence.ends(.noElement, pid: 7, at: 511.9), "silence: an app that has answered is given ten seconds")
+check(silence.ends(.noElement, pid: 7, at: 512), "silence: then nothing is focused")
+check(!silence.ends(.unavailable, pid: 7, at: 513), "silence: a busy app never ends the hold")
+silence.tapped()
+check(!silence.ends(.noElement, pid: 7, at: 514) && silence.ends(.noElement, pid: 7, at: 524), "silence: a tap starts the wait again")
+check(!silence.ends(.live, pid: 7, at: 525) && !silence.ends(.noElement, pid: 7, at: 526), "silence: a live answer starts the wait again")
+check(!silence.ends(.live, pid: 8, at: 527) && !silence.ends(.noElement, pid: 7, at: 528)
+      && !silence.ends(.noElement, pid: 8, at: 540), "silence: one app's wait is not another's")
 // Field and caret frames: fractions of the streamed picture, optional on the wire.
 let picture = CGRect(x: 100, y: 50, width: 1000, height: 500)
 let mapped = TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 200, height: 50), in: picture)
@@ -96,6 +132,9 @@ check(TextFocusPolicy.frame(CGRect(x: 600, y: 300, width: 10, height: 10), in: .
 check(TextFocus.Frame(x: 0.12345, y: 0, w: 0.1, h: 0.1).x == 0.123, "frames round to a thousandth")
 check(TextFocus(editable: false, field: mapped).field == nil, "a non-editable focus carries no frame")
 let framed = TextFocus(editable: true, field: mapped, caret: mapped)
+let secureFramed = TextFocus(editable: true, secure: true, field: mapped, caret: mapped)
+check(TextFocusPolicy.polled(ax: nil, last: secureFramed, samePlace: true) == framed,
+      "poll: a missing answer clears secure but keeps the frames")
 let round = try! JSONDecoder().decode(TextFocus.self, from: JSONEncoder().encode(framed))
 check(round == framed, "frames survive the wire")
 let bare = String(data: try! JSONEncoder().encode(text), encoding: .utf8)!

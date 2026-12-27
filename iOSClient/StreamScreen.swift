@@ -2208,11 +2208,9 @@ struct StreamScreen: View {
         func span(_ f: TextFocus.Frame?) -> KeyboardSlide.Span? { f.map { KeyboardSlide.Span(top: y($0.y), bottom: y($0.bottom)) } }
         let m = KeyboardSlide.margin
         let focus = client.macTextFocus
-        let anchor = focus?.editable == true
-            ? KeyboardSlide.anchor(field: span(focus?.field), caret: span(focus?.caret),
-                                   press: client.lastPress.map { KeyboardSlide.pressSpan(y: y(Double($0.y)), margin: m) },
-                                   room: panelSize.height - covered - 2 * m)
-            : nil
+        let anchor = KeyboardSlide.anchor(field: span(focus?.field), caret: span(focus?.caret),
+                                          press: client.lastPress.map { KeyboardSlide.pressSpan(y: y(Double($0.y)), margin: m) },
+                                          room: panelSize.height - covered - 2 * m)
         kept.value = KeyboardSlide.offset(anchor: anchor, current: kept.value, paneHeight: panelSize.height, keyboard: covered, margin: m,
                                           picture: KeyboardSlide.Span(top: y(0), bottom: y(1)))
         return kept.value

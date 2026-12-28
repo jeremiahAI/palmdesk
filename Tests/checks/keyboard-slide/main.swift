@@ -42,5 +42,15 @@ check(KeyboardSlide.freeLift(picture: S(top: 0, bottom: 500), paneHeight: 1000, 
 check(KeyboardSlide.offset(anchor: S(top: 760, bottom: 800), current: 0, paneHeight: 1000, keyboard: 400, margin: 12, picture: boxed) == 212, "a field needing more still wins")
 check(KeyboardSlide.offset(anchor: S(top: 350, bottom: 380), current: 0, paneHeight: 1000, keyboard: 400, margin: 12, picture: boxed) == 100, "a field needing less keeps the free lift")
 check(KeyboardSlide.offset(anchor: nil, current: 50, paneHeight: 1000, keyboard: 0, margin: 12, picture: boxed) == 0, "no keyboard, no lift")
+let tallPicture = S(top: 100, bottom: 900)
+let free = KeyboardSlide.freeLift(picture: tallPicture, paneHeight: 1000, keyboard: 400)
+func tapSlide(_ press: S?) -> CGFloat {
+    let anchor = KeyboardSlide.anchor(field: nil, caret: nil, press: press, room: 576)
+    return KeyboardSlide.offset(anchor: anchor, current: 0, paneHeight: 1000, keyboard: 400, margin: 12, picture: tallPicture)
+}
+let low = KeyboardSlide.pressSpan(y: 850, margin: 12)
+check(low.bottom - tapSlide(low) == 600 - 12, "without frames, a low tap clears the keyboard by the margin")
+check(tapSlide(KeyboardSlide.pressSpan(y: 400, margin: 12)) == free, "a visible tap needs only the free lift")
+check(tapSlide(nil) == free, "no frames or tap needs only the free lift")
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

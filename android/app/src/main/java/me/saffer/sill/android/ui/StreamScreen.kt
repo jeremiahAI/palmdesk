@@ -1,5 +1,6 @@
 package me.saffer.sill.android.ui
 
+import android.os.SystemClock
 import androidx.compose.material.icons.filled.LaptopMac
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Close
@@ -40,7 +41,9 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import me.saffer.sill.android.clipboard.ClipboardChip
 import me.saffer.sill.android.clipboard.ClipboardHaptics
@@ -117,6 +120,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 import me.saffer.sill.android.client.Keys
 import me.saffer.sill.android.client.MicUi
 import me.saffer.sill.android.client.SillClient
@@ -259,14 +263,24 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         val portrait = maxHeight > maxWidth
         val wide = maxWidth >= 600.dp
         ClipboardHaptics((client.clipboard as? ClipboardSync)?.note)
-        // The software keyboard's height on this phone upright: the last one seen, else 40 % of the screen.
-        val imeHeight = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
-        var seenKeyboard by remember { mutableStateOf(0.dp) }
-        LaunchedEffect(imeHeight) { if (imeHeight > 120.dp) seenKeyboard = imeHeight }
-        val keyboardHeight = if (seenKeyboard > 0.dp) seenKeyboard else maxHeight * 0.4f
+        val density = LocalDensity.current
+        val imePx = WindowInsets.ime.getBottom(density)
+        val imeHeight = with(density) { imePx.toDp() }
+        val windowSize = IntSize(constraints.maxWidth, constraints.maxHeight)
+        val heldNav = heldNavigationInsets(windowSize, imeVisible || imePx > 0)
+        val navPadding = Modifier.windowInsetsPadding(WindowInsets(heldNav.left, heldNav.top, heldNav.right, heldNav.bottom))
+        // Larger Picture's trackpad is the keyboard's footprint: the height seen last time, else 40 % of the
+        // screen. Read once, so a height learned now waits for the next stream and never moves the picture.
+        val keyboardPrefs = LocalContext.current.getSharedPreferences("keyboard", android.content.Context.MODE_PRIVATE)
+        val seenKeyboard = remember { keyboardPrefs.getFloat("uprightHeight", 0f).dp }
+        LaunchedEffect(imeHeight, portrait) {
+            if (!portrait || imeHeight <= 120.dp) return@LaunchedEffect
+            delay(500)   // settled, not a step of the keyboard's animation
+            keyboardPrefs.edit().putFloat("uprightHeight", imeHeight.value).apply()
+        }
+        val keyboardHeight = if (seenKeyboard > 0.dp) minOf(seenKeyboard, maxHeight * 0.6f) else maxHeight * 0.4f
         // A fold across the screen, half open (the laptop pose): the picture above it, the controls below.
         val fold = rememberHorizontalFold()
-        val density = androidx.compose.ui.platform.LocalDensity.current
         val foldTop = fold?.let { with(density) { it.first.toDp() } }
         val foldHeight = fold?.let { with(density) { (it.second - it.first).toDp() } }
         // Where the in-flow key row ends (root px): a keyboard over it brings a row up above the keyboard.
@@ -304,13 +318,13 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         val fits = client.fitAboveKeyboard && client.active is StreamSource.Window
         // Full screen: esc, tab, the modifiers and the arrows on top of the keyboard, where they fit; the
         // picture slides above them too.
-        val imePx = WindowInsets.ime.getBottom(density)
         val stripPx = with(density) { KEY_STRIP.roundToPx() }
         val stripFits = KeyboardSlide.keysStripFits(constraints.maxHeight.toDouble(), imePx.toDouble(), stripPx.toDouble())
         val keysOnKeyboard = fullScreen && imeVisible && (stripFits || keysAsked)
         val keyboardPx = if (imeVisible && !fits) imePx + (if (keysOnKeyboard) stripPx else 0) else 0
-        // The trackpad off: the keyboard and the key row above it cover the picture's foot.
-        val padOffCover = if (padOff && imeVisible) PhoneArrangement.coveredPx(pictureBottom,
+        // The trackpad off, or a keyboard taller than Larger Picture's trackpad: the keyboard and the key row
+        // above it cover the picture's foot.
+        val footCover = if ((padOff || larger) && imeVisible) PhoneArrangement.coveredPx(pictureBottom,
             (constraints.maxHeight - imePx).toFloat(), with(density) { KEY_ROW.toPx() }) else 0
         when {
             fullScreen -> StreamPicture(client,
@@ -328,7 +342,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                     keyboard = keyboardPx, onTouched = closePanel, chipCorner = Alignment.TopEnd, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText,
                 )
             }
-            wide && foldTop != null && foldTop > 160.dp -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            wide && foldTop != null && foldTop > 160.dp -> Column(Modifier.fillMaxSize().then(navPadding)) {
                 // Half open: the picture fills the top half, nothing interactive sits on the fold.
                 StreamPicture(client, Modifier.height(foldTop).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
                 Spacer(Modifier.height(foldHeight ?: 0.dp))
@@ -336,35 +350,37 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 KeyRow(client, latch, full = true, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 Trackpad(client, latch, zoom, Modifier.weight(1f).fillMaxWidth().padding(8.dp), span = null)
             }
-            wide -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            wide -> Column(Modifier.fillMaxSize().then(navPadding)) {
                 StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
                 Box(trackBar) { LandscapeBar(bar) }
                 KeyRow(client, latch, full = true, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 Trackpad(client, latch, zoom, Modifier.weight(1f).fillMaxWidth().padding(8.dp), span = null)
             }
-            padOff -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
+            padOff -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).then(navPadding)) {
                 // The trackpad off (PhoneArrangement.Kind.TRACKPAD_OFF): the picture takes the trackpad's room and
                 // the key row's, and its whole box is the viewport, so the Mac fits windows to it; the buttons and
                 // the thumbnails stay under it, where the thumb already goes. The keyboard brings the key row up
                 // over it, and the picture slides to keep what is typed in view.
                 StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp)
                     .onGloballyPositioned { pictureBottom = it.positionInRoot().y + it.size.height },
-                    onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText, keyboard = padOffCover)
+                    onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText, keyboard = footCover)
                 Box(trackBar) { PhoneButtons(bar, trackpad = true) }
                 Strip(client, Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 6.dp))
             }
-            larger -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
+            larger -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).then(navPadding)) {
                 // Larger Picture (PhonePortraitLayout): no thumbnails' row; the picture takes every point
                 // above the buttons and the key row, and the trackpad is the keyboard's footprint, so
                 // nothing moves when the keyboard comes up.
-                StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
+                StreamPicture(client, Modifier.weight(1f).fillMaxWidth().padding(8.dp)
+                    .onGloballyPositioned { pictureBottom = it.positionInRoot().y + it.size.height },
+                    onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText, keyboard = footCover)
                 Box(trackBar) { PhoneButtons(bar, withMenus = true) }
                 KeyRow(client, latch, full = false, onKeyboard = { toggleKeyboard() }, keyboardUp = keyboardWanted || imeVisible, modifier = trackKeyRow)
                 BoxWithConstraints(Modifier.height(keyboardHeight).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
                     Trackpad(client, latch, zoom, Modifier.fillMaxSize(), span = maxWidth / pictureShape(client))
                 }
             }
-            else -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).navigationBarsPadding()) {
+            else -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).then(navPadding)) {
                 // The picture in a fixed 16:10 pane: nothing below it moves when windows change.
                 StreamPicture(client, Modifier.fillMaxWidth().padding(8.dp).aspectRatio(1.6f), onTouched = closePanel, chipShown = overlay == Overlay.NONE, zoom = zoom, composing = sink?.composingText)
                 Box(trackBar) { PhoneButtons(bar, trackpad = trackpadButton) }
@@ -382,7 +398,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // open, a keyboard that leaves no room between it and the fold gets a Keyboard button at the
         // picture's bottom left instead. Never while Apps is open: its search field has the keyboard, right
         // above it, and the keys would only show through the dim under the field.
-        val imeTopPx = constraints.maxHeight - WindowInsets.ime.getBottom(density)
+        val imeTopPx = constraints.maxHeight - imePx
         val rowPx = with(density) { KEY_ROW.toPx() }
         if (!fullScreen && portrait && imeVisible && overlay != Overlay.APPS && (padOff || keyRowBottom > imeTopPx)) {
             val roomAboveKeyboard = fold == null || imeTopPx - rowPx >= fold.second
@@ -478,7 +494,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             rowDisplaced -> imeHeight + if (fold == null || imeTopPx - rowPx >= fold.second) KEY_ROW else 0.dp
             fullScreen || !portrait -> maxOf(imeHeight, with(density) { WindowInsets.navigationBars.getBottom(density).toDp() })
             barTop > 0f -> maxHeight - with(density) { barTop.toDp() }
-            padOff -> with(density) { WindowInsets.navigationBars.getBottom(density).toDp() } + 124.dp
+            padOff -> with(density) { heldNav.bottom.toDp() } + 124.dp
             keyRowBottom > 0f -> maxHeight - with(density) { keyRowBottom.toDp() } + KEY_ROW
             else -> 0.dp
         }
@@ -760,6 +776,27 @@ private fun Modifier.holdOrTap(holdMs: Long, onTap: () -> Unit, onHold: () -> Un
             }
         }
     }
+}
+
+@Composable
+private fun heldNavigationInsets(windowSize: IntSize, keyboardUp: Boolean): HeldNavigationInsets.Insets {
+    val orientation = LocalConfiguration.current.orientation
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val bars = WindowInsets.navigationBars
+    val insets = HeldNavigationInsets.Insets(bars.getLeft(density, direction), bars.getTop(density),
+        bars.getRight(density, direction), bars.getBottom(density))
+    var state by remember(windowSize, orientation) { mutableStateOf(HeldNavigationInsets.start(insets, keyboardUp)) }
+    LaunchedEffect(windowSize, orientation, insets, keyboardUp) {
+        // A persistent bar still gets its padding even if no more inset updates arrive.
+        while (true) {
+            val next = HeldNavigationInsets.update(state, insets, keyboardUp, SystemClock.elapsedRealtime())
+            state = next
+            val dueAt = next.nextUpdateAt ?: break
+            delay((dueAt - SystemClock.elapsedRealtime()).coerceAtLeast(1))
+        }
+    }
+    return state.insets
 }
 
 /**

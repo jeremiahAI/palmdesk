@@ -60,6 +60,21 @@ class KeyboardSlideTest {
     @Test fun noFrameKeepsTheTap() = assertEquals(Span(1.0, 2.0), KeyboardSlide.anchor(null, null, Span(1.0, 2.0), 580.0))
     @Test fun nothingIsNoAnchor() = assertNull(KeyboardSlide.anchor(null, null, null, 580.0))
 
+    private val tallPicture = Span(100.0, 900.0)
+    private fun tapSlide(tap: Span?): Double {
+        val anchor = KeyboardSlide.anchor(null, null, tap, 576.0)
+        return KeyboardSlide.offset(anchor, 0.0, 1000.0, 400.0, 12.0, picture = tallPicture)
+    }
+
+    @Test fun aLowTapWithoutFramesClearsTheKeyboard() {
+        val low = Span(832.0, 874.0)
+        assertEquals(600.0 - 12.0, low.bottom - tapSlide(low), 0.0)
+    }
+    @Test fun aVisibleTapNeedsOnlyTheFreeLift() =
+        assertEquals(KeyboardSlide.freeLift(tallPicture, 1000.0, 400.0), tapSlide(Span(382.0, 424.0)), 0.0)
+    @Test fun noFramesOrTapNeedsOnlyTheFreeLift() =
+        assertEquals(KeyboardSlide.freeLift(tallPicture, 1000.0, 400.0), tapSlide(null), 0.0)
+
     @Test fun framesParse() {
         val f = TextFocus.parse("""{"editable":true,"field":{"x":0.1,"y":0.5,"w":0.8,"h":0.1},"caret":{"x":0.2,"y":0.52,"w":0,"h":0.02}}""".toByteArray())!!
         assertEquals(TextFocus.Frame(0.1, 0.5, 0.8, 0.1), f.field)

@@ -17,6 +17,25 @@ final class TextFocusWatcher {
     /// field and caret frames are sent as fractions of it. Nil: no frames are sent.
     var pictureRect: () -> CGRect? = { nil }
     private(set) var current = TextFocus(editable: false)
+    private struct FocusPlace {
+        let pid: pid_t
+        let window: CFTypeRef?
+
+        /// A window the app was too busy to name counts as the same one: only a known different window
+        /// ends the hold.
+        func matches(_ other: FocusPlace?) -> Bool {
+            guard let other, pid == other.pid else { return false }
+            if let window, let otherWindow = other.window { return CFEqual(window, otherWindow) }
+            return true
+        }
+
+        /// This place, with the window `last` knew when this reading could not name it.
+        func keepingWindow(of last: FocusPlace?) -> FocusPlace {
+            window == nil && matches(last) ? FocusPlace(pid: pid, window: last?.window) : self
+        }
+    }
+
+    private var currentPlace: FocusPlace?
     private var source: StreamSource = .none
     private var windowPID: pid_t?
     var running = false {
@@ -35,6 +54,7 @@ final class TextFocusWatcher {
     private var debounce = TextFocusDebouncer()
     private var loggedUntrusted = false
     private var manualAccessibility = ManualAccessibilityLedger()
+    private var silence = TextFocusSilence()
     private var tapReads = 0
     /// The focused text element watched for caret and value changes, so its frames follow typing.
     private var observedField: AXUIElement?
@@ -55,7 +75,9 @@ final class TextFocusWatcher {
         disarm()
         // Forget the previous source's candidate, and its state for a device that joins meanwhile
         // (devices already told keep it until the new source's reading settles).
+        tapReads &+= 1
         debounce = TextFocusDebouncer()
+        currentPlace = nil
         current = TextFocus(editable: false)
         if running { poll() }
     }
@@ -79,7 +101,9 @@ final class TextFocusWatcher {
         if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
         activation = nil
         disarm()
+        tapReads &+= 1
         debounce = TextFocusDebouncer()
+        currentPlace = nil
         current = TextFocus(editable: false)
         onChange?(current) // the network gate withholds this too while locked
     }
@@ -100,10 +124,7 @@ final class TextFocusWatcher {
         guard let pid else { return }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
-        if manualAccessibility.shouldAsk(pid) {
-            // Unsupported by every other app, which answers an error and is left as it was.
-            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        }
+        askManualAccessibility(app, pid: pid)
         application = app
         observedPID = pid
         var made: AXObserver?
@@ -120,34 +141,26 @@ final class TextFocusWatcher {
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(made), .commonModes)
     }
 
+    private func askManualAccessibility(_ app: AXUIElement, pid: pid_t, unanswered: Bool = false) {
+        if manualAccessibility.shouldAsk(pid, at: ProcessInfo.processInfo.systemUptime, unanswered: unanswered) {
+            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
+    }
+
     private func poll() {
         guard running else { return }
-        let next: TextFocus
-        if !mayRead() {
-            // A lock between the coordinator's calls: read nothing, and keep the timer, since an unlock
-            // that settles back before lockChanged runs may never call textFocusFollow again.
-            disarm()
-            next = TextFocus(editable: false)
-        } else if AXIsProcessTrusted() {
-            let front = frontmostPID()
-            let pid: pid_t?
-            switch source {
-            case .none: pid = nil
-            case .desktop: pid = front
-            case .window: pid = windowPID == front ? windowPID : nil
-            }
-            arm(pid)
-            next = readFocus(pid: pid) ?? TextFocus(editable: false)
-        } else {
-            disarm()
-            if !loggedUntrusted {
-                HostLog.shared.append("Text focus: Accessibility is not allowed")
-                loggedUntrusted = true
-            }
-            next = TextFocus(editable: false)
-        }
+        let reading = readSourceFocus()
+        // A place set while its window could not be read takes the window once it can.
+        if let place = reading.place, currentPlace?.window == nil, place.matches(currentPlace) { currentPlace = place }
+        let next = TextFocusPolicy.polled(ax: reading.focus, last: current,
+                                          samePlace: reading.place?.matches(currentPlace) == true)
         let now = ProcessInfo.processInfo.systemUptime
-        if let value = debounce.sample(next, at: now) {
+        let changed = debounce.sample(next, at: now)
+        // A live answer can establish the same focus in another window without sending it again.
+        if changed != nil || (reading.focus != nil && next == current) {
+            currentPlace = reading.place?.keepingWindow(of: currentPlace)
+        }
+        if let value = changed {
             current = value
             onChange?(value)
         }
@@ -172,15 +185,21 @@ final class TextFocusWatcher {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 // A newer tap's reads replace this one's.
                 guard let self, self.running, tap == self.tapReads else { return }
-                let ax = self.readForTap()
+                let reading = self.readSourceFocus(forTap: true)
+                let ax = reading.focus
                 let focus = TextFocusPolicy.afterTap(ax: ax, pointerIsIBeam: pointerIsIBeam())
                 if ax == nil { HostLog.shared.append("Text focus: no answer from Accessibility; I-beam \(focus.editable ? "yes" : "no")") }
                 if TextFocusPolicy.sendsAfterTap(focus, lastRead: last) {
                     // Taken as the watcher's state, so focus leaving without a tap (an I-beam guess most of
                     // all) is still sent when the poll sees it.
                     self.debounce.adopt(focus)
+                    let changed = focus != self.current
                     self.current = focus
+                    self.currentPlace = reading.place?.keepingWindow(of: self.currentPlace)
+                    self.silence.tapped()
                     reply(focus)
+                    // The other devices too: the poll, having adopted this, will not send it.
+                    if changed { self.onChange?(focus) }
                 }
                 else if !last { read(at: TextFocusPolicy.secondRead - TextFocusPolicy.firstRead, last: true) }
             }
@@ -188,10 +207,12 @@ final class TextFocusWatcher {
         read(at: TextFocusPolicy.firstRead, last: false)
     }
 
-    /// Focus now, outside the debounce: nil only when the source's app is in front and Accessibility
-    /// gives no answer (not allowed, or no focused element), the one case the I-beam may decide.
-    private func readForTap() -> TextFocus? {
-        guard mayRead() else { return TextFocus(editable: false) }
+    private func readSourceFocus(forTap: Bool = false) -> (focus: TextFocus?, place: FocusPlace?) {
+        let none = TextFocus(editable: false)
+        guard mayRead() else {
+            disarm()
+            return (none, nil)
+        }
         let front = frontmostPID()
         let pid: pid_t?
         switch source {
@@ -199,18 +220,33 @@ final class TextFocusWatcher {
         case .desktop: pid = front
         case .window: pid = windowPID == front ? windowPID : nil
         }
-        guard let pid else { return TextFocus(editable: false) }
-        guard AXIsProcessTrusted() else { return nil }
+        guard AXIsProcessTrusted() else {
+            disarm()
+            if !forTap && !loggedUntrusted {
+                HostLog.shared.append("Text focus: Accessibility is not allowed")
+                loggedUntrusted = true
+            }
+            // No answer rather than "none", so a tap's I-beam guess is held here too.
+            return pid.map { (nil, FocusPlace(pid: $0, window: nil)) } ?? (none, nil)
+        }
         arm(pid)
-        return readFocus(pid: pid)
+        guard let pid, let application else { return (none, nil) }
+        let window = attribute(application, kAXFocusedWindowAttribute)
+        let (focus, answer) = readFocus(application, pid: pid)
+        guard mayRead(), frontmostPID() == pid else { return (none, nil) }
+        if focus == nil { askManualAccessibility(application, pid: pid, unanswered: true) }
+        let ended = silence.ends(answer, pid: pid, at: ProcessInfo.processInfo.systemUptime)
+        // A tap keeps the missing answer, so the I-beam can stand in for it.
+        return (ended && !forTap ? none : focus, FocusPlace(pid: pid, window: window))
     }
 
-    /// The focused element's reading; nil when the app gives no focused element at all.
-    private func readFocus(pid: pid_t?) -> TextFocus? {
-        guard let pid else { return TextFocus(editable: false) }
-        guard let application,
-              let raw = attribute(application, kAXFocusedUIElementAttribute),
-              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+    /// The focused element's reading; nil when the app gives no focused element at all, or was too busy.
+    private func readFocus(_ application: AXUIElement, pid: pid_t) -> (TextFocus?, TextFocusSilence.Answer) {
+        var value: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &value)
+        guard result == .success, let raw = value, CFGetTypeID(raw) == AXUIElementGetTypeID() else {
+            return (nil, result == .noValue ? .noElement : .unavailable)
+        }
         let element = unsafeBitCast(raw, to: AXUIElement.self)
         AXUIElementSetMessagingTimeout(element, 0.25)
         // No owner-pid check: the app's own focused element is the source's, and a web field's element
@@ -220,16 +256,18 @@ final class TextFocusWatcher {
         var settable: DarwinBoolean = false
         AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable)
         let editable = attribute(element, "AXEditable") as? Bool
+        // An element that can say nothing of itself is stale or too busy: no answer, not "no field".
+        if role == nil && subrole == nil && editable == nil { return (nil, .unavailable) }
         // The app may have lost the foreground while an AX call waited on it.
         let focus = TextFocusPolicy.focused(role: role, subrole: subrole, valueSettable: settable.boolValue,
                                             axEditable: editable, belongsToSource: frontmostPID() == pid && mayRead())
-        guard focus.editable else { return focus }
+        guard focus.editable else { return (focus, .live) }
         watchField(element)
-        guard let picture = pictureRect(), !picture.isEmpty else { return focus }
+        guard let picture = pictureRect(), !picture.isEmpty else { return (focus, .live) }
         let field = frame(of: element).flatMap { TextFocusPolicy.frame($0, in: picture) }
         // A secure field's caret would tell how many characters it holds: its frame only.
         let caret = focus.secure ? nil : caretFrame(of: element).flatMap { TextFocusPolicy.frame($0, in: picture) }
-        return TextFocus(editable: true, secure: focus.secure, field: field, caret: caret)
+        return (TextFocus(editable: true, secure: focus.secure, field: field, caret: caret), .live)
     }
 
     /// Caret and value changes on the focused field re-read it, so its frames follow typing (a

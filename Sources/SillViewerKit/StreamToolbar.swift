@@ -279,7 +279,7 @@ public enum StreamToolbarPreviews {
                                                 virtualDisplay: false, directWireless: nil, sendAudio: true,
                                                 virtualDesktop: nil, virtualDesktopApps: nil)
                 state.virtualDisplayAvailable = false
-                state.virtualDisplayNote = "Install the Palmdesk display driver on \(host) to use it."
+                state.virtualDisplayNote = "Install the Palmstation display driver on \(host) to use it."
             }
             var shown = state.settings
             if pending.contains(.bitrate) { shown.bitrate = QualityPreset.ultra.rawValue }

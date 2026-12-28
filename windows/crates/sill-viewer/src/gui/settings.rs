@@ -797,7 +797,7 @@ impl Window {
         let (w, h) = (d(WIDTH), d(HEIGHT));
         ui::fill(dc, ui::rect(0, 0, w, h), p.bg);
         // Pane.
-        let pane = ui::mix(p.bg, p.accent, if t.dark { 0.06 } else { 0.05 });
+        let pane = p.card;
         ui::fill(dc, ui::rect(0, 0, d(PANE), h), pane);
         ui::fill(dc, ui::rect(d(PANE) - d(1.), 0, d(1.), h), p.stroke);
         t.text(
@@ -815,14 +815,14 @@ impl Window {
             let hot = self.hover == Some(i) || self.focus == Some(i);
             if selected || hot {
                 let fill = if selected {
-                    ui::mix(pane, p.accent, 0.18)
+                    p.stroke
                 } else {
                     ui::mix(pane, p.text, 0.07)
                 };
                 ui::rounded(dc, r, d(6.), 0, fill, fill);
             }
             if self.focus == Some(i) {
-                ui::rounded(dc, r, d(6.), d(1.), ui::mix(pane, p.accent, 0.18 * f64::from(u8::from(selected))), p.accent);
+                ui::rounded(dc, r, d(6.), d(1.), if selected { p.stroke } else { pane }, p.accent);
             }
             let tone = if selected { p.hue(i) } else { ui::mix(pane, p.text, 0.82) };
             t.icon(dc, page.glyph, ui::rect(r.left + d(10.), r.top, d(24.), d(40.)), 16., tone);
@@ -931,7 +931,7 @@ impl Window {
                     // way. Off is one quiet gray (outline and knob); on fills with accent, and the knob takes the same ink as
                     // a chosen segment so both controls read as one set. Drawn smoothed, not stair-stepped.
                     let on = knob.clamp(0., 1.);
-                    let ink = if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) };
+                    let ink = p.on_accent;
                     let (edge, fill, dot) = if *enabled {
                         (
                             ui::mix(ui::mix(p.card, p.text, 0.6), p.accent, on),
@@ -960,7 +960,7 @@ impl Window {
                     // Segmented control; the highlight slides to the chosen option.
                     // Shapes smoothed like the switch; the labels go on after, sharp.
                     let each = (c.right - c.left) / options.len().max(1) as i32;
-                    let (band, stroke, accent) = (fade(p.band), fade(p.stroke), fade(p.accent));
+                    let (band, stroke) = (fade(p.card), fade(p.stroke));
                     let (radius, line, gap) = (d(6.), d(1.), d(3.));
                     ui::smooth(dc, c, |dc, r, k| {
                         let (radius, line, gap, each) = (radius * k, line * k, gap * k, each * k);
@@ -969,18 +969,16 @@ impl Window {
                         ui::rounded(dc, inner, radius - line, 0, band, band);
                         let x = r.left + (knob * each as f64).round() as i32 + gap;
                         let pill = ui::rect(x, r.top + gap, each - 2 * gap, r.bottom - r.top - 2 * gap);
-                        ui::rounded(dc, pill, radius - gap, 0, accent, accent);
+                        ui::rounded(dc, pill, radius - gap, 0, stroke, stroke);
                     });
                     for (k, option) in options.iter().enumerate() {
-                        let near = 1. - (knob - k as f64).abs().min(1.);
-                        let ink = if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) };
                         t.text(
                             dc,
                             option,
                             ui::rect(c.left + each * k as i32, c.top, each, c.bottom - c.top),
                             13.,
                             if k == *selected { 600 } else { 400 },
-                            fade(ui::mix(p.text, ink, near)),
+                            fade(if k == *selected { p.text } else { p.muted }),
                             DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                         );
                     }

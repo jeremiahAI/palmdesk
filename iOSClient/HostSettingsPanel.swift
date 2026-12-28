@@ -774,7 +774,7 @@ struct HostSettingsPanel: View {
                     .padding(.horizontal, 4)
             } else {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small).tint(Palette.muted)
+                    ProgressView().controlSize(.small).tint(Palette.accent)
                     Text("Loading settings…")
                 }
                 .font(.footnote)
@@ -1974,7 +1974,7 @@ private struct PendingSpinner: View {
     @State private var shown = false
     var body: some View {
         ZStack {
-            if shown { ProgressView().controlSize(.small).tint(Palette.muted) }
+            if shown { ProgressView().controlSize(.small).tint(Palette.accent) }
         }
         .frame(width: shown ? nil : 0)
         .accessibilityHidden(true)

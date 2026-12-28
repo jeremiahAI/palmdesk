@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -259,7 +260,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         onTrackpad = { client.changeTrackpadShown(!client.trackpadShown) },
     )
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(SillColors.background)) {
         val portrait = maxHeight > maxWidth
         val wide = maxWidth >= 600.dp
         ClipboardHaptics((client.clipboard as? ClipboardSync)?.note)
@@ -408,8 +409,8 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
                 }
             } else if (foldTop != null) {
                 Box(Modifier.padding(start = 16.dp, top = foldTop - 52.dp).size(44.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xCC202226)).clickable { toggleKeyboard() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Keyboard, "Hide the keyboard", tint = Color.White)
+                    .background(SillColors.coal.copy(alpha = 0.80f)).clickable { toggleKeyboard() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Keyboard, "Hide the keyboard", tint = SillColors.snow)
                 }
             }
         }
@@ -424,11 +425,11 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             Box(Modifier.align(Alignment.BottomEnd).imePadding()
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .padding(end = 12.dp, bottom = 8.dp).size(44.dp).clip(CircleShape)
-                .background(Color(0xE6202226)).border(1.dp, Color(0x33FFFFFF), CircleShape)
+                .background(SillColors.coal.copy(alpha = 0.90f)).border(1.dp, SillColors.outline, CircleShape)
                 .clickable(onClickLabel = "Show esc, tab, the modifiers and the arrows") { keysAsked = true }
                 .semantics { contentDescription = "Keys" },
                 contentAlignment = Alignment.Center) {
-                Text(if (client.hostOS == "macos") "⌘" else "Ctrl", fontSize = 18.sp, color = Color.White)
+                Text(if (client.hostOS == "macos") "⌘" else "Ctrl", fontSize = 18.sp, color = SillColors.snow)
             }
         }
 
@@ -453,7 +454,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             !wide -> maxWidth / 1.6f + 8.dp
             else -> 0.dp
         }
-        if (overlay != Overlay.NONE) Box(Modifier.fillMaxSize().padding(top = panelTop).background(Color(0x66000000))
+        if (overlay != Overlay.NONE) Box(Modifier.fillMaxSize().padding(top = panelTop).background(SillColors.background.copy(alpha = 0.40f))
             .clickable(interactionSource = null, indication = null) { overlay = Overlay.NONE })
         Box(Modifier.fillMaxSize().padding(top = panelTop)) {
             when (overlay) {
@@ -481,7 +482,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         }
         if (!fullScreen && client.notice == null) linkLine?.let { n ->
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp, start = 24.dp, end = 24.dp)
-                .clip(RoundedCornerShape(14.dp)).background(Color(0xE6202226)).padding(horizontal = 16.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(14.dp)).background(SillColors.coal.copy(alpha = 0.90f)).padding(horizontal = 16.dp, vertical = 10.dp)
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
                 Text(n, fontSize = 14.sp)
             }
@@ -503,22 +504,22 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         if (client.visiblePrompt?.lockScreen == true && client.lockDisplayAsleep) {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height((maxHeight - promptBottom).coerceAtLeast(0.dp))
                 .background(androidx.compose.ui.graphics.Brush.radialGradient(
-                    listOf(Color(0xFF1C2230), Color(0xFF0E0F11)), radius = with(density) { 420.dp.toPx() })),
+                    listOf(SillColors.coal, SillColors.background), radius = with(density) { 420.dp.toPx() })),
                 contentAlignment = Alignment.Center) {
                 // The pill below says it in words and holds the action; this is only the picture of it.
                 Column(Modifier.padding(bottom = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(112.dp)) {
-                        Box(Modifier.size(104.dp).align(Alignment.Center).clip(CircleShape).background(Color(0x14FFFFFF)),
+                        Box(Modifier.size(104.dp).align(Alignment.Center).clip(CircleShape).background(SillColors.outline),
                             contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.LaptopMac, null, tint = Color(0xD9FFFFFF), modifier = Modifier.size(52.dp))
+                            Icon(Icons.Filled.LaptopMac, null, tint = SillColors.snow.copy(alpha = 0.85f), modifier = Modifier.size(52.dp))
                         }
-                        Box(Modifier.align(Alignment.BottomEnd).size(36.dp).clip(CircleShape).background(Color(0xFF0E0F11)).padding(3.dp)
-                            .clip(CircleShape).background(SillColors.accent), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Lock, null, tint = Color(0xFF0B1A3D), modifier = Modifier.size(17.dp))
+                        Box(Modifier.align(Alignment.BottomEnd).size(36.dp).clip(CircleShape).background(SillColors.background).padding(3.dp)
+                            .clip(CircleShape).background(SillColors.ash), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Lock, null, tint = SillColors.snow, modifier = Modifier.size(17.dp))
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    Text(client.macName, fontSize = 17.sp, color = Color(0xE6FFFFFF))
+                    Text(client.macName, fontSize = 17.sp, color = SillColors.snow.copy(alpha = 0.90f))
                 }
             }
         }
@@ -536,15 +537,15 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         // The Mac's notices, the reconnect, the HUD.
         if (!fullScreen || client.isPasswordNotice) client.notice?.let { n ->
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp, start = 24.dp, end = 24.dp)
-                .clip(RoundedCornerShape(14.dp)).background(Color(0xE6202226)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+                .clip(RoundedCornerShape(14.dp)).background(SillColors.coal.copy(alpha = 0.90f)).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text(n, fontSize = 14.sp)
             }
         }
         if (!fullScreen && client.showHud) client.stats?.let { s ->
             Text(
                 "${s.fps} fps · age ${s.frameAgeMs} ms · dec ${client.decoder.decodeLatencyMs} ms · rtt ${s.rttMs}/${s.rttMaxMs} ms · ${client.videoSize?.let { "${it.first}×${it.second}" } ?: "–"}",
-                fontSize = 11.sp, color = Color(0xFFB6FFB0),
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color(0x99000000)).padding(4.dp),
+                fontSize = 11.sp, color = SillColors.accent,
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(SillColors.background.copy(alpha = 0.60f)).padding(4.dp),
             )
         }
     }
@@ -608,16 +609,15 @@ private fun PhoneButtons(a: BarActions, withMenus: Boolean = false, trackpad: Bo
 @Composable
 private fun RowScope.WideButton(icon: ImageVector?, description: String, lit: Boolean, onClick: () -> Unit, label: String? = null, enabled: Boolean = true, desktop: DesktopDisplays.Button? = null) {
     Box(
-        Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(12.dp)).alpha(if (enabled) 1f else 0.4f)
-            .background(if (lit) SillColors.accent.copy(alpha = 0.25f) else SillColors.surfaceHigh)
-            .clickable(enabled = enabled, onClickLabel = desktop?.accessibilityHint, onClick = onClick)
+        Modifier.weight(1f).height(50.dp).alpha(if (enabled) 1f else 0.4f)
+            .streamControl(RoundedCornerShape(12.dp), lit, enabled, desktop?.accessibilityHint, onClick = onClick)
             .then(desktopDescription(desktop))
             .then(if (enabled) Modifier else Modifier.semantics { stateDescription = TextScale.UNAVAILABLE_HINT }),
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.then(if (desktop != null) Modifier.clearAndSetSemantics {} else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (icon != null) ButtonIcon(icon, description, lit, desktop, Modifier.size(22.dp))
-            else Text(label ?: description, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = if (lit) SillColors.accent else Color.White)
+            if (icon != null) ButtonIcon(icon, description, desktop, Modifier.size(22.dp))
+            else Text(label ?: description, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = SillColors.snow)
             Text(description, fontSize = 10.sp, color = SillColors.secondaryText, maxLines = 1,
                 lineHeight = if (desktop != null) 12.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
             desktop?.let { DesktopStops(it) }
@@ -628,13 +628,12 @@ private fun RowScope.WideButton(icon: ImageVector?, description: String, lit: Bo
 @Composable
 private fun BarButton(icon: ImageVector, description: String, lit: Boolean, onClick: () -> Unit, desktop: DesktopDisplays.Button? = null) {
     Box(
-        Modifier.padding(horizontal = 2.dp).size(44.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (lit) SillColors.accent.copy(alpha = 0.25f) else Color.Transparent)
-            .clickable(onClickLabel = desktop?.accessibilityHint, onClick = onClick).then(desktopDescription(desktop)),
+        Modifier.padding(horizontal = 2.dp).size(44.dp)
+            .streamControl(RoundedCornerShape(10.dp), selected = lit, hint = desktop?.accessibilityHint, onClick = onClick).then(desktopDescription(desktop)),
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.then(if (desktop != null) Modifier.clearAndSetSemantics {} else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
-            ButtonIcon(icon, description, lit, desktop, Modifier.size(24.dp))
+            ButtonIcon(icon, description, desktop, Modifier.size(24.dp))
             desktop?.let { DesktopStops(it) }
         }
     }
@@ -646,8 +645,8 @@ private fun desktopDescription(button: DesktopDisplays.Button?): Modifier = if (
 
 /** A dashed screen on the Virtual stop, without changing the bar's touch target. */
 @Composable
-private fun ButtonIcon(icon: ImageVector, description: String, lit: Boolean, desktop: DesktopDisplays.Button?, modifier: Modifier) {
-    val tint = if (lit) SillColors.accent else Color.White
+private fun ButtonIcon(icon: ImageVector, description: String, desktop: DesktopDisplays.Button?, modifier: Modifier) {
+    val tint = SillColors.snow
     if (desktop?.onVirtual == true) Canvas(modifier) {
         drawRect(tint, topLeft = Offset(2.dp.toPx(), 4.dp.toPx()),
             size = Size(size.width - 4.dp.toPx(), size.height - 8.dp.toPx()),
@@ -670,13 +669,12 @@ private fun ScaleButton(client: SillClient, lit: Boolean, onClick: () -> Unit) {
     // Aa sizes a window, never the Desktop: dimmed, and its ruler never opens, unless a window streams.
     val enabled = TextScale.selectable(client.active)
     Box(
-        Modifier.padding(horizontal = 2.dp).height(44.dp).width(52.dp).clip(RoundedCornerShape(10.dp)).alpha(if (enabled) 1f else 0.4f)
-            .background(if (lit) SillColors.accent.copy(alpha = 0.25f) else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick)
+        Modifier.padding(horizontal = 2.dp).height(44.dp).width(52.dp).alpha(if (enabled) 1f else 0.4f)
+            .streamControl(RoundedCornerShape(10.dp), lit, enabled, onClick = onClick)
             .semantics { if (!enabled) stateDescription = TextScale.UNAVAILABLE_HINT },
         contentAlignment = Alignment.Center,
     ) {
-        Text(scaleTitle(client), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = if (lit) SillColors.accent else Color.White)
+        Text(scaleTitle(client), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = SillColors.snow)
     }
 }
 
@@ -731,6 +729,7 @@ private fun Thumb(client: SillClient, w: WindowInfo) {
                 Image(icon, null, modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).size(18.dp))
             }
         }
+        if (active) LiveDot(Modifier.align(Alignment.BottomCenter).offset(y = 5.dp))
         DropdownMenu(expanded = lights, onDismissRequest = { lights = false }) {
             Text(w.title.ifEmpty { w.appName }, fontSize = 13.sp, color = SillColors.secondaryText, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp).width(220.dp))
@@ -822,7 +821,7 @@ private fun StreamPicture(
         val shade = client.lockShade
         if (shade != null) {
             Box(
-                Modifier.fillMaxSize().background(Color(0xF2000000)).clickable(interactionSource = null, indication = null) {},
+                Modifier.fillMaxSize().background(SillColors.background.copy(alpha = 0.95f)).clickable(interactionSource = null, indication = null) {},
                 contentAlignment = Alignment.Center,
             ) {
                 Column(Modifier.padding(24.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
@@ -839,7 +838,7 @@ private fun StreamPicture(
             Text(
                 LockedMac.viewLine(client.macName, client.hostOS), fontSize = 13.sp, maxLines = 3,
                 modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xE6202226)).padding(horizontal = 12.dp, vertical = 8.dp)
+                    .background(SillColors.coal.copy(alpha = 0.90f)).padding(horizontal = 12.dp, vertical = 8.dp)
                     .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
             )
         }
@@ -894,7 +893,7 @@ private fun KeyStrip(client: SillClient, latch: Latch, onKeyboard: () -> Unit, o
                 drawContent()
                 if (scroll.value < scroll.maxValue) {
                     val fade = 32.dp.toPx()
-                    drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                    drawRect(Brush.horizontalGradient(listOf(SillColors.background, Color.Transparent), startX = size.width - fade, endX = size.width),
                         topLeft = Offset(size.width - fade, 0f), blendMode = BlendMode.DstIn)
                 }
             }
@@ -925,35 +924,49 @@ private fun KeyStrip(client: SillClient, latch: Latch, onKeyboard: () -> Unit, o
 }
 
 @Composable
+private fun LiveDot(modifier: Modifier) {
+    Box(modifier.size(5.dp).background(SillColors.accent, CircleShape))
+}
+
+@Composable
 private fun StripCap(label: String, icon: ImageVector? = null, lit: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.widthIn(min = 48.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp))
-            .background(if (lit) SillColors.accent else SillColors.surfaceHigh).clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        val tint = if (lit) Color(0xFF0B1A3D) else Color.White
-        if (icon != null) Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp))
-        else Text(label, fontSize = 15.sp, color = tint, fontWeight = FontWeight.Medium)
+    KeyCap(Modifier.widthIn(min = 48.dp).fillMaxHeight(), 10.dp, lit && icon == null, lit && icon != null, onClick) {
+        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, label, tint = SillColors.snow, modifier = Modifier.size(22.dp))
+            else Text(label, fontSize = 15.sp, color = if (lit) SillColors.accent else SillColors.snow, fontWeight = FontWeight.Medium)
+        }
     }
 }
 
 @Composable
 private fun RowScope.Cap(label: String, weight: Float = 1f, lit: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.weight(weight).fillMaxHeight().clip(RoundedCornerShape(8.dp))
-            .background(if (lit) SillColors.accent else SillColors.surfaceHigh).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 14.sp, color = if (lit) Color(0xFF0B1A3D) else Color.White, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false) }
+    KeyCap(Modifier.weight(weight).fillMaxHeight(), 8.dp, lit, false, onClick) {
+        Text(label, fontSize = 14.sp, color = if (lit) SillColors.accent else SillColors.snow,
+            fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+    }
 }
 
 @Composable
 private fun RowScope.CapIcon(icon: ImageVector, description: String, lit: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
-            .background(if (lit) SillColors.accent else SillColors.surfaceHigh).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, tint = if (lit) Color(0xFF0B1A3D) else Color.White, modifier = Modifier.size(22.dp)) }
+    KeyCap(Modifier.weight(1f).fillMaxHeight(), 8.dp, false, lit, onClick) {
+        Icon(icon, description, tint = SillColors.snow, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun KeyCap(modifier: Modifier, radius: Dp, marked: Boolean, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(radius)
+    Box(modifier, propagateMinConstraints = true) {
+        Box(
+            Modifier.fillMaxHeight()
+                .streamControl(shape, selected = selected, onClick = onClick)
+                .then(if (marked) Modifier.border(2.dp, SillColors.accent, shape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+
+        // A match-parent layer keeps the dot out of the row's measured bounds.
+        if (marked) LiveDot(Modifier.align(Alignment.BottomCenter).offset(y = 5.dp))
+    }
 }
 
 @Composable
@@ -969,7 +982,7 @@ private fun Trackpad(client: SillClient, latch: Latch, zoom: StreamZoomState, mo
             v.zoomState = zoom
             v.pictureRect = { zoom.zoom.let { z -> fitRect(IntSize(z.paneW.toInt(), z.paneH.toInt()), client.videoSize) } }
         },
-        modifier = modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xFF16171A)),
+        modifier = modifier.clip(RoundedCornerShape(18.dp)).background(SillColors.coal),
     )
 }
 

@@ -87,7 +87,7 @@ struct SourcePicker: View {
             }
         }
         .frame(width: width)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(ViewerStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(ViewerStyle.stroke, lineWidth: 1) }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
@@ -118,7 +118,7 @@ struct SourcePicker: View {
                 }
         }
         .padding(.horizontal, 10).frame(height: 30)
-        .background(ViewerStyle.card.opacity(0.8), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(ViewerStyle.quietButton, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(ViewerStyle.stroke, lineWidth: 1) }
         .padding(.horizontal, Self.padding)
     }
@@ -170,9 +170,16 @@ struct SourcePicker: View {
                     .background(ViewerStyle.iconBand, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .strokeBorder(ViewerStyle.accent, lineWidth: 2).padding(-3)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(ViewerStyle.accent, lineWidth: 2)
                             .opacity(showing ? 1 : 0)
+                            .allowsHitTesting(false)
+                    }
+                    .overlay(alignment: .bottom) {
+                        if showing, case .window = item {
+                            Circle().fill(ViewerStyle.accent).frame(width: 5, height: 5)
+                                .offset(y: 5).allowsHitTesting(false).accessibilityHidden(true)
+                        }
                     }
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -190,7 +197,7 @@ struct SourcePicker: View {
                 .padding(.horizontal, 2)
             }
             .padding(4)
-            .background(hovered == item ? Color.white.opacity(0.06) : .clear,
+            .background(hovered == item ? ViewerStyle.quietButton : .clear,
                         in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .contentShape(Rectangle())
         }

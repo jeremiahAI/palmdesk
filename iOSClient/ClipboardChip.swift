@@ -70,7 +70,7 @@ struct ClipboardChip: View {
         .padding(.trailing, 6)
         .padding(.vertical, 6)
         .background(Capsule(style: .continuous).fill(Palette.bar))
-        .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+        .overlay(Capsule(style: .continuous).strokeBorder(Palette.ash, lineWidth: 1))
         .shadow(color: .black.opacity(0.45), radius: 16, x: 0, y: 8)
         .accessibilityElement(children: .contain)
     }
@@ -78,7 +78,7 @@ struct ClipboardChip: View {
     private func noteView(_ note: ClipboardNote) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: note.warning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(note.warning ? Color.orange : Palette.accent)
+                .foregroundStyle(note.warning ? Color.orange : Palette.text)
                 .accessibilityHidden(true)
             Text(note.text)
                 .foregroundStyle(Palette.text)
@@ -88,7 +88,7 @@ struct ClipboardChip: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
         .background(Capsule(style: .continuous).fill(Palette.bar))
-        .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+        .overlay(Capsule(style: .continuous).strokeBorder(Palette.ash, lineWidth: 1))
         .shadow(color: .black.opacity(0.45), radius: 16, x: 0, y: 8)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
@@ -123,7 +123,8 @@ struct ClipboardPasteButton: View {
         }
         .buttonBorderShape(.capsule)
         .labelStyle(.titleAndIcon)
-        .tint(Palette.accent)
+        .tint(Palette.coal)
+        .foregroundStyle(Palette.text)
         .accessibilityHint(ClipboardPolicy.Copy.pasteHint(mac: client.macName.isEmpty ? HostWords.the(client.hostOS) : client.macName,
                                                           device: StreamClient.deviceWord, rightAway: pasteRightAway, images: images))
     }

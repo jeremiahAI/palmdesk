@@ -42,7 +42,7 @@ struct LinkChip: View {
     var body: some View {
         HStack(spacing: 5) {
             if away != nil {
-                Text("Away").font(.system(size: 10, weight: .semibold)).foregroundStyle(ViewerStyle.accent)
+                Text("Away").font(.system(size: 10, weight: .semibold)).foregroundStyle(ViewerStyle.text)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .overlay(Capsule().strokeBorder(ViewerStyle.accent.opacity(0.6)))
             }
@@ -79,7 +79,7 @@ struct LinkLineView: View {
                 .lineLimit(lines).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
+        .background(ViewerStyle.card, in: Capsule()).environment(\.colorScheme, .dark)
         .frame(maxWidth: 520)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
@@ -103,7 +103,7 @@ struct LockShadeView: View {
             Color(nsColor: ViewerStyle.windowBackground)
             VStack(spacing: 10) {
                 if shade == .unlocking {
-                    ProgressView().controlSize(.small).frame(height: 30)
+                    ProgressView().controlSize(.small).tint(ViewerStyle.accent).frame(height: 30)
                 } else {
                     Image(systemName: shade == .locked(.otherUser) ? "person.2.fill" : "lock.fill")
                         .font(.system(size: 28)).foregroundStyle(ViewerStyle.muted)

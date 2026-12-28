@@ -27,6 +27,7 @@ pub mod this_pc;
 mod ui;
 mod zoom;
 
+use crate::design::colors;
 use crate::{
     decode::{Device, HevcDecoder, Mode},
     discovery::{self, Found, Row},
@@ -4015,7 +4016,7 @@ impl App {
             let t = &self.theme;
             let p = t.palette;
             let d = |n| t.d(n);
-            ui::fill(dc, r, if self.is_stream { COLORREF(0) } else { p.bg });
+            ui::fill(dc, r, if self.is_stream { ui::rgb(colors::BLACK) } else { p.bg });
             if !self.is_stream {
                 self.paint_pane(dc, r);
                 if self.page != crate::design::Page::Devices {
@@ -4271,7 +4272,7 @@ impl App {
             return;
         }
         if self.toolbar.contains(&draw.hwndItem) {
-            let bg = ui::rgb(0x292c32);
+            let bg = ui::rgb(colors::COAL);
             ui::fill(dc, r, bg);
             let selected = match id {
                 MAC => self
@@ -4286,17 +4287,14 @@ impl App {
                 STREAM_SETTINGS => stream_panel::is_open(),
                 _ => false,
             };
-            if id == MAC || id == EXACT || selected {
+            let pressed = draw.itemState.0 & ODS_SELECTED.0 != 0;
+            if id == MAC || id == EXACT || selected || pressed {
                 ui::rounded(
                     dc,
                     r,
                     d(5.),
                     d(1.),
-                    if selected {
-                        ui::mix(bg, p.accent, 0.35)
-                    } else {
-                        ui::rgb(0x3e4148)
-                    },
+                    if selected || pressed { ui::rgb(colors::ASH) } else { p.band },
                     bg,
                 );
             }
@@ -4306,7 +4304,7 @@ impl App {
                     "\u{e765}",
                     r,
                     14.,
-                    if selected { p.accent } else { p.text },
+                    p.text,
                 ),
                 FULLSCREEN => t.icon(dc, "\u{e740}", r, 14., p.text),
                 password::PASSWORD => t.icon(dc, "\u{e8d7}", r, 14., p.text),
@@ -4315,8 +4313,6 @@ impl App {
                 TEXT_SIZE => {
                     let color = if self.text_size_why().is_some() {
                         p.muted
-                    } else if self.text_scale.is_some() {
-                        p.accent
                     } else {
                         p.text
                     };
@@ -4335,7 +4331,7 @@ impl App {
                     "\u{e9e9}",
                     r,
                     14.,
-                    if selected { p.accent } else { p.text },
+                    p.text,
                 ),
                 NEXT_DISPLAY => {
                     // Monitor glyph and n/N; the number flashes accent as it changes.
@@ -4343,7 +4339,7 @@ impl App {
                         1. - crate::design::ease_out((at.elapsed().as_secs_f64() / 0.4).min(1.))
                     });
                     if flash > 0. {
-                        ui::rounded(dc, r, d(5.), 0, ui::mix(bg, p.accent, 0.35 * flash), bg);
+                        ui::rounded(dc, r, d(5.), 0, ui::mix(bg, p.stroke, flash), bg);
                     }
                     t.icon(
                         dc,
@@ -4379,9 +4375,9 @@ impl App {
                     // "Away" before the round trip while the host counts this connection as away.
                     let left = if self.away_tag().is_some() {
                         let tag = ui::rect(0, d(5.), d(40.), r.bottom - d(10.));
-                        let wash = ui::mix(bg, p.accent, 0.22);
-                        ui::rounded(dc, tag, d(4.), d(1.), wash, ui::mix(bg, p.accent, 0.6));
-                        t.text(dc, "Away", tag, 10., 600, p.accent, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                        let wash = p.band;
+                        ui::rounded(dc, tag, d(4.), d(1.), wash, p.stroke);
+                        t.text(dc, "Away", tag, 10., 600, p.text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                         d(44.)
                     } else {
                         0
@@ -4417,11 +4413,7 @@ impl App {
                     r,
                     13.,
                     400,
-                    if id == SOURCE_PICKER {
-                        p.accent
-                    } else {
-                        p.text
-                    },
+                    p.text,
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 ),
             }
@@ -5136,7 +5128,7 @@ impl App {
                             p.muted
                         },
                     );
-                    SetBkColor(dc, if self.is_stream { COLORREF(0) } else { p.bg });
+                    SetBkColor(dc, if self.is_stream { ui::rgb(colors::BLACK) } else { p.bg });
                     return Ok(Some(LRESULT(if self.is_stream {
                         GetStockObject(BLACK_BRUSH).0 as isize
                     } else {

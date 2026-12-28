@@ -43,7 +43,7 @@ import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.NoPhotography
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -91,6 +91,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.delay
 import me.saffer.sill.android.ui.SillColors
+import me.saffer.sill.android.ui.pairingButtonColors
 import java.util.concurrent.Executors
 
 private val Warning = Color(0xFFFFB15E)
@@ -140,7 +141,7 @@ fun QrScanner(
             onDispose { lifecycle.removeObserver(observer) }
         }
 
-        Box(Modifier.fillMaxSize().background(Color(0xFF0B0C0D))) {
+        Box(Modifier.fillMaxSize().background(SillColors.background)) {
             when (access) {
                 Access.ALLOWED -> LiveScanner(macName, onScanned)
                 Access.REFUSED -> key(answers) { Refused(onEnterCode, askAgain = { ask.launch(Manifest.permission.CAMERA) }) }
@@ -151,7 +152,7 @@ fun QrScanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RoundIcon(Icons.Filled.Close, "Close", onClose)
-                Text("Scan Code", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                Text("Scan Code", color = SillColors.snow, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 Spacer(Modifier.size(48.dp))
             }
@@ -255,7 +256,7 @@ private fun LiveScanner(macName: String?, onScanned: (String) -> String?) {
     }
 
     val frameColor by animateColorAsState(
-        when { taken -> SillColors.accent; refusal != null -> Warning; else -> Color.White }, label = "frame",
+        if (refusal != null) Warning else SillColors.accent, label = "frame",
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         AndroidView({ previewView }, Modifier.fillMaxSize())
@@ -267,7 +268,7 @@ private fun LiveScanner(macName: String?, onScanned: (String) -> String?) {
             val t = with(density) { top.toPx() }
             val l = (size.width - s) / 2
             val r = 24.dp.toPx()
-            drawRect(Color.Black.copy(alpha = 0.58f))
+            drawRect(SillColors.background.copy(alpha = 0.58f))
             drawRoundRect(Color.Transparent, Offset(l, t), GSize(s, s), CornerRadius(r), blendMode = BlendMode.Clear)
             val arm = s * 0.2f
             val path = Path().apply {
@@ -285,7 +286,7 @@ private fun LiveScanner(macName: String?, onScanned: (String) -> String?) {
         )
         Text(
             text = refusal ?: if (taken) "Pairing…" else "Point at the code on ${macName ?: "your computer"}",
-            color = if (refusal != null) Warning else Color.White,
+            color = if (refusal != null) Warning else SillColors.snow,
             fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.TopCenter).offset(y = top + side + 24.dp).padding(horizontal = 32.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
@@ -312,9 +313,9 @@ private fun Refused(onEnterCode: (() -> Unit)?, askAgain: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(Modifier.size(72.dp).background(SillColors.surfaceHigh, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.NoPhotography, null, tint = SillColors.accent, modifier = Modifier.size(32.dp))
+                Icon(Icons.Filled.NoPhotography, null, tint = SillColors.snow, modifier = Modifier.size(32.dp))
             }
-            Text("Palmdesk can’t use the camera", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text("Palmdesk can’t use the camera", color = SillColors.snow, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Text(if (canAsk) "Allow the camera to scan the code, or type the 12-digit code instead." else "Allow it in Settings to scan, or type the 12-digit code instead.", color = SillColors.secondaryText,
                 fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
         }
@@ -333,10 +334,10 @@ private fun Refused(onEnterCode: (() -> Unit)?, askAgain: () -> Unit) {
 
 @Composable
 internal fun WideButton(text: String, primary: Boolean, enabled: Boolean = true, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick, enabled = enabled, shape = RoundedCornerShape(14.dp),
-        colors = if (primary) ButtonDefaults.buttonColors(containerColor = SillColors.accent, contentColor = Color(0xFF0B1A3D))
-        else ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White),
+        interactionSource = interaction, colors = pairingButtonColors(interaction, primary),
         modifier = Modifier.fillMaxWidth().height(52.dp),
     ) {
         if (icon != null) { icon(); Spacer(Modifier.size(10.dp)) }
@@ -348,6 +349,6 @@ internal fun WideButton(text: String, primary: Boolean, enabled: Boolean = true,
 private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     IconButton(
         onClick = onClick, modifier = Modifier.size(48.dp),
-        colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.45f), contentColor = Color.White),
+        colors = IconButtonDefaults.iconButtonColors(containerColor = SillColors.background.copy(alpha = 0.45f), contentColor = SillColors.snow),
     ) { Icon(icon, label, Modifier.size(22.dp)) }
 }

@@ -385,11 +385,7 @@ impl Flyout {
             ui::mix(p.bg, p.card, 0.6),
         );
         ui::fill(dc, ui::rect(0, footer, w, d(1.)), p.stroke);
-        let ink = if t.dark {
-            ui::rgb(0x16181c)
-        } else {
-            ui::rgb(0xffffff)
-        };
+        let ink = p.on_accent;
         for (r, target) in self.targets() {
             let hot = self.hover == Some(target);
             let (fill, stroke, color) = match target {

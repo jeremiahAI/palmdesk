@@ -8,6 +8,7 @@
 //! Everything here lives on the UI thread in thread-locals, so the stream
 //! window only calls in (open, update, close, the library) and hears back by a
 //! posted `PICKER_PICK` command; nothing here borrows the App.
+use crate::design::colors;
 use super::ui::{self, Theme};
 use super::*;
 use crate::desktop::Displays;
@@ -46,8 +47,8 @@ const MIN_TILE: f64 = 168.;
 const ALL_APPS: f64 = 96.;
 const RADIUS: f64 = 14.;
 const EDIT_ID: i32 = 401;
-const CARD_COLOR: u32 = 0x23262c;
-const FIELD_COLOR: u32 = 0x2e3138;
+const CARD_COLOR: u32 = colors::COAL;
+const FIELD_COLOR: u32 = colors::ASH;
 const OPEN_MS: f64 = 180.;
 const CLOSE_MS: f64 = 150.;
 
@@ -1070,21 +1071,10 @@ impl Panel {
                         r.bottom - r.top + 2 * n,
                     )
                 };
-                // Ring: accent for what is showing, light for the keyboard's tile.
-                if current || focused {
-                    let ring = if current {
-                        p.accent
-                    } else {
-                        ui::mix(card, p.text, 0.85)
-                    };
-                    ui::rounded(dc, inflate(image, d(5.)), d(13.), 0, ring, ring);
-                    ui::rounded(dc, inflate(image, d(3.)), d(11.), 0, card, card);
-                    if current && focused {
-                        let light = ui::mix(card, p.text, 0.85);
-                        ui::rounded(dc, inflate(image, d(6.)), d(14.), d(1.), card, light);
-                        ui::rounded(dc, inflate(image, d(5.)), d(13.), 0, ring, ring);
-                        ui::rounded(dc, inflate(image, d(3.)), d(11.), 0, card, card);
-                    }
+                // Keep the keyboard focus outside the thumbnail's live ring.
+                if focused {
+                    let light = ui::mix(card, p.text, 0.85);
+                    outline(dc, inflate(image, d(3.)), d(11.), d(1.), light);
                 }
                 let base = ui::mix(card, p.text, if hot { 0.10 } else { 0.04 });
                 ui::rounded(dc, image, d(8.), 0, base, base);
@@ -1121,6 +1111,14 @@ impl Panel {
                             "\u{e737}"
                         };
                         t.icon(dc, glyph, image, 22., p.muted);
+                    }
+                }
+                if current {
+                    outline(dc, image, d(8.), d(2.), p.accent);
+                    if matches!(item, Item::Window(_)) {
+                        let size = d(5.);
+                        let dot = ui::rect((image.left + image.right - size) / 2, image.bottom, size, size);
+                        ui::rounded(dc, dot, size, 0, p.accent, p.accent);
                     }
                 }
                 let name = self.tile_name(item);

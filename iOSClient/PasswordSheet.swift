@@ -231,11 +231,10 @@ struct PasswordChip: View {
                     if saved { Image(systemName: PasswordFlow.biometricIcon) }
                     Text(prompt.knownKind == .touchID ? "Use password" : prompt.knownKind == .passkey ? "OK" : saved ? (prompt.lockScreen == true ? "Unlock" : "Fill") : "Type")
                 }
-                .font(.footnote.weight(.semibold)).foregroundStyle(.black)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Palette.text)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Capsule().fill(Palette.accent))
-            }.buttonStyle(.plain)
-            if saved { Button("Type", action: open).font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent) }
+            }.buttonStyle(PaletteButtonStyle(shape: Capsule()))
+            if saved { Button("Type", action: open).font(.footnote.weight(.semibold)).foregroundStyle(Palette.text) }
         }
         .foregroundStyle(Palette.text)
         .padding(8)

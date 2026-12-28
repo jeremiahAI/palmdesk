@@ -80,7 +80,7 @@ struct FilesChipView: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 9)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(ViewerStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .environment(\.colorScheme, .dark)
         .frame(maxWidth: 520)
         .accessibilityElement(children: .contain)
@@ -91,11 +91,11 @@ struct FilesChipView: View {
         if chip.warns {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.orange)
         } else if chip.done {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.green)
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(ViewerStyle.text)
         } else if chip.waiting {
-            ProgressView().controlSize(.small).scaleEffect(0.8)
+            ProgressView().controlSize(.small).tint(ViewerStyle.accent).scaleEffect(0.8)
         } else {
-            Image(systemName: "arrow.up.arrow.down.circle").foregroundStyle(ViewerStyle.accent)
+            Image(systemName: "arrow.up.arrow.down.circle").foregroundStyle(ViewerStyle.text)
         }
     }
 

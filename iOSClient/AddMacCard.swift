@@ -153,12 +153,12 @@ struct AddMacCard: View {
             Button(action: pair) {
                 Text("Pair")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Palette.onAccent)
                     .frame(minWidth: 88, minHeight: 44)
                     .padding(.horizontal, 12)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.accent.opacity(working ? 0.4 : 1)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12),
+                                           fill: Palette.accent.opacity(working ? 0.4 : 1), pressedFill: Palette.accentPressed))
             .disabled(working)
             .keyboardShortcut(.defaultAction)
         }
@@ -181,7 +181,7 @@ struct AddMacCard: View {
         switch client.pairing {
         case .working(let text):
             HStack(spacing: 8) {
-                ProgressView().controlSize(.small).tint(Palette.muted)
+                ProgressView().controlSize(.small).tint(Palette.accent)
                 Text(text)
             }
             .font(.system(size: 13))
@@ -414,17 +414,17 @@ struct LinkConfirmation: View {
                 Button(action: pair) {
                     Text("Pair")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Palette.onAccent)
                         .frame(minWidth: 88, minHeight: 44)
                         .padding(.horizontal, 12)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.accent))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12),
+                                               fill: Palette.accent, pressedFill: Palette.accentPressed))
                 Button("Cancel", action: cancel)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.text)
                     .frame(minHeight: 44)
-                    .buttonStyle(.plain)
+                    .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12), fill: Palette.ash))
                     .keyboardShortcut(.cancelAction)
             }
         }

@@ -3,21 +3,39 @@ package me.saffer.sill.android.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 
-/** Palmdesk's dark theme with a blue accent. */
+/** Palmdesk's dark palette. The native theme mirrors the accent for Android Views. */
 object SillColors {
-    val accent = Color(0xFF8FAEFF)
+    val accent = Color(0xFFA9F0C8)
+    val accentPressed = Color(0xFF93E2B6)
+    val pine = Color(0xFF0C3B2B)
     val background = Color(0xFF000000)
-    val surface = Color(0xFF151618)
-    val surfaceHigh = Color(0xFF1F2124)
-    /** A card on a panel (the Apps panel's groups): a step up from the panel's 0xFF1C1D20. */
-    val card = Color(0xFF26282D)
-    val bar = Color(0xFF111214)
-    val outline = Color(0x33FFFFFF)
-    val secondaryText = Color(0x99FFFFFF)
-    val tertiaryText = Color(0x66FFFFFF)
+    val coal = Color(0xFF161616)
+    val ash = Color(0xFF2E2E2E)
+    val coalRaised = Color(0xFF1F1F1F)
+    val snow = Color(0xFFF4F4F2)
+    val smoke = Color(0xFF9C9C99)
+    val surface = coal
+    val surfaceHigh = coalRaised
+    val card = coalRaised
+    val bar = coal
+    val outline = ash
+    val secondaryText = smoke
+    val tertiaryText = smoke.copy(alpha = 0.65f)
     val danger = Color(0xFFFF6B5E)
     val close = Color(0xFFFF5F57)
     val minimize = Color(0xFFFEBC2E)
@@ -29,17 +47,65 @@ fun SillTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = SillColors.accent,
-            onPrimary = Color(0xFF0B1A3D),
+            onPrimary = SillColors.pine,
+            primaryContainer = SillColors.ash,
+            onPrimaryContainer = SillColors.snow,
+            inversePrimary = SillColors.accent,
+            secondary = SillColors.smoke,
+            onSecondary = SillColors.background,
+            secondaryContainer = SillColors.ash,
+            onSecondaryContainer = SillColors.snow,
+            tertiary = SillColors.smoke,
+            onTertiary = SillColors.background,
+            tertiaryContainer = SillColors.ash,
+            onTertiaryContainer = SillColors.snow,
             background = SillColors.background,
             surface = SillColors.surface,
+            onBackground = SillColors.snow,
+            onSurface = SillColors.snow,
             surfaceVariant = SillColors.surfaceHigh,
+            onSurfaceVariant = SillColors.smoke,
+            surfaceTint = SillColors.coal,
+            surfaceContainerLowest = SillColors.background,
+            surfaceContainerLow = SillColors.coal,
             surfaceContainer = SillColors.surface,
             surfaceContainerHigh = SillColors.surfaceHigh,
-            surfaceContainerHighest = Color(0xFF2A2C30),
+            surfaceContainerHighest = SillColors.ash,
             outline = SillColors.outline,
+            outlineVariant = SillColors.outline,
             error = SillColors.danger,
         ),
         typography = Typography(),
         content = content,
     )
+}
+
+
+@Composable
+internal fun pairingButtonColors(interaction: MutableInteractionSource, primary: Boolean = true) =
+    if (primary) {
+        val pressed by interaction.collectIsPressedAsState()
+        ButtonDefaults.buttonColors(
+            containerColor = if (pressed) SillColors.accentPressed else SillColors.accent,
+            contentColor = SillColors.pine,
+        )
+    } else {
+        ButtonDefaults.buttonColors(containerColor = SillColors.ash, contentColor = SillColors.snow)
+    }
+
+@Composable
+internal fun Modifier.streamControl(
+    shape: Shape,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    hint: String? = null,
+    role: Role? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    return clip(shape)
+        .background(if (selected || pressed) SillColors.ash else SillColors.coal)
+        .clickable(interactionSource = interaction, indication = LocalIndication.current,
+            enabled = enabled, onClickLabel = hint, role = role, onClick = onClick)
 }

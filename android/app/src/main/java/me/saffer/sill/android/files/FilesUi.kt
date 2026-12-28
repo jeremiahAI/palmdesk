@@ -76,8 +76,8 @@ import me.saffer.sill.android.ui.SillColors
 import me.saffer.sill.android.ui.deviceWord
 import me.saffer.sill.android.ui.reduceMotion
 
-private val surface = Color(0xFF2C2C2E)
-private val secondary = Color(0xFF98989F)
+private val surface = SillColors.coal
+private val secondary = SillColors.smoke
 
 /** Whether the Files rows show and may be used, for this session (FilePolicy.deviceOffers / deviceGets). */
 fun SillClient.filesOffering(files: DeviceFiles) = FilePolicy.deviceOffers(
@@ -124,7 +124,7 @@ fun FilesRows(client: SillClient, device: String) {
         Text(DeviceFilesCopy.receiveFootnote(files.askBefore, mac), fontSize = 12.sp, color = secondary, lineHeight = 16.sp)
 }
 
-private val good = Color(0xFF5DD39E)
+private val good = SillColors.ash
 private val warning = Color(0xFFFFB84D)
 
 /** The files' card at the top of the screen, over whatever is open (FilesCard decides what it says). */
@@ -160,7 +160,7 @@ fun FilesCardView(card: FilesCard, act: (FilesCard.Act) -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         Modifier.widthIn(max = 440.dp).fillMaxWidth().shadow(18.dp, shape).clip(shape).background(SillColors.card)
-            .border(1.dp, Color.White.copy(alpha = .09f), shape)
+            .border(1.dp, SillColors.outline, shape)
             // Touches on the card are the card's, never the stream's under it.
             .pointerInput(Unit) { detectTapGestures { } }
             .animateContentSize().padding(14.dp),
@@ -169,13 +169,13 @@ fun FilesCardView(card: FilesCard, act: (FilesCard.Act) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             FilesMark(card)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(card.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(card.detail, fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFFA9ACB4), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                Text(card.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = SillColors.snow, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(card.detail, fontSize = 13.sp, lineHeight = 17.sp, color = SillColors.smoke, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
             }
             card.close?.let { close ->
                 IconButton(onClick = { act(close) }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Rounded.Close, close.spoken, tint = Color(0xFFA9ACB4), modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Close, close.spoken, tint = SillColors.smoke, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -184,8 +184,8 @@ fun FilesCardView(card: FilesCard, act: (FilesCard.Act) -> Unit) {
                 val main = k == card.buttons.lastIndex
                 Button(
                     onClick = { act(b) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 20.dp),
-                    colors = if (main) ButtonDefaults.buttonColors(containerColor = SillColors.accent, contentColor = Color(0xFF0B1A3D))
-                    else ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = .1f), contentColor = Color.White),
+                    colors = if (main) ButtonDefaults.buttonColors(containerColor = SillColors.ash, contentColor = SillColors.snow)
+                    else ButtonDefaults.buttonColors(containerColor = SillColors.coalRaised, contentColor = SillColors.snow),
                 ) { Text(b.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
@@ -201,18 +201,18 @@ private fun FilesMark(card: FilesCard) {
         FilesCard.Mark.AWAY -> Icons.Rounded.Wifi to SillColors.accent
         FilesCard.Mark.LOCKED -> Icons.Rounded.Lock to SillColors.accent
         FilesCard.Mark.CHOOSE -> Icons.Rounded.FolderOpen to SillColors.accent
-        FilesCard.Mark.DONE -> Icons.Rounded.Check to Color(0xFF06281A)
+        FilesCard.Mark.DONE -> Icons.Rounded.Check to SillColors.snow
         FilesCard.Mark.WARNING -> Icons.Rounded.PriorityHigh to Color(0xFF3A2300)
-        FilesCard.Mark.STOPPED -> Icons.Rounded.Close to Color.White
+        FilesCard.Mark.STOPPED -> Icons.Rounded.Close to SillColors.snow
     }
     val disc = when (card.mark) {
         FilesCard.Mark.DONE -> good
         FilesCard.Mark.WARNING -> warning
-        FilesCard.Mark.STOPPED -> Color.White.copy(alpha = .14f)
+        FilesCard.Mark.STOPPED -> SillColors.outline
         else -> null
     }
     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-        val track = Color.White.copy(alpha = .14f)
+        val track = SillColors.outline
         val fraction = card.fraction
         when {
             disc != null -> Box(Modifier.size(44.dp).background(disc, CircleShape))

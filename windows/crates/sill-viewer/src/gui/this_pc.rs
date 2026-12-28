@@ -435,7 +435,7 @@ impl App {
             let hot = self.page_hover == Some(Target::Pair);
             let fill = if hot { ui::mix(p.accent, p.text, 0.12) } else { p.accent };
             ui::rounded(dc, b, d(6.), 0, fade(fill), fade(fill));
-            let ink = if t.dark { ui::rgb(0x16181c) } else { ui::rgb(0xffffff) };
+            let ink = p.on_accent;
             t.icon(dc, "\u{e71b}", ui::rect(b.left + d(12.), b.top, d(20.), b.bottom - b.top), 14., fade(ink));
             t.text(dc, "Pair a device…", ui::rect(b.left + d(36.), b.top, b.right - b.left - d(42.), b.bottom - b.top), 13., 600, fade(ink), DT_VCENTER | DT_SINGLELINE);
         }

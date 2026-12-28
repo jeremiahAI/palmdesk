@@ -33,7 +33,7 @@ struct ContentView: View {
 
     private var app: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Palette.ground.ignoresSafeArea()
             if client.connected || client.keepsStreamForReconnect {
                 StreamScreen(client: client)
             } else {
@@ -685,12 +685,12 @@ struct MockHardware: View {
         ZStack(alignment: .topLeading) {
             if let insets, insets.top > 40 {
                 Capsule().fill(Color.black)
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                    .overlay(Capsule().strokeBorder(Palette.ash, lineWidth: 0.5))
                     .frame(width: 126, height: 37)
                     .offset(x: (size.width - 126) / 2, y: 11)
             } else if let insets, insets.leading > 40 {
                 Capsule().fill(Color.black)
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                    .overlay(Capsule().strokeBorder(Palette.ash, lineWidth: 0.5))
                     .frame(width: 37, height: 126)
                     .offset(x: 11, y: (size.height - 126) / 2)
             }
@@ -1717,12 +1717,13 @@ struct ConnectScreen: View {
         Button(action: unfold) {
             Text("Add a computer…")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.onAccent)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .padding(.horizontal, 10)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12),
+                                       fill: Palette.accent, pressedFill: Palette.accentPressed))
         .accessibilityHint("Pairs this \(device) with a computer so you can reach it away from home.")
     }
 
@@ -1848,11 +1849,11 @@ struct ConnectScreen: View {
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
             }
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(highlighted ? Palette.accent.opacity(0.22) : Palette.control))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(highlighted ? Palette.ash : Palette.coal))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(highlighted ? Palette.accent.opacity(0.55) : Color.white.opacity(0.08), lineWidth: 1)
+                    .strokeBorder(highlighted ? Palette.muted : Palette.ash, lineWidth: 1)
             )
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }

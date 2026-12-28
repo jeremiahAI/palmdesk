@@ -74,7 +74,7 @@ struct StreamToolbar: View {
                 }
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(ViewerStyle.text)
                 .padding(.horizontal, 8).frame(height: 28)
-                .background(pickerOpen ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(pickerOpen ? ViewerStyle.quietButton : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle())
                 .animation(.easeOut(duration: 0.15), value: pickerOpen)
             }
@@ -100,7 +100,7 @@ struct StreamToolbar: View {
             LinkChip(rttMs: rttMs, away: away).fixedSize()
             Button(action: actions.disconnect) { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Disconnect").accessibilityLabel("Disconnect")
         }.buttonStyle(.borderless).padding(.horizontal, 18).padding(.vertical, 12)
-            .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
+            .background(ViewerStyle.card, in: Capsule()).environment(\.colorScheme, .dark)
     }
 }
 
@@ -125,7 +125,7 @@ private struct HostMenusButton: View {
             }
             .font(.system(size: 13, weight: .medium)).foregroundStyle(ViewerStyle.text)
             .padding(.horizontal, 8).frame(height: 28)
-            .background(shown ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(shown ? ViewerStyle.quietButton : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
             .background(MenuAnchor(view: $anchor, drawn: drawn))
         }
@@ -148,7 +148,7 @@ private struct GesturesButton: View {
             open(anchor)
         } label: {
             Image(systemName: "hand.draw").frame(width: 28, height: 28)
-                .background(shown ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(shown ? ViewerStyle.quietButton : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle())
                 .background(MenuAnchor(view: $anchor, drawn: drawn))
         }
@@ -214,12 +214,12 @@ struct ClipboardNoteView: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: warning ? "exclamationmark.triangle.fill" : "doc.on.clipboard")
-                .foregroundStyle(warning ? Color.orange : ViewerStyle.accent)
+                .foregroundStyle(warning ? Color.orange : ViewerStyle.text)
             Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(ViewerStyle.text)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
+        .background(ViewerStyle.card, in: Capsule()).environment(\.colorScheme, .dark)
         .frame(maxWidth: 460)
         .accessibilityElement(children: .combine)
     }

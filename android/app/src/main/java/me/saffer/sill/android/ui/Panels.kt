@@ -89,7 +89,7 @@ import me.saffer.sill.android.video.VideoDecoder
 private fun PanelFrame(modifier: Modifier, title: String, onDone: () -> Unit, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier.padding(8.dp).widthIn(max = 380.dp).fillMaxWidth().heightIn(max = 640.dp)
-            .clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1D20))
+            .clip(RoundedCornerShape(18.dp)).background(SillColors.coal)
             .clickable(interactionSource = null, indication = null) {},   // taps inside never reach the scrim
     ) {
         Row(Modifier.fillMaxWidth().padding(start = if (back != null) 4.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +198,7 @@ private fun AppsRow(client: SillClient, row: AppsList.Row, onDone: () -> Unit) {
     when (row) {
         AppsList.Row.Desktop -> Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Desktop); onDone() }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.DesktopMac, null, Modifier.size(28.dp), tint = SillColors.accent)
+            Icon(Icons.Filled.DesktopMac, null, Modifier.size(28.dp), tint = SillColors.snow)
             Spacer(Modifier.size(14.dp))
             Text("Desktop", fontSize = 16.sp, modifier = Modifier.weight(1f))
             if (client.active == StreamSource.Desktop) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
@@ -248,7 +248,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
     val s = client.shownSettings
     val state = client.hostState
     Column(modifier.padding(8.dp).widthIn(max = 420.dp).fillMaxWidth().heightIn(max = 720.dp)
-        .clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1D20)).padding(horizontal = 16.dp, vertical = 10.dp)
+        .clip(RoundedCornerShape(18.dp)).background(SillColors.coal).padding(horizontal = 16.dp, vertical = 10.dp)
         .clickable(interactionSource = null, indication = null) {}) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(client.macName, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -496,7 +496,7 @@ private fun FullScreenRows(client: SillClient, onFullScreen: () -> Unit) {
 @Composable
 private fun Toggle(label: String, on: Boolean, enabled: Boolean = true, pending: Boolean = false, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SillColors.surfaceHigh).padding(horizontal = 12.dp, vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f), color = if (enabled) Color.White else SillColors.tertiaryText)
+        Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f), color = if (enabled) SillColors.snow else SillColors.tertiaryText)
         if (delayedVisible(pending)) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp)
         Switch(checked = on, onCheckedChange = onChange, enabled = enabled)
     }
@@ -586,7 +586,7 @@ fun MenusPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.width(22.dp)) { item.mark?.let { Text(it, color = SillColors.accent, fontSize = 14.sp) } }
-                        Text(item.title ?: "", fontSize = 15.sp, color = if (enabled) Color.White else SillColors.tertiaryText,
+                        Text(item.title ?: "", fontSize = 15.sp, color = if (enabled) SillColors.snow else SillColors.tertiaryText,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         item.key?.let { Text(it, fontSize = 13.sp, color = SillColors.secondaryText) }
                         if (current == null || item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = SillColors.secondaryText)

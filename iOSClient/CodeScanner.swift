@@ -134,7 +134,7 @@ struct CodeScanner: View {
                         p.addLine(to: CGPoint(x: corner.x, y: corner.y + dy * arm))
                     }
                 }
-                .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                .stroke(Palette.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
             }
             .allowsHitTesting(false)
         }

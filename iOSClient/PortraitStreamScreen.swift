@@ -1042,10 +1042,10 @@ private extension View {
 /// Viewer and the accessibility activation are the Button's, as for every other cap.
 private struct HeldCapStyle: ButtonStyle {
     let pressed: (Bool) -> Void
+    let style: PaletteButtonStyle<RoundedRectangle>
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.5 : 1)
+        style.makeBody(configuration: configuration)
             .onChange(of: configuration.isPressed) { _, isPressed in pressed(isPressed) }
     }
 }
@@ -1226,11 +1226,11 @@ struct KeyRow: View {
                 action: { tap(key) }) {
                 Image(systemName: "keyboard")
                     .font(.system(size: 20))
-                    .foregroundStyle(keyboardShown ? Palette.accent : Palette.text)
+                    .foregroundStyle(Palette.text)
             }
         case .password:
             cap(open: true, label: "Password", action: { passwordAction?() }) {
-                Image(systemName: "key.fill").foregroundStyle(Palette.accent)
+                Image(systemName: "key.fill").foregroundStyle(Palette.text)
             }
         case .spotlight:
             cap(open: false, label: "Open Spotlight on the Mac", action: { tap(key) }) {
@@ -1287,22 +1287,22 @@ struct KeyRow: View {
     /// large on a long press at the accessibility text sizes. `held`: told when a finger's press on the
     /// cap begins and ends (escape, tab and the arrows: HeldCap); the other caps act on their tap alone.
     @ViewBuilder
-    private func cap<Content: View>(open: Bool, label: String, largeContent: String? = nil,
+    private func cap<Content: View>(open: Bool, label: String, largeContent: String? = nil, marked: Bool = false,
                                     held: ((Bool) -> Void)? = nil,
                                     action: @escaping () -> Void,
                                     @ViewBuilder content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        let style = PaletteButtonStyle(shape: shape, fill: open ? Palette.ash : Palette.coal, marked: marked)
         let base = Button(action: action) {
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(shape.fill(open ? Palette.controlOpen : Palette.control))
                 .contentShape(shape)
         }
         let button = Group {
             if let held {
-                base.buttonStyle(HeldCapStyle(pressed: held))
+                base.buttonStyle(HeldCapStyle(pressed: held, style: style))
             } else {
-                base.buttonStyle(.plain)
+                base.buttonStyle(style)
             }
         }
         .accessibilityLabel(label)
@@ -1327,9 +1327,9 @@ struct KeyRow: View {
     private func latchKey(_ key: Key, _ title: String, _ flag: KeyModifiers, label: String) -> some View {
         let isLocked = locked.contains(flag)
         let on = latched.contains(flag)
-        return cap(open: on,
+        return cap(open: false,
                    label: ModifierLock.Copy.capLabel(label, latched: on, locked: isLocked),
-                   largeContent: title, held: holdToLock && capsHold ? { modifierTouch(flag, down: $0) } : nil,
+                   largeContent: title, marked: on, held: holdToLock && capsHold ? { modifierTouch(flag, down: $0) } : nil,
                    action: { tap(key) }) {
             Text(title)
                 .font(.system(size: 13, weight: .medium))
@@ -1474,7 +1474,10 @@ private struct PhoneKeyStrip<Cap: View>: View {
                 }
                 .coordinateSpace(name: Self.space)
                 .scrollTargetBehavior(.viewAligned)
+                .scrollClipDisabled()
+                .padding(.bottom, 6)
                 .mask(fade(strip))
+                .padding(.bottom, -6)
                 #if DEBUG
                 .onAppear {
                     guard UserDefaults.standard.string(forKey: "SillKeyScroll") == "end" else { return }

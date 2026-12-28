@@ -2,7 +2,10 @@ package me.saffer.sill.android.ui
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -214,9 +218,15 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SillColors.surface).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
-            Text("Add a computer", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (!expanded) Text("Pair", color = SillColors.accent)
+        val addInteraction = remember { MutableInteractionSource() }
+        val addPressed by addInteraction.collectIsPressedAsState()
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            .background(if (expanded) SillColors.coal else if (addPressed) SillColors.accentPressed else SillColors.accent)
+            .clickable(interactionSource = addInteraction, indication = LocalIndication.current) { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Add a computer", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                color = if (expanded) SillColors.snow else SillColors.pine)
+            if (!expanded) Text("Pair", color = SillColors.pine)
         }
         if (!expanded) return@Column
         Text(
@@ -227,7 +237,8 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
             FilledTonalButton(enabled = !client.pairing, onClick = { scanning = true }) {
                 Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp)); Text("Scan Code")
             }
-            TextButton(enabled = !client.pairing, onClick = {
+            TextButton(enabled = !client.pairing,
+                colors = ButtonDefaults.textButtonColors(containerColor = SillColors.ash, contentColor = SillColors.snow), onClick = {
                 val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
                 val text = clip?.getItemAt(0)?.coerceToText(context)?.toString()
                 if (text != null && text.trim().startsWith("sill://")) client.pairWithLink(text, address.takeIf { it.isNotBlank() })
@@ -251,7 +262,10 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
         )
         client.pairError?.let { Text(it, color = SillColors.danger, fontSize = 14.sp) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(enabled = !client.pairing && address.isNotBlank() && code.length == 12, onClick = { client.pairWithCode(address, code) }) {
+            val interaction = remember { MutableInteractionSource() }
+            Button(enabled = !client.pairing && address.isNotBlank() && code.length == 12,
+                interactionSource = interaction, colors = pairingButtonColors(interaction),
+                onClick = { client.pairWithCode(address, code) }) {
                 Text("Pair")
             }
             if (client.pairing) {

@@ -169,6 +169,21 @@ struct ReadinessSection: View {
             RemovableVolumesRow(access: permissions.removableVolumes) {
                 permissions.openPrivacyPane(RemovableVolumesPermission.anchor)
             }
+            // AGENT-RULES rule 16: Palmdesk Microphone. Optional, so it isn't in the count above.
+            let mic = model.coordinator?.status.snapshot.microphoneSetup ?? .unavailable
+            if MicrophoneSetup.Copy.rowShown(mic) {
+                MicrophoneRow(on: model.settings.config.deviceMicrophone, state: mic, busy: model.microphoneInstaller.busy != nil) {
+                    switch mic {
+                    case .setUp: model.microphoneInstaller.openSoundSettings()
+                    case .notLoaded: model.microphoneInstaller.run(.restart)
+                    case .missing, .old: model.microphoneInstaller.run(.install) {
+                        if MicrophoneSetup.turnsOn(mic) { model.settings.config.deviceMicrophone = true }
+                    }
+                    case .unavailable: break
+                    }
+                }
+                if let failure = model.microphoneInstaller.failure { Warning(failure) }
+            }
             if permissions.relaunchSuggested, !permissions.screenRecording {
                 LabeledContent("Screen Recording starts working once Palmdesk opens again.") {
                     Button(permissions.canRelaunch ? "Relaunch Palmdesk" : "Quit Palmdesk") { permissions.relaunch() }

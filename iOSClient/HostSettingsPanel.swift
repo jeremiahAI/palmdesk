@@ -1724,9 +1724,9 @@ private struct Rows<Content: View>: View {
     }
 }
 
-/// "Beta" after a row's title, for a feature still being tried (Send Audio): small, muted, in a thin
-/// capsule, and grows with the text. Hidden from VoiceOver: the row's label says "beta".
-private struct BetaTag: View {
+/// "Beta" after a title, for a feature still being tried (Send Audio, Mic): small, muted, in a thin
+/// capsule, and grows with the text. Hidden from VoiceOver: the control's label or hint says "beta".
+struct BetaTag: View {
     var body: some View {
         Text("Beta")
             .font(.caption2.weight(.semibold))

@@ -41,6 +41,12 @@ class MainActivity : FragmentActivity() {
         if (::fullScreenControls.isInitialized) fullScreenControls.dispatch(event) { super.dispatchTouchEvent(it) }
         else super.dispatchTouchEvent(event)
 
+    private val askForMic = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        client.phoneMic.answered(granted, mayAskAgain = shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO))
+        client.onCovered(false)   // its prompt took the focus, and the answer comes before that is back
+        client.mic.answered(granted)
+    }
+
     /** A sill://pair link another app handed over: always confirmed first (iOS does the same). */
     private var pendingLink by mutableStateOf<String?>(null)
 
@@ -51,6 +57,7 @@ class MainActivity : FragmentActivity() {
         fullScreenControls = me.saffer.sill.android.ui.FullScreenControls(this,
             shakeEnabled = { client.shakeShowsControls }, showControls = { changeFullScreen(false) })
         changeFullScreen(savedInstanceState?.getBoolean("fullScreen") == true)
+        client.phoneMic.prompt = { askForMic.launch(android.Manifest.permission.RECORD_AUDIO) }
         if (client.clipboard == null) client.clipboard = me.saffer.sill.android.clipboard.ClipboardSync(applicationContext)
         if (client.files == null) client.files = me.saffer.sill.android.files.DeviceFiles(applicationContext)
         if (client.sound == null) client.sound = me.saffer.sill.android.audio.MacSound(applicationContext).also { it.onHeadphonesOut = client::headphonesOut }
@@ -73,12 +80,33 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         client.onForeground()
+        started = true
+        window.decorView.postDelayed(lookOver, 300)
         fullScreenControls.start()
+    }
+
+    /**
+     * Whether anything is over Palmdesk. A window of its own (a sheet, a menu) has the focus instead of this one, and
+     * only this one is told, so it is looked at again until the focus is back here. Once is not enough to count: the
+     * focus is nobody's for a moment as it moves from one to the other.
+     */
+    private var started = false
+    private var misses = 0
+    private val lookOver = object : Runnable {
+        override fun run() {
+            window.decorView.removeCallbacks(this)
+            val focused = android.view.inspector.WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() }
+            val inFront = me.saffer.sill.android.protocol.MicrophonePolicy.inFront(started, focused, isInMultiWindowMode)
+            misses = if (inFront) 0 else misses + 1
+            if (inFront) client.onCovered(false) else if (misses > 1) client.onCovered(true)
+            if (!hasWindowFocus() && started) window.decorView.postDelayed(this, 300)
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) immersive(streaming)
+        lookOver.run()
         (client.clipboard as? me.saffer.sill.android.clipboard.ClipboardSync)?.onFocusChanged(hasFocus)
     }
 
@@ -93,6 +121,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        started = false
         fullScreenControls.stop()
         super.onStop()
         client.onStopped(changingConfigurations = isChangingConfigurations)

@@ -520,6 +520,7 @@ extension StreamClient {
     }
 
     private func endAtHome(_ words: String) {
+        microphoneMacLeft()
         reconnect = nil
         tearDown(status: words)
         updateDiscovery()

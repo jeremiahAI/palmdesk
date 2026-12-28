@@ -122,6 +122,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import me.saffer.sill.android.client.Keys
+import me.saffer.sill.android.client.MicUi
 import me.saffer.sill.android.client.SillClient
 import me.saffer.sill.android.protocol.KeyMods
 import me.saffer.sill.android.protocol.DesktopDisplays
@@ -294,8 +295,10 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         val phoneUpright = portrait && !wide
         val larger = phoneUpright && arrangement == PhoneArrangement.Kind.LARGER
         val padOff = phoneUpright && arrangement == PhoneArrangement.Kind.TRACKPAD_OFF
+        val micShown = client.mic.state != MicUi.Hidden
         // Row 1's Trackpad button, where six (seven with Menus) keep a touch target's width.
-        val trackpadButton = phoneUpright && PhoneArrangement.trackpadButton(arrangement, maxWidth.value.toDouble(), if (client.hasMenus) 6 else 5)
+        val trackpadButton = phoneUpright && PhoneArrangement.trackpadButton(arrangement, maxWidth.value.toDouble(),
+            others = 5 + (if (client.hasMenus) 1 else 0) + (if (micShown) 1 else 0), mic = micShown)
         // The trackpad off: where the picture's box ends (root px), so the keyboard's cover of it slides the picture.
         var pictureBottom by remember { mutableStateOf(0f) }
         // The keyboard sink: invisible, it holds the soft keyboard and hardware keys.
@@ -435,6 +438,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             keyboardUp = keyboardWanted || imeVisible, zoomScale = zoom.zoom.scale,
             onKeyboard = { toggleKeyboard() }, onApps = { open(Overlay.APPS) }, onZoom = { zoom.toggle() },
             scaleTitle = scaleTitle(client), scaleEnabled = TextScale.selectable(client.active), onScale = { open(Overlay.SCALE) },
+            mic = client.mic.takeIf { micShown },
             onExit = { onFullScreen(false) }, onSettings = { open(Overlay.SETTINGS) },
         )
 
@@ -519,9 +523,14 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
             }
         }
         if (overlay == Overlay.NONE) {
-            SystemPromptBanner(client, Modifier.align(Alignment.BottomCenter)
-                .padding(bottom = promptBottom.coerceAtLeast(0.dp) + 6.dp, start = 12.dp, end = 12.dp))
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = promptBottom.coerceAtLeast(0.dp) + 6.dp, start = 12.dp, end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                MicPill(client.mic, Modifier.padding(bottom = 6.dp))
+                SystemPromptBanner(client, Modifier)
+            }
         }
+        if (fullScreen) MicBadge(client.mic, Modifier.align(Alignment.TopEnd)
+            .windowInsetsPadding(WindowInsets.displayCutout).padding(top = 20.dp, end = 16.dp))
         if (client.passwordSheet) PasswordSheet(client)
 
         // The Mac's notices, the reconnect, the HUD.
@@ -570,6 +579,7 @@ private fun LandscapeBar(a: BarActions) {
         ScaleButton(a.client, a.overlay == Overlay.SCALE, a.onScale)
         if (a.client.wantsPassword) BarButton(Icons.Filled.Password, "Password", true, a.client::openPasswordSheet)
         BarButton(Icons.Filled.Keyboard, if (a.keyboardUp) "Hide the keyboard" else "Show the keyboard", a.keyboardUp, a.onKeyboard)
+        if (a.client.mic.state != MicUi.Hidden) MicBarButton(a.client.mic)
         BarButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, (a.client.optimisticSource ?: a.client.active) == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         BarButton(Icons.Filled.Tune, "Settings", a.overlay == Overlay.SETTINGS, a.onSettings)
     }
@@ -578,11 +588,14 @@ private fun LandscapeBar(a: BarActions) {
 /** Row 1 of a phone upright: the bar's buttons, widened to the row. */
 @Composable
 private fun PhoneButtons(a: BarActions, withMenus: Boolean = false, trackpad: Boolean = false) {
-    Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val mic = a.client.mic.state != MicUi.Hidden
+    Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy((if (mic) PhoneArrangement.GAP_WITH_MIC else PhoneArrangement.GAP).dp)) {
         WideButton(Icons.Filled.Apps, "Apps", a.overlay == Overlay.APPS, a.onApps)
         if (withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)
         WideButton(null, "Aa", a.overlay == Overlay.SCALE, a.onScale, label = scaleTitle(a.client), enabled = TextScale.selectable(a.client.active))
         WideButton(Icons.Filled.Keyboard, "Keyboard", a.keyboardUp, a.onKeyboard)
+        if (mic) MicWideButton(a.client.mic)
         if (trackpad && !a.client.trackpadShown && a.client.wantsPassword) WideButton(Icons.Filled.Password, "Password", true, a.client::openPasswordSheet)
         WideButton(Icons.Filled.DesktopMac, a.client.desktopButton.label, (a.client.optimisticSource ?: a.client.active) == StreamSource.Desktop, a.onDesktop, desktop = a.client.desktopButton)
         if (!withMenus && a.client.hasMenus) WideButton(Icons.Filled.Menu, "Menus", a.overlay == Overlay.MENUS, a.onMenus)

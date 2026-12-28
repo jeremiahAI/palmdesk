@@ -165,7 +165,8 @@ final class DeviceIdleTimer {
             let used = DeviceIdlePolicy.lastUse(.init(input: client.lastPersonInputAt, control: client.lastActionAt,
                                                       session: client.personSessionAt, front: entries[i].frontSince,
                                                       recording: client.recordingHoldsAwake(now: now),
-                                                      transfer: client.lastFileProgressAt))
+                                                      transfer: client.lastFileProgressAt,
+                                                      microphone: client.microphoneHoldsAwake(now: now)))
             windows.append(DeviceIdlePolicy.Window(foregroundActive: front, streaming: streaming, lastUsedAt: used))
         }
         let ends = DeviceIdlePolicy.holdEnds(windows, now: now, limit: Self.limit)
@@ -516,8 +517,16 @@ struct StreamScreen: View {
                                    textScaleAvailable: client.textScaleSelectable,
                                    textSize: openTextSizeFromHandle,
                                    exit: { showChrome(by: "the controls handle") },
-                                   settings: { openSettings() })
+                                   settings: { openSettings() },
+                                   mic: client.showsMic ? client.mic : nil)
                         .transition(.opacity)
+                }
+                if hidden, reveal == nil {
+                    MicBadge(mic: client.mic)
+                        .padding(.top, insets.top + 20)
+                        .padding(.trailing, insets.right + 16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .allowsHitTesting(false)
                 }
                 // Files and photos (FileChip, docs/files-plan.md §10): the clipboard chip's place and rules,
                 // and while it shows the clipboard's chip waits (files first: the overview's §2.3).
@@ -2080,16 +2089,18 @@ struct StreamScreen: View {
     private func landscape(bar plain: BarMetrics, width: CGFloat, fold: FoldInfo, screen: CGSize, hidden: Bool = false,
                            room: CGRect = .zero, preview: Bool = false) -> some View {
         // The book pose (docs/iphone-duo-plan.md, (a)): nothing on the fold's band; elsewhere as before.
-        let (bar, stripWidth) = plain.clearing(fold, width: width)
+        // Apps, Menus, Aa, Keyboard, Desktop, Settings, and Mic where the Mac takes one.
+        let mic = client.showsMic, count = 6 + (mic ? 1 : 0)
+        var (bar, stripWidth) = plain.clearing(fold, width: width, mic: mic)
+        if mic, stripWidth == nil { bar = bar.fitting(width: width - 2 * bar.padding, buttons: count - (client.menus.hasMenus ? 0 : 1)) }
         return VStack(spacing: 0) {
             if !hidden {
                 TopBar(client: client, metrics: bar, stripWidth: stripWidth, drawerOpen: $drawerOpen,
                        keyboardShown: $keyboardShown,
                        textScale: $textScale, scaleOpen: $scaleOpen, windowMenu: $windowMenu,
                        settingsOpen: settingsOpen,
-                       // Apps, Menus, Aa, Keyboard, Desktop, Settings, and the strip. The Mac's sound has no
-                       // button: Send Audio and Mute are the Settings panel's switches (Noah, 2026-10-27).
-                       menusFit: MacMenuButton.fits(width: width - 2 * bar.padding, buttons: 6, buttonWidth: bar.buttonWidth,
+                       // The buttons and the strip. The Mac's sound has no button: Send Audio and Mute are the Settings panel's switches (Noah, 2026-10-27).
+                       menusFit: MacMenuButton.fits(width: width - 2 * bar.padding, buttons: count, buttonWidth: bar.buttonWidth,
                                                     gap: bar.gap, thumbWidth: bar.thumbWidth),
                        toggleKeyboard: { overlay.toggleKeyboard() },
                        setSettings: { setSettings($0, restoreKeyboard: $1) },
@@ -2288,6 +2299,7 @@ struct StreamScreen: View {
             .overlay { LockedMacShade(client: client) }
             // A recording's count and light (#284), over the cover too: it records what the Mac sends.
             .overlay { RecordingLight(client: client, linkLineShown: streamLine != nil) }
+            .overlay { MicPill(mic: client.mic, atTop: keyboardShown, hidden: hidden) }
             .overlay(alignment: .top) { LinkLineView(text: streamLine, lines: streamLineLines) }
             // Full screen: the picture as one element for VoiceOver, Switch Control and Voice Control.
             .overlay { HiddenPictureElement(hidden: hidden, mac: client.macName.isEmpty ? HostWords.sentence(client.hostOS) : client.macName,
@@ -2543,6 +2555,12 @@ private struct TopBar: View {
                    action: { setSettings(false, false); toggleKeyboard() })
                 .opacity(scaleOpen ? 0 : 1)
                 .allowsHitTesting(!scaleOpen)
+
+            if client.showsMic {
+                MicButton(mic: client.mic, width: metrics.buttonWidth, height: metrics.buttonHeight, spacing: metrics.buttonSpacing)
+                    .opacity(scaleOpen ? 0 : 1)
+                    .allowsHitTesting(!scaleOpen)
+            }
 
             // The Desktop on the Mac's stop it shows, and with two stops or more the next at a tap
             // (DesktopDisplays): "Desktop 2", a dot per stop while the Desktop streams.

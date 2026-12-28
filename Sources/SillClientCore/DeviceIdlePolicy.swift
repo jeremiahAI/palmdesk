@@ -7,9 +7,11 @@ import Foundation
 /// controls, the start of a session the person started, the moment the window came to the front, or
 /// the window's recording of the stream (#284, docs/recording-plan.md, decision 9: every look while it
 /// records counts as use, so a long recording nobody touches is not ended by the device's own lock).
+/// Mic being on also counts, even during silence: a locked device loses its microphone. It keeps the
+/// device awake until the person turns it off or leaves Sill.
 /// So a picture being read or watched does not lock under the person, and a device left alone still
 /// locks by its own Auto-Lock setting, `idleLimit` later than it would have, and its session then
-/// ends as before: no device left on a desk keeps the Mac streaming all night. What the device does
+/// ends as before when no recording, transfer or microphone is active. What the device does
 /// by itself never counts (`sessionStart`, the verification's N1): the automatic reconnect, the
 /// Desktop it asks for again after the Mac stopped one, its pointer's move to a new frame's middle;
 /// a link or a Mac that keeps dropping would otherwise hold a device with nobody at it awake for good.
@@ -61,6 +63,8 @@ import Foundation
         /// keeps the device awake as the person's use does (the overview's §2.3), so a long one is never
         /// cut off by auto-lock; once it ends, `idleLimit` counts from its last progress.
         public var transfer: Double?
+        /// The last moment Mic was on: now while it is, its end after.
+        public var microphone: Double?
 
         public init(
             input: Double? = nil,
@@ -68,7 +72,8 @@ import Foundation
             session: Double? = nil,
             front: Double? = nil,
             recording: Double? = nil,
-            transfer: Double? = nil
+            transfer: Double? = nil,
+            microphone: Double? = nil
         ) {
             self.input = input
             self.control = control
@@ -76,12 +81,13 @@ import Foundation
             self.front = front
             self.recording = recording
             self.transfer = transfer
+            self.microphone = microphone
         }
     }
 
     /// A window's last use: the latest of its uses; nil when it has none.
     public static func lastUse(_ uses: Uses) -> Double? {
-        [uses.input, uses.control, uses.session, uses.front, uses.recording, uses.transfer].compactMap { $0 }.max()
+        [uses.input, uses.control, uses.session, uses.front, uses.recording, uses.transfer, uses.microphone].compactMap { $0 }.max()
     }
 
     /// What a session's start leaves as `Uses.session`, at `now` as it connects (StreamClient's

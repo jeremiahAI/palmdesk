@@ -59,6 +59,9 @@ object Kind {
     const val KEYFRAME_REQUEST = 44
     // Device → host, empty payload: step to the Desktop's next display.
     const val NEXT_DISPLAY = 47
+    // Device → host: this device's microphone (Microphone.swift), only to a host whose window list says
+    // `microphone` ≥ 1.
+    const val MICROPHONE = 48
     // Both ways (Files.swift): JSON FileTransfer, a transfer's offer, answer, acks, each file's SHA-256,
     // its result, a cancel, a device's pick; only where kind 34 may go (FilePolicy).
     const val FILE_TRANSFER = 49

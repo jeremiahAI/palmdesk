@@ -1,0 +1,11 @@
+{
+  "keyframe" : false,
+  "kind" : 48,
+  "note" : "A tap on Mic: this device's microphone, and the Mac's input with it.",
+  "payload" : {
+    "claim" : true,
+    "inputRequest" : "3F2504E0-4F89-41D3-9A0C-0305E82C3301"
+  },
+  "timestamp" : 1765300000.5,
+  "type" : 1
+}

@@ -1,5 +1,6 @@
 package me.saffer.sill.android.client
 
+import me.saffer.sill.android.audio.MicMode
 import me.saffer.sill.android.protocol.WindowList
 
 /**
@@ -12,6 +13,9 @@ interface SoundPlayer {
 
     /** Mute on this device alone: the Mac keeps sending, nothing is heard. Main thread. */
     var muted: Boolean
+
+    /** This device is the Mac's microphone, in this mode; nil: it is not. Any thread. */
+    fun setMic(mode: MicMode?) {}
 
     /** One kind 43 payload as it came, with its header's time stamp (host wall clock, s). Reader thread. */
     fun onMessage(payload: ByteArray, hostTimestamp: Double)

@@ -32,7 +32,7 @@ Mac and iOS also support wired and direct wireless connections.
   Audio Recording. On your
   iPhone or iPad, Palmdesk asks for Local Network, to find your computer, and for the
   camera when you scan your computer's pairing code (you can type the code
-  instead).
+  instead). A phone or tablet asks for its microphone the first time you tap Mic.
 - Your computer and your device on the same network. Mac and iOS can also connect over USB or
   with Direct Wireless Connection. Away from home, your own VPN,
   such as Tailscale, with Remote Access on.
@@ -86,6 +86,15 @@ Mac and iOS also support wired and direct wireless connections.
   the trackpad near an edge of a zoomed picture moves the picture to keep it in
   view, and zooming in slows the trackpad’s pointer movement in proportion, for
   finer control.
+- **Your phone or tablet as your Mac's microphone.** Tap Mic on the stream
+  screen and every app on your Mac that uses the default microphone hears your
+  device: calls, dictation, recordings. Tap it again and your Mac goes back to
+  the microphone it had. Hold Mic to choose Call, which removes echo, or Clean,
+  for recording. If the connection drops, or you leave the app, your Mac waits
+  10 seconds for you and then goes back by itself. Set it up once, in Palmdesk
+  for Mac › Settings › Streaming, which installs Palmdesk Microphone and asks
+  for an administrator's password. It works with paired devices only. On iPhone
+  and iPad it is in beta. Windows hosts don't take a microphone yet.
 - **The clipboard** goes both ways while Share Clipboard is on, in both apps:
   text you copy on your Mac is ready to paste on your device, and Paste in
   Palmdesk pastes what you copied on your device where your Mac's cursor is (with

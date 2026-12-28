@@ -61,9 +61,11 @@ struct SettingsPane: View {
 /// one-window step's copy cut): a long footnote shows its first sentence, and the whole of it behind ⓘ.
 struct Footnote: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    /// Everything on the pane, however long: what the person has to know to use the thing at all.
+    let whole: Bool
+    init(_ text: String, whole: Bool = false) { self.text = text; self.whole = whole }
     var body: some View {
-        let caption = Self.caption(text)
+        let caption = whole ? text : Self.caption(text)
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(caption)
                 .font(.footnote)
@@ -603,6 +605,13 @@ private struct StreamingPane: View {
                 }
             } footer: {
                 Footnote("Beta. Devices play the sound of what you stream: all of the streamed window’s app, or every app for the Desktop. The Mac keeps playing it too. A connected device can also turn this on or off from Palmdesk’s settings there, and mute it for itself alone. Nothing is recorded.")
+            }
+            // A device's microphone as Palmdesk Microphone (docs/microphone-plan.md §7), a beta, off unless turned on: the
+            // switch, and while it is on, what Palmdesk Microphone needs and the button that does it.
+            MicrophoneSection(on: $settings.config.deviceMicrophone,
+                              state: model.coordinator?.status.snapshot.microphoneSetup ?? .unavailable,
+                              busy: model.microphoneInstaller.busy, failure: model.microphoneInstaller.failure) { action in
+                model.microphoneInstaller.run(action)
             }
             if let snapshot = model.coordinator?.status.snapshot, snapshot.softwareEncoder {
                 Section {

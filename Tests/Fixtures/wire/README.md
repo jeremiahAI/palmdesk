@@ -30,6 +30,8 @@ Cases: `hello-windows-viewer`, `hello-macos-viewer`, `hello-legacy-android`,
 `system-prompt-baseline`, `system-prompt-touch-id`, `system-prompt-result`,
 `secret-text`, `secret-text-no-enter`, `secret-text-prompt`, `system-prompt-app`, `system-prompt-field`,
 `system-prompt-lock`, `prompt-action`.
+`microphone-format`, `-claim`, `-pause`, `-packets` and `-end` are kind 48's, whose payload starts with a type byte
+(`type`; JSON after 1, `binary` for 2, nothing for 3). `Tests/checks/microphone/run.sh --fixtures` writes them.
 Legacy Hello has neither platform nor keys, and must select Alias. Only the
 case-sensitive string `keys: "exact"` opts into literal GUI keys.
 

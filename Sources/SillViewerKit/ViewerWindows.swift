@@ -1160,7 +1160,7 @@ private struct DeviceInspector: View {
                     }
                 }.font(.callout)
                 Button(streaming ? "Show Stream" : "Connect", action: connect)
-                    .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
+                    .buttonStyle(.borderedProminent).foregroundStyle(ViewerStyle.onAccent).controlSize(.large).frame(maxWidth: .infinity)
                     .keyboardShortcut(.defaultAction)
             } else {
                 Spacer()

@@ -103,7 +103,7 @@ struct FilesChipView: View {
         switch b {
         case .cancel: Button(DeviceFilesCopy.cancel, action: cancel).accessibilityLabel(DeviceFilesCopy.cancelSpoken)
         case .decline: Button(DeviceFilesCopy.decline, action: decline)
-        case .accept: Button(DeviceFilesCopy.accept, action: accept).buttonStyle(.borderedProminent)
+        case .accept: Button(DeviceFilesCopy.accept, action: accept).buttonStyle(.borderedProminent).foregroundStyle(ViewerStyle.onAccent)
         case .showInFinder: Button("Show in Finder", action: show)
         }
     }

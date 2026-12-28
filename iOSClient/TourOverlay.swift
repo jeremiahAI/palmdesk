@@ -547,7 +547,7 @@ private struct TourCard: View {
         .shadow(color: .black.opacity(0.65), radius: 30, x: 0, y: 24)
         .overlay { tail }
         .contentShape(Self.shape)
-        .tint(Palette.accent)
+        .tint(Palette.text)
         // In: from 0.94 about where its tail is, as the panel grows from its button.
         .scaleEffect(appeared || reduceMotion ? 1 : 0.94, anchor: appearAnchor)
         .onAppear {
@@ -626,7 +626,7 @@ private struct TourCard: View {
     private func symbol(_ row: TourRow) -> some View {
         Image(systemName: row.symbol)
             .font(.subheadline)
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.text)
             .contentTransition(.symbolEffect(.replace))
             .symbolEffect(.bounce, value: run.at)
             .symbolEffectsRemoved(reduceMotion)
@@ -691,7 +691,7 @@ private struct TourCard: View {
         Button(action: action) {
             Text(title)
                 .font(.body)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
                 .lineLimit(1)
                 .fixedSize()
                 .frame(minWidth: 44, minHeight: 44)

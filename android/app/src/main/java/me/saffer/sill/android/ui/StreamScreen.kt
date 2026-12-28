@@ -544,7 +544,7 @@ fun StreamScreen(client: SillClient, fullScreen: Boolean = false, onFullScreen: 
         if (!fullScreen && client.showHud) client.stats?.let { s ->
             Text(
                 "${s.fps} fps · age ${s.frameAgeMs} ms · dec ${client.decoder.decodeLatencyMs} ms · rtt ${s.rttMs}/${s.rttMaxMs} ms · ${client.videoSize?.let { "${it.first}×${it.second}" } ?: "–"}",
-                fontSize = 11.sp, color = SillColors.accent,
+                fontSize = 11.sp, color = SillColors.snow,
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(SillColors.background.copy(alpha = 0.60f)).padding(4.dp),
             )
         }
@@ -826,7 +826,7 @@ private fun StreamPicture(
             ) {
                 Column(Modifier.padding(24.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (shade == LockedMac.Shade.Unlocking) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    if (shade == LockedMac.Shade.Unlocking) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = SillColors.accent)
                     Text(LockedMac.title(client.macName, shade, client.hostOS), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     LockedMac.detail(shade, client.sessionPaired)?.let {
@@ -964,8 +964,11 @@ private fun KeyCap(modifier: Modifier, radius: Dp, marked: Boolean, selected: Bo
             contentAlignment = Alignment.Center,
         ) { content() }
 
-        // A match-parent layer keeps the dot out of the row's measured bounds.
-        if (marked) LiveDot(Modifier.align(Alignment.BottomCenter).offset(y = 5.dp))
+        // A match-parent layer keeps the dot its own size (this box hands its children its
+        // minimum size) and out of the row's measured bounds.
+        if (marked) Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
+            LiveDot(Modifier.offset(y = 8.dp))
+        }
     }
 }
 

@@ -41,6 +41,7 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .toggleStyle(LiveSwitchStyle())
         // Tells MacMenuHub which window shows this session: the iPad's menu bar shows its menus while
         // it is the app's one window.
         .background(WindowSessionObserver(client: client))
@@ -871,6 +872,7 @@ struct LayoutHarness: View {
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        .toggleStyle(LiveSwitchStyle())
         .statusBar(hidden: true)
         // The iPad's menu bar follows the client this frame shows, as the app's does.
         .background(WindowSessionObserver(client: spec.live ? live : mock))
@@ -1567,7 +1569,7 @@ struct ConnectScreen: View {
                         } label: {
                             Image(systemName: style == .tiles ? "list.bullet" : "square.grid.2x2")
                                 .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(Palette.accent)
+                                .foregroundStyle(Palette.text)
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
@@ -1624,7 +1626,7 @@ struct ConnectScreen: View {
                 Spacer(minLength: 8)
                 Button(DeviceFilesCopy.cancel) { client.cancelShared() }
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.text)
                     .accessibilityLabel("Don’t send \(DeviceFilesCopy.what(shared.names))")
             }
             .padding(.horizontal, 10)
@@ -1638,7 +1640,7 @@ struct ConnectScreen: View {
             Link(destination: url) {
                 Text("Get Palmdesk updates")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.text)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .padding(.horizontal, 10)
                     .contentShape(Rectangle())
@@ -1703,7 +1705,7 @@ struct ConnectScreen: View {
                 }) {
                     Text("Search Nearby")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.text)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .padding(.horizontal, 10)
                         .contentShape(Rectangle())
@@ -2052,7 +2054,7 @@ struct ConnectScreen: View {
     private func footerLink(_ title: LocalizedStringKey, to url: URL) -> some View {
         Link(destination: url) {
             Text(title)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
                 // A link centres a label that wraps (a longer address); keep it on the footer's edge.
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)

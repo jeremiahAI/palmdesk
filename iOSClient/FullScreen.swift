@@ -232,10 +232,10 @@ struct FullScreenHint: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 2) {
-                Capsule().fill(Palette.accent).frame(width: 3, height: 22)
+                Capsule().fill(Palette.text).frame(width: 3, height: 22)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.text)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(FullScreenPolicy.Copy.hintTitle)

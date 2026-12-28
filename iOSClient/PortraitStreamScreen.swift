@@ -380,7 +380,7 @@ struct PortraitStreamScreen: View {
                   accessibilityLabel: "Hide the keyboard", action: { overlay.toggleKeyboard() }) {
             Image(systemName: "keyboard")
                 .font(.system(size: 20))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
         }
         .accessibilityShowsLargeContentViewer { Label("Keyboard", systemImage: "keyboard") }
     }
@@ -867,11 +867,11 @@ struct PortraitStreamScreen: View {
                 VStack(spacing: metrics.buttonSpacing) {
                     Image(systemName: symbol)
                         .font(.system(size: metrics.buttonIcon))
-                        .foregroundStyle(open ? Palette.accent : Palette.text)
+                        .foregroundStyle(Palette.text)
                         .frame(height: PortraitMetrics.phoneIconBox)
                     Text(label)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(open ? Palette.accent : Palette.barLabel)
+                        .foregroundStyle(open ? Palette.text : Palette.barLabel)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)      // 44 pt wide beside Mic in a 320 pt Slide Over
                 }
@@ -884,10 +884,10 @@ struct PortraitStreamScreen: View {
                 VStack(spacing: metrics.buttonSpacing) {
                     Image(systemName: symbol)
                         .font(.system(size: metrics.buttonIcon))
-                        .foregroundStyle(open ? Palette.accent : Palette.text)
+                        .foregroundStyle(Palette.text)
                     Text(label)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(open ? Palette.accent : Palette.barLabel)
+                        .foregroundStyle(open ? Palette.text : Palette.barLabel)
                 }
             }
         }

@@ -234,7 +234,7 @@ struct PairingOverlay: View {
                     typed.toggle()
                 }
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
                 .frame(minHeight: 44)
             }
             cancelButton
@@ -245,7 +245,7 @@ struct PairingOverlay: View {
     private var cancelButton: some View {
         Button("Cancel", action: cancel)
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.text)
             .frame(minHeight: 44)
             .keyboardShortcut(.cancelAction)
     }

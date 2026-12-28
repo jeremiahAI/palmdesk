@@ -241,7 +241,7 @@ private fun MacListRow(e: MacEntry, connecting: Boolean, asking: Boolean, action
                 Text(e.name, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                 Text(e.word, color = if (saved.revoked) SillColors.danger else SillColors.secondaryText, fontSize = 13.sp)
             }
-            if (connecting) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+            if (connecting) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 4.dp), strokeWidth = 2.dp, color = SillColors.accent)
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${e.name}", tint = SillColors.secondaryText) }
                 MacMenu(saved, menu, hasPicture = false, actions) { menu = false }
@@ -249,7 +249,7 @@ private fun MacListRow(e: MacEntry, connecting: Boolean, asking: Boolean, action
         } else {
             // A Mac on this Wi‑Fi this device has not paired with: a tap asks it to show its code.
             Text(e.name, fontSize = 17.sp, modifier = Modifier.weight(1f))
-            if (asking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            if (asking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = SillColors.accent)
             else Text(e.word, color = SillColors.secondaryText, fontSize = 14.sp)
         }
     }

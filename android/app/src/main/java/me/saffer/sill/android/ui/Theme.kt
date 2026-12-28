@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -46,11 +47,13 @@ object SillColors {
 fun SillTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = SillColors.accent,
-            onPrimary = SillColors.pine,
+            // White, not mint: text buttons and focus rings take this. Mint is asked for by name where
+            // something is live (liveSwitchColors, pairingButtonColors, the ring on the open window).
+            primary = SillColors.snow,
+            onPrimary = SillColors.background,
             primaryContainer = SillColors.ash,
             onPrimaryContainer = SillColors.snow,
-            inversePrimary = SillColors.accent,
+            inversePrimary = SillColors.pine,
             secondary = SillColors.smoke,
             onSecondary = SillColors.background,
             secondaryContainer = SillColors.ash,
@@ -92,6 +95,14 @@ internal fun pairingButtonColors(interaction: MutableInteractionSource, primary:
     } else {
         ButtonDefaults.buttonColors(containerColor = SillColors.ash, contentColor = SillColors.snow)
     }
+
+/** A switch that is on is mint, while the text buttons around it stay white. */
+@Composable
+internal fun liveSwitchColors() = SwitchDefaults.colors(
+    checkedTrackColor = SillColors.accent,
+    checkedThumbColor = SillColors.pine,
+    checkedBorderColor = SillColors.accent,
+)
 
 @Composable
 internal fun Modifier.streamControl(

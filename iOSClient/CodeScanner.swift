@@ -67,7 +67,7 @@ struct CodeScanner: View {
                             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                         }
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.text)
                         .frame(minHeight: 44)
                     }
                     .padding(16)

@@ -219,7 +219,7 @@ struct AddMacCard: View {
                 typed.toggle()
             }
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.text)
             .frame(minHeight: 44)
             .disabled(working)
         }
@@ -228,7 +228,7 @@ struct AddMacCard: View {
     private var cancelButton: some View {
         Button("Cancel", action: close)
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.text)
             .frame(minHeight: 44)
             .keyboardShortcut(.cancelAction)
     }

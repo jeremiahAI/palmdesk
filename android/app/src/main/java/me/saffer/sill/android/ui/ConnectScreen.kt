@@ -131,13 +131,13 @@ fun ConnectScreen(client: SillClient) {
                     IconButton(onClick = actions.toggleStyle) {
                         val tiles = style == ConnectionList.Style.TILES
                         Icon(if (tiles) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
-                            contentDescription = if (tiles) "Show as list" else "Show as tiles", tint = SillColors.accent)
+                            contentDescription = if (tiles) "Show as list" else "Show as tiles", tint = SillColors.snow)
                     }
                 }
 
                 client.status?.let { s ->
                     Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (connecting != null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        if (connecting != null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = SillColors.accent)
                         Text(s, color = if (connecting != null) SillColors.secondaryText else SillColors.danger, fontSize = 15.sp)
                     }
                 }
@@ -214,15 +214,17 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
             onEnterCode = { scanning = false },
         )
     }
+    // Closed, the whole card is this screen's one main button; open, it is a quiet card again.
+    val addInteraction = remember { MutableInteractionSource() }
+    val addPressed by addInteraction.collectIsPressedAsState()
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SillColors.surface).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(if (expanded) SillColors.surface else if (addPressed) SillColors.accentPressed else SillColors.accent)
+            .then(if (expanded) Modifier else Modifier.clickable(interactionSource = addInteraction, indication = LocalIndication.current) { expanded = true })
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val addInteraction = remember { MutableInteractionSource() }
-        val addPressed by addInteraction.collectIsPressedAsState()
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-            .background(if (expanded) SillColors.coal else if (addPressed) SillColors.accentPressed else SillColors.accent)
-            .clickable(interactionSource = addInteraction, indication = LocalIndication.current) { expanded = !expanded },
+        Row(Modifier.fillMaxWidth().then(if (expanded) Modifier.clickable { expanded = false } else Modifier),
             verticalAlignment = Alignment.CenterVertically) {
             Text("Add a computer", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                 color = if (expanded) SillColors.snow else SillColors.pine)
@@ -269,7 +271,7 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
                 Text("Pair")
             }
             if (client.pairing) {
-                Spacer(Modifier.size(12.dp)); CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.size(12.dp)); CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = SillColors.accent)
                 Spacer(Modifier.size(8.dp)); Text("Pairing…", color = SillColors.secondaryText)
             }
         }

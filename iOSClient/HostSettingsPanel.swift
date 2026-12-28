@@ -299,7 +299,7 @@ struct HostSettingsPanel: View {
         // The bars' colour over the whole screen: under the status bar and into the side insets too, as the
         // top bar's runs; the content keeps to the safe area.
         .background(Palette.bar.ignoresSafeArea())
-        .tint(Palette.accent)
+        .tint(Palette.text)
         // VoiceOver stays inside while it is open, the escape gesture closes it, and focus starts
         // on the Mac's name.
         .accessibilityElement(children: .contain)
@@ -584,7 +584,7 @@ struct HostSettingsPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Palette.accent)
+        .foregroundStyle(Palette.text)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.control))
         .accessibilityLabel("Disconnect from \(mac)")
         .padding(.top, 10)
@@ -831,7 +831,7 @@ struct HostSettingsPanel: View {
     private func tourButton(_ title: String, hint: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -849,10 +849,10 @@ struct HostSettingsPanel: View {
                 Button(action: fullScreen.hide) {
                     HStack(spacing: 10) {
                         Text(FullScreenPolicy.Copy.rowTitle)
-                            .foregroundStyle(fullScreen.offered ? Palette.accent : Palette.muted)
+                            .foregroundStyle(fullScreen.offered ? Palette.text : Palette.muted)
                         Spacer(minLength: 8)
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .foregroundStyle(fullScreen.offered ? Palette.accent : Palette.muted)
+                            .foregroundStyle(fullScreen.offered ? Palette.text : Palette.muted)
                             .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1000,7 +1000,7 @@ struct HostSettingsPanel: View {
                 Rows {
                     Button(action: pairThisDevice) {
                         Text("Pair This \(device)…")
-                            .foregroundStyle(Palette.accent)
+                            .foregroundStyle(Palette.text)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
@@ -1049,7 +1049,7 @@ struct HostSettingsPanel: View {
                 }
             } label: {
                 Text(Self.recordingTitle(row))
-                    .foregroundStyle(dimmed ? Palette.muted : (row == .start ? Palette.accent : Color.red))
+                    .foregroundStyle(dimmed ? Palette.muted : (row == .start ? Palette.text : Color.red))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
@@ -1495,7 +1495,7 @@ struct HostSettingsPanel: View {
     private func filesButton(_ title: String, systemImage: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .foregroundStyle(enabled ? Palette.accent : Palette.muted)
+                .foregroundStyle(enabled ? Palette.text : Palette.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -2031,7 +2031,7 @@ private struct Callout: View {
                 Button(action: button.perform) {
                     Text(button.title)
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .padding(.horizontal, 12)

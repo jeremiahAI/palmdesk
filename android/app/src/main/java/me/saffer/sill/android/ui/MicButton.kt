@@ -179,8 +179,8 @@ fun MicPill(mic: MicController, modifier: Modifier = Modifier) {
 @Composable
 private fun PillButton(text: String, chevron: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SillColors.accent, maxLines = 1)
-        if (chevron) Icon(Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = SillColors.accent)
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SillColors.snow, maxLines = 1)
+        if (chevron) Icon(Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = SillColors.snow)
     }
 }
 

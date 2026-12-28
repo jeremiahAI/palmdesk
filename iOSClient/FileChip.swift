@@ -214,7 +214,7 @@ struct FileChip: View {
         let title = DeviceFilesCopy.incomingTitle(i, mac: mac, device: StreamClient.deviceWord)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: warns ? "exclamationmark.triangle.fill" : "xmark.circle")
-                .foregroundStyle(warns ? Color.orange : Palette.accent)
+                .foregroundStyle(warns ? Color.orange : Palette.text)
                 .accessibilityHidden(true)
             Text(title)
                 .foregroundStyle(Palette.text)
@@ -280,7 +280,7 @@ struct FileChip: View {
         let warns = DeviceFilesCopy.warns(out)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: warns ? "exclamationmark.triangle.fill" : (out.phase.isDone ? "checkmark.circle.fill" : "xmark.circle"))
-                .foregroundStyle(warns ? Color.orange : Palette.accent)
+                .foregroundStyle(warns ? Color.orange : Palette.text)
                 .accessibilityHidden(true)
             Text(DeviceFilesCopy.title(out, mac: mac, device: StreamClient.deviceWord))
                 .foregroundStyle(Palette.text)

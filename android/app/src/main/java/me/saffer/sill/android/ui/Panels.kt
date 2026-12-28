@@ -266,13 +266,13 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
         Column(Modifier.weight(1f).widthIn(max = 620.dp).fillMaxWidth().align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 2.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val why = client.lockWhy
             if (client.offConsoleView) Note(LockedMac.viewPanelLine(client.macName, client.hostOS))
-            else if (why != null) Text(LockedMac.line(client.macName, why, client.hostOS), fontSize = 13.sp, color = SillColors.accent)
+            else if (why != null) Text(LockedMac.line(client.macName, why, client.hostOS), fontSize = 13.sp, color = SillColors.snow)
             state?.away?.let { a ->
                 Text(
                     if (a.awayRunning) "Away: ${QualityPreset.shortTitle(a.awayBitrate, a.awayCaptureScale)}"
                     else if (a.thisConnectionAway) "Home quality: ${QualityPreset.shortTitle(a.homeBitrate, a.homeCaptureScale)} (a device at home is connected)"
                     else "Home quality",
-                    fontSize = 13.sp, color = SillColors.accent,
+                    fontSize = 13.sp, color = SillColors.snow,
                 )
             }
             me.saffer.sill.android.protocol.AwayCopy.callout(state?.link, state?.away, client.macName)?.let { c ->
@@ -289,7 +289,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                     var expanded by remember { mutableStateOf(false) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Quality", fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        if (delayedVisible(client.ledger.isPending(me.saffer.sill.android.client.SettingsLedger.Field.BITRATE))) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        if (delayedVisible(client.ledger.isPending(me.saffer.sill.android.client.SettingsLedger.Field.BITRATE))) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = SillColors.accent)
                         Box {
                             TextButton(onClick = { expanded = true }) {
                                 Text(QualityPreset.entries.firstOrNull { it.bitrate == s.bitrate }?.title ?: "${QualityPreset.mbps(s.bitrate)} Mbps")
@@ -338,7 +338,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                         }
                     }
                     val warning = if (!paired) VirtualDesktopWords.unpaired(client.macName) else vstate?.note
-                    warning?.let { Text(it, fontSize = 12.sp, color = SillColors.accent, lineHeight = 16.sp) }
+                    warning?.let { Text(it, fontSize = 12.sp, color = SillColors.snow, lineHeight = 16.sp) }
                     Note(VirtualDesktopWords.panelFootnote(on, client.macName, vstate?.size?.let { VirtualDesktopState.parse(it) }, vstate?.hz))
                     if (s.virtualDesktopApps != null) Note(VirtualDesktopWords.appsPanelFootnote(on))
                 }
@@ -400,7 +400,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                         }
                         // Announced as it came (ClipboardSync), so hidden from TalkBack here.
                         clipboard.note?.let { n ->
-                            Text(n.text, fontSize = 12.sp, lineHeight = 16.sp, color = if (n.warning) Color(0xFFFF9F0A) else SillColors.accent,
+                            Text(n.text, fontSize = 12.sp, lineHeight = 16.sp, color = if (n.warning) Color(0xFFFF9F0A) else SillColors.snow,
                                 modifier = Modifier.clearAndSetSemantics { })
                         }
                     }
@@ -497,8 +497,8 @@ private fun FullScreenRows(client: SillClient, onFullScreen: () -> Unit) {
 private fun Toggle(label: String, on: Boolean, enabled: Boolean = true, pending: Boolean = false, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SillColors.surfaceHigh).padding(horizontal = 12.dp, vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f), color = if (enabled) SillColors.snow else SillColors.tertiaryText)
-        if (delayedVisible(pending)) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp)
-        Switch(checked = on, onCheckedChange = onChange, enabled = enabled)
+        if (delayedVisible(pending)) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp, color = SillColors.accent)
+        Switch(checked = on, onCheckedChange = onChange, enabled = enabled, colors = liveSwitchColors())
     }
 }
 

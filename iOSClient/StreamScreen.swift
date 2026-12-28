@@ -23,7 +23,10 @@ enum Palette {
     static let coalRaised = Color(hex: 0x1F1F1F)
     static let muted = Color(hex: 0x9C9C99)
     static let text = Color(hex: 0xF4F4F2)
-    static let accent = Color("AccentColor")
+    /// Mint marks what is live (the open window, a held key, a spinner, a switch that is on) and
+    /// fills the one main button of a setup screen. Text actions are `text`: the app's tint
+    /// (the AccentColor asset) is white, so the picture keeps the attention.
+    static let accent = Color(hex: 0xA9F0C8)
     static let accentPressed = Color(hex: 0x93E2B6)
     static let onAccent = Color(hex: 0x0C3B2B)
 
@@ -37,6 +40,15 @@ enum Palette {
     static let thumbBody = coal
     static let thumbTitleBar = ash
     static let iconFallback = ash
+}
+
+/// Switches stay mint when on, whatever tint the text around them takes.
+struct LiveSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(isOn: configuration.$isOn) { configuration.label }
+            .toggleStyle(.switch)
+            .tint(Palette.accent)
+    }
 }
 
 struct PaletteButtonStyle<Outline: InsettableShape>: ButtonStyle {

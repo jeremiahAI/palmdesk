@@ -74,6 +74,7 @@ import kotlinx.coroutines.delay
 import me.saffer.sill.android.client.SillClient
 import me.saffer.sill.android.ui.SillColors
 import me.saffer.sill.android.ui.deviceWord
+import me.saffer.sill.android.ui.liveSwitchColors
 import me.saffer.sill.android.ui.reduceMotion
 
 private val surface = SillColors.coal
@@ -115,7 +116,7 @@ fun FilesRows(client: SillClient, device: String) {
         if (files.hostFiles != null && files.hostFiles!! >= FilePolicy.TAKES) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
                 Text(DeviceFilesCopy.ASK_BEFORE_TITLE, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Switch(checked = files.askBefore, onCheckedChange = files::changeAskBefore)
+                Switch(checked = files.askBefore, onCheckedChange = files::changeAskBefore, colors = liveSwitchColors())
             }
         }
     }

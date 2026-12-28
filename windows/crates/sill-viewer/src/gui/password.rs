@@ -499,7 +499,7 @@ impl App {
         }
         if !self.password.heard {
             self.show_note(Note {
-                text: "This Mac can’t take a password from here. Update Palmdesk on the Mac."
+                text: "This Mac can’t take a password from here. Update Palmstation on the Mac."
                     .into(),
                 warning: true,
             });

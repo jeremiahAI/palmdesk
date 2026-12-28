@@ -686,7 +686,7 @@ check(LockedMac.why(locked1) == .screenLocked && LockedMac.why(locked2) == .othe
 var odd = WindowList(macName: "M", windows: [], active: .desktop); odd.offConsole = true
 check(LockedMac.why(odd) == nil, "`offConsole` without `locked`: not locked")
 check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .screenLocked) == "Noah’s MacBook Pro is locked. Unlock it to see its windows.", "the line, locked")
-check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .otherUser) == "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Palmdesk.",
+check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .otherUser) == "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Palmstation.",
       "the line, another user: the cover's two sentences, Noah's words, no Mac's name")
 check(LockedMac.line(mac: "", why: .screenLocked) == "The Mac is locked. Unlock it to see its windows.", "the line without the Mac's name")
 check(LockedMac.title(mac: "Mac mini", shade: .locked(.screenLocked)) == "Mac mini is locked"
@@ -696,8 +696,8 @@ check(LockedMac.detail(shade: .locked(.screenLocked), paired: true) == "To unloc
       && LockedMac.detail(shade: .locked(.screenLocked), paired: false) == "Its windows come back once it is unlocked."
       && LockedMac.detail(shade: .locked(.screenLocked), paired: nil) == "Its windows come back once it is unlocked.",
       "the cover's line at a locked screen: the password only for a paired session")
-check(LockedMac.detail(shade: .locked(.otherUser), paired: true) == "Log in to your account to reactivate screen sharing with Palmdesk."
-      && LockedMac.detail(shade: .locked(.otherUser), paired: false) == "Log in to your account to reactivate screen sharing with Palmdesk."
+check(LockedMac.detail(shade: .locked(.otherUser), paired: true) == "Log in to your account to reactivate screen sharing with Palmstation."
+      && LockedMac.detail(shade: .locked(.otherUser), paired: false) == "Log in to your account to reactivate screen sharing with Palmstation."
       && LockedMac.detail(shade: .unlocking, paired: true) == nil, "the cover's line for another user (Noah's words), paired or not; none while unlocking")
 check(LockedMac.shade(nil, list: nil) == nil && LockedMac.shade(nil, list: .screenLocked) == nil
       && LockedMac.shade(nil, list: .otherUser) == .locked(.otherUser) && LockedMac.shade(.locked(.otherUser), list: .otherUser) == .locked(.otherUser)

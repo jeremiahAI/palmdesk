@@ -8,7 +8,7 @@ enum StatusGlyph {
     static let size = NSSize(width: 18, height: 18)
 
     static let symbolFallback: NSImage? = {
-        let image = NSImage(systemSymbolName: "macbook.and.ipad", accessibilityDescription: "Palmdesk")
+        let image = NSImage(systemSymbolName: "macbook.and.ipad", accessibilityDescription: "Palmstation")
         image?.isTemplate = true
         return image
     }()
@@ -27,7 +27,7 @@ enum StatusGlyph {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Palmdesk"
+        image.accessibilityDescription = "Palmstation"
         return image
     }
 

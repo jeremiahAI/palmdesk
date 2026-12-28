@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Palmdesk Viewer</string>
+	<string>Palmstation Viewer</string>
 	<key>CFBundleExecutable</key>
 	<string>SillViewer</string>
 	<key>CFBundleIconFile</key>
@@ -17,7 +17,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Palmdesk Viewer</string>
+	<string>Palmstation Viewer</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -44,9 +44,9 @@
 		<string>_sill._tcp</string>
 	</array>
 	<key>NSHumanReadableCopyright</key>
-	<string>Palmdesk is free and open source.</string>
+	<string>Palmstation is free and open source.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Palmdesk Viewer discovers and connects to Palmdesk or Sill hosts on your network.</string>
+	<string>Palmstation Viewer discovers and connects to Palmstation or Sill hosts on your network.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key>

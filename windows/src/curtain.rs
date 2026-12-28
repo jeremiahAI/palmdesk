@@ -400,7 +400,7 @@ fn cover_displays() -> Result<Vec<HWND>> {
             let hwnd = CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT,
                 w!("PalmdeskCurtain"),
-                w!("Palmdesk"),
+                w!("Palmstation"),
                 WS_POPUP,
                 r.left,
                 r.top,

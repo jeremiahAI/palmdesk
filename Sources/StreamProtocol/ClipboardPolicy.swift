@@ -673,16 +673,16 @@ public enum ClipboardPolicy {
         public static func macAccessWarning(_ access: MacAccess) -> String? {
             switch access {
             case .allowed: return nil
-            case .notAsked, .asks: return "macOS asks before Palmdesk reads the clipboard, so what you copy here stays on this Mac."
-            case .denied: return "macOS doesn’t let Palmdesk read the clipboard, so what you copy here stays on this Mac."
+            case .notAsked, .asks: return "macOS asks before Palmstation reads the clipboard, so what you copy here stays on this Mac."
+            case .denied: return "macOS doesn’t let Palmstation read the clipboard, so what you copy here stays on this Mac."
             }
         }
         /// …what to do about it, beside `macAccessButton`.
         public static func macAccessHint(_ access: MacAccess) -> String? {
             switch access {
             case .allowed: return nil
-            case .notAsked: return "Click Allow in System Settings: macOS asks about Palmdesk once, then Privacy & Security opens, where you set Palmdesk to Allow under Paste from Other Apps. What a device sends with Paste still arrives."
-            case .asks, .denied: return "Set Palmdesk to Allow under Paste from Other Apps in Privacy & Security. What a device sends with Paste still arrives."
+            case .notAsked: return "Click Allow in System Settings: macOS asks about Palmstation once, then Privacy & Security opens, where you set Palmstation to Allow under Paste from Other Apps. What a device sends with Paste still arrives."
+            case .asks, .denied: return "Set Palmstation to Allow under Paste from Other Apps in Privacy & Security. What a device sends with Paste still arrives."
             }
         }
         public static let macAccessButton = "Allow in System Settings…"

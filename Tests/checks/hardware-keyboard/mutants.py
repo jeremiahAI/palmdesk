@@ -88,7 +88,7 @@ MUTANTS = [
      "        default: return false\n        }\n    }\n\n    /// Whether Settings shows the switch"),
     ("K8 the switch shown on every device", "    static func offered(isiOSAppOnMac: Bool) -> Bool { isiOSAppOnMac }\n",
      "    static func offered(isiOSAppOnMac: Bool) -> Bool { true }\n"),
-    ("K9 the footnote without ⌘Q's exception", " ⌘Q still quits Palmdesk.", ""),
+    ("K9 the footnote without ⌘Q's exception", " ⌘Q still quits Palmstation.", ""),
     ("K10 the switch's key renamed (a stored choice lost)", "    static let key = \"Palmdesk.macKeyCommands\"\n",
      "    static let key = \"Palmdesk.macShortcuts\"\n"),
 ]

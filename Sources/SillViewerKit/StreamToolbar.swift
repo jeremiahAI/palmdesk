@@ -233,7 +233,7 @@ public enum StreamToolbarPreviews {
         func toolbar(_ sound: HostSound, muted: Bool, rtt: Int = 4, away: AwayQuality? = nil,
                      files: FilePolicy.Offering = .hidden, textSize: ViewerTextSize? = nil,
                      recording: ViewerRecording? = ViewerRecording(row: .start, soundRow: .shown)) -> some View {
-            StreamToolbar(hostName: host, source: "Safari \u{2014} Palmdesk", sourceIcon: nil, rttMs: rtt,
+            StreamToolbar(hostName: host, source: "Safari \u{2014} Palmstation", sourceIcon: nil, rttMs: rtt,
                           away: AwayCopy.headerLine(away), exact: .constant(false), capture: .constant(false),
                           sound: sound, muted: muted, settings: settings(.sending), settingsShown: .constant(false),
                           filesSend: files, filesGet: files, textSize: textSize, recording: recording)

@@ -338,7 +338,7 @@ mod platform {
         let (set, devices) = devices()?;
         ensure!(
             devices.len() == 1,
-            "Palmdesk needs exactly one Root\\MttVDD device; found {}. Run sill-windows install.",
+            "Palmstation needs exactly one Root\\MttVDD device; found {}. Run sill-windows install.",
             devices.len()
         );
         unsafe {

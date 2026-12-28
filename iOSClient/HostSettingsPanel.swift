@@ -714,7 +714,7 @@ struct HostSettingsPanel: View {
                     .disabled(send == nil)
                     .accessibilityLabel("Send Audio, beta")
                     .accessibilityInputLabels(["Send Audio"])
-                    .accessibilityHint(send == nil ? "Update Palmdesk or Sill on \(mac) to use this." : "")
+                    .accessibilityHint(send == nil ? "Update Palmstation or Sill on \(mac) to use this." : "")
                     .rowFrame()
                     // Mute, right under Send Audio (Noah, 2026-10-27): this device's own (`soundMuted`,
                     // off by default, remembered, never sent), the only control of the Mac's sound on the
@@ -766,7 +766,7 @@ struct HostSettingsPanel: View {
                 }
                 awayFromHome
             } else if olderMac {
-                Label("Update Palmdesk or Sill on \(mac) to change these from here.", systemImage: "arrow.down.circle")
+                Label("Update Palmstation or Sill on \(mac) to change these from here.", systemImage: "arrow.down.circle")
                     .font(.body)
                     .foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -992,7 +992,7 @@ struct HostSettingsPanel: View {
                 case .connected:
                     if let r = remoteRoute { Footnote(text: "Connected \(r.phrase).") }
                 case .reaches:
-                    Footnote(text: "Away from home, Palmdesk reaches \(mac) \(Self.reach(info)).")
+                    Footnote(text: "Away from home, Palmstation reaches \(mac) \(Self.reach(info)).")
                 case .turnOnRemoteAccess:
                     Footnote(text: Self.turnOnRemoteAccess(mac))
                 }
@@ -1517,7 +1517,7 @@ struct HostSettingsPanel: View {
         case false?:
             return "Beta. Turn this on to hear what streams on every connected device; \(mac) keeps playing it too." + mute
         case nil:
-            return "Beta. Update Palmdesk or Sill on \(mac) to hear its sound on this \(device)."
+            return "Beta. Update Palmstation or Sill on \(mac) to hear its sound on this \(device)."
         }
     }
 
@@ -1603,7 +1603,7 @@ struct HostSettingsPanel: View {
     /// Under the switch: where the gestures go and what they do, or why nothing happens.
     private var gesturesFooter: String {
         guard gesturesOn else { return "Three-finger strokes do nothing while this is off." }
-        guard macTakesGestures else { return "Update Palmdesk or Sill on \(mac) to use these." }
+        guard macTakesGestures else { return "Update Palmstation or Sill on \(mac) to use these." }
         // VoiceOver keeps three-finger swipes and taps for itself, and no touch of them reaches Sill.
         var text = voiceOver ? "VoiceOver keeps three-finger gestures for itself, so the rows above do them on \(mac) instead."
             : "Three fingers on the trackpad or over the stream."

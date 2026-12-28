@@ -370,7 +370,7 @@ struct ControlsHandle: View {
                         touched()
                     })
                 .accessibilityElement()
-                .accessibilityLabel("Palmdesk’s controls")
+                .accessibilityLabel("Palmstation’s controls")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { setOpen(!open) }
             if open && drag == nil {

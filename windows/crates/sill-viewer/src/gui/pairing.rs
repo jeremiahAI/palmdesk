@@ -392,7 +392,7 @@ impl Dialog {
         t.text(
             dc,
             match self.state {
-                State::Open(_) => "Scan it in Palmdesk on your phone, or type the code",
+                State::Open(_) => "Scan it in Palmstation on your phone, or type the code",
                 State::Expired(_) => "This code expired",
                 State::Paired(_) => "Pairing finished",
                 State::Failed(_) => "Pairing couldn\u{2019}t start",

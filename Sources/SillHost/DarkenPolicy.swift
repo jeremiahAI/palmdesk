@@ -1038,7 +1038,7 @@ package enum DarkenPolicy {
                     : " While a device is connected, keys and clicks on this Mac still reach its apps, unseen. To use it here, press Control-Command-Q, then unlock it.")
         }
         /// Under the switches while keys lock and Sill lacks Accessibility (a click is still noticed without it).
-        package static let accessibilityWarning = "Palmdesk needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Palmdesk › This Mac."
+        package static let accessibilityWarning = "Palmstation needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Palmstation › This Mac."
 
         // Palmdesk.log
         /// The start line while the switch is on. `dry`: not Palmdesk.app itself (`darkensForReal`), which only says what it
@@ -1213,7 +1213,7 @@ extension DarkenPolicy {
         package static func warning(_ access: Access) -> String? {
             switch access {
             case .denied, .notAsked:
-                return "Palmdesk needs System Audio Recording to silence this Mac’s speakers. Allow it in Palmdesk › This Mac."
+                return "Palmstation needs System Audio Recording to silence this Mac’s speakers. Allow it in Palmstation › This Mac."
             case .allowed, .unknown, .unavailable:
                 return nil
             }
@@ -1221,7 +1221,7 @@ extension DarkenPolicy {
 
         // Sill › This Mac, the row in the form of Screen Recording's and Accessibility's
         package static let rowTitle = "System Audio Recording"
-        package static let rowExplanation = "Lets Palmdesk silence this Mac’s speakers while its screen is dark, when Silence this Mac’s speakers too is on. Nothing is recorded or saved."
+        package static let rowExplanation = "Lets Palmstation silence this Mac’s speakers while its screen is dark, when Silence this Mac’s speakers too is on. Nothing is recorded or saved."
         /// The row's status: "Allowed" with a check, else its button.
         package static func rowAllowed(_ access: Access) -> Bool { access == .allowed }
         package static func rowButton(_ access: Access) -> String { access == .notAsked ? "Allow…" : "Open System Settings…" }

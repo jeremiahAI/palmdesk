@@ -315,7 +315,7 @@ private fun Refused(onEnterCode: (() -> Unit)?, askAgain: () -> Unit) {
             Box(Modifier.size(72.dp).background(SillColors.surfaceHigh, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.NoPhotography, null, tint = SillColors.snow, modifier = Modifier.size(32.dp))
             }
-            Text("Palmdesk can’t use the camera", color = SillColors.snow, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text("Palmstation can’t use the camera", color = SillColors.snow, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Text(if (canAsk) "Allow the camera to scan the code, or type the 12-digit code instead." else "Allow it in Settings to scan, or type the 12-digit code instead.", color = SillColors.secondaryText,
                 fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
         }

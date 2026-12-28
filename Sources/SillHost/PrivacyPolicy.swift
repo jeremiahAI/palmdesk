@@ -449,10 +449,10 @@ package enum PrivacyPolicy {
                 + (unlockHere ? " Not when you unlocked it here at the Mac while one was connected: you’re at it." : "")
                 + " A paired device can unlock it again with your password."
         }
-        package static let noDisplayWarning = "This Mac has no display to show its lock screen on, so Palmdesk won’t lock it: you couldn’t type its password from a device."
-        package static func failedWarning(_ why: String) -> String { "Palmdesk couldn’t lock this Mac the last time: \(why)." }
-        package static let unavailableReason = "this version of macOS doesn’t let Palmdesk lock it"
-        package static let stillUnlockedReason = "it was still unlocked \(seconds(PrivacyPolicy.lockConfirm)) after Palmdesk asked"
+        package static let noDisplayWarning = "This Mac has no display to show its lock screen on, so Palmstation won’t lock it: you couldn’t type its password from a device."
+        package static func failedWarning(_ why: String) -> String { "Palmstation couldn’t lock this Mac the last time: \(why)." }
+        package static let unavailableReason = "this version of macOS doesn’t let Palmstation lock it"
+        package static let stillUnlockedReason = "it was still unlocked \(seconds(PrivacyPolicy.lockConfirm)) after Palmstation asked"
 
         // Palmdesk.log
         /// `dry`: not Palmdesk.app itself (`locksForReal`), which only says what it would do. `drop`: a dropped connection's
@@ -462,7 +462,7 @@ package enum PrivacyPolicy {
             "Privacy: Lock this Mac when the last device leaves is on: \(number(wait)) s after the last device leaves"
                 + (longer(drop, than: wait).map { " (\(number($0)) s after a dropped connection)" } ?? "")
                 + (onlyAway ? ", when one connected from away from home," : ",")
-                + " Palmdesk locks this Mac" + (sleeps ? " and puts its display to sleep." : ".")
+                + " Palmstation locks this Mac" + (sleeps ? " and puts its display to sleep." : ".")
                 + (dry ? " A dry run here (only Palmdesk.app itself locks a Mac): it says what it would do." : "")
         }
         package static func lastLeft(_ grace: Double) -> String {

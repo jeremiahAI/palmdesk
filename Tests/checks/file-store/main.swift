@@ -76,7 +76,7 @@ check((values?.quarantineProperties?["LSQuarantineAgentName"] as? String) == "Pa
 check((values?.quarantineProperties?["LSQuarantineType"] as? String) == "LSQuarantineTypeOtherDownload", "an ordinary download")
 if let w = xattr(keptURL, "com.apple.metadata:kMDItemWhereFroms"),
    let list = try? PropertyListSerialization.propertyList(from: w, format: nil) as? [String] {
-    check(list == ["iPad (iPad14,1), through Palmdesk"], "Where from: the device's cleaned name, through Palmdesk: \(list)")
+    check(list == ["iPad (iPad14,1), through Palmstation"], "Where from: the device's cleaned name, through Palmstation: \(list)")
 } else { check(false, "no Where from") }
 
 // The same name again: a number. A link where the name is: the next number, the link untouched.
@@ -160,7 +160,7 @@ check(FileStore.refusal(forFolder: scratch.appendingPathComponent("missing")) ==
 let readOnly = scratch.appendingPathComponent("read-only", isDirectory: true)
 try! fm.createDirectory(at: readOnly, withIntermediateDirectories: true)
 chmod(readOnly.path, 0o555)
-check(FileStore.refusal(forFolder: readOnly) == "Palmdesk can’t save files in that folder.", "a folder Palmdesk cannot write: refused")
+check(FileStore.refusal(forFolder: readOnly) == "Palmstation can’t save files in that folder.", "a folder Palmstation cannot write: refused")
 chmod(readOnly.path, 0o755)
 
 // The free space, errno's meaning, the reasons.

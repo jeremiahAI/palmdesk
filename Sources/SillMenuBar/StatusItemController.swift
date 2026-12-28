@@ -173,10 +173,10 @@ enum MenuBuilder {
         menu.append(MenuEntry(kind: .item, title: "Send Audio (Beta)", checked: config.sendAudio, action: .setSendAudio(!config.sendAudio)))
         menu.append(.separator)
 
-        menu.append(MenuEntry(kind: .item, title: "Open Palmdesk", key: "0", action: .showSection(nil)))
+        menu.append(MenuEntry(kind: .item, title: "Open Palmstation", key: "0", action: .showSection(nil)))
         menu.append(MenuEntry(kind: .item, title: "Settings…", key: ",", action: .showSettings))
         menu.append(.separator)
-        menu.append(MenuEntry(kind: .item, title: "Quit Palmdesk", key: "q", action: .quit))
+        menu.append(MenuEntry(kind: .item, title: "Quit Palmstation", key: "q", action: .quit))
         return menu
     }
 

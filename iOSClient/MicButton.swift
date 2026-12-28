@@ -46,8 +46,8 @@ enum MicLook {
         case .offAnother: "Mic off. Another device is your Mac’s mic now."
         case .failed: "The mic didn’t turn on. Try again."
         case .notPaired: "Pair this device with your Mac to use its mic."
-        case .notSetUp: "Set up the mic on your Mac first: Palmdesk › Settings › Streaming."
-        case .notAllowed: "Palmdesk isn’t allowed to use the mic."
+        case .notSetUp: "Set up the mic on your Mac first: Palmstation › Settings › Streaming."
+        case .notAllowed: "Palmstation isn’t allowed to use the mic."
         }
     }
 

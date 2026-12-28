@@ -118,12 +118,12 @@ struct AddMacCard: View {
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.muted)
         } else {
-            Text("Pair once, and Palmdesk reaches your computer from anywhere, through your VPN or the internet.")
+            Text("Pair once, and Palmstation reaches your computer from anywhere, through your VPN or the internet.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(typed ? "Type the address and code that Palmdesk or Sill shows on your computer."
-                       : "On your computer, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions), then point this \(device) at the code.")
+            Text(typed ? "Type the address and code that Palmstation or Sill shows on your computer."
+                       : "On your computer, open Pair a Device… in Palmstation (Pair iPhone or iPad… in Sill and older versions), then point this \(device) at the code.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)

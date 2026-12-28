@@ -524,7 +524,7 @@ fn run(host: &Host) -> Result<()> {
                             if pid == 0 {
                                 "The streamed window’s process is unavailable."
                             } else {
-                                "Palmdesk’s own sound is not shared."
+                                "Palmstation’s own sound is not shared."
                             }
                             .into(),
                         ));

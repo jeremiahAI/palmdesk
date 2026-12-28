@@ -20,8 +20,8 @@ enum MainMenu {
     static func make(delegate: NSMenuDelegate) -> NSMenu {
         let main = NSMenu()
 
-        let sill = submenu(in: main, title: "Palmdesk")
-        sill.addItem(withTitle: "About Palmdesk", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let sill = submenu(in: main, title: "Palmstation")
+        sill.addItem(withTitle: "About Palmstation", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         if UpdatePolicy.palmdeskUpdateChecksEnabled {
             sill.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
         }
@@ -32,12 +32,12 @@ enum MainMenu {
         services.submenu = NSMenu(title: "Services")
         NSApp.servicesMenu = services.submenu
         sill.addItem(.separator())
-        sill.addItem(withTitle: "Hide Palmdesk", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        sill.addItem(withTitle: "Hide Palmstation", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         sill.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
             .keyEquivalentModifierMask = [.command, .option]
         sill.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         sill.addItem(.separator())
-        sill.addItem(withTitle: "Quit Palmdesk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        sill.addItem(withTitle: "Quit Palmstation", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let file = submenu(in: main, title: "File")
         file.addItem(withTitle: "New Connection…", action: #selector(AppDelegate.newConnection(_:)), keyEquivalent: "n")
@@ -150,13 +150,13 @@ enum MainMenu {
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         window.addItem(.separator())
-        window.addItem(withTitle: "Palmdesk", action: #selector(AppDelegate.showMainWindow(_:)), keyEquivalent: "0")
+        window.addItem(withTitle: "Palmstation", action: #selector(AppDelegate.showMainWindow(_:)), keyEquivalent: "0")
         window.addItem(.separator())
         window.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         NSApp.windowsMenu = window
 
         let help = submenu(in: main, title: "Help")
-        help.addItem(withTitle: "Palmdesk Help", action: #selector(AppDelegate.openHelp(_:)), keyEquivalent: "?")
+        help.addItem(withTitle: "Palmstation Help", action: #selector(AppDelegate.openHelp(_:)), keyEquivalent: "?")
         NSApp.helpMenu = help
 
         return main

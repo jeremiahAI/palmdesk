@@ -27,7 +27,7 @@ final class MicrophoneInstaller {
     func run(_ action: MicrophoneSetup.Action, done: @escaping @MainActor () -> Void = {}) {
         guard busy == nil else { return }
         if action == .install, signer.team == nil, !signer.adHoc {
-            failure = MicrophoneSetup.Copy.failed(action, detail: "Palmdesk’s own signature couldn’t be read. Quit Palmdesk, open it again and try once more.")
+            failure = MicrophoneSetup.Copy.failed(action, detail: "Palmstation’s own signature couldn’t be read. Quit Palmstation, open it again and try once more.")
             return
         }
         guard let app, let script = MicrophoneSetup.script(action, app: app.path, team: signer.team, adHoc: signer.adHoc) else {

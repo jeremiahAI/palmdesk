@@ -324,14 +324,14 @@ pub struct FeedRelease {
 }
 
 pub const CHECK_ERR_NO_RELEASE: &str =
-    "Couldn\u{2019}t check: GitHub has no release of Palmdesk for Windows yet.";
+    "Couldn\u{2019}t check: GitHub has no release of Palmstation for Windows yet.";
 pub const CHECK_ERR_RATE_LIMIT: &str =
     "Couldn\u{2019}t check: GitHub is limiting requests from this network. Try again later.";
 pub const CHECK_ERR_NO_CONNECTION: &str = "Couldn\u{2019}t check: no connection.";
 pub const CHECK_ERR_BAD_ANSWER: &str =
     "Couldn\u{2019}t check: the answer is not a published release.";
-pub const STATUS_UP_TO_DATE: &str = "Palmdesk is up to date.";
-pub const STATUS_DEV_BUILD: &str = "This build of Palmdesk doesn't check for updates.";
+pub const STATUS_UP_TO_DATE: &str = "Palmstation is up to date.";
+pub const STATUS_DEV_BUILD: &str = "This build of Palmstation doesn't check for updates.";
 
 pub fn check_error_for_status(status: u16) -> String {
     match status {
@@ -342,7 +342,7 @@ pub fn check_error_for_status(status: u16) -> String {
 }
 
 pub fn available_line(label: &str) -> String {
-    format!("Palmdesk {label} is available.")
+    format!("Palmstation {label} is available.")
 }
 
 /// Names a release by its version, adding the build number when the version matches `running`.
@@ -522,11 +522,11 @@ impl ApplyResult {
         };
         match self.outcome.as_str() {
             "installed" => (
-                format!("Palmdesk {to_ver} was installed successfully."),
+                format!("Palmstation {to_ver} was installed successfully."),
                 true,
             ),
             "rolled_back" => (
-                format!("Palmdesk {to_ver} didn\u{2019}t start, so {from_ver} is back."),
+                format!("Palmstation {to_ver} didn\u{2019}t start, so {from_ver} is back."),
                 false,
             ),
             _ => {
@@ -536,7 +536,7 @@ impl ApplyResult {
                     self.why.as_str()
                 };
                 (
-                    format!("Couldn\u{2019}t update: {why}. Palmdesk {from_ver} is unchanged."),
+                    format!("Couldn\u{2019}t update: {why}. Palmstation {from_ver} is unchanged."),
                     false,
                 )
             }
@@ -784,7 +784,7 @@ mod tests {
         };
         assert_eq!(
             ok.status_line(),
-            ("Palmdesk 0.2.0 was installed successfully.".into(), true)
+            ("Palmstation 0.2.0 was installed successfully.".into(), true)
         );
         assert!(ok.concerns("0.2.0 (12)"));
         assert!(!ok.concerns("0.1.0 (11)"));
@@ -796,7 +796,7 @@ mod tests {
         assert_eq!(
             rb.status_line(),
             (
-                "Palmdesk 0.2.0 didn\u{2019}t start, so 0.1.0 is back.".into(),
+                "Palmstation 0.2.0 didn\u{2019}t start, so 0.1.0 is back.".into(),
                 false
             )
         );
@@ -816,7 +816,7 @@ mod tests {
         assert_eq!(
             same.status_line(),
             (
-                "Palmdesk 0.1.0 (3) didn\u{2019}t start, so 0.1.0 (1) is back.".into(),
+                "Palmstation 0.1.0 (3) didn\u{2019}t start, so 0.1.0 (1) is back.".into(),
                 false
             )
         );

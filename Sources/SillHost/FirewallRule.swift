@@ -325,7 +325,7 @@ package enum FirewallRule {
             switch (executable, name) {
             case (.some, .some(let name)): return "\(name) and its executable"
             case (nil, .some(let name)): return name
-            default: return "Palmdesk’s executable"
+            default: return "Palmstation’s executable"
             }
         }
 

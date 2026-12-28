@@ -957,7 +957,7 @@ enum DebugHooks {
         list.append(Sample(name: "older-device", snapshot: home { $0.olderDeviceAt = previewNow.addingTimeInterval(-90) }))
         var closed = HostStatusSnapshot()
         closed.remote = RemoteStatus(identityProblem: keychainProblem,
-                                     homeDoor: .unavailable("Palmdesk couldn’t use its key in the keychain (\(keychainProblem))"))
+                                     homeDoor: .unavailable("Palmstation couldn’t use its key in the keychain (\(keychainProblem))"))
         list.append(Sample(name: "devices-cant-connect", snapshot: closed))
         // The macOS firewall blocks Sill's executable (the report's Mac), and blocks every incoming
         // connection: "Devices Can’t Connect", which opens Settings › General.
@@ -1053,7 +1053,7 @@ enum DebugHooks {
         var held = HostStatusSnapshot()
         held.virtualDisplayOn = true
         held.displayMakeHeld = true
-        held.lastStageFailure = "Palmdesk stopped twice while making its display"
+        held.lastStageFailure = "Palmstation stopped twice while making its display"
         return [("noscreen", showing), ("noscreen-kept", kept), ("guard", held)]
     }
 
@@ -1485,7 +1485,7 @@ extension DebugHooks {
         } + darkenSamples() + [
             DevicesPaneSample(name: "unavailable",
                               status: RemoteStatus(identityProblem: keychainProblem,
-                                                   homeDoor: .unavailable("Palmdesk couldn’t use its key in the keychain (\(keychainProblem))"))),
+                                                   homeDoor: .unavailable("Palmstation couldn’t use its key in the keychain (\(keychainProblem))"))),
         ]
     }
 

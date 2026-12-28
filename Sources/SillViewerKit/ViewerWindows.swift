@@ -881,7 +881,7 @@ private struct DevicesView: View {
         VStack(spacing: 10) {
             Image(systemName: "display.2").font(.system(size: 44, weight: .light)).foregroundStyle(ViewerStyle.muted)
             Text("No devices yet").font(.title3.weight(.semibold))
-            Text("Computers running Palmdesk on this network show up here.").foregroundStyle(.secondary)
+            Text("Computers running Palmstation on this network show up here.").foregroundStyle(.secondary)
             Button("Add Device…", action: add).buttonStyle(.borderedProminent)
                 .foregroundStyle(ViewerStyle.onAccent).padding(.top, 4)
             below.padding(.top, 24).frame(maxWidth: 560)
@@ -1210,7 +1210,7 @@ private struct PairingSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(client.state.pairingHost.map { "Pair with \($0)" } ?? "Add a device")
                 .font(.system(size: 17, weight: .semibold))
-            Text("Enter the address of a computer running Palmdesk.")
+            Text("Enter the address of a computer running Palmstation.")
                 .font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
             if client.state.pairingHost == nil || !address.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1233,7 +1233,7 @@ private struct PairingSheet: View {
                     .onChange(of: code) { _, value in code = ViewerDevices.pairingCode(value) }
                 if !codeError.isEmpty { problem(codeError) }
                 if case .failed(let message) = client.state.pairing { problem(message) }
-                Text(needsCode ? "This device needs its pairing code the first time." : "Only needed the first time. Palmdesk on the other computer shows it when you pair a new device.")
+                Text(needsCode ? "This device needs its pairing code the first time." : "Only needed the first time. Palmstation on the other computer shows it when you pair a new device.")
                     .font(.system(size: 12)).foregroundStyle(ViewerStyle.muted).fixedSize(horizontal: false, vertical: true)
             }
             if busy {

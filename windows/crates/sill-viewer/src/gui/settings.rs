@@ -203,7 +203,7 @@ pub fn show_live(pages: Vec<Page>, start: usize, refresh: Option<Refresh>) -> Re
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("PalmdeskSettings"),
-            w!("Palmdesk Settings"),
+            w!("Palmstation Settings"),
             style,
             work.left + (work.right - work.left - w) / 2,
             work.top + (work.bottom - work.top - h) / 2,
@@ -479,7 +479,7 @@ impl Window {
                     MessageBoxW(
                         Some(hwnd),
                         PCWSTR(text.as_ptr()),
-                        w!("Palmdesk Settings"),
+                        w!("Palmstation Settings"),
                         MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
                     ) == IDOK
                 });
@@ -504,7 +504,7 @@ impl Window {
                     MessageBoxW(
                         Some(hwnd),
                         PCWSTR(text.as_ptr()),
-                        w!("Palmdesk Settings"),
+                        w!("Palmstation Settings"),
                         MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
                     ) == IDOK
                 });
@@ -533,7 +533,7 @@ impl Window {
                         MessageBoxW(
                             Some(hwnd),
                             PCWSTR(text.as_ptr()),
-                            w!("Palmdesk Settings"),
+                            w!("Palmstation Settings"),
                             MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
                         ) == IDOK
                     };
@@ -1103,7 +1103,7 @@ fn pick_folder(owner: HWND, start: &std::path::Path) -> Option<std::path::PathBu
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let options = dialog.GetOptions().ok()?;
         dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST).ok()?;
-        let _ = dialog.SetTitle(&HSTRING::from("Choose where Palmdesk saves files from devices"));
+        let _ = dialog.SetTitle(&HSTRING::from("Choose where Palmstation saves files from devices"));
         let _ = dialog.SetOkButtonLabel(&HSTRING::from("Use this folder"));
         let existing = start.ancestors().find(|p| p.is_dir())?;
         if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(existing), None) {

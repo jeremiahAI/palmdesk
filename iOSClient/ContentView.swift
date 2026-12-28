@@ -1638,7 +1638,7 @@ struct ConnectScreen: View {
         // before Palmdesk's App Store address is known (SillLinks): the words say what to do anyway.
         if let notice = client.notice, notice.storeLink, notice.text == client.status, let url = SillLinks.appStore {
             Link(destination: url) {
-                Text("Get Palmdesk updates")
+                Text("Get Palmstation updates")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Palette.text)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1646,7 +1646,7 @@ struct ConnectScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens Palmdesk releases on GitHub.")
+            .accessibilityHint("Opens Palmstation releases on GitHub.")
         }
 
         // Every row of one Mac in its group, a row taken for it by its name too (ConnectionList.tileMac).
@@ -2006,7 +2006,7 @@ struct ConnectScreen: View {
     }
 
     private var needsMac: some View {
-        Text("Works with Palmdesk on a Mac or Windows PC, and with Sill on a Mac.")
+        Text("Works with Palmstation on a Mac or Windows PC, and with Sill on a Mac.")
             .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -2037,7 +2037,7 @@ struct ConnectScreen: View {
     }
 
     private var downloadLink: some View {
-        footerLink("Download Palmdesk", to: SillLinks.download)
+        footerLink("Download Palmstation", to: SillLinks.download)
     }
 
     private var supportLink: some View {

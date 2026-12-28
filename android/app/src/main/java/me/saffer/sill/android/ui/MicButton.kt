@@ -93,8 +93,8 @@ object MicLook {
         MicController.Said.OFF_ANOTHER -> "Mic off. Another device is your Mac’s mic now."
         MicController.Said.FAILED -> "The mic didn’t turn on. Try again."
         MicController.Said.NOT_PAIRED -> "Pair this device with your Mac to use its mic."
-        MicController.Said.NOT_SET_UP -> "Set up the mic on your Mac first: Palmdesk › Settings › Streaming."
-        MicController.Said.NOT_ALLOWED -> "Palmdesk isn’t allowed to use the mic."
+        MicController.Said.NOT_SET_UP -> "Set up the mic on your Mac first: Palmstation › Settings › Streaming."
+        MicController.Said.NOT_ALLOWED -> "Palmstation isn’t allowed to use the mic."
     }
 }
 

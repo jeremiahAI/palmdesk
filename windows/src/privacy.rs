@@ -438,7 +438,7 @@ impl Words {
                 "Lock this PC when the last device leaves is on: {} s after the last device leaves{}{}",
                 c.lock_wait,
                 if c.lock_only_after_away { ", when one connected from away from home," } else { "," },
-                if c.lock_sleeps_display { " Palmdesk locks this PC and turns off its display." } else { " Palmdesk locks this PC." },
+                if c.lock_sleeps_display { " Palmstation locks this PC and turns off its display." } else { " Palmstation locks this PC." },
             )
         } else {
             "Lock this PC when the last device leaves is off.".into()

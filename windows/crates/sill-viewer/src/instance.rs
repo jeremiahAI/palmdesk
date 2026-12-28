@@ -17,7 +17,7 @@ pub fn decision(owns_mutex: bool, window_exists: bool) -> Decision {
 pub fn viewer_privilege(elevated: bool) -> anyhow::Result<()> {
     anyhow::ensure!(
         !elevated,
-        "Connect cannot run as administrator. Launch Palmdesk normally, without Run as administrator, then choose Connect to a Device…"
+        "Connect cannot run as administrator. Launch Palmstation normally, without Run as administrator, then choose Connect to a Device…"
     );
     Ok(())
 }
@@ -234,7 +234,7 @@ mod privilege_tests {
         assert!(super::viewer_privilege(false).is_ok());
         let error = super::viewer_privilege(true).unwrap_err().to_string();
         assert!(
-            error.contains("cannot run as administrator") && error.contains("Launch Palmdesk normally")
+            error.contains("cannot run as administrator") && error.contains("Launch Palmstation normally")
         );
     }
 }

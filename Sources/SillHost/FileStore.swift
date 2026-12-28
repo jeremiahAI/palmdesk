@@ -221,7 +221,7 @@ package final class FileStore {
             kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String,
         ]
         do { try u.setResourceValues(values) } catch { throw Failure.cantSave("quarantine: \(error.localizedDescription)") }
-        let from = "\(SafeText.label(device)), through Palmdesk"
+        let from = "\(SafeText.label(device)), through Palmstation"
         if let plist = try? PropertyListSerialization.data(fromPropertyList: [from], format: .binary, options: 0) {
             _ = plist.withUnsafeBytes { setxattr(url.path, "com.apple.metadata:kMDItemWhereFroms", $0.baseAddress, plist.count, 0, XATTR_NOFOLLOW) }
         }
@@ -260,7 +260,7 @@ package final class FileStore {
         guard lstat(url.path, &st) == 0 else { return "That folder can’t be found." }
         if (st.st_mode & S_IFMT) == S_IFLNK { return "Choose the folder itself, not an alias or a link to it." }
         guard (st.st_mode & S_IFMT) == S_IFDIR else { return "Choose a folder." }
-        guard access(url.path, W_OK) == 0 else { return "Palmdesk can’t save files in that folder." }
+        guard access(url.path, W_OK) == 0 else { return "Palmstation can’t save files in that folder." }
         return nil
     }
 

@@ -155,7 +155,7 @@ fun ControlsHandle(
                     )
                 }
                 .semantics {
-                    contentDescription = "Palmdesk’s controls"
+                    contentDescription = "Palmstation’s controls"
                     onClick(if (open) "Close" else "Open") { open = !open; touchedAt = System.currentTimeMillis(); true }
                 },
             contentAlignment = Alignment.Center,

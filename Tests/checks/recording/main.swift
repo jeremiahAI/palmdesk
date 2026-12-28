@@ -239,13 +239,13 @@ for (v, want) in versions { check(P.macTakesKeyframeAsks(hostVersion: v) == want
 check(C.macShowsIt(recordings: 1) && C.macShowsIt(recordings: 2) && !C.macShowsIt(recordings: nil) && !C.macShowsIt(recordings: 0),
       "the Mac shows it from generation 1")
 check(C.footnote(mac: "Studio", device: "iPad", macShowsIt: true, soundRow: .shown)
-      == "Saves what Studio shows as a movie in Files › On My iPad › Palmdesk › Palmdesk Recordings, without Palmdesk’s controls or Studio’s pointer, "
-      + "until you delete it or Palmdesk. Everything on the screen is recorded, its lock screen and what you type included. While it records, "
-      + "Palmdesk’s menu on Studio says so.", "the footnote: \(C.footnote(mac: "Studio", device: "iPad", macShowsIt: true, soundRow: .shown))")
+      == "Saves what Studio shows as a movie in Files › On My iPad › Palmstation › Palmdesk Recordings, without Palmstation’s controls or Studio’s pointer, "
+      + "until you delete it or Palmstation. Everything on the screen is recorded, its lock screen and what you type included. While it records, "
+      + "Palmstation’s menu on Studio says so.", "the footnote: \(C.footnote(mac: "Studio", device: "iPad", macShowsIt: true, soundRow: .shown))")
 check(C.footnote(mac: nil, device: "iPhone", macShowsIt: false, soundRow: .dimmed)
-      == "Saves what the Mac shows as a movie in Files › On My iPhone › Palmdesk › Palmdesk Recordings, without Palmdesk’s controls or the Mac’s "
-      + "pointer, until you delete it or Palmdesk. Everything on the screen is recorded, its lock screen and what you type included. The Mac "
-      + "runs an older version of Palmdesk or Sill, so its menu won’t say that this iPhone is recording. Turn on Send Audio above to record the Mac’s sound.",
+      == "Saves what the Mac shows as a movie in Files › On My iPhone › Palmstation › Palmdesk Recordings, without Palmstation’s controls or the Mac’s "
+      + "pointer, until you delete it or Palmstation. Everything on the screen is recorded, its lock screen and what you type included. The Mac "
+      + "runs an older version of Palmstation or Sill, so its menu won’t say that this iPhone is recording. Turn on Send Audio above to record the Mac’s sound.",
       "an older Mac, Send Audio off")
 check(!C.footnote(mac: "M", device: "iPad", macShowsIt: true, soundRow: .hidden).contains("Send Audio"), "no Send Audio sentence without sound")
 check(C.noSpace(device: "iPad") == "There isn’t enough space on this iPad to record. Free up some space first.", "no space")
@@ -262,7 +262,7 @@ check(note(.stop) == "Saved to Files › Palmdesk Recordings.", "saved")
 check(note(.stop, 3) == "Saved 3 movies to Files › Palmdesk Recordings, one for each picture size.", "saved, three parts")
 check(note(.stop, 0) == "Nothing was recorded.", "stopped while Starting…")
 check(note(.cancel, 0) == nil, "cancelled: nothing to say")
-check(note(.leftScreen) == "Your recording was saved when Palmdesk left the screen. It’s in Files › Palmdesk Recordings."
+check(note(.leftScreen) == "Your recording was saved when Palmstation left the screen. It’s in Files › Palmdesk Recordings."
       && note(.deviceLocked) == note(.leftScreen), "left the screen, the device's lock")
 check(note(.sessionEnded, 2) == "Your recording was saved when the session ended. It’s in Files › Palmdesk Recordings.", "the session ended")
 check(note(.space) == "Recording stopped: this iPad is almost out of space. What was recorded is in Files › Palmdesk Recordings.", "space")
@@ -271,7 +271,7 @@ check(note(.writerFailed("this iPad ran out of space")) == "Recording stopped: t
 check(note(.writerFailed("x"), 0) == "Couldn’t save the recording: x.", "the writer failed with nothing")
 check(note(.stop, failure: "y") == "Recording stopped: y. What was recorded is in Files › Palmdesk Recordings.", "a finish that failed")
 check(note(.gaveUp, 0) == "Couldn’t start recording: Studio didn’t send a full picture.", "gave up")
-check(note(.gaveUp, 0, asks: false) == "Couldn’t start recording: Studio didn’t send a full picture. Update Palmdesk or Sill on Studio, then try again.",
+check(note(.gaveUp, 0, asks: false) == "Couldn’t start recording: Studio didn’t send a full picture. Update Palmstation or Sill on Studio, then try again.",
       "gave up, an older Mac")
 check(C.mac(nil) == "the Mac" && C.mac("") == "the Mac" && C.macFirst(nil) == "The Mac" && C.macs("Studio") == "Studio’s", "the Mac's names")
 check(C.macFirst("the PC") == "The PC" && C.macFirst("theo’s iMac") == "theo’s iMac" && C.macFirst("Studio") == "Studio", "a sentence opens with a capital on a fallback name")

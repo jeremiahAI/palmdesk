@@ -54,7 +54,7 @@ data class FilesCard(
         }
 
         private fun of(n: FilesNotice, mac: String) = when (n) {
-            FilesNotice.NOT_TAKING -> FilesCard("notice-off", Mark.WARNING, "$mac isn’t taking files", "Turn on file sharing in Palmdesk there", lifetime = WARNING_LIFE)
+            FilesNotice.NOT_TAKING -> FilesCard("notice-off", Mark.WARNING, "$mac isn’t taking files", "Turn on file sharing in Palmstation there", lifetime = WARNING_LIFE)
             FilesNotice.BUSY -> FilesCard("notice-busy", Mark.WARNING, "One transfer at a time", "Send these when this one is done", lifetime = 5.0)
         }
 
@@ -165,7 +165,7 @@ data class FilesCard(
                 FileReason.CANT_SAVE -> warn("Couldn’t save the $noun")
                 FileReason.LOST -> warn("The connection dropped")
                 FileReason.LOCKED -> warn("$mac is locked")
-                FileReason.OFF -> warn("$mac isn’t sharing files", "Turn on file sharing in Palmdesk there")
+                FileReason.OFF -> warn("$mac isn’t sharing files", "Turn on file sharing in Palmstation there")
                 FileReason.NOT_PAIRED -> warn("$mac isn’t paired", "Pair with it to share files")
                 FileReason.BUSY -> warn("$mac is busy with another transfer")
                 FileReason.CANT_READ -> warn("$mac couldn’t read the $noun")

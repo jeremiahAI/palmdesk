@@ -120,7 +120,7 @@ pub fn show(content: Content) -> Result<()> {
         let hwnd = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED,
             w!("PalmdeskFlyout"),
-            w!("Palmdesk"),
+            w!("Palmstation"),
             WS_POPUP,
             x,
             if animate { top + theme.d(12.) } else { top },
@@ -410,7 +410,7 @@ impl Flyout {
             ui::rounded(dc, r, d(6.), d(1.), fill, stroke);
             let (glyph, label) = match target {
                 Target::Pair => ("\u{e71b}", "Pair a device…"),
-                Target::Open => ("\u{e8a7}", "Open Palmdesk"),
+                Target::Open => ("\u{e8a7}", "Open Palmstation"),
                 Target::Settings => ("\u{e713}", ""),
             };
             if label.is_empty() {

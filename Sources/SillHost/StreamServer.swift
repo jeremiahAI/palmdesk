@@ -1099,7 +1099,7 @@ final class StreamServer {
     func holdNewSessions(_ hold: Bool) -> Int {
         dispatchPrecondition(condition: .notOnQueue(queue))
         let goodbye = hold ? Goodbye(reason: Goodbye.restarting,
-                                     message: "\(macName) is restarting Palmdesk to install an update. It reconnects in a moment.",
+                                     message: "\(macName) is restarting Palmstation to install an update. It reconnects in a moment.",
                                      reconnect: true) : nil
         return queue.sync {
             heldGoodbye = goodbye

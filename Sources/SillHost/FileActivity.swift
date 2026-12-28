@@ -139,7 +139,7 @@ package enum FileActivityCopy {
         case .declined: return Card(title: "\(a.device) declined", detail: "Nothing was sent", tone: .quiet)
         case .noAnswer: return warn("No answer from \(a.device)", "Nothing was sent")
         case .lost: return warn("\(a.device) disconnected", arrived(a), show)
-        case .background: return warn("Palmdesk closed on \(a.device)", arrived(a), show)
+        case .background: return warn("Palmstation closed on \(a.device)", arrived(a), show)
         case .locked: return warn("Stopped when this Mac locked", arrived(a), show)
         case .off: return byPeer ? warn("\(a.device) isn’t taking files", "Nothing was sent") : warn("File sharing was turned off", arrived(a), show)
         case .noRoom:

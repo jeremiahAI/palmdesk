@@ -174,7 +174,7 @@ fn error(hwnd: HWND, s: &str) {
         MessageBoxW(
             Some(hwnd),
             PCWSTR(wide(s).as_ptr()),
-            w!("Palmdesk Viewer"),
+            w!("Palmstation Viewer"),
             MB_OK | MB_ICONERROR,
         );
     }
@@ -1702,7 +1702,7 @@ impl App {
             .host
             .as_ref()
             .map(|h| h.name.as_str())
-            .unwrap_or("Palmdesk");
+            .unwrap_or("Palmstation");
         let title = if self.show_stats && self.host.is_some() {
             format!(
                 "{} — {:.1} fps — {} — decode {:.2}/{:.2} ms p50/p95 — keyboard {}",
@@ -2453,7 +2453,7 @@ impl App {
         let address = if adding {
             control(
                 w!("STATIC"),
-                "Enter the address of a computer running Palmdesk or Sill.",
+                "Enter the address of a computer running Palmstation or Sill.",
                 310,
                 WINDOW_STYLE(0),
                 24,
@@ -2553,7 +2553,7 @@ impl App {
         if adding {
             control(
                 w!("STATIC"),
-                "Only needed the first time. Palmdesk or Sill on the other computer shows it when you pair a new device.",
+                "Only needed the first time. Palmstation or Sill on the other computer shows it when you pair a new device.",
                 312,
                 WINDOW_STYLE(0),
                 24,
@@ -5580,7 +5580,7 @@ fn run_window(
             } else {
                 w!("PalmdeskConnect")
             },
-            w!("Palmdesk"),
+            w!("Palmstation"),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

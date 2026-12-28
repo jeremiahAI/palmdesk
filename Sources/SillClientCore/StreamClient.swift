@@ -240,7 +240,7 @@ import StreamProtocol
     /// access (updateDiscovery); any other status (a disconnect, a failure) stays as it was set.
     public static let lookingOnNetwork = "Looking for computers on this network"
     public static let lookingNearby = "Looking for computers on this network and nearby"
-    public static let allowLocalNetwork = "To find your computer, allow Local Network for Palmdesk in Settings."
+    public static let allowLocalNetwork = "To find your computer, allow Local Network for Palmstation in Settings."
 
     // Switcher catalog, as the host sends it. Published on main.
     @Published public var macName = ""

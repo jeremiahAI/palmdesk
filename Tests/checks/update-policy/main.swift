@@ -151,7 +151,7 @@ check(P.feed.absoluteString == "https://api.github.com/repos/jeremiahAI/palmdesk
 
 // Words.
 let t: (Date) -> String = { _ in "15:42" }
-check(P.menuTitle(offer04) == "Palmdesk 0.4 Is Available…" && P.menuSubtitle(running: v03) == "You have 0.3; opens its download page", "the menu item")
+check(P.menuTitle(offer04) == "Palmstation 0.4 Is Available…" && P.menuSubtitle(running: v03) == "You have 0.3; opens its download page", "the menu item")
 func log(_ o: P.Outcome, manual: Bool = false, retry: TimeInterval = 3600) -> String? { P.logLine(o, manual: manual, running: "0.3.0", retryIn: retry, time: t) }
 check(log(.newer(offer04)) == "Update check: Palmdesk 0.4 is available (this is 0.3.0): \(page)" && log(.newer(offer04), manual: true) == log(.newer(offer04)), "log: newer")
 check(log(.upToDate(tag: "v0.3.0")) == nil, "log: nothing new, automatic: nothing")
@@ -168,12 +168,12 @@ check(log(.failed(code: -1100, description: "odd")) == "Update check failed: odd
 check(log(.timeout, retry: 4.0 / 24 < 1 ? 1 : 4.0 / 24) == "Update check failed: no answer in 10 s; trying again in 1 s.", "log: a scaled retry")
 check(P.duration(3600) == "1 hour" && P.duration(7200) == "2 hours" && P.duration(1800) == "30 minutes" && P.duration(4) == "4 s", "durations")
 func line(_ o: P.Outcome) -> (String, Bool) { let r = P.resultLine(o, time: t); return (r.text, r.failed) }
-check(line(.newer(offer04)) == ("Palmdesk 0.4 is available.", false) && line(.upToDate(tag: "v0.3.0")) == ("Palmdesk is up to date.", false), "pane: found, up to date")
-check(line(.noRelease) == ("Couldn’t check: GitHub has no release of Palmdesk yet.", true), "pane: 404")
+check(line(.newer(offer04)) == ("Palmstation 0.4 is available.", false) && line(.upToDate(tag: "v0.3.0")) == ("Palmstation is up to date.", false), "pane: found, up to date")
+check(line(.noRelease) == ("Couldn’t check: GitHub has no release of Palmstation yet.", true), "pane: 404")
 check(line(.limited(status: 403, reset: reset)) == ("Couldn’t check: GitHub is limiting requests from this network. Try again after 15:42.", true), "pane: 403")
 check(line(.limited(status: 403, reset: nil)) == ("Couldn’t check: GitHub is limiting requests from this network. Try again in an hour.", true), "pane: 403 without a reset")
 check(line(.httpError(502)) == ("Couldn’t check: GitHub answered with an error (HTTP 502).", true), "pane: 502")
-check(line(.notARelease("x")) == ("Couldn’t check: GitHub’s answer wasn’t a release Palmdesk understands.", true), "pane: not a release")
+check(line(.notARelease("x")) == ("Couldn’t check: GitHub’s answer wasn’t a release Palmstation understands.", true), "pane: not a release")
 check(line(.noConnection(code: -1009, description: "x")) == ("Couldn’t check: this Mac isn’t connected to the internet.", true), "pane: offline")
 check(line(.noConnection(code: -1202, description: "The certificate for this server is invalid.")) == ("Couldn’t check: The certificate for this server is invalid.", true), "pane: TLS")
 check(line(.timeout) == ("Couldn’t check: GitHub didn’t answer within 10 seconds.", true), "pane: timeout")
@@ -185,10 +185,10 @@ func pane(checking: Bool = false, result: P.Outcome? = nil, offer: P.Offer? = ni
 check(pane() == P.Pane(line: "Not checked yet.", failed: false, releasePage: nil, canCheck: true, resultID: 3), "pane: never")
 check(pane(lastCheck: last).line == "Last checked Sep 24, 2026 at 13:00.", "pane: last checked")
 check(pane(checking: true, result: .noRelease, lastCheck: last) == P.Pane(line: "Checking…", releasePage: nil, canCheck: false, resultID: 3), "pane: checking, Check Now off")
-check(pane(result: .noRelease, offer: offer04).line == "Couldn’t check: GitHub has no release of Palmdesk yet." && pane(result: .noRelease).failed, "pane: a result wins")
-check(pane(offer: offer04, lastCheck: last) == P.Pane(line: "Palmdesk 0.4 is available.", releasePage: URL(string: page)!, canCheck: true, resultID: 3), "pane: offered, Open Release Page…")
-check(pane(hasVersion: false) == P.Pane(line: "This build of Palmdesk has no version number, so it can’t check.", canCheck: false, resultID: 3), "pane: no version")
-check(pane(lastCheck: last, testPattern: true) == P.Pane(line: "Palmdesk doesn’t check for updates in test pattern mode.", canCheck: false, resultID: 3), "pane: test pattern")
-check(P.footnote.contains("GitHub sees this Mac’s IP address and which version of Palmdesk it has; nothing else is sent."), "the footnote says what is sent")
+check(pane(result: .noRelease, offer: offer04).line == "Couldn’t check: GitHub has no release of Palmstation yet." && pane(result: .noRelease).failed, "pane: a result wins")
+check(pane(offer: offer04, lastCheck: last) == P.Pane(line: "Palmstation 0.4 is available.", releasePage: URL(string: page)!, canCheck: true, resultID: 3), "pane: offered, Open Release Page…")
+check(pane(hasVersion: false) == P.Pane(line: "This build of Palmstation has no version number, so it can’t check.", canCheck: false, resultID: 3), "pane: no version")
+check(pane(lastCheck: last, testPattern: true) == P.Pane(line: "Palmstation doesn’t check for updates in test pattern mode.", canCheck: false, resultID: 3), "pane: test pattern")
+check(P.footnote.contains("GitHub sees this Mac’s IP address and which version of Palmstation it has; nothing else is sent."), "the footnote says what is sent")
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

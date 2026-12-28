@@ -234,7 +234,7 @@ eq(P.pauseEnds(pip: paused, pausedAt: 700, now: 100), false, "a clock gone back:
 
 let footnote = P.Copy.footnote(mac: "Mac mini")
 eq(P.Copy.title, "Picture in Picture", "the switch's title, iOS's own name for it")
-check("the footnote names the Mac: \(footnote)", footnote.hasPrefix("Leave Palmdesk while Mac mini’s picture shows"))
+check("the footnote names the Mac: \(footnote)", footnote.hasPrefix("Leave Palmstation while Mac mini’s picture shows"))
 check("the footnote says the sound comes with Send Audio", footnote.contains("with its sound when Send Audio is on"))
 check("the footnote says nothing goes to the Mac from it", footnote.contains("only shows the picture"))
 check("the footnote names iOS's own switch, and no path to it (an iPhone's and an iPad's differ)",

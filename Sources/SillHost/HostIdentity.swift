@@ -195,7 +195,7 @@ package final class FileIdentityStore: IdentityStore {
         guard fd >= 0 else { throw IdentityStoreError("\(path) could not be opened (errno \(errno))") }
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
             close(fd)
-            throw IdentityStoreError("\(directory.path) is in use by another Palmdesk host")
+            throw IdentityStoreError("\(directory.path) is in use by another Palmstation host")
         }
         lock = fd
     }

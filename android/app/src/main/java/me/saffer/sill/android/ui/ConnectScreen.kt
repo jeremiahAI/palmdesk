@@ -119,7 +119,7 @@ fun ConnectScreen(client: SillClient) {
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Text("Palmdesk", fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            Text("Palmstation", fontSize = 40.sp, fontWeight = FontWeight.Bold)
             Text("Your computer’s windows on this ${deviceWord(context)}.", color = SillColors.secondaryText, fontSize = 17.sp)
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -158,7 +158,7 @@ fun ConnectScreen(client: SillClient) {
             AddMacCard(client, expandedAtStart = entries.isEmpty())
 
             Text(
-                "Works with Palmdesk on a Mac or Windows PC, and with Sill on a Mac. Turn on Remote Access in the host app’s settings. " +
+                "Works with Palmstation on a Mac or Windows PC, and with Sill on a Mac. Turn on Remote Access in the host app’s settings. " +
                     "Away from home, run Tailscale on the computer and on this device; its pairing window shows the address to type.",
                 color = SillColors.tertiaryText, fontSize = 13.sp, lineHeight = 18.sp,
             )
@@ -232,7 +232,7 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
         }
         if (!expanded) return@Column
         Text(
-            "On your computer, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions). Scan its code, or type the address and the 12-digit code it shows.",
+            "On your computer, open Pair a Device… in Palmstation (Pair iPhone or iPad… in Sill and older versions). Scan its code, or type the address and the 12-digit code it shows.",
             color = SillColors.secondaryText, fontSize = 14.sp, lineHeight = 19.sp,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -58,15 +58,15 @@ object DeviceFilesCopy {
     fun footnote(o: FilePolicy.Offering, mac: String, device: String): String? = when (o) {
         FilePolicy.Offering.HIDDEN -> null
         FilePolicy.Offering.YES, FilePolicy.Offering.BUSY ->
-            "Files and photos you send go to ${FilesCopy.DEFAULT_PLACE} on $mac, or to the folder chosen in Palmdesk’s Settings there. They go as they are: photos and videos as originals."
+            "Files and photos you send go to ${FilesCopy.DEFAULT_PLACE} on $mac, or to the folder chosen in Palmstation’s Settings there. They go as they are: photos and videos as originals."
         FilePolicy.Offering.NOT_PAIRED -> "Files go only between paired devices. Pair this $device with $mac to send files."
-        FilePolicy.Offering.OFF -> "$mac doesn’t take files now. Turn on Share files with devices in Palmdesk’s Settings on $mac."
-        FilePolicy.Offering.OLDER -> "To send files, update Palmdesk on $mac."
+        FilePolicy.Offering.OFF -> "$mac doesn’t take files now. Turn on Share files with devices in Palmstation’s Settings on $mac."
+        FilePolicy.Offering.OLDER -> "To send files, update Palmstation on $mac."
     }
 
     fun receiveFootnote(askBefore: Boolean, mac: String): String {
         var out = "Files from $mac go to $PLACE, photos to Pictures and videos to Movies."
-        out += if (askBefore) " Palmdesk asks before saving files $mac sends you; files you get with Get Files come at once."
+        out += if (askBefore) " Palmstation asks before saving files $mac sends you; files you get with Get Files come at once."
         else " Files $mac sends you are saved without asking."
         return out
     }

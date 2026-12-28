@@ -1713,7 +1713,7 @@ fn sample(state: &str) -> (Content, Library) {
         &[]
     } else {
         &[
-            (11, "Release notes — Palmdesk", 0),
+            (11, "Release notes — Palmstation", 0),
             (12, "Getting started", 0),
             (21, "SourcePicker.rs", 1),
             (31, "Shopping list", 2),

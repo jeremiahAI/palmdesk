@@ -208,6 +208,18 @@ do {
     } else { check(false, "start's order not found") }
 }
 
+// The setup list ends with what is optional, and the row's button waits while the installer works, "Update…" too.
+do {
+    let list = (try? String(contentsOfFile: "Sources/SillMenuBar/ThisMac.swift", encoding: .utf8)) ?? ""
+    if let last = list.range(of: "RemovableVolumesRow(access:"), let mic = list.range(of: "MicrophoneRow(on:") {
+        check(last.lowerBound < mic.lowerBound, "the optional microphone comes after every counted permission")
+    } else { check(false, "the setup rows not found") }
+    let view = (try? String(contentsOfFile: "Sources/SillMenuBar/MicrophoneSettings.swift", encoding: .utf8)) ?? ""
+    let row = view.range(of: "struct MicrophoneRow: View {").map { String(view[$0.upperBound...]) } ?? ""
+    let buttons = row.components(separatedBy: "Button(MicrophoneSetup.Copy.rowButton(state), action: action)").dropFirst()
+    check(!buttons.isEmpty && buttons.allSatisfy { $0.drop(while: \.isWhitespace).hasPrefix(".disabled(busy)") }, "the row's button waits while the installer works")
+}
+
 // States.
 check(M.state(installed: nil, bundled: nil, feedFound: false) == .unavailable, "no plug-in anywhere: unavailable")
 check(M.state(installed: nil, bundled: 1304, feedFound: false) == .missing, "inside Sill only: missing")

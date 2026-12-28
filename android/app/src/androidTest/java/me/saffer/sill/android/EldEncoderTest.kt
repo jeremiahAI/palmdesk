@@ -32,7 +32,7 @@ class EldEncoderTest {
         // Two seconds of 440 Hz that begins at 0.5 s, in the recorder's 100 ms buffers.
         val start = 24_000
         val packets = (0 until 20).flatMap { b ->
-            encoder.encode(FloatArray(4_800) { i -> (b * 4_800 + i).let { n -> if (n < start) 0f else (0.5 * sin(2 * PI * 440 * (n - start) / 48_000)).toFloat() } })
+            encoder.encode(FloatArray(4_800) { i -> (b * 4_800 + i).let { n -> if (n < start) 0f else (0.5 * sin(2 * PI * 440 * (n - start) / 48_000)).toFloat() } })!!
         }
         encoder.release()
         assertTrue("within four packets of all of it: ${packets.size}", packets.size in 96_000 / encoder.framesPerPacket - 4..96_000 / encoder.framesPerPacket)

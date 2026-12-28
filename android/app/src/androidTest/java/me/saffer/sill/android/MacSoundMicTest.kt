@@ -44,7 +44,7 @@ class MacSoundMicTest {
         var n = 0L
         var seq = 0L
         while (playing) {
-            val packets = encoder.encode(FloatArray(512) { i -> (0.003 * sin(2 * PI * 440 * (n + i) / 48_000)).toFloat() })
+            val packets = encoder.encode(FloatArray(512) { i -> (0.003 * sin(2 * PI * 440 * (n + i) / 48_000)).toFloat() })!!
             n += 512
             for (p in packets) {
                 sound.onMessage(AudioPackets(7, seq, seq == 0L, listOf(p)).serialized(), System.currentTimeMillis() / 1e3)

@@ -167,25 +167,20 @@ struct MicrophoneRow: View {
 
     var body: some View {
         LabeledContent {
-            if MicrophoneSetup.Copy.rowAllowed(state) {
-                HStack(spacing: 6) {
+            HStack(spacing: 6) {
+                if busy {
+                    ProgressView().controlSize(.small)
+                } else if MicrophoneSetup.Copy.rowAllowed(state) {
                     Label(MicrophoneSetup.Copy.installed, systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
-                    Button(MicrophoneSetup.Copy.rowButton(state), action: action)
+                } else if MicrophoneSetup.Copy.rowOptional(switchOn: on, state) {
+                    Text(MicrophoneSetup.Copy.optional).foregroundStyle(.secondary)
+                } else {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
                 }
-            } else {
-                HStack(spacing: 6) {
-                    if busy {
-                        ProgressView().controlSize(.small)
-                    } else if MicrophoneSetup.Copy.rowOptional(switchOn: on, state) {
-                        Text(MicrophoneSetup.Copy.optional).foregroundStyle(.secondary)
-                    } else {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                    }
-                    Button(MicrophoneSetup.Copy.rowButton(state), action: action)
-                        .disabled(busy)
-                }
+                Button(MicrophoneSetup.Copy.rowButton(state), action: action)
+                    .disabled(busy)
             }
         } label: {
             Text(MicrophoneSetup.Copy.rowTitle)

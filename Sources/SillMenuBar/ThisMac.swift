@@ -165,6 +165,10 @@ struct ReadinessSection: View {
                     permissions.requestSystemAudio()
                 }
             }
+            // AGENT-RULES rule 16: Removable Volumes, for the Apps list's external drives (#370) and a files folder on one (#391).
+            RemovableVolumesRow(access: permissions.removableVolumes) {
+                permissions.openPrivacyPane(RemovableVolumesPermission.anchor)
+            }
             // AGENT-RULES rule 16: Palmdesk Microphone. Optional, so it isn't in the count above.
             let mic = model.coordinator?.status.snapshot.microphoneSetup ?? .unavailable
             if MicrophoneSetup.Copy.rowShown(mic) {
@@ -179,10 +183,6 @@ struct ReadinessSection: View {
                     }
                 }
                 if let failure = model.microphoneInstaller.failure { Warning(failure) }
-            }
-            // AGENT-RULES rule 16: Removable Volumes, for the Apps list's external drives (#370) and a files folder on one (#391).
-            RemovableVolumesRow(access: permissions.removableVolumes) {
-                permissions.openPrivacyPane(RemovableVolumesPermission.anchor)
             }
             if permissions.relaunchSuggested, !permissions.screenRecording {
                 LabeledContent("Screen Recording starts working once Palmdesk opens again.") {

@@ -930,46 +930,36 @@ private fun LiveDot(modifier: Modifier) {
 
 @Composable
 private fun StripCap(label: String, icon: ImageVector? = null, lit: Boolean = false, onClick: () -> Unit) {
-    KeyCap(Modifier.widthIn(min = 48.dp).fillMaxHeight(), 10.dp, lit && icon == null, lit && icon != null, onClick) {
+    KeyCap(Modifier.widthIn(min = 48.dp).fillMaxHeight(), 10.dp, lit, onClick) {
         Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             if (icon != null) Icon(icon, label, tint = SillColors.snow, modifier = Modifier.size(22.dp))
-            else Text(label, fontSize = 15.sp, color = if (lit) SillColors.accent else SillColors.snow, fontWeight = FontWeight.Medium)
+            else Text(label, fontSize = 15.sp, color = SillColors.snow, fontWeight = FontWeight.Medium)
         }
     }
 }
 
 @Composable
 private fun RowScope.Cap(label: String, weight: Float = 1f, lit: Boolean = false, onClick: () -> Unit) {
-    KeyCap(Modifier.weight(weight).fillMaxHeight(), 8.dp, lit, false, onClick) {
-        Text(label, fontSize = 14.sp, color = if (lit) SillColors.accent else SillColors.snow,
+    KeyCap(Modifier.weight(weight).fillMaxHeight(), 8.dp, lit, onClick) {
+        Text(label, fontSize = 14.sp, color = SillColors.snow,
             fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
 private fun RowScope.CapIcon(icon: ImageVector, description: String, lit: Boolean = false, onClick: () -> Unit) {
-    KeyCap(Modifier.weight(1f).fillMaxHeight(), 8.dp, false, lit, onClick) {
+    KeyCap(Modifier.weight(1f).fillMaxHeight(), 8.dp, lit, onClick) {
         Icon(icon, description, tint = SillColors.snow, modifier = Modifier.size(22.dp))
     }
 }
 
+/** A key on the key rows: pine while it is held or on, as the tool row's keys are. */
 @Composable
-private fun KeyCap(modifier: Modifier, radius: Dp, marked: Boolean, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(radius)
-    Box(modifier, propagateMinConstraints = true) {
-        Box(
-            Modifier.fillMaxHeight()
-                .streamControl(shape, selected = selected, onClick = onClick)
-                .then(if (marked) Modifier.border(2.dp, SillColors.accent, shape) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) { content() }
-
-        // A match-parent layer keeps the dot its own size (this box hands its children its
-        // minimum size) and out of the row's measured bounds.
-        if (marked) Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
-            LiveDot(Modifier.offset(y = 8.dp))
-        }
-    }
+private fun KeyCap(modifier: Modifier, radius: Dp, lit: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier.streamControl(RoundedCornerShape(radius), selected = lit, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 @Composable

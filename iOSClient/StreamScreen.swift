@@ -57,20 +57,10 @@ struct PaletteButtonStyle<Outline: InsettableShape>: ButtonStyle {
     let shape: Outline
     var fill = Palette.coal
     var pressedFill = Palette.ash
-    var marked = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(shape.fill(configuration.isPressed ? pressedFill : fill))
-            .overlay {
-                if marked { shape.strokeBorder(Palette.accent, lineWidth: 2).allowsHitTesting(false) }
-            }
-            .overlay(alignment: .bottom) {
-                if marked {
-                    Circle().fill(Palette.accent).frame(width: 5, height: 5)
-                        .offset(y: 5).allowsHitTesting(false).accessibilityHidden(true)
-                }
-            }
     }
 }
 

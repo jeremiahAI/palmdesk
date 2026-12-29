@@ -1287,12 +1287,12 @@ struct KeyRow: View {
     /// large on a long press at the accessibility text sizes. `held`: told when a finger's press on the
     /// cap begins and ends (escape, tab and the arrows: HeldCap); the other caps act on their tap alone.
     @ViewBuilder
-    private func cap<Content: View>(open: Bool, label: String, largeContent: String? = nil, marked: Bool = false,
+    private func cap<Content: View>(open: Bool, label: String, largeContent: String? = nil,
                                     held: ((Bool) -> Void)? = nil,
                                     action: @escaping () -> Void,
                                     @ViewBuilder content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        let style = PaletteButtonStyle(shape: shape, fill: open ? Palette.controlOpen : Palette.coal, marked: marked)
+        let style = PaletteButtonStyle(shape: shape, fill: open ? Palette.controlOpen : Palette.coal)
         let base = Button(action: action) {
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1327,13 +1327,13 @@ struct KeyRow: View {
     private func latchKey(_ key: Key, _ title: String, _ flag: KeyModifiers, label: String) -> some View {
         let isLocked = locked.contains(flag)
         let on = latched.contains(flag)
-        return cap(open: false,
+        return cap(open: on,
                    label: ModifierLock.Copy.capLabel(label, latched: on, locked: isLocked),
-                   largeContent: title, marked: on, held: holdToLock && capsHold ? { modifierTouch(flag, down: $0) } : nil,
+                   largeContent: title, held: holdToLock && capsHold ? { modifierTouch(flag, down: $0) } : nil,
                    action: { tap(key) }) {
             Text(title)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(on ? Palette.accent : Palette.text)
+                .foregroundStyle(Palette.text)
                 .overlay(alignment: .topTrailing) {
                     if isLocked {
                         Image(systemName: "lock.fill")

@@ -1426,9 +1426,10 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   a footer along the bottom, "Needs the free Sill app on your Mac." with links
   to the download, support and the privacy policy, which open in Safari (one
   line while they fit, else the download link over the other two, as wide as
-  the column); the column stays where it would be without the footer
-  (centred; in the top half on the Duo's 710×1000, the footer still along the
-  bottom; at the top while a field has the keyboard), rises only to keep 24 pt
+  the column); the column rests near the top (16 pt below it on a phone,
+  64 pt on a screen large both ways; centred in the top half on the Duo's
+  710×1000, the footer still along the bottom; 16 pt from the top while a
+  field has the keyboard), rises only to keep 24 pt
   clear of the footer, never closer than 16 pt to the top, and scrolls above
   it, 16 pt from the top, when even that does not fit (a 12 pt fade, then
   12 pt clear, both inside the gap); one scroll view

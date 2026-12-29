@@ -1385,8 +1385,8 @@ struct ConnectScreen: View {
             // in the top half), so Pair stays above the keyboard. The screen ignores the keyboard's
             // safe area below, so nothing else moves (the footer stays under the keyboard).
             let toTop = editing && !layout.topHalf
-            // The column where it sat before there was a footer, and the footer along the bottom:
-            // the footer never moves the title. Only a column that would come within the gap of the
+            // The column near the top, so the space a short list leaves is below it, and the footer
+            // along the bottom: the footer never moves the title. Only a column that would come within the gap of the
             // footer rises to keep it; one too tall for that even at the top (many Macs on a phone
             // held sideways) scrolls above the footer, which stays in reach, as the Settings panel
             // keeps its header and foot. One scroll view whatever the fit, so a fit that changes
@@ -1399,9 +1399,8 @@ struct ConnectScreen: View {
                         // crosses it and the keyboard has the lower half (the footer stays along the
                         // bottom, under the keyboard while it is up); where the device reports the
                         // fold (iOS 27.1) the room above it is the scroll view's, so a long list
-                        // scrolls there rather than run onto it. Elsewhere centred in the whole
-                        // height, as before.
-                        centreHeight: layout.topRoom.map { min($0, 500) } ?? geo.size.height,
+                        // scrolls there rather than run onto it. Elsewhere it rests near the top.
+                        centreHeight: layout.topRoom.map { min($0, 500) }, restRoom: layout.restRoom,
                         visibleHeight: geo.size.height, scrollHeight: layout.roomAboveFold,
                         gap: Self.footerGap, atTop: toTop) {
                         column(layout)
@@ -1544,8 +1543,8 @@ struct ConnectScreen: View {
     private func column(_ layout: ConnectLayout) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             // Leading, so the title never jumps sideways when the hint, a row or the card widens the
-            // column. Vertically it is still centred (ColumnOverFooter): what adds height moves it up
-            // by half as much. It wraps, never truncates, under the home card ("Pair with" and a
+            // column. Vertically it rests near the top (ColumnOverFooter), so what adds height grows
+            // down and the title stays put. It wraps, never truncates, under the home card ("Pair with" and a
             // long Mac name).
             Text(title)
                 .font(.system(size: 17, weight: .semibold))
@@ -2116,9 +2115,9 @@ extension VersionLabel {
     }()
 }
 
-/// The connect screen's column inside the scroll view that sits above its footer. The column sits
-/// where it would without a footer: centred in `centreHeight` (the whole height, or the Duo's top
-/// half) or, while a field has the keyboard, at the top. A column that would come within `gap` of
+/// The connect screen's column inside the scroll view that sits above its footer. The column rests
+/// `restRoom` from the top, or centred in `centreHeight` (the half-folded Duo's top half), or, while a
+/// field has the keyboard, at the top. A column that would come within `gap` of
 /// the footer rises to keep it, but never closer than 16 pt to the top. The content is then exactly
 /// the scroll view's height, so nothing scrolls; a column that cannot keep both makes the content
 /// taller, with the same 16 pt above it, and scrolls. So at the switch the column neither moves nor
@@ -2128,8 +2127,10 @@ extension VersionLabel {
 /// view is `visibleHeight` less that, and its content never learns its container's height. In the
 /// Duo's laptop pose the scroll view is the room above the fold instead (`scrollHeight`).
 private struct ColumnOverFooter: Layout {
-    /// The height the column is centred in, from the top.
-    let centreHeight: CGFloat
+    /// The height the column is centred in, from the top; nil where it rests near the top instead.
+    let centreHeight: CGFloat?
+    /// The room above the column where it is not centred.
+    let restRoom: CGFloat
     /// The scroll view and the footer together: the screen's height.
     let visibleHeight: CGFloat
     /// The scroll view's own height when it is not the screen less the footer: the laptop pose's
@@ -2157,9 +2158,9 @@ private struct ColumnOverFooter: Layout {
         if !fits(column: column.height, room: room) || atTop {
             y = topRoom
         } else {
-            let centred = centreHeight / 2 - column.height / 2
+            let rest = centreHeight.map { $0 / 2 - column.height / 2 } ?? restRoom
             let clear = room - gap - column.height
-            y = max(topRoom, min(centred, clear))
+            y = max(topRoom, min(rest, clear))
         }
         subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + y), anchor: .topLeading,
                           proposal: ProposedViewSize(width: bounds.width, height: column.height))

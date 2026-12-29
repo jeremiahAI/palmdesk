@@ -400,7 +400,7 @@ await refused("a Content-Length too large", { var r = v11; r.modes = ["UpdTest.z
 await refused("more bytes than the manifest says", { var r = v11; r.modes = ["UpdTest.zip": "nolength"]; return r }()) { $0 == .tooLarge }
 await refused("the zip answered 500", { var r = v11; r.modes = ["UpdTest.zip": "status:500"]; return r }()) { $0 == .github(500) }
 await refused("a server asking for a password", { var r = v11; r.modes = ["UpdTest.zip": "auth"]; return r }()) {
-    $0 == .download("the server asked for a credential, which Sill never sends") || $0 == .github(401)
+    $0 == .download("the server asked for a credential, which Palmstation never sends") || $0 == .github(401)
 }
 
 say("== refused: the archive")

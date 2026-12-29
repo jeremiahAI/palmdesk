@@ -74,7 +74,7 @@ struct StreamToolbar: View {
                 }
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(ViewerStyle.text)
                 .padding(.horizontal, 8).frame(height: 28)
-                .background(pickerOpen ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(pickerOpen ? ViewerStyle.quietButton : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle())
                 .animation(.easeOut(duration: 0.15), value: pickerOpen)
             }
@@ -100,7 +100,7 @@ struct StreamToolbar: View {
             LinkChip(rttMs: rttMs, away: away).fixedSize()
             Button(action: actions.disconnect) { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }.help("Disconnect").accessibilityLabel("Disconnect")
         }.buttonStyle(.borderless).padding(.horizontal, 18).padding(.vertical, 12)
-            .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
+            .background(ViewerStyle.card, in: Capsule()).environment(\.colorScheme, .dark)
     }
 }
 
@@ -125,7 +125,7 @@ private struct HostMenusButton: View {
             }
             .font(.system(size: 13, weight: .medium)).foregroundStyle(ViewerStyle.text)
             .padding(.horizontal, 8).frame(height: 28)
-            .background(shown ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(shown ? ViewerStyle.quietButton : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
             .background(MenuAnchor(view: $anchor, drawn: drawn))
         }
@@ -148,7 +148,7 @@ private struct GesturesButton: View {
             open(anchor)
         } label: {
             Image(systemName: "hand.draw").frame(width: 28, height: 28)
-                .background(shown ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(shown ? ViewerStyle.quietButton : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle())
                 .background(MenuAnchor(view: $anchor, drawn: drawn))
         }
@@ -214,12 +214,12 @@ struct ClipboardNoteView: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: warning ? "exclamationmark.triangle.fill" : "doc.on.clipboard")
-                .foregroundStyle(warning ? Color.orange : ViewerStyle.accent)
+                .foregroundStyle(warning ? Color.orange : ViewerStyle.text)
             Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(ViewerStyle.text)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark)
+        .background(ViewerStyle.card, in: Capsule()).environment(\.colorScheme, .dark)
         .frame(maxWidth: 460)
         .accessibilityElement(children: .combine)
     }
@@ -233,7 +233,7 @@ public enum StreamToolbarPreviews {
         func toolbar(_ sound: HostSound, muted: Bool, rtt: Int = 4, away: AwayQuality? = nil,
                      files: FilePolicy.Offering = .hidden, textSize: ViewerTextSize? = nil,
                      recording: ViewerRecording? = ViewerRecording(row: .start, soundRow: .shown)) -> some View {
-            StreamToolbar(hostName: host, source: "Safari \u{2014} Palmdesk", sourceIcon: nil, rttMs: rtt,
+            StreamToolbar(hostName: host, source: "Safari \u{2014} Palmstation", sourceIcon: nil, rttMs: rtt,
                           away: AwayCopy.headerLine(away), exact: .constant(false), capture: .constant(false),
                           sound: sound, muted: muted, settings: settings(.sending), settingsShown: .constant(false),
                           filesSend: files, filesGet: files, textSize: textSize, recording: recording)
@@ -279,7 +279,7 @@ public enum StreamToolbarPreviews {
                                                 virtualDisplay: false, directWireless: nil, sendAudio: true,
                                                 virtualDesktop: nil, virtualDesktopApps: nil)
                 state.virtualDisplayAvailable = false
-                state.virtualDisplayNote = "Install the Palmdesk display driver on \(host) to use it."
+                state.virtualDisplayNote = "Install the Palmstation display driver on \(host) to use it."
             }
             var shown = state.settings
             if pending.contains(.bitrate) { shown.bitrate = QualityPreset.ultra.rawValue }

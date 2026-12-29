@@ -206,7 +206,7 @@ fun SillApp(client: SillClient, pendingLink: String?, onLinkAnswered: () -> Unit
         val name = (PairLink.parse(pendingLink) as? PairLink.Companion.Result.Ok)?.link?.name
         AlertDialog(
             onDismissRequest = onLinkAnswered,
-            title = { Text(if (name != null) "Pair with $name?" else "Not a pairing link from Palmdesk or Sill") },
+            title = { Text(if (name != null) "Pair with $name?" else "Not a pairing link from Palmstation or Sill") },
             text = { Text(if (name != null) "A link asks this device to pair with $name. Pair only if you opened it from your own computer." else "The link couldn’t be read.") },
             confirmButton = {
                 if (name != null) TextButton(onClick = { onLinkAnswered(); client.pairWithLink(pendingLink) }) { Text("Pair") }

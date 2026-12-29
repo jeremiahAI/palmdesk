@@ -231,11 +231,10 @@ struct PasswordChip: View {
                     if saved { Image(systemName: PasswordFlow.biometricIcon) }
                     Text(prompt.knownKind == .touchID ? "Use password" : prompt.knownKind == .passkey ? "OK" : saved ? (prompt.lockScreen == true ? "Unlock" : "Fill") : "Type")
                 }
-                .font(.footnote.weight(.semibold)).foregroundStyle(.black)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Palette.text)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Capsule().fill(Palette.accent))
-            }.buttonStyle(.plain)
-            if saved { Button("Type", action: open).font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent) }
+            }.buttonStyle(PaletteButtonStyle(shape: Capsule(), fill: Palette.ash, pressedFill: Palette.coalRaised))
+            if saved { Button("Type", action: open).font(.footnote.weight(.semibold)).foregroundStyle(Palette.text) }
         }
         .foregroundStyle(Palette.text)
         .padding(8)
@@ -324,7 +323,7 @@ struct PasswordFlowModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $sheet) { PasswordSheet(client: client, flow: flow) }
+            .sheet(isPresented: $sheet) { PasswordSheet(client: client, flow: flow).toggleStyle(LiveSwitchStyle()) }
             .onChange(of: client.macPrompt) { _, prompt in flow.changed(prompt, client: client) }
             .onChange(of: client.hostTakesSecrets) { _, takes in if !takes { flow.reset() } }
             .onDisappear { flow.reset() }

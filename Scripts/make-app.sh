@@ -122,7 +122,7 @@ if [ "${SILL_RELEASE_NIGHTLY:-}" = 1 ]; then
 fi
 printf 'APPL????' > "$stage/Contents/PkgInfo"
 
-# Compile the shared Press icon for the Mac app and its legacy AppIcon.icns.
+# Compile the shared Touch icon for the Mac app and its legacy AppIcon.icns.
 doc="$PWD/Packaging/AppIcon.icon"
 icon_out="$PWD/.build/icon"
 if [ ! -f "$icon_out/compiled/Assets.car" ] || [ ! -f "$icon_out/compiled/AppIcon.icns" ] \

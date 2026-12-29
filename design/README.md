@@ -1,11 +1,17 @@
 # Design sources
 
-- `Packaging/Palmdesk/press.svg` is the app icon master. Its background, ring
-  and pointer form the layers of `Packaging/AppIcon.icon`, shared by macOS
-  and iOS. Mac packaging compiles the document into `Assets.car` and
-  `AppIcon.icns`.
-- `Packaging/Palmdesk/press-tray.svg` is the transparent tray mark. The macOS
-  status item uses its ring and pointer in a single-color template.
+- `Packaging/Palmdesk/touch.svg` is the app icon master: the Touch mark in mint
+  (#A9F0C8) on pine (#0C3B2B). Its background and mark form the layers of
+  `Packaging/AppIcon.icon`, shared by macOS and iOS. Mac packaging compiles
+  the document into `Assets.car` and `AppIcon.icns`.
+- `Packaging/Palmdesk/touch-tray.svg` is the transparent one-colour mark, drawn
+  1.2 times its size so the top right corner is free for a state's sign. The
+  macOS status item draws it as a template (`StatusGlyph`).
+- Android's adaptive icon (`android/app/src/main/res/drawable/ic_launcher_*.xml`)
+  and the Windows icons (`windows/assets/*.ico`) are the same mark on the same
+  pine. Below 21 pixels the pointer stays whole with a clear line round it;
+  from 21 to 32 it is a little larger; above that the pointer and the touch
+  trade colours where they meet.
 - `DMGBackground.svg` — the window of Sill.dmg, the Mac download: 660 x 400
   points of white, an arrow from where Sill.app sits (170, 180) to
   Applications (490, 180), and "To install Sill, drag

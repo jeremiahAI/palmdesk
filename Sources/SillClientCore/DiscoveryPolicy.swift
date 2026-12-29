@@ -839,7 +839,7 @@ import Foundation
     public static func reconnectLine(mac: String, failed: Int, direct: Bool) -> String {
         if failed >= reconnectDials { return "Stopped trying to reach \(mac). Tap it to try again." }
         if failed >= reconnectQuietAfter {
-            return "\(mac) isn\u{2019}t answering. It may be asleep. Palmdesk keeps trying, or tap it to try now."
+            return "\(mac) isn\u{2019}t answering. It may be asleep. Palmstation keeps trying, or tap it to try now."
         }
         return direct ? "Reconnecting to \(mac) directly\u{2026}" : "Reconnecting to \(mac)\u{2026}"
     }
@@ -1123,7 +1123,7 @@ import Foundation
             case .notPaired: return "Pairs with a code \(name) shows, then connects."
             case .openDoor: return "Connects without pairing: \(name) lets any device in."
             case .pairsOverCable: return "Pairs over the USB cable, then connects."
-            case .updateSill: return "\(name) needs a newer version of Palmdesk or Sill to connect to this \(device)."
+            case .updateSill: return "\(name) needs a newer version of Palmstation or Sill to connect to this \(device)."
             }
         }
     }
@@ -1207,7 +1207,7 @@ import Foundation
 
     /// The status line after a tap that dialed nothing because the Mac's Sill is too old.
     public static func updateSillStatus(mac: String) -> String {
-        "\(mac) needs a newer host app. Update Palmdesk or Sill on \(mac) to connect."
+        "\(mac) needs a newer host app. Update Palmstation or Sill on \(mac) to connect."
     }
 
     /// Whether this device's connection runs over the USB cable to the Mac, as this device sees it
@@ -1651,13 +1651,13 @@ import Foundation
         public static func overlayAsking(mac: String) -> String { "Asking \(mac) for a code\u{2026}" }
         public static func overlayShowing(mac: String) -> String { "\(mac) is showing a code now." }
         public static func overlayOpenOnMac(mac: String) -> String {
-            "\(mac) didn\u{2019}t show a code by itself. On \(mac), open Pair a Device\u{2026} in Palmdesk (Pair iPhone or iPad\u{2026} in Sill and older versions)."
+            "\(mac) didn\u{2019}t show a code by itself. On \(mac), open Pair a Device\u{2026} in Palmstation (Pair iPhone or iPad\u{2026} in Sill and older versions)."
         }
         public static func overlayLocked(mac: String, device: String) -> String {
             "Unlock \(mac), then choose Pair This \(device)\u{2026} again."
         }
         public static func openOnMac(mac: String) -> String {
-            "\(mac) didn\u{2019}t show a code. On \(mac), open Pair a Device\u{2026} in Palmdesk (Pair iPhone or iPad\u{2026} in Sill and older versions), then tap \(mac) again."
+            "\(mac) didn\u{2019}t show a code. On \(mac), open Pair a Device\u{2026} in Palmstation (Pair iPhone or iPad\u{2026} in Sill and older versions), then tap \(mac) again."
         }
         public static func locked(mac: String) -> String { "Unlock \(mac), then tap it again." }
         public static func removed(mac: String, device: String) -> String { "\(mac) removed this \(device). Tap it to pair again." }
@@ -1677,16 +1677,16 @@ import Foundation
         /// or a closed code the Mac keeps this device quiet (a cancel on the Mac, a stop), so the
         /// words send the person to its menu first; after an expiry a tap is enough.
         public static func stopped(mac: String) -> String {
-            "\(mac) stopped pairing after too many wrong codes. On \(mac), open Pair a Device\u{2026} in Palmdesk (Pair iPhone or iPad\u{2026} in Sill and older versions), then tap \(mac) again."
+            "\(mac) stopped pairing after too many wrong codes. On \(mac), open Pair a Device\u{2026} in Palmstation (Pair iPhone or iPad\u{2026} in Sill and older versions), then tap \(mac) again."
         }
         public static func expired(mac: String) -> String { "That code expired. Tap \(mac) for a new one." }
         public static func closed(mac: String) -> String {
-            "That code no longer works. On \(mac), open Pair a Device\u{2026} in Palmdesk (Pair iPhone or iPad\u{2026} in Sill and older versions), then tap \(mac) again."
+            "That code no longer works. On \(mac), open Pair a Device\u{2026} in Palmstation (Pair iPhone or iPad\u{2026} in Sill and older versions), then tap \(mac) again."
         }
         public static func proofFailed(mac: String) -> String {
             "Pairing didn\u{2019}t finish: \(mac) couldn\u{2019}t show it knows the code. Tap it to try again."
         }
         /// Nothing answered the ask or a proof at the row (it went, or Sill quit meanwhile).
-        public static func noAnswer(mac: String) -> String { "\(mac) didn\u{2019}t answer. Check that Palmdesk is open on it, then tap it again." }
+        public static func noAnswer(mac: String) -> String { "\(mac) didn\u{2019}t answer. Check that Palmstation is open on it, then tap it again." }
     }
 }

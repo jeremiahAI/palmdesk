@@ -14,13 +14,21 @@ enum ViewerStyle {
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
         }
     }
-    static let accent = Color(nsColor: adaptive(rgb(0x9BB7FF), rgb(0x3D63D6)))
-    static let windowBackground = adaptive(rgb(0x16181C), .windowBackgroundColor)
-    static let card = Color(nsColor: adaptive(rgb(0x23262C), .controlBackgroundColor))
-    static let stroke = Color(nsColor: adaptive(.white.withAlphaComponent(0.08), .black.withAlphaComponent(0.08)))
-    static let iconBand = Color(nsColor: adaptive(rgb(0x3A3D44).withAlphaComponent(0.35), .black.withAlphaComponent(0.05)))
-    static let muted = Color(nsColor: adaptive(rgb(0xA4ABB5), .secondaryLabelColor))
-    static let text = Color(nsColor: adaptive(rgb(0xEEF0F3), .labelColor))
+    private static let mint = rgb(0xA9F0C8)
+    private static let spruce = rgb(0x0B7A52)
+    private static let coal = rgb(0x161616)
+    private static let ash = rgb(0x2E2E2E)
+    static let accent = Color(nsColor: adaptive(mint, spruce))
+    static let onAccent = Color(nsColor: adaptive(rgb(0x0C3B2B), .white))
+    static let quietButton = Color(nsColor: adaptive(ash, .controlBackgroundColor))
+    /// The selected row of a list on a `card`: it has to differ from the card in both appearances.
+    static let selection = Color(nsColor: adaptive(ash, spruce.withAlphaComponent(0.16)))
+    static let windowBackground = adaptive(rgb(0x000000), .windowBackgroundColor)
+    static let card = Color(nsColor: adaptive(coal, .controlBackgroundColor))
+    static let stroke = Color(nsColor: adaptive(ash, .black.withAlphaComponent(0.08)))
+    static let iconBand = Color(nsColor: adaptive(ash, .black.withAlphaComponent(0.05)))
+    static let muted = Color(nsColor: adaptive(rgb(0x9C9C99), .secondaryLabelColor))
+    static let text = Color(nsColor: adaptive(rgb(0xF4F4F2), .labelColor))
 }
 
 /// The Devices pane's view state, shared by the pane and the app's menus (View › as Icons, as List, Show
@@ -80,7 +88,7 @@ enum ViewerStyle {
         window.setFrameAutosaveName("SillConnectWindow")
         window.setFrameUsingName("SillConnectWindow")
         clampRestoredFrame(window)
-        let hosting = NSHostingView(rootView: devicesView(below: AnyView(EmptyView())))
+        let hosting = NSHostingView(rootView: devicesView(below: AnyView(EmptyView()), ownWindow: true))
         hosting.sizingOptions = []
         window.contentView = hosting
         devicesWindow = window
@@ -89,9 +97,12 @@ enum ViewerStyle {
 
     /// The Devices pane, for a main window's Devices section; `below` goes under the devices (Palmdesk.app: the
     /// devices paired with this Mac). Browsing starts with it.
-    public func devicesView(below: AnyView) -> AnyView {
+    public func devicesView(below: AnyView) -> AnyView { devicesView(below: below, ownWindow: false) }
+    /// `ownWindow`: the pane fills the viewer's Connect window and paints its black; in a main window it
+    /// takes that window's background, as the sections beside it do.
+    private func devicesView(below: AnyView, ownWindow: Bool) -> AnyView {
         browser.startBrowsing()
-        return AnyView(DevicesView(client: browser, state: devicesState, below: below) { [weak self] device, session in
+        return AnyView(DevicesView(client: browser, state: devicesState, below: below, ownWindow: ownWindow) { [weak self] device, session in
             self?.open(device: device, session: session)
         })
     }
@@ -745,6 +756,7 @@ private struct DevicesView: View {
     @ObservedObject var client: SillClient
     @ObservedObject var state: DevicesPaneState
     let below: AnyView
+    let ownWindow: Bool
     let connect: (ViewerDevice?, ViewerSession?) -> Void
     @State private var addressSession: ViewerSession?
     /// The saved device whose New Group alert is up, and the name typed in it.
@@ -801,6 +813,9 @@ private struct DevicesView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .background(ownWindow ? Color(nsColor: ViewerStyle.windowBackground) : .clear)
+        .foregroundStyle(ViewerStyle.text)
+        .tint(ViewerStyle.accent)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: state.inspector)
         .onChange(of: state.addRequests) { _, _ in add() }
         .alert("New Group", isPresented: Binding(get: { newGroupFor != nil }, set: { if !$0 { newGroupFor = nil } })) {
@@ -840,7 +855,7 @@ private struct DevicesView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            TintedSymbol("ipad.and.iphone", tint: .blue, size: 28)
+            TintedSymbol("ipad.and.iphone", tint: ViewerStyle.muted, size: 28)
             Text("Devices").font(.title2.weight(.semibold)).lineLimit(1).fixedSize()
             Spacer(minLength: 12)
             HStack(spacing: 5) {
@@ -862,7 +877,7 @@ private struct DevicesView: View {
             Button { state.inspector.toggle() } label: { Image(systemName: "sidebar.right") }
                 .help(state.inspector ? "Hide Inspector" : "Show Inspector").accessibilityLabel("Inspector")
             Button(action: add) { Label("Add Device", systemImage: "plus") }
-                .buttonStyle(.borderedProminent).fixedSize()
+                .buttonStyle(.borderedProminent).foregroundStyle(ViewerStyle.onAccent).fixedSize()
         }
         .controlSize(.regular)
         .padding(.horizontal, 28).padding(.top, 18).padding(.bottom, 16)
@@ -870,10 +885,11 @@ private struct DevicesView: View {
 
     private var empty: some View {
         VStack(spacing: 10) {
-            Image(systemName: "display.2").font(.system(size: 44, weight: .light)).foregroundStyle(Color.blue.opacity(0.55))
+            Image(systemName: "display.2").font(.system(size: 44, weight: .light)).foregroundStyle(ViewerStyle.muted)
             Text("No devices yet").font(.title3.weight(.semibold))
-            Text("Computers running Palmdesk on this network show up here.").foregroundStyle(.secondary)
-            Button("Add Device…", action: add).buttonStyle(.borderedProminent).padding(.top, 4)
+            Text("Computers running Palmstation on this network show up here.").foregroundStyle(.secondary)
+            Button("Add Device…", action: add).buttonStyle(.borderedProminent)
+                .foregroundStyle(ViewerStyle.onAccent).padding(.top, 4)
             below.padding(.top, 24).frame(maxWidth: 560)
         }
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -896,7 +912,7 @@ private struct DevicesView: View {
                                       group: groupAction(device), select: { state.selection = device.id }, connect: { connect(device, nil) })
                         }
                     }
-                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(ViewerStyle.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 240), spacing: 16)], alignment: .leading, spacing: 16) {
@@ -981,7 +997,7 @@ private struct StatusDot: View {
     let streaming: Bool
     var body: some View {
         Group {
-            if streaming { Circle().fill(Color.accentColor) }
+            if streaming { Circle().fill(ViewerStyle.accent) }
             else if device.nearbyID != nil { Circle().fill(Color.green) }
             else { Circle().strokeBorder(Color.secondary, lineWidth: 1) }
         }
@@ -1002,7 +1018,7 @@ private struct DeviceTile: View {
     @State private var hovered = false
     @FocusState private var focused: Bool
     @ObservedObject private var pictures = TilePictures.shared
-    private var tint: Color { ViewerDevices.tint(platform: device.platform) }
+    private var tint: Color { ViewerStyle.muted }
     /// Reachable now or streaming: the tile in full colour; a saved device only, muted.
     private var live: Bool { device.nearbyID != nil || streaming }
 
@@ -1036,7 +1052,7 @@ private struct DeviceTile: View {
                     Label("Streaming", systemImage: "play.fill")
                         .font(.caption2.weight(.semibold)).labelStyle(.titleAndIcon)
                         .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(Color.accentColor, in: Capsule()).foregroundStyle(.white)
+                        .background(ViewerStyle.accent, in: Capsule()).foregroundStyle(ViewerStyle.onAccent)
                         .padding(8)
                 }
             }
@@ -1054,7 +1070,7 @@ private struct DeviceTile: View {
         .offset(y: hovered && !reduceMotion ? -2 : 0)
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(selected ? Color.accentColor : hovered || focused ? Color.accentColor.opacity(0.45) : Color(nsColor: .separatorColor),
+                .strokeBorder(selected ? ViewerStyle.accent : hovered || focused ? ViewerStyle.muted : ViewerStyle.stroke,
                               lineWidth: selected ? 2 : 1)
         }
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1086,7 +1102,7 @@ private struct DeviceRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            TintedSymbol(ViewerDevices.symbol(platform: device.platform), tint: ViewerDevices.tint(platform: device.platform), size: 26)
+            TintedSymbol(ViewerDevices.symbol(platform: device.platform), tint: ViewerStyle.muted, size: 26)
                 .saturation(device.nearbyID != nil || streaming ? 1 : 0.15)
             Text(device.name).fontWeight(.medium).lineLimit(1)
             Spacer(minLength: 8)
@@ -1097,7 +1113,7 @@ private struct DeviceRow: View {
             Button("Connect", action: connect).controlSize(.small).opacity(hovered || selected ? 1 : 0)
         }
         .padding(.horizontal, 12).frame(height: 44)
-        .background(selected ? Color.accentColor.opacity(0.18) : hovered ? Color.primary.opacity(0.04) : .clear)
+        .background(selected ? ViewerStyle.selection : hovered ? Color.primary.opacity(0.04) : .clear)
         .animation(.easeOut(duration: 0.15), value: hovered)
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: connect)
@@ -1119,7 +1135,7 @@ private struct DeviceInspector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let device {
-                TintedSymbol(ViewerDevices.symbol(platform: device.platform), tint: ViewerDevices.tint(platform: device.platform), size: 56)
+                TintedSymbol(ViewerDevices.symbol(platform: device.platform), tint: ViewerStyle.muted, size: 56)
                     .padding(.top, 8)
                     .id(device.id)
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
@@ -1150,7 +1166,7 @@ private struct DeviceInspector: View {
                     }
                 }.font(.callout)
                 Button(streaming ? "Show Stream" : "Connect", action: connect)
-                    .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
+                    .buttonStyle(.borderedProminent).foregroundStyle(ViewerStyle.onAccent).controlSize(.large).frame(maxWidth: .infinity)
                     .keyboardShortcut(.defaultAction)
             } else {
                 Spacer()
@@ -1200,7 +1216,7 @@ private struct PairingSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(client.state.pairingHost.map { "Pair with \($0)" } ?? "Add a device")
                 .font(.system(size: 17, weight: .semibold))
-            Text("Enter the address of a computer running Palmdesk.")
+            Text("Enter the address of a computer running Palmstation.")
                 .font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
             if client.state.pairingHost == nil || !address.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1223,19 +1239,22 @@ private struct PairingSheet: View {
                     .onChange(of: code) { _, value in code = ViewerDevices.pairingCode(value) }
                 if !codeError.isEmpty { problem(codeError) }
                 if case .failed(let message) = client.state.pairing { problem(message) }
-                Text(needsCode ? "This device needs its pairing code the first time." : "Only needed the first time. Palmdesk on the other computer shows it when you pair a new device.")
+                Text(needsCode ? "This device needs its pairing code the first time." : "Only needed the first time. Palmstation on the other computer shows it when you pair a new device.")
                     .font(.system(size: 12)).foregroundStyle(ViewerStyle.muted).fixedSize(horizontal: false, vertical: true)
             }
             if busy {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).tint(ViewerStyle.accent)
                     Text("Connecting…").font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
                 }
             }
             HStack {
-                Button("Cancel") { client.cancelPairing(); cancel() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { client.cancelPairing(); cancel() }
+                    .buttonStyle(.borderedProminent).tint(ViewerStyle.quietButton)
+                    .foregroundStyle(ViewerStyle.text).keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Connect", action: submit).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                Button("Connect", action: submit).buttonStyle(.borderedProminent)
+                    .foregroundStyle(ViewerStyle.onAccent).keyboardShortcut(.defaultAction)
                     .disabled(busy || (client.state.pairingHost == nil && address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             }
         }.padding(24).frame(width: 420)
@@ -1404,7 +1423,7 @@ private struct StreamWindowView: View {
                         Image(systemName: ViewerDevices.symbol(platform: session.device?.platform))
                             .font(.system(size: 40, weight: .light)).foregroundStyle(ViewerStyle.muted)
                         Text("Connecting to \(session.name)…").font(.system(size: 17, weight: .semibold))
-                        ProgressView().controlSize(.small)
+                        ProgressView().controlSize(.small).tint(ViewerStyle.accent)
                         Button("Cancel") { session.window?.close() }.controlSize(.large).keyboardShortcut(.cancelAction)
                     } else {
                         Image(systemName: "network.slash").font(.system(size: 40, weight: .light)).foregroundStyle(ViewerStyle.muted)
@@ -1412,7 +1431,8 @@ private struct StreamWindowView: View {
                         Text(endedLine).font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
                             .multilineTextAlignment(.center).frame(maxWidth: 420)
                         HStack {
-                            Button("Reconnect") { session.connect() }.buttonStyle(.borderedProminent).disabled(session.disconnecting)
+                            Button("Reconnect") { session.connect() }.buttonStyle(.borderedProminent)
+                                .tint(ViewerStyle.quietButton).foregroundStyle(ViewerStyle.text).disabled(session.disconnecting)
                                 .keyboardShortcut(.defaultAction)
                             Button("Close") { session.window?.close() }.keyboardShortcut(.cancelAction)
                         }.controlSize(.large).padding(.top, 4)
@@ -1601,7 +1621,7 @@ private struct ReconnectOverlay: View {
         ZStack {
             Color.black.opacity(0.55)
             VStack(spacing: 10) {
-                ProgressView().controlSize(.small).frame(height: 28)
+                ProgressView().controlSize(.small).tint(ViewerStyle.accent).frame(height: 28)
                 Text("Reconnecting to \(host)\u{2026}").font(.system(size: 15, weight: .semibold))
                     .multilineTextAlignment(.center)
                 Text(line).font(.system(size: 13)).foregroundStyle(ViewerStyle.muted)
@@ -1612,7 +1632,7 @@ private struct ReconnectOverlay: View {
                     .keyboardShortcut(.cancelAction)
             }
             .frame(width: 300).padding(.horizontal, 24).padding(.vertical, 22)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(ViewerStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(ViewerStyle.stroke, lineWidth: 1) }
             .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .contain)

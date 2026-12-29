@@ -1,5 +1,6 @@
 //! Small GDI presentation layer; native buttons/edits retain their accessibility and focus semantics.
 use super::*;
+use crate::design::colors;
 use windows::Win32::UI::Shell::DefSubclassProc;
 use windows::Win32::{Graphics::Dwm::*, System::Registry::*, UI::Controls::*};
 
@@ -15,6 +16,9 @@ pub struct Palette {
     pub text: COLORREF,
     pub muted: COLORREF,
     pub accent: COLORREF,
+    /// The accent while pressed, and the ink drawn on the accent: pine on mint, white on spruce.
+    pub accent_pressed: COLORREF,
+    pub on_accent: COLORREF,
     /// Status: reachable, needs the user, failed. Used only for state, never decoration.
     pub ok: COLORREF,
     pub warn: COLORREF,
@@ -37,15 +41,7 @@ impl Palette {
         }
     }
     pub fn new(dark: bool) -> Self {
-        let values = if dark {
-            [
-                0x16181c, 0x23262c, 0x35383d, 0x2b2e34, 0xeef0f3, 0xa4abb5, 0x9bb7ff,
-            ]
-        } else {
-            [
-                0xf3f3f3, 0xffffff, 0xdedede, 0xe7e7e7, 0x1b1b1b, 0x62666d, 0x3d63d6,
-            ]
-        };
+        let values = if dark { colors::DARK } else { colors::LIGHT };
         let [bg, card, stroke, band, text, muted, accent] = values.map(rgb);
         let [ok, warn, error] = if dark {
             [0x64cd89, 0xe6b95c, 0xf07178]
@@ -61,6 +57,8 @@ impl Palette {
             text,
             muted,
             accent,
+            accent_pressed: rgb(if dark { colors::MINT_PRESSED } else { colors::SPRUCE_PRESSED }),
+            on_accent: rgb(if dark { colors::PINE } else { 0xffffff }),
             ok,
             warn,
             error,
@@ -391,9 +389,9 @@ pub fn button(
     let bg = if disabled {
         p.band
     } else if prominent {
-        p.accent
+        if hot { p.accent_pressed } else { p.accent }
     } else if hot {
-        mix(p.card, p.accent, 0.16)
+        p.stroke
     } else {
         p.card
     };
@@ -412,11 +410,7 @@ pub fn button(
     let color = if disabled {
         p.muted
     } else if prominent {
-        if theme.dark {
-            rgb(0x16181c)
-        } else {
-            rgb(0xffffff)
-        }
+        p.on_accent
     } else {
         p.text
     };
@@ -430,7 +424,7 @@ pub fn button(
                 size,
                 size,
             ),
-            color,
+            p.accent,
         );
         let mut r = draw.rcItem;
         r.left += theme.d(20.);
@@ -798,15 +792,15 @@ pub unsafe extern "system" fn surface_proc(hwnd: HWND, msg: u32, w: WPARAM, l: L
             let dc = paint.as_ref().unwrap().dc;
             let mut r = RECT::default();
             let _ = GetClientRect(hwnd, &mut r);
-            fill(dc, r, if s.toolbar { rgb(0x292c32) } else { p.bg });
+            fill(dc, r, if s.toolbar { rgb(colors::COAL) } else { p.bg });
             if s.toolbar {
                 rounded(
                     dc,
                     r,
                     s.theme.d(22.),
                     s.theme.d(1.),
-                    rgb(0x292c32),
-                    rgb(0x3c3f46),
+                    rgb(colors::COAL),
+                    rgb(colors::ASH),
                 );
                 fill(
                     dc,
@@ -816,7 +810,7 @@ pub unsafe extern "system" fn surface_proc(hwnd: HWND, msg: u32, w: WPARAM, l: L
                         s.theme.d(1.),
                         s.theme.d(24.),
                     ),
-                    rgb(0x454850),
+                    rgb(colors::ASH),
                 );
             } else if s.grid {
                 for (band, title, count) in &s.headers {
@@ -1008,7 +1002,7 @@ pub fn spinner(dc: HDC, r: RECT, color: COLORREF) {
             dot,
             1,
             mix(
-                rgb(0x23262c),
+                rgb(colors::COAL),
                 color,
                 0.2 + 0.8 * ((i + 8 - phase) % 8) as f64 / 7.,
             ),

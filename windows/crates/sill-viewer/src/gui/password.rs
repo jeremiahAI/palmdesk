@@ -1,6 +1,7 @@
 //! The Mac's password sheets (kinds 64–66): a banner while one is up, the toolbar's key while
 //! one is up or a password field has the keyboard, and the Password dialog (Ctrl+Shift+P) that
 //! sends a password as kind 66, once, to a host that has sent a kind 65 on this connection.
+use crate::design::colors;
 use super::*;
 use crate::clipboard::Note;
 use sill_core::payloads::{
@@ -438,15 +439,15 @@ impl App {
         let t = &self.theme;
         let p = t.palette;
         let d = |n| t.d(n);
-        let bg = ui::rgb(0x292c32);
+        let bg = ui::rgb(colors::COAL);
         ui::fill(dc, r, bg);
-        ui::rounded(dc, r, r.bottom / 2, d(1.), bg, ui::mix(bg, p.accent, 0.5));
+        ui::rounded(dc, r, r.bottom / 2, d(1.), bg, p.stroke);
         t.icon(
             dc,
             "\u{e8d7}",
             ui::rect(d(12.), 0, d(16.), r.bottom),
             12.,
-            p.accent,
+            p.text,
         );
         if let Some(text) = self.banner_text() {
             t.text(
@@ -475,7 +476,7 @@ impl App {
             ui::rect(r.right - d(inset + 90.), 0, d(88.), r.bottom),
             12.,
             600,
-            p.accent,
+            p.text,
             DT_VCENTER | DT_SINGLELINE | DT_LEFT,
         );
         if self.saved_for_prompt() {
@@ -498,7 +499,7 @@ impl App {
         }
         if !self.password.heard {
             self.show_note(Note {
-                text: "This Mac can’t take a password from here. Update Palmdesk on the Mac."
+                text: "This Mac can’t take a password from here. Update Palmstation on the Mac."
                     .into(),
                 warning: true,
             });

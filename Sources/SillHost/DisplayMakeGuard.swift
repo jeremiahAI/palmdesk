@@ -75,7 +75,7 @@ enum DisplayMakeGuard {
     static let tryAgainLine = "Displays: Try Again chosen; Palmdesk makes its displays again."
 
     /// The menu's few words after "real window (virtual display: …)", and VirtualStage.Failure.guarded's.
-    static let stageSummary = "Palmdesk stopped twice while making its display"
+    static let stageSummary = "Palmstation stopped twice while making its display"
 
 
     // MARK: The marker and the count

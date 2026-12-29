@@ -1069,13 +1069,13 @@ func typed(_ w: Int?, _ h: Int?, _ retina: Bool = false, _ hz: Int? = 0, _ ceili
 }
 check(typed(5504, 4128, true, 120) == "2752x2064@2:120", "Noah's 5504 × 4128 at 120 Hz, Retina: taken (at the ceiling, which it includes)")
 check(typed(5504, 4128, false, 120) == "5504x4128@1:120" && typed(4128, 5504, false, 120) == "4128x5504@1:120", "…at 1x, and upright")
-check(typed(5504, 4130, false, 120).hasPrefix("That’s more than Palmdesk sends to iPad Pro 13-inch: up to 5504 × 4128 at 120 Hz"),
+check(typed(5504, 4130, false, 120).hasPrefix("That’s more than Palmstation sends to iPad Pro 13-inch: up to 5504 × 4128 at 120 Hz"),
       "two pixels past the ceiling at 120 Hz: refused, the ceiling named in its device's terms")
 check(typed(3840, 2160, true, 120) == "1920x1080@2:120" && typed(7680, 2160, false, 120) == "7680x2160@1:120" && typed(7680, 4320, false, 60) == "7680x4320@1:60",
       "4K at 120, a 32:9 ultrawide at 120, 8K at 60: within (Noah's examples)")
-check(typed(7680, 4320, false, 120).hasPrefix("That’s more than Palmdesk sends to iPad Pro 13-inch"), "8K at 120: over")
+check(typed(7680, 4320, false, 120).hasPrefix("That’s more than Palmstation sends to iPad Pro 13-inch"), "8K at 120: over")
 check(typed(7680, 4320, false, 0).hasPrefix("That’s more"), "the device's rate counts as 120 Hz, the most it may be")
-check(typed(3840, 2160, false, 120, iPhone15) == "3840x2160@1:120" && typed(5504, 4128, true, 120, iPhone15).hasPrefix("That’s more than Palmdesk sends to iPhone 15 Pro: up to 5112 × 2358 at 120 Hz"),
+check(typed(3840, 2160, false, 120, iPhone15) == "3840x2160@1:120" && typed(5504, 4128, true, 120, iPhone15).hasPrefix("That’s more than Palmstation sends to iPhone 15 Pro: up to 5112 × 2358 at 120 Hz"),
       "known an iPhone 15 Pro alone: its budget the ceiling (5112 × 2358 at 120 Hz)")
 check(typed(nil, 1080) == "Type a width and a height in pixels." && typed(1920, nil) == "Type a width and a height in pixels.", "a side not typed")
 check(typed(639, 1080) == "Each side needs at least 640 pixels." && typed(8193, 1080) == "Each side can be at most 8192 pixels."
@@ -1138,12 +1138,12 @@ check(VB.shownName(VB.largestIPad, among: [ownPro]) == "iPad Pro 13-inch" && VB.
       && VB.shownName(VB.Device(name: "iPad (mine", pixelWidth: 1, pixelHeight: 1, phone: false, fps: 60), among: []) == "iPad (mine",
       "a name with no identifier as it is: the table's, one with nothing before it, one never closed")
 check(VB.upTo(ownPro, known: [ownPro, ownPhone]) == "Up to 5504 × 4128 at 120 Hz for your iPad, or as many pixels a second at a lower rate."
-      && VB.sentence(.ceiling(ownPro), known: [ownPro, ownMini]) == "That’s more than Palmdesk sends to your iPad (iPad16,6): up to 5504 × 4128 at 120 Hz, or as many pixels a second at a lower rate."
-      && VB.sentence(.ceiling(ownPro)) == "That’s more than Palmdesk sends to your iPad: up to 5504 × 4128 at 120 Hz, or as many pixels a second at a lower rate.",
+      && VB.sentence(.ceiling(ownPro), known: [ownPro, ownMini]) == "That’s more than Palmstation sends to your iPad (iPad16,6): up to 5504 × 4128 at 120 Hz, or as many pixels a second at a lower rate."
+      && VB.sentence(.ceiling(ownPro)) == "That’s more than Palmstation sends to your iPad: up to 5504 × 4128 at 120 Hz, or as many pixels a second at a lower rate.",
       "what may be typed and the ceiling's sentence, of a device this Mac knows")
 // The CLI: no device known, so the largest current iPad's ceiling.
 check(VB.flagRefusal("2752x2064@2:120") == nil && VB.flagRefusal("device") == nil && VB.flagRefusal("1920x1080@2:60") == nil, "the CLI takes them")
-check(VB.flagRefusal("3840x2160@2:120")?.hasPrefix("That’s more than Palmdesk sends to iPad Pro 13-inch") == true, "…refuses 7680 × 4320 at 120 Hz with the ceiling's sentence")
+check(VB.flagRefusal("3840x2160@2:120")?.hasPrefix("That’s more than Palmstation sends to iPad Pro 13-inch") == true, "…refuses 7680 × 4320 at 120 Hz with the ceiling's sentence")
 check(VB.flagRefusal("8K")?.hasPrefix("--virtual-desktop=… takes device, main, a size of Palmdesk for Mac's list (") == true
       && VB.flagRefusal("device:150")?.hasPrefix("--virtual-desktop=… takes") == true, "…and says its forms for anything else")
 check(VB.flagRefusal("1920x1080@2:150") == "The refresh rate can be 24 to 120 Hz."
@@ -1184,12 +1184,12 @@ check(VB.encoderNote(width: 5504, height: 4128, hz: 120, encoder: VB.Encoder()) 
 check(VB.encoderNote(width: 3840, height: 2160, hz: 60, encoder: VB.Encoder(fps: 90)) == nil, "it carries it: no note")
 check(VB.encoderNote(width: 3840, height: 2160, hz: 120, encoder: VB.Encoder(fps: 61.7)) == "This Mac streams this at about 61 frames a second.",
       "slower than asked: about how fast")
-check(VB.encoderNote(width: 5120, height: 2880, hz: 60, encoder: VB.Encoder(widest: 4096)) == "This Mac’s video encoder takes at most 4096 pixels a side: Palmdesk streams this scaled down to 4096 × 2304.",
+check(VB.encoderNote(width: 5120, height: 2880, hz: 60, encoder: VB.Encoder(widest: 4096)) == "This Mac’s video encoder takes at most 4096 pixels a side: Palmstation streams this scaled down to 4096 × 2304.",
       "wider than its hardware takes: scaled down (#295's 5K)")
 check(VB.encoderNote(width: 7680, height: 4320, hz: 60, encoder: VB.Encoder(widest: 4096, fps: 38))
-      == "This Mac’s video encoder takes at most 4096 pixels a side: Palmdesk streams this scaled down to 4096 × 2304, at about 38 frames a second.", "both")
+      == "This Mac’s video encoder takes at most 4096 pixels a side: Palmstation streams this scaled down to 4096 × 2304, at about 38 frames a second.", "both")
 check(VB.encoderNote(width: 4000, height: 2000, hz: 60, encoder: VB.Encoder(widest: 4096)) == nil, "within its widest: no note")
-check(VB.encoderNote(width: 2880, height: 5120, hz: 60, encoder: VB.Encoder(widest: 4096)) == "This Mac’s video encoder takes at most 4096 pixels a side: Palmdesk streams this scaled down to 2304 × 4096.",
+check(VB.encoderNote(width: 2880, height: 5120, hz: 60, encoder: VB.Encoder(widest: 4096)) == "This Mac’s video encoder takes at most 4096 pixels a side: Palmstation streams this scaled down to 2304 × 4096.",
       "upright too: its longer side held")
 check(VB.encoderNote(width: 1920, height: 1080, hz: 60, encoder: VB.Encoder(software: true))?.hasPrefix("This Mac streams on its software encoder") == true,
       "on the software encoder: that")
@@ -1537,7 +1537,7 @@ check(note(api: "private class CGVirtualDisplay not found", sr: false, failure: 
 check(note(sr: false, failure: "y", held: true, off: true) == "Needs Screen Recording.", "then Screen Recording")
 check(note(failure: "it never came up", held: true, off: true) == "Off for this session: it never came up. Turn it off and on to try again.",
       "then a make that failed this run")
-check(note(held: true, off: true) == "Off for now: Palmdesk stopped while making a display, twice in a row.", "then the guard for #380")
+check(note(held: true, off: true) == "Off for now: Palmstation stopped while making a display, twice in a row.", "then the guard for #380")
 check(note(off: true) == "Not while another user is on this Mac’s screen.", "then the console")
 // A device's Settings panel (the Mac's group, after Virtual Display).
 check(Words.panelFootnote(on: false, mac: "Mac mini", size: (1218, 800), hz: 60)

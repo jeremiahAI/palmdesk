@@ -246,9 +246,9 @@ impl fmt::Display for Problem {
             Self::TooLarge => f.write_str("it is larger than 16 KB"),
             Self::NotPlainText => f.write_str("it is not plain text"),
             Self::BadField(field) => write!(f, "its {field} line is not as the format says"),
-            Self::NoTrustedKeys => f.write_str("this Palmdesk has no key to check it with"),
+            Self::NoTrustedKeys => f.write_str("this Palmstation has no key to check it with"),
             Self::UnknownKey(id) => {
-                write!(f, "it is signed with a key this Palmdesk doesn\u{2019}t have ({id})")
+                write!(f, "it is signed with a key this Palmstation doesn\u{2019}t have ({id})")
             }
             Self::InvalidSignature => f.write_str("its signature is not valid"),
         }
@@ -806,14 +806,14 @@ mod tests {
         // No trusted keys
         let err = m.verify(&[]).unwrap_err();
         assert_eq!(err, Problem::NoTrustedKeys);
-        assert_eq!(err.to_string(), "this Palmdesk has no key to check it with");
+        assert_eq!(err.to_string(), "this Palmstation has no key to check it with");
 
         // Wrong key id
         let err = m.verify(&[other_pk]).unwrap_err();
         assert_eq!(err, Problem::UnknownKey(key_id(&pk)));
         assert_eq!(
             err.to_string(),
-            format!("it is signed with a key this Palmdesk doesn\u{2019}t have ({})", key_id(&pk))
+            format!("it is signed with a key this Palmstation doesn\u{2019}t have ({})", key_id(&pk))
         );
 
         // Flipped signature byte

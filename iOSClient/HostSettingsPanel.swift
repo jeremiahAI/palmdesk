@@ -299,7 +299,7 @@ struct HostSettingsPanel: View {
         // The bars' colour over the whole screen: under the status bar and into the side insets too, as the
         // top bar's runs; the content keeps to the safe area.
         .background(Palette.bar.ignoresSafeArea())
-        .tint(Palette.accent)
+        .tint(Palette.text)
         // VoiceOver stays inside while it is open, the escape gesture closes it, and focus starts
         // on the Mac's name.
         .accessibilityElement(children: .contain)
@@ -584,7 +584,7 @@ struct HostSettingsPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Palette.accent)
+        .foregroundStyle(Palette.text)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.control))
         .accessibilityLabel("Disconnect from \(mac)")
         .padding(.top, 10)
@@ -714,7 +714,7 @@ struct HostSettingsPanel: View {
                     .disabled(send == nil)
                     .accessibilityLabel("Send Audio, beta")
                     .accessibilityInputLabels(["Send Audio"])
-                    .accessibilityHint(send == nil ? "Update Palmdesk or Sill on \(mac) to use this." : "")
+                    .accessibilityHint(send == nil ? "Update Palmstation or Sill on \(mac) to use this." : "")
                     .rowFrame()
                     // Mute, right under Send Audio (Noah, 2026-10-27): this device's own (`soundMuted`,
                     // off by default, remembered, never sent), the only control of the Mac's sound on the
@@ -766,7 +766,7 @@ struct HostSettingsPanel: View {
                 }
                 awayFromHome
             } else if olderMac {
-                Label("Update Palmdesk or Sill on \(mac) to change these from here.", systemImage: "arrow.down.circle")
+                Label("Update Palmstation or Sill on \(mac) to change these from here.", systemImage: "arrow.down.circle")
                     .font(.body)
                     .foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -774,7 +774,7 @@ struct HostSettingsPanel: View {
                     .padding(.horizontal, 4)
             } else {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small).tint(Palette.muted)
+                    ProgressView().controlSize(.small).tint(Palette.accent)
                     Text("Loading settings…")
                 }
                 .font(.footnote)
@@ -831,7 +831,7 @@ struct HostSettingsPanel: View {
     private func tourButton(_ title: String, hint: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -849,10 +849,10 @@ struct HostSettingsPanel: View {
                 Button(action: fullScreen.hide) {
                     HStack(spacing: 10) {
                         Text(FullScreenPolicy.Copy.rowTitle)
-                            .foregroundStyle(fullScreen.offered ? Palette.accent : Palette.muted)
+                            .foregroundStyle(fullScreen.offered ? Palette.text : Palette.muted)
                         Spacer(minLength: 8)
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .foregroundStyle(fullScreen.offered ? Palette.accent : Palette.muted)
+                            .foregroundStyle(fullScreen.offered ? Palette.text : Palette.muted)
                             .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -992,7 +992,7 @@ struct HostSettingsPanel: View {
                 case .connected:
                     if let r = remoteRoute { Footnote(text: "Connected \(r.phrase).") }
                 case .reaches:
-                    Footnote(text: "Away from home, Palmdesk reaches \(mac) \(Self.reach(info)).")
+                    Footnote(text: "Away from home, Palmstation reaches \(mac) \(Self.reach(info)).")
                 case .turnOnRemoteAccess:
                     Footnote(text: Self.turnOnRemoteAccess(mac))
                 }
@@ -1000,7 +1000,7 @@ struct HostSettingsPanel: View {
                 Rows {
                     Button(action: pairThisDevice) {
                         Text("Pair This \(device)…")
-                            .foregroundStyle(Palette.accent)
+                            .foregroundStyle(Palette.text)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
@@ -1049,7 +1049,7 @@ struct HostSettingsPanel: View {
                 }
             } label: {
                 Text(Self.recordingTitle(row))
-                    .foregroundStyle(dimmed ? Palette.muted : (row == .start ? Palette.accent : Color.red))
+                    .foregroundStyle(dimmed ? Palette.muted : (row == .start ? Palette.text : Color.red))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
@@ -1495,7 +1495,7 @@ struct HostSettingsPanel: View {
     private func filesButton(_ title: String, systemImage: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .foregroundStyle(enabled ? Palette.accent : Palette.muted)
+                .foregroundStyle(enabled ? Palette.text : Palette.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -1517,7 +1517,7 @@ struct HostSettingsPanel: View {
         case false?:
             return "Beta. Turn this on to hear what streams on every connected device; \(mac) keeps playing it too." + mute
         case nil:
-            return "Beta. Update Palmdesk or Sill on \(mac) to hear its sound on this \(device)."
+            return "Beta. Update Palmstation or Sill on \(mac) to hear its sound on this \(device)."
         }
     }
 
@@ -1603,7 +1603,7 @@ struct HostSettingsPanel: View {
     /// Under the switch: where the gestures go and what they do, or why nothing happens.
     private var gesturesFooter: String {
         guard gesturesOn else { return "Three-finger strokes do nothing while this is off." }
-        guard macTakesGestures else { return "Update Palmdesk or Sill on \(mac) to use these." }
+        guard macTakesGestures else { return "Update Palmstation or Sill on \(mac) to use these." }
         // VoiceOver keeps three-finger swipes and taps for itself, and no touch of them reaches Sill.
         var text = voiceOver ? "VoiceOver keeps three-finger gestures for itself, so the rows above do them on \(mac) instead."
             : "Three fingers on the trackpad or over the stream."
@@ -1974,7 +1974,7 @@ private struct PendingSpinner: View {
     @State private var shown = false
     var body: some View {
         ZStack {
-            if shown { ProgressView().controlSize(.small).tint(Palette.muted) }
+            if shown { ProgressView().controlSize(.small).tint(Palette.accent) }
         }
         .frame(width: shown ? nil : 0)
         .accessibilityHidden(true)
@@ -2031,7 +2031,7 @@ private struct Callout: View {
                 Button(action: button.perform) {
                     Text(button.title)
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .padding(.horizontal, 12)

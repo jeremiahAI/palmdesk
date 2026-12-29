@@ -195,7 +195,7 @@ enum UpdateAutoPolicy {
         guard let offered, let offeredTag else { return .no("no release is offered") }
         guard UpdateInstallPolicy.isNewer(offered, build: releaseBuild, than: running, runningBuild: runningBuild, byBuild: false,
                                           overNightly: runningIsNightly) else { return .no("the offered release isn’t newer") }
-        guard signed else { return .no("the release isn’t signed with Palmdesk’s update key yet") }
+        guard signed else { return .no("the release isn’t signed with Palmstation’s update key yet") }
         if let r = refusal { return .no(UpdateInstallPolicy.words(r)) }
         if isStopped(m, tag: offeredTag) { return .no("a stop signed with an update key names \(offered)") }
         if let highest = m.highestSigned.flatMap(UpdateInstallPolicy.strictVersion), offered < highest {
@@ -519,9 +519,9 @@ enum UpdateAutoPolicy {
 
     /// Why a copy without Sill's keychain group can't keep the switch (the second pass's N9: a notarized build
     /// can lack the group too).
-    static let canKeepNote = "This copy of Palmdesk can’t keep this setting: only Palmdesk’s releases from GitHub can."
+    static let canKeepNote = "This copy of Palmstation can’t keep this setting: only Palmstation’s releases from GitHub can."
     /// Under the switch while Sill's keychain item couldn't be read (A3).
-    static let unreadableNote = "Palmdesk couldn’t read what it keeps for this setting, so it is off. Turning it on starts it afresh."
+    static let unreadableNote = "Palmstation couldn’t read what it keeps for this setting, so it is off. Turning it on starts it afresh."
 
     /// A release beside a nightly in the pane: what the automatic update would install by itself meanwhile.
     struct Alongside: Equatable, Sendable {
@@ -557,50 +557,50 @@ enum UpdateAutoPolicy {
         guard let r = release, !isStopped(m, tag: r.tag),
               m.highestSigned.flatMap(UpdateInstallPolicy.strictVersion).map({ r.version >= $0 }) ?? true,
               (m.attempts[r.version.description]?.count ?? 0) < maxAttempts else {
-            return "Automatically update Palmdesk installs releases only. \(click)"
+            return "Automatically update Palmstation installs releases only. \(click)"
         }
         let timing: String
         if let w = r.waitUntil, now < w { timing = " \(when(w, now: now, future: true)) or later" }
         else if r.waitUntil == nil, coolingOff > 0 { timing = " \(coolingOffWords)" }
         else { timing = "" }
-        return "Automatically update Palmdesk installs releases only: it installs Palmdesk \(r.version) by itself\(timing), once no device has been connected for \(quietMinutes) minutes. \(click)"
+        return "Automatically update Palmstation installs releases only: it installs Palmstation \(r.version) by itself\(timing), once no device has been connected for \(quietMinutes) minutes. \(click)"
     }
 
     /// While a release is offered and the switch is on: when Sill installs it by itself, or why it won't.
     static func offerNote(_ m: Memory, offered: SillVersion, offeredTag: String?, waitUntil: Date?, now: Date) -> String {
         if let offeredTag, isStopped(m, tag: offeredTag) {
-            return "A stop signed with Palmdesk’s update key names Palmdesk \(offered), so Palmdesk won’t install it."
+            return "A stop signed with Palmstation’s update key names Palmstation \(offered), so Palmstation won’t install it."
         }
         if let highest = m.highestSigned.flatMap(UpdateInstallPolicy.strictVersion), offered < highest {
-            return "Palmdesk won’t install \(offered) by itself: Palmdesk \(highest) was out before it. Update Now still can."
+            return "Palmstation won’t install \(offered) by itself: Palmstation \(highest) was out before it. Update Now still can."
         }
         if let a = m.attempts[offered.description], a.count >= maxAttempts {
-            return "Palmdesk won’t install \(offered) by itself again; Update Now still can."
+            return "Palmstation won’t install \(offered) by itself again; Update Now still can."
         }
         if let waitUntil {
             if now < waitUntil {
-                return "Palmdesk installs it by itself \(when(waitUntil, now: now, future: true)) or later, once no device has been connected for \(quietMinutes) minutes."
+                return "Palmstation installs it by itself \(when(waitUntil, now: now, future: true)) or later, once no device has been connected for \(quietMinutes) minutes."
             }
         } else if coolingOff > 0 {
             // Not read yet: the wait starts when this Sill first reads its signed release (A1).
-            return "Palmdesk installs it by itself \(coolingOffWords), once no device has been connected for \(quietMinutes) minutes."
+            return "Palmstation installs it by itself \(coolingOffWords), once no device has been connected for \(quietMinutes) minutes."
         }
-        return "Palmdesk installs it by itself once no device has been connected for \(quietMinutes) minutes."
+        return "Palmstation installs it by itself once no device has been connected for \(quietMinutes) minutes."
     }
 
     /// The pane's note after Palmdesk updated itself (this launch runs that version), for `updatedShown`.
     static func updatedLine(_ m: Memory, running: SillVersion?, now: Date, runningBuild: Int? = nil) -> String? {
         guard let to = m.updatedTo, let at = m.updatedAt, let running, key(running, build: runningBuild) == to || running.description == to,
               now.timeIntervalSince(at) < updatedShown, at.timeIntervalSince(now) < clockSkew else { return nil }
-        return "Palmdesk updated itself to \(to) \(when(at, now: now))."
+        return "Palmstation updated itself to \(to) \(when(at, now: now))."
     }
 
     /// What follows a failed automatic attempt's line.
     static func afterFailure(_ m: Memory, version: SillVersion) -> String {
         if let a = m.attempts[version.description], a.count >= maxAttempts {
-            return "Palmdesk won’t install \(version) by itself again; Update Now still can."
+            return "Palmstation won’t install \(version) by itself again; Update Now still can."
         }
-        return "Palmdesk tries again after its next daily check."
+        return "Palmstation tries again after its next daily check."
     }
 
     /// "today at 03:12", "yesterday at 21:40", "on 12 Nov 2026 at 03:12" (this Mac's zone and format);

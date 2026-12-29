@@ -430,9 +430,9 @@ object FilesCopy {
             FileReason.DAMAGED -> "$file didn’t arrive whole. Send it again."
             FileReason.LOST -> "The connection to $mac ended. Send it again."
             FileReason.CANT_SAVE -> "$mac couldn’t save ${name?.let { "“$it”" } ?: "the files"}."
-            FileReason.CANT_READ -> "Palmdesk couldn’t read ${name?.let { "“$it”" } ?: "the file"} on this $device."
+            FileReason.CANT_READ -> "Palmstation couldn’t read ${name?.let { "“$it”" } ?: "the file"} on this $device."
             FileReason.NOTHING_CHOSEN -> "No files were chosen on $mac."
-            FileReason.BACKGROUND -> "Sending stopped when Palmdesk left the screen. Send it again."
+            FileReason.BACKGROUND -> "Sending stopped when Palmstation left the screen. Send it again."
             FileReason.CANCELLED -> "The transfer was stopped."
             null -> SafeText.label(message ?: "", 200).ifEmpty { "$mac couldn’t take the files." }
         }

@@ -1,16 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="1024" android:viewportHeight="1024">
-    <group android:translateX="170" android:translateY="185" android:scaleX="0.67" android:scaleY="0.67">
-        <group android:translateX="32" android:translateY="4">
-            <path android:strokeColor="#FFFFFF" android:strokeWidth="116"
-                android:pathData="M356,81 A264,264 0 1,1 355.99,81 Z" />
-            <group android:translateX="345" android:translateY="311">
-                <group android:rotation="-35" android:scaleX="1.037" android:scaleY="1.037">
-                    <path android:fillColor="#FFFFFF" android:pathData="M-26 43 Q0 -9 26 43 L251 471 Q272 514 221 503 L91 474 V651 Q91 671 70 671 H-70 Q-91 671 -91 651 V474 L-221 503 Q-272 514 -251 471 Z" />
-                </group>
-            </group>
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The Touch mark inside the 66dp safe circle: 72dp of the 108dp layer is ever seen. -->
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.0703125" android:scaleY="0.0703125">
+        <group android:translateX="93.94999999999999" android:translateY="93.94999999999999" android:scaleX="0.9" android:scaleY="0.9">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M224.0,548.0a324.0,324.0 0 1 0 648.0,0a324.0,324.0 0 1 0 -648.0,0ZM170.1,169.2Q152.0,152.0 152.0,177.0L152.0,595.4Q152.0,620.4 170.1,603.1L244.1,532.9Q262.2,515.7 272.2,538.6L329.3,669.1Q339.3,692.0 362.3,682.0L404.6,663.4Q427.5,653.4 417.2,630.6L360.7,505.4Q350.4,482.6 375.4,482.6L474.1,482.6Q499.1,482.6 481.0,465.4Z" />
         </group>
     </group>
 </vector>

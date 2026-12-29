@@ -18,7 +18,7 @@ pub(crate) fn send_sas() -> Result<()> {
     };
     ensure!(
         matches!(crate::install::software_sas_policy()?, Some(1 | 3)),
-        "SoftwareSASGeneration policy does not allow services (expected DWORD 1 or 3); rerun Palmdesk install as Administrator"
+        "SoftwareSASGeneration policy does not allow services (expected DWORD 1 or 3); rerun Palmstation install as Administrator"
     );
     unsafe {
         // System32-only search: never load a DLL from the working directory/PATH.
@@ -306,7 +306,7 @@ mod platform {
                             tokio::time::sleep(Duration::from_millis(25)).await
                         }
                         Err(e) => return Err(e).context(
-                            "Palmdesk service unavailable; run sill-windows install as Administrator",
+                            "Palmstation service unavailable; run sill-windows install as Administrator",
                         ),
                     }
                 };
@@ -336,7 +336,7 @@ mod platform {
             let response: Response = serde_json::from_slice(&bytes)?;
             ensure!(
                 response.version == 1,
-                "Palmdesk service version mismatch; reinstall Palmdesk"
+                "Palmstation service version mismatch; reinstall Palmstation"
             );
             ensure!(
                 response.ok,
@@ -344,12 +344,12 @@ mod platform {
                 response
                     .note
                     .as_deref()
-                    .unwrap_or("Palmdesk display service failed")
+                    .unwrap_or("Palmstation display service failed")
             );
             Ok(response)
         })
         .await
-        .context("Palmdesk display service timed out")?
+        .context("Palmstation display service timed out")?
     }
     struct Descriptor(PSECURITY_DESCRIPTOR);
     impl Drop for Descriptor {

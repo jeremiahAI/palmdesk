@@ -98,9 +98,9 @@ impl State {
                 };
                 (format!("Downloading, {pct}%"), true)
             }
-            Self::Verifying(o) => (format!("Checking Palmdesk {}\u{2026}", o.label()), true),
-            Self::Installing(o) => (format!("Installing Palmdesk {}\u{2026}", o.label()), true),
-            Self::Restarting(_) => ("Restarting Palmdesk\u{2026}".to_owned(), true),
+            Self::Verifying(o) => (format!("Checking Palmstation {}\u{2026}", o.label()), true),
+            Self::Installing(o) => (format!("Installing Palmstation {}\u{2026}", o.label()), true),
+            Self::Restarting(_) => ("Restarting Palmstation\u{2026}".to_owned(), true),
             Self::Failed { line, .. } => (line.clone(), false),
             Self::Installed(line) => (line.clone(), true),
         }
@@ -110,7 +110,7 @@ impl State {
 /// `running` is named the way the offer was: with its build when the versions match.
 pub fn update_failed_line(why: &str, running: ReleaseVersion, offer: SemVer) -> String {
     let running = feed::release_label(running.version, running.build, offer);
-    format!("Couldn\u{2019}t update: {why}. Palmdesk {running} is unchanged.")
+    format!("Couldn\u{2019}t update: {why}. Palmstation {running} is unchanged.")
 }
 
 #[cfg(windows)]
@@ -355,7 +355,7 @@ mod host_worker {
         };
 
         if trusted_keys().is_empty() {
-            fail("this Palmdesk has no key to check it with");
+            fail("this Palmstation has no key to check it with");
             return;
         }
 
@@ -390,7 +390,7 @@ mod host_worker {
             return;
         }
         if !manifest.release_version().is_newer_than(running) {
-            fail("it is not newer than this Palmdesk");
+            fail("it is not newer than this Palmstation");
             return;
         }
 
@@ -604,17 +604,17 @@ mod tests {
         assert_eq!(
             State::Idle.status_display(true),
             (
-                "This build of Palmdesk doesn't check for updates.".into(),
+                "This build of Palmstation doesn't check for updates.".into(),
                 true
             )
         );
         assert_eq!(
             State::UpToDate.status_display(false),
-            ("Palmdesk is up to date.".into(), true)
+            ("Palmstation is up to date.".into(), true)
         );
         assert_eq!(
             State::Available(offer.clone()).status_display(false),
-            ("Palmdesk 0.2.0 is available.".into(), true)
+            ("Palmstation 0.2.0 is available.".into(), true)
         );
         assert_eq!(
             State::Downloading {
@@ -627,15 +627,15 @@ mod tests {
         );
         assert_eq!(
             State::Verifying(offer.clone()).status_display(false),
-            ("Checking Palmdesk 0.2.0\u{2026}".into(), true)
+            ("Checking Palmstation 0.2.0\u{2026}".into(), true)
         );
         assert_eq!(
             State::Installing(offer.clone()).status_display(false),
-            ("Installing Palmdesk 0.2.0\u{2026}".into(), true)
+            ("Installing Palmstation 0.2.0\u{2026}".into(), true)
         );
         assert_eq!(
             State::Restarting(offer.clone()).status_display(false),
-            ("Restarting Palmdesk\u{2026}".into(), true)
+            ("Restarting Palmstation\u{2026}".into(), true)
         );
         assert_eq!(
             update_failed_line(
@@ -654,7 +654,7 @@ mod tests {
                     patch: 0
                 },
             ),
-            "Couldn\u{2019}t update: its signature is not valid. Palmdesk 0.1.0 is unchanged."
+            "Couldn\u{2019}t update: its signature is not valid. Palmstation 0.1.0 is unchanged."
         );
         assert_eq!(
             update_failed_line(
@@ -673,7 +673,7 @@ mod tests {
                     patch: 0
                 },
             ),
-            "Couldn\u{2019}t update: its signature is not valid. Palmdesk 0.1.0 (1) is unchanged."
+            "Couldn\u{2019}t update: its signature is not valid. Palmstation 0.1.0 (1) is unchanged."
         );
     }
 }

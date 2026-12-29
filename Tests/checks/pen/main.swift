@@ -656,7 +656,7 @@ for pen in [false, true] {
     }
 }
 check(PencilSettings.pressureFootnote(on: false, hostPencil: 1, mac: "Studio") == "Apple Pencil works as a mouse while this is off.", "off: the mouse")
-check(PencilSettings.pressureFootnote(on: true, hostPencil: nil, mac: "Studio") == "Update Palmdesk or Sill on Studio to use this.", "a Mac without it: update")
+check(PencilSettings.pressureFootnote(on: true, hostPencil: nil, mac: "Studio") == "Update Palmstation or Sill on Studio to use this.", "a Mac without it: update")
 check(PencilSettings.pressureFootnote(on: true, hostPencil: 1, mac: "Studio")
       == "Apple Pencil draws with pressure and tilt in Mac apps that support drawing tablets.", "on: what it does")
 check(PencilSettings.pressureTitle == "Pencil Pressure and Tilt" && PencilSettings.ignoreFingersTitle == "Ignore Fingers While Drawing"

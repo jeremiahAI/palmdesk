@@ -716,12 +716,12 @@ import CoreGraphics
     public static let openSettingsHint = "Closes this and opens Settings."
     /// Settings' tour group, this device's part, before the version: Take the Tour, then What's New.
     public static let takeTourTitle = "Take the Tour"
-    public static func takeTourHint(device: String) -> String { "Shows how to use Palmdesk on this \(device)." }
+    public static func takeTourHint(device: String) -> String { "Shows how to use Palmstation on this \(device)." }
     public static let whatsNewTitle = "What’s New"
-    public static let whatsNewHint = "Shows what Palmdesk \(whatsNewRelease) adds."
+    public static let whatsNewHint = "Shows what Palmstation \(whatsNewRelease) adds."
     /// Under the group, for both rows.
     public static func takeTourFootnote(device: String) -> String {
-        "A short tour of Palmdesk’s controls on this \(device), and what’s new in Palmdesk \(whatsNewRelease)."
+        "A short tour of Palmstation’s controls on this \(device), and what’s new in Palmstation \(whatsNewRelease)."
     }
 
     /// The release What's New is about: its card's title and the Settings row's words. A release that
@@ -847,7 +847,7 @@ import CoreGraphics
             // Its row's and its hint's own words (FullScreenPolicy.Copy), VoiceOver's way back for VoiceOver.
             if features.fullScreen {
                 let back = voiceOver ? "The \(FullScreenPolicy.Copy.action) action, or the escape gesture, brings them back." : FullScreenPolicy.Copy.hintLine
-                rows.append(row("arrow.up.left.and.arrow.down.right", [strong(FullScreenPolicy.Copy.rowTitle), plain(" hides Palmdesk’s controls. " + back)]))
+                rows.append(row("arrow.up.left.and.arrow.down.right", [strong(FullScreenPolicy.Copy.rowTitle), plain(" hides Palmstation’s controls. " + back)]))
             }
             rows.append(row("xmark.circle", [strong("Disconnect"), plain(" is at the bottom of Settings.")]))
             rows.append(row("questionmark.circle", [strong(takeTourTitle), plain(" and "), strong(whatsNewTitle), plain(" are there too.")]))
@@ -864,7 +864,7 @@ import CoreGraphics
                         row(keySymbol, [strong(caps), plain(" come up with the keyboard.")],
                             spoken: "\(capsSpoken) come up with the keyboard.")]
             // Only a phone held upright turns its trackpad off.
-            return TourCopy(title: "Keys and Trackpad", subtitle: firstOfRun ? "Upright, Palmdesk adds keys and a trackpad." : nil, rows: rows,
+            return TourCopy(title: "Keys and Trackpad", subtitle: firstOfRun ? "Upright, Palmstation adds keys and a trackpad." : nil, rows: rows,
                             hint: "In the row of buttons under the picture, before Settings.")
         case .laptop:
             var rows: [TourRow]
@@ -881,7 +881,7 @@ import CoreGraphics
             if layout == .phone, let on = features.arrowKeys {
                 rows.append(arrowKeysRow(on: on, voiceOver: voiceOver, in: "this row"))
             }
-            let subtitle = keysOnItsSide ? "On its side, Palmdesk adds keys and a trackpad." : "Upright, Palmdesk adds keys and a trackpad."
+            let subtitle = keysOnItsSide ? "On its side, Palmstation adds keys and a trackpad." : "Upright, Palmstation adds keys and a trackpad."
             let hint: String
             switch layout {
             case .landscape, .portrait: hint = "Below the bar: the row of keys, then the trackpad."
@@ -889,7 +889,7 @@ import CoreGraphics
             }
             return TourCopy(title: "Keys and Trackpad", subtitle: firstOfRun ? subtitle : nil, rows: rows, hint: hint)
         case .whatsNew:
-            return TourCopy(title: "What’s New in Palmdesk \(whatsNewRelease)", subtitle: nil,
+            return TourCopy(title: "What’s New in Palmstation \(whatsNewRelease)", subtitle: nil,
                             rows: whatsNewRows(mac: mac, device: device, hostOS: hostOS, voiceOver: voiceOver, features: features), hint: settingsHint)
         }
     }
@@ -923,7 +923,7 @@ import CoreGraphics
         case false?:
             rows.append(row("rectangle.dashed", [strong(vd), plain(", in Settings, makes this \(device) another screen for \(mac).")]))
         case nil:
-            rows.append(row("rectangle.dashed", [strong(vd), plain(": update Palmdesk on \(mac) to make this \(device) another screen for it.")]))
+            rows.append(row("rectangle.dashed", [strong(vd), plain(": update Palmstation on \(mac) to make this \(device) another screen for it.")]))
         }
         let newMac = f.virtualDesktop != nil
         // Touch Mode (#178): a touch on the picture, which VoiceOver has no way to make.
@@ -949,7 +949,7 @@ import CoreGraphics
         }
         // Darkening the Mac's screen (#400): Sill for Mac's Settings › Devices. Last; set B's rows go before it.
         let darken = newMac
-            ? row("eye.slash", [strong("Darken"), plain(" \(mac)’s screen while you use it: Palmdesk on \(mac), Settings › \(macDevicesTab).")])
+            ? row("eye.slash", [strong("Darken"), plain(" \(mac)’s screen while you use it: Palmstation on \(mac), Settings › \(macDevicesTab).")])
             : nil
         // Set B, where the five leave room: Start Recording (#284, every Mac), then Send Files and Send Photos (#391,
         // where this session may send).

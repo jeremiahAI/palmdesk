@@ -380,7 +380,7 @@ struct PortraitStreamScreen: View {
                   accessibilityLabel: "Hide the keyboard", action: { overlay.toggleKeyboard() }) {
             Image(systemName: "keyboard")
                 .font(.system(size: 20))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
         }
         .accessibilityShowsLargeContentViewer { Label("Keyboard", systemImage: "keyboard") }
     }
@@ -867,11 +867,11 @@ struct PortraitStreamScreen: View {
                 VStack(spacing: metrics.buttonSpacing) {
                     Image(systemName: symbol)
                         .font(.system(size: metrics.buttonIcon))
-                        .foregroundStyle(open ? Palette.accent : Palette.text)
+                        .foregroundStyle(Palette.text)
                         .frame(height: PortraitMetrics.phoneIconBox)
                     Text(label)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(open ? Palette.accent : Palette.barLabel)
+                        .foregroundStyle(open ? Palette.text : Palette.barLabel)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)      // 44 pt wide beside Mic in a 320 pt Slide Over
                 }
@@ -884,10 +884,10 @@ struct PortraitStreamScreen: View {
                 VStack(spacing: metrics.buttonSpacing) {
                     Image(systemName: symbol)
                         .font(.system(size: metrics.buttonIcon))
-                        .foregroundStyle(open ? Palette.accent : Palette.text)
+                        .foregroundStyle(Palette.text)
                     Text(label)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(open ? Palette.accent : Palette.barLabel)
+                        .foregroundStyle(open ? Palette.text : Palette.barLabel)
                 }
             }
         }
@@ -1042,10 +1042,10 @@ private extension View {
 /// Viewer and the accessibility activation are the Button's, as for every other cap.
 private struct HeldCapStyle: ButtonStyle {
     let pressed: (Bool) -> Void
+    let style: PaletteButtonStyle<RoundedRectangle>
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.5 : 1)
+        style.makeBody(configuration: configuration)
             .onChange(of: configuration.isPressed) { _, isPressed in pressed(isPressed) }
     }
 }
@@ -1226,11 +1226,11 @@ struct KeyRow: View {
                 action: { tap(key) }) {
                 Image(systemName: "keyboard")
                     .font(.system(size: 20))
-                    .foregroundStyle(keyboardShown ? Palette.accent : Palette.text)
+                    .foregroundStyle(Palette.text)
             }
         case .password:
             cap(open: true, label: "Password", action: { passwordAction?() }) {
-                Image(systemName: "key.fill").foregroundStyle(Palette.accent)
+                Image(systemName: "key.fill").foregroundStyle(Palette.text)
             }
         case .spotlight:
             cap(open: false, label: "Open Spotlight on the Mac", action: { tap(key) }) {
@@ -1292,17 +1292,17 @@ struct KeyRow: View {
                                     action: @escaping () -> Void,
                                     @ViewBuilder content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        let style = PaletteButtonStyle(shape: shape, fill: open ? Palette.controlOpen : Palette.coal)
         let base = Button(action: action) {
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(shape.fill(open ? Palette.controlOpen : Palette.control))
                 .contentShape(shape)
         }
         let button = Group {
             if let held {
-                base.buttonStyle(HeldCapStyle(pressed: held))
+                base.buttonStyle(HeldCapStyle(pressed: held, style: style))
             } else {
-                base.buttonStyle(.plain)
+                base.buttonStyle(style)
             }
         }
         .accessibilityLabel(label)
@@ -1333,7 +1333,7 @@ struct KeyRow: View {
                    action: { tap(key) }) {
             Text(title)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(on ? Palette.accent : Palette.text)
+                .foregroundStyle(Palette.text)
                 .overlay(alignment: .topTrailing) {
                     if isLocked {
                         Image(systemName: "lock.fill")
@@ -1474,7 +1474,10 @@ private struct PhoneKeyStrip<Cap: View>: View {
                 }
                 .coordinateSpace(name: Self.space)
                 .scrollTargetBehavior(.viewAligned)
+                .scrollClipDisabled()
+                .padding(.bottom, 6)
                 .mask(fade(strip))
+                .padding(.bottom, -6)
                 #if DEBUG
                 .onAppear {
                     guard UserDefaults.standard.string(forKey: "SillKeyScroll") == "end" else { return }

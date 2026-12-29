@@ -221,9 +221,9 @@ fun VideoPanel(
             // What the input method composes: the Mac has none of it until it is chosen.
             val top = with(density) { rect.top.toDp() } + 16.dp
             Text(
-                composing, fontSize = 20.sp, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                composing, fontSize = 20.sp, color = SillColors.snow, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = top, start = 16.dp, end = 16.dp).widthIn(max = 600.dp)
-                    .clip(RoundedCornerShape(8.dp)).background(Color(0xEB2A2C31)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    .clip(RoundedCornerShape(8.dp)).background(SillColors.coal.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
     }

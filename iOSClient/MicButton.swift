@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The button's look and words in each state.
 enum MicLook {
-    static let onText = Color(hex: 0x0B1A3D)
+    static let onText = Palette.onAccent
     static let held = Color(hex: 0xFFCF66)
 
     /// `fill` nil: the button's own background.
@@ -46,8 +46,8 @@ enum MicLook {
         case .offAnother: "Mic off. Another device is your Mac’s mic now."
         case .failed: "The mic didn’t turn on. Try again."
         case .notPaired: "Pair this device with your Mac to use its mic."
-        case .notSetUp: "Set up the mic on your Mac first: Palmdesk › Settings › Streaming."
-        case .notAllowed: "Palmdesk isn’t allowed to use the mic."
+        case .notSetUp: "Set up the mic on your Mac first: Palmstation › Settings › Streaming."
+        case .notAllowed: "Palmstation isn’t allowed to use the mic."
         }
     }
 
@@ -135,7 +135,7 @@ struct MicBadge: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(look.tint)
                 .frame(width: 32, height: 32)
-                .background(Circle().fill(look.fill ?? Palette.accent))
+                .background(Circle().fill(look.fill ?? Palette.coal))
                 .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
                 .accessibilityElement()
                 .accessibilityLabel("Mic, \(MicLook.spoken(mic.state, mic.mode))")
@@ -168,7 +168,7 @@ struct MicPill: View {
 
     private func pill(_ words: String) -> some View {
         HStack(spacing: 10) {
-            if let dot = mic.state == .on ? Color(hex: 0x5BD778) : mic.state == .held ? MicLook.held : nil {
+            if let dot = mic.state == .on ? Palette.accent : mic.state == .held ? MicLook.held : nil {
                 Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true)
             }
             Text(words)
@@ -199,7 +199,7 @@ struct MicPill: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 44)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: 0x2A2C30)))
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Palette.coal))
         .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
         .frame(maxWidth: 480)
         .fixedSize(horizontal: false, vertical: true)
@@ -209,7 +209,7 @@ struct MicPill: View {
         func body(content: Content) -> some View {
             content
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 6)

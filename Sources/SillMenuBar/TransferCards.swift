@@ -5,6 +5,22 @@ import SillHostCore
 import StreamProtocol
 import SwiftUI
 
+private enum TransferStyle {
+    private static func adaptive(_ dark: NSColor, _ light: NSColor) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+        })
+    }
+
+    private static func rgb(_ hex: UInt32) -> NSColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 255) / 255,
+                green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+    }
+
+    static let accent = adaptive(rgb(0xA9F0C8), rgb(0x0B7A52))
+    static let onAccent = adaptive(rgb(0x0C3B2B), .white)
+}
+
 /// Files on their way between this Mac and a device, as cards under the menu bar at the top right: how far each is,
 /// how it ended, and what to do next. The panel never takes the keyboard or activates Palmdesk, and it is one of
 /// Palmdesk's own windows, so no stream shows it. It opens and reveals nothing by itself: Show in Finder is a click.
@@ -307,10 +323,10 @@ struct TransferCard: View {
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(TransferStyle.onAccent)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
-                .background(Color(red: 0.165, green: 0.36, blue: 0.92).opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(TransferStyle.accent.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .contentShape(Rectangle())
         }
     }
@@ -324,23 +340,21 @@ struct TransferBadge: View {
     @State private var turn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let blue = Color(red: 0.2, green: 0.42, blue: 0.96)
-
     var body: some View {
         ZStack {
             switch tone {
             case .progress:
                 Circle().stroke(Color.primary.opacity(0.12), lineWidth: 3).padding(1.5)
                 if let fraction {
-                    Circle().trim(from: 0, to: max(0.02, fraction)).stroke(Self.blue, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    Circle().trim(from: 0, to: max(0.02, fraction)).stroke(TransferStyle.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(-90)).padding(1.5)
                 } else {
-                    Circle().trim(from: 0, to: 0.28).stroke(Self.blue, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    Circle().trim(from: 0, to: 0.28).stroke(TransferStyle.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(turn ? 270 : -90)).padding(1.5)
                         .animation(reduceMotion ? nil : .linear(duration: 1.1).repeatForever(autoreverses: false), value: turn)
                         .onAppear { turn = true }
                 }
-                mark(outgoing ? "arrow.up" : "arrow.down", Self.blue)
+                mark(outgoing ? "arrow.up" : "arrow.down", TransferStyle.accent)
             case .good: disc(Color(red: 0.12, green: 0.56, blue: 0.36), "checkmark", .white)
             case .warning: disc(Color(red: 0.72, green: 0.38, blue: 0), "exclamationmark", .white)
             case .quiet: disc(Color.primary.opacity(0.09), "xmark", .primary)

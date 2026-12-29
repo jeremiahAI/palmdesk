@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -62,7 +62,7 @@ internal fun HomePairSheet(client: SillClient, ask: SillClient.HomeAsk) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = { client.cancelHomeAsk() }, sheetState = sheet,
-        containerColor = SillColors.surfaceHigh, contentColor = Color.White,
+        containerColor = SillColors.surfaceHigh, contentColor = SillColors.snow,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -70,20 +70,20 @@ internal fun HomePairSheet(client: SillClient, ask: SillClient.HomeAsk) {
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).background(Color(0xFF2A2C30), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Computer, null, tint = SillColors.accent, modifier = Modifier.size(26.dp))
+                Box(Modifier.size(48.dp).background(SillColors.coal, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Computer, null, tint = SillColors.snow, modifier = Modifier.size(26.dp))
                 }
                 Column(Modifier.padding(start = 14.dp)) {
                     Text("Pair with $mac", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
                     Text("It’s showing a pairing code now.", color = SillColors.secondaryText, fontSize = 14.sp)
                 }
             }
-            WideButton("Scan Code", primary = true, enabled = !client.pairing,
+            WideButton("Scan Code", primary = code.length != 12, enabled = !client.pairing,
                 icon = { Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(20.dp)) }) { scanning = true }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HorizontalDivider(Modifier.weight(1f), color = Color.White.copy(alpha = 0.14f))
+                HorizontalDivider(Modifier.weight(1f), color = SillColors.outline)
                 Text("or type the 12 digits", color = SillColors.secondaryText, fontSize = 13.sp)
-                HorizontalDivider(Modifier.weight(1f), color = Color.White.copy(alpha = 0.14f))
+                HorizontalDivider(Modifier.weight(1f), color = SillColors.outline)
             }
             OutlinedTextField(
                 value = code, onValueChange = { v -> code = v.filter { it.isDigit() }.take(12); client.clearPairError() },
@@ -98,7 +98,8 @@ internal fun HomePairSheet(client: SillClient, ask: SillClient.HomeAsk) {
             )
             client.pairError?.let { Text(it, color = SillColors.danger, fontSize = 14.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = { client.cancelHomeAsk() }, modifier = Modifier.weight(1f).height(52.dp)) {
+                TextButton(onClick = { client.cancelHomeAsk() }, modifier = Modifier.weight(1f).height(52.dp),
+                    colors = ButtonDefaults.textButtonColors(containerColor = SillColors.ash, contentColor = SillColors.snow)) {
                     Text("Cancel", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Box(Modifier.weight(1f)) {

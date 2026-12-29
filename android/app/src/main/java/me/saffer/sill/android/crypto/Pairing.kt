@@ -162,7 +162,7 @@ data class PairLink(
 
         fun parse(text: String): Result {
             val t = text.trim()
-            val notALink = Result.Failed("That isn’t a pairing link from Palmdesk or Sill.")
+            val notALink = Result.Failed("That isn’t a pairing link from Palmstation or Sill.")
             if (!t.lowercase().startsWith("sill://pair")) return notALink
             val rest = t.substring("sill://pair".length)
             if (!(rest.isEmpty() || rest.startsWith("?") || rest.startsWith("/?"))) return notALink
@@ -177,7 +177,7 @@ data class PairLink(
             }
             fun all(key: String) = items.filter { it.first == key }.map { it.second }
             fun single(key: String): String? = all(key).takeIf { it.size == 1 }?.first()?.takeIf { it.isNotEmpty() }
-            if (single("v") != "1") return Result.Failed("This pairing link is from a newer version of Palmdesk or Sill. Update Palmdesk on this device.")
+            if (single("v") != "1") return Result.Failed("This pairing link is from a newer version of Palmstation or Sill. Update Palmstation on this device.")
             val m = single("m")?.takeIf { MacId.isWellFormed(it) } ?: return Result.Failed("The pairing link is damaged.")
             val fp = single("k")?.let { Base64Url.decode(it) }?.takeIf { it.size == 32 } ?: return Result.Failed("The pairing link is damaged.")
             val secret = single("s")?.let { Base64Url.decode(it) }?.takeIf { it.size == 16 } ?: return Result.Failed("The pairing link is damaged.")

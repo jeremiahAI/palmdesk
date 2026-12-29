@@ -487,11 +487,11 @@ import Foundation
         /// Settings' footnote under the rows: what is recorded, where it goes and for how long, what the Mac
         /// says (`recordings` from its window list), and what turns the sound on.
         public static func footnote(mac: String?, device: String, macShowsIt: Bool, soundRow: SoundRow) -> String {
-            var s = "Saves what \(Copy.mac(mac)) shows as a movie in Files › On My \(device) › Palmdesk › Palmdesk Recordings, "
-                + "without Palmdesk’s controls or \(macs(mac)) pointer, until you delete it or Palmdesk. Everything on the screen is "
+            var s = "Saves what \(Copy.mac(mac)) shows as a movie in Files › On My \(device) › Palmstation › Palmdesk Recordings, "
+                + "without Palmstation’s controls or \(macs(mac)) pointer, until you delete it or Palmstation. Everything on the screen is "
                 + "recorded, its lock screen and what you type included."
-            s += macShowsIt ? " While it records, Palmdesk’s menu on \(Copy.mac(mac)) says so."
-                            : " \(macFirst(mac)) runs an older version of Palmdesk or Sill, so its menu won’t say that this \(device) is recording."
+            s += macShowsIt ? " While it records, Palmstation’s menu on \(Copy.mac(mac)) says so."
+                            : " \(macFirst(mac)) runs an older version of Palmstation or Sill, so its menu won’t say that this \(device) is recording."
             if soundRow == .dimmed { s += " Turn on Send Audio above to record \(macs(mac)) sound." }
             return s
         }
@@ -573,14 +573,14 @@ import Foundation
         /// `place` and `leftWhy` are the folder's words and why a recording ended without Stop; the Mac viewer
         /// passes its own (ViewerRecordings).
         public static func note(_ ending: Ending, movies: Int, failure: String?, device: String, mac: String?,
-                         macTakesAsks: Bool, place: String = folder, leftWhy: String = "when Palmdesk left the screen") -> String? {
+                         macTakesAsks: Bool, place: String = folder, leftWhy: String = "when Palmstation left the screen") -> String? {
             let folder = place
             switch ending {
             case .cancel:
                 return nil
             case .gaveUp:
                 var s = "Couldn’t start recording: \(Copy.mac(mac)) didn’t send a full picture."
-                if !macTakesAsks { s += " Update Palmdesk or Sill on \(Copy.mac(mac)), then try again." }
+                if !macTakesAsks { s += " Update Palmstation or Sill on \(Copy.mac(mac)), then try again." }
                 return s
             case .writerFailed(let why):
                 return movies > 0 ? "Recording stopped: \(why). What was recorded is in \(folder)."

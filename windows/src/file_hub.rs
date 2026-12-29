@@ -300,7 +300,7 @@ pub fn free_space(folder: &Path) -> Option<u64> {
 /// A folder the person may choose: it can be made, it is a real folder (not a link), and Sill can write in it.
 pub fn check_folder(folder: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(folder)
-        .map_err(|e| anyhow::anyhow!("Palmdesk can't make that folder ({e})"))?;
+        .map_err(|e| anyhow::anyhow!("Palmstation can't make that folder ({e})"))?;
     let meta = std::fs::symlink_metadata(folder)?;
     anyhow::ensure!(
         meta.is_dir() && !meta.file_type().is_symlink(),
@@ -308,7 +308,7 @@ pub fn check_folder(folder: &Path) -> anyhow::Result<()> {
     );
     let probe = folder.join(format!("{PARTIAL_PREFIX}probe{PARTIAL_SUFFIX}"));
     std::fs::write(&probe, b"")
-        .map_err(|_| anyhow::anyhow!("Palmdesk can't save files in that folder"))?;
+        .map_err(|_| anyhow::anyhow!("Palmstation can't save files in that folder"))?;
     let _ = std::fs::remove_file(probe);
     Ok(())
 }
@@ -1227,7 +1227,7 @@ impl Env for HostEnv {
         free_space(folder)
     }
     fn pick(&self, hub: Hub, session: usize, transfer: u32, device: &str, folder: &Path) {
-        let title = format!("Send files to {device} \u{2014} Palmdesk");
+        let title = format!("Send files to {device} \u{2014} Palmstation");
         self.titles.lock().unwrap().insert(transfer, title.clone());
         let (folder, titles) = (folder.to_path_buf(), self.titles.clone());
         std::thread::spawn(move || {

@@ -605,7 +605,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** A tap on an unpaired Mac at home: ask it to show its code (or connect, on an open door). */
     fun tapHome(found: me.saffer.sill.android.net.HomeMac) {
         when (found.door) {
-            me.saffer.sill.android.net.HomeMac.Door.PLAIN -> { status = "${found.serviceName} runs an older host app. Update Palmdesk or Sill on ${found.serviceName} to connect."; return }
+            me.saffer.sill.android.net.HomeMac.Door.PLAIN -> { status = "${found.serviceName} runs an older host app. Update Palmstation or Sill on ${found.serviceName} to connect."; return }
             me.saffer.sill.android.net.HomeMac.Door.OPEN -> { connectOpen(found); return }
             me.saffer.sill.android.net.HomeMac.Door.PAIRING_REQUIRED -> Unit
         }

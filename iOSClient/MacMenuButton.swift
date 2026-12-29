@@ -43,11 +43,11 @@ struct MacMenuButton: View {
             VStack(spacing: spacing) {
                 Image(systemName: Self.symbol)
                     .font(.system(size: iconSize))
-                    .foregroundStyle(open ? Palette.accent : Palette.text)
+                    .foregroundStyle(Palette.text)
                     .frame(height: iconBox)
                 Text("Menus")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(open ? Palette.accent : Palette.barLabel)
+                    .foregroundStyle(Palette.barLabel)
             }
         }
         .allowsHitTesting(false)

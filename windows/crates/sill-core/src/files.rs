@@ -191,7 +191,7 @@ impl Reason {
             Some(Self::CantSave) => "couldn't save",
             Some(Self::CantRead) => "couldn't read a file",
             Some(Self::NothingChosen) => "nothing chosen",
-            Some(Self::Background) => "Palmdesk left the screen on the device",
+            Some(Self::Background) => "Palmstation left the screen on the device",
             Some(Self::Cancelled) => "stopped",
             None => "a reason this build doesn't know",
         }

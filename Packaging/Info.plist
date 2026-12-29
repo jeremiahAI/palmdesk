@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Palmdesk</string>
+	<string>Palmstation</string>
 	<key>CFBundleExecutable</key>
 	<string>Palmdesk</string>
 	<key>CFBundleIconFile</key>
@@ -17,7 +17,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Palmdesk</string>
+	<string>Palmstation</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -35,15 +35,15 @@
 		<string>_sill._tcp</string>
 	</array>
 	<key>NSHumanReadableCopyright</key>
-	<string>Palmdesk is free and open source.</string>
+	<string>Palmstation is free and open source.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Palmdesk makes this Mac visible to your iPhone and iPad on the same network so they can stream its windows.</string>
+	<string>Palmstation makes this Mac visible to your iPhone and iPad on the same network so they can stream its windows.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSRemovableVolumesUsageDescription</key>
-	<string>Palmdesk lists the apps on your external drives in the Apps list on your iPhone and iPad.</string>
+	<string>Palmstation lists the apps on your external drives in the Apps list on your iPhone and iPad.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Palmdesk silences this Mac’s speakers while its screen is dark, when Silence this Mac’s speakers too is on. Nothing is recorded or saved.</string>
+	<string>Palmstation silences this Mac’s speakers while its screen is dark, when Silence this Mac’s speakers too is on. Nothing is recorded or saved.</string>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
 	<key>NSSupportsSuddenTermination</key>

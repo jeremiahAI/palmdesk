@@ -687,9 +687,9 @@ public enum FilesCopy {
         case .damaged?: return "\(file) didn’t arrive whole. Send it again."
         case .lost?: return "The connection to \(mac) ended. Send it again."
         case .cantSave?: return "\(mac) couldn’t save \(name.map { "“\($0)”" } ?? "the files")."
-        case .cantRead?: return "Palmdesk couldn’t read \(name.map { "“\($0)”" } ?? "the file") on this \(device)."
+        case .cantRead?: return "Palmstation couldn’t read \(name.map { "“\($0)”" } ?? "the file") on this \(device)."
         case .nothingChosen?: return "No files were chosen on \(mac)."
-        case .background?: return "Sending stopped when Palmdesk left the screen. Send it again."
+        case .background?: return "Sending stopped when Palmstation left the screen. Send it again."
         case .cancelled?: return "The transfer was stopped."
         case nil:
             let own = SafeText.label(message ?? "", limit: 200)

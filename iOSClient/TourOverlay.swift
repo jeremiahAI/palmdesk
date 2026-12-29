@@ -543,11 +543,11 @@ private struct TourCard: View {
         }
         .padding(14)
         .background(Self.shape.fill(Palette.bar))
-        .overlay(Self.shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+        .overlay(Self.shape.strokeBorder(Palette.ash, lineWidth: 1))
         .shadow(color: .black.opacity(0.65), radius: 30, x: 0, y: 24)
         .overlay { tail }
         .contentShape(Self.shape)
-        .tint(Palette.accent)
+        .tint(Palette.text)
         // In: from 0.94 about where its tail is, as the panel grows from its button.
         .scaleEffect(appeared || reduceMotion ? 1 : 0.94, anchor: appearAnchor)
         .onAppear {
@@ -626,7 +626,7 @@ private struct TourCard: View {
     private func symbol(_ row: TourRow) -> some View {
         Image(systemName: row.symbol)
             .font(.subheadline)
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.text)
             .contentTransition(.symbolEffect(.replace))
             .symbolEffect(.bounce, value: run.at)
             .symbolEffectsRemoved(reduceMotion)
@@ -691,7 +691,7 @@ private struct TourCard: View {
         Button(action: action) {
             Text(title)
                 .font(.body)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
                 .lineLimit(1)
                 .fixedSize()
                 .frame(minWidth: 44, minHeight: 44)
@@ -706,17 +706,16 @@ private struct TourCard: View {
         return Button(action: next) {
             Text(run.isLast ? TourPolicy.doneTitle : TourPolicy.nextTitle)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Palette.onAccent)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.vertical, 4)
                 .frame(minWidth: 88, minHeight: 44)
                 .frame(maxWidth: wide ? .infinity : nil)
                 .padding(.horizontal, 12)
-                .background(shape.fill(Palette.accent))
                 .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaletteButtonStyle(shape: shape, fill: Palette.accent, pressedFill: Palette.accentPressed))
         .keyboardShortcut(.defaultAction)
         // A tap on the dim: Next grows a little and back (brightens, under Reduce Motion).
         .phaseAnimator([0.0, 1.0, 0.0], trigger: nudges) { button, phase in

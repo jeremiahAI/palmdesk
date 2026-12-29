@@ -340,7 +340,7 @@ fn paint(t: &Theme, view: &View, hover: Option<Target>, dc: HDC) {
     let d = |n| t.d(n);
     let (w, h) = size(t, view);
     let g = geometry(t, view);
-    let ink = ui::rgb(0x16181c);
+    let ink = p.on_accent;
     ui::fill(dc, ui::rect(0, 0, w, h), p.bg);
     // Header: the title, then what streams now.
     t.icon(dc, "\u{e9e9}", ui::rect(d(16.), d(18.), d(22.), d(24.)), 16., p.accent);
@@ -369,9 +369,9 @@ fn paint(t: &Theme, view: &View, hover: Option<Target>, dc: HDC) {
         t.text(dc, &c.text, ui::rect(card.left + d(38.), card.top + d(10.), card.right - card.left - d(48.), d(LINK_TEXT)), 12., 400, p.text, DT_WORDBREAK | DT_END_ELLIPSIS);
         if let (Some(b), Some((title, _, _))) = (button, &c.button) {
             let hot = hover == Some(Target::Suggest);
-            let fill = if hot { ui::mix(p.accent, p.text, 0.15) } else { p.accent };
+            let fill = if hot { p.stroke } else { p.band };
             ui::rounded(dc, b, d(5.), 0, fill, fill);
-            t.text(dc, title, b, 12., 600, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            t.text(dc, title, b, 12., 600, p.text, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
     }
     if view.phase != Phase::Ready {
@@ -457,8 +457,8 @@ fn paint(t: &Theme, view: &View, hover: Option<Target>, dc: HDC) {
             // "Beta", a tag after the name.
             x += d(82.);
             let tag = ui::rect(x, row.top + d(13.), d(38.), d(17.));
-            ui::rounded(dc, tag, d(4.), 0, ui::mix(p.card, p.accent, 0.22), ui::mix(p.card, p.accent, 0.22));
-            t.text(dc, "Beta", tag, 10., 600, p.accent, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            ui::rounded(dc, tag, d(4.), 0, p.band, p.band);
+            t.text(dc, "Beta", tag, 10., 600, p.muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
         let caption = ui::rect(row.left + d(16.), row.top + d(32.), row.right - row.left - d(92.), d(44.));
         t.text(dc, &s.caption, caption, 11., 400, if s.warning { p.warn } else { p.muted }, DT_WORDBREAK | DT_END_ELLIPSIS);

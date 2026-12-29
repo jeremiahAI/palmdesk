@@ -510,22 +510,22 @@ import Foundation
         public static let hintTitle = "Controls hidden"
         public static let hintLine = "Swipe in from the left edge to bring them back."
         /// VoiceOver, every time it hides.
-        public static let announcement = "Palmdesk’s controls are hidden. Use the Show Controls action, or the escape gesture, to bring them back."
+        public static let announcement = "Palmstation’s controls are hidden. Use the Show Controls action, or the escape gesture, to bring them back."
         /// VoiceOver, when they come back.
-        public static let shownAnnouncement = "Palmdesk’s controls are back."
+        public static let shownAnnouncement = "Palmstation’s controls are back."
         /// The hidden picture as one element, for VoiceOver, Switch Control and Voice Control.
-        public static func pictureLabel(mac: String) -> String { "\(mac)’s picture. Palmdesk’s controls are hidden." }
+        public static func pictureLabel(mac: String) -> String { "\(mac)’s picture. Palmstation’s controls are hidden." }
         public static let action = "Show Controls"
         /// Voice Control's names for it.
-        public static let inputLabels = ["Show Controls", "Show Palmdesk"]
+        public static let inputLabels = ["Show Controls", "Show Palmstation"]
         /// Settings › This iPad › Full Screen.
         public static let rowTitle = "Full Screen"
-        public static let rowHint = "Hides Palmdesk’s controls."
-        public static let footnote = "Hides Palmdesk’s controls, so only the picture shows. Swipe in from the left edge to bring them back."
+        public static let rowHint = "Hides Palmstation’s controls."
+        public static let footnote = "Hides Palmstation’s controls, so only the picture shows. Swipe in from the left edge to bring them back."
         /// Settings › This iPad › Shake to Show Controls, and the line under it.
         public static let shakeTitle = "Shake to Show Controls"
         public static func shakeFootnote(device: String) -> String { "Shaking your \(device) brings the controls back too." }
         /// Under the row while Sill's window does not fill the screen.
-        public static let notOffered = "Full Screen works while Palmdesk fills the screen."
+        public static let notOffered = "Full Screen works while Palmstation fills the screen."
     }
 }

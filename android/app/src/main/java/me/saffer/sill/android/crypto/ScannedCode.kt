@@ -21,7 +21,7 @@ object ScannedCode {
         data class Refused(val message: String) : Outcome()
     }
 
-    const val NOT_PALMDESK = "That’s not a pairing code from Palmdesk or Sill."
+    const val NOT_PALMDESK = "That’s not a pairing code from Palmstation or Sill."
 
     /**
      * `text` as the camera read it. `expectedMac` and `expectedName`: the Mac whose sheet this is

@@ -10,7 +10,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -157,16 +155,16 @@ fun ControlsHandle(
                     )
                 }
                 .semantics {
-                    contentDescription = "Palmdesk’s controls"
+                    contentDescription = "Palmstation’s controls"
                     onClick(if (open) "Close" else "Open") { open = !open; touchedAt = System.currentTimeMillis(); true }
                 },
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(with(density) { pw.toDp() }, with(density) { ph.toDp() }).alpha(alpha)
-                .clip(RoundedCornerShape(50)).background(Color(0xB3202226))
-                .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                .clip(RoundedCornerShape(50)).background(SillColors.coal.copy(alpha = 0.70f))
+                .border(1.dp, SillColors.outline, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
                 // Three grip dots across the pill's long side.
-                val dots: @Composable () -> Unit = { repeat(3) { Box(Modifier.size(3.dp).clip(RoundedCornerShape(50)).background(Color(0xCCFFFFFF))) } }
+                val dots: @Composable () -> Unit = { repeat(3) { Box(Modifier.size(3.dp).clip(RoundedCornerShape(50)).background(SillColors.snow.copy(alpha = 0.80f))) } }
                 if (shown.edge.isSide) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { dots() }
                 else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { dots() }
             }
@@ -181,8 +179,8 @@ fun ControlsHandle(
         AnimatedVisibility(open && drag == null, enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f),
             exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.92f),
             modifier = Modifier.offset { IntOffset(ox.roundToInt(), oy.roundToInt()) }) {
-            Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xF5202226))
-                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp)).padding(8.dp),
+            Row(Modifier.clip(RoundedCornerShape(18.dp)).background(SillColors.coal.copy(alpha = 0.96f))
+                .border(1.dp, SillColors.outline, RoundedCornerShape(18.dp)).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val act = { f: () -> Unit -> { open = false; touchedAt = System.currentTimeMillis(); f() } }
                 HandleButton(Icons.Filled.Keyboard, if (keyboardUp) "Hide Keyboard" else "Keyboard", lit = keyboardUp, width = button, onClick = act(onKeyboard))
@@ -208,18 +206,17 @@ fun ControlsHandle(
 private fun HandleButton(icon: ImageVector?, description: String, lit: Boolean = false, label: String? = null,
                          enabled: Boolean = true, hint: String? = null, width: androidx.compose.ui.unit.Dp = ROW_BUTTON, onClick: () -> Unit) {
     Box(
-        Modifier.size(width, ROW_BUTTON).clip(RoundedCornerShape(12.dp)).alpha(if (enabled) 1f else 0.45f)
-            .background(if (lit) SillColors.accent.copy(alpha = 0.25f) else Color.Transparent)
-            .clickable(enabled = enabled, onClickLabel = hint, onClick = onClick)
+        Modifier.size(width, ROW_BUTTON).alpha(if (enabled) 1f else 0.45f)
+            .streamControl(RoundedCornerShape(12.dp), lit, enabled, hint, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val tint = if (lit) SillColors.accent else Color.White
+            val tint = SillColors.snow
             if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = tint)
             else Text(label ?: description, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = tint)
             Text(if (description == "Exit Full Screen") "Exit" else description.removePrefix("Hide ").substringBefore(", "), fontSize = 9.sp,
-                color = SillColors.secondaryText, maxLines = 1)
+                color = if (lit) SillColors.snow else SillColors.secondaryText, maxLines = 1)
         }
     }
 }

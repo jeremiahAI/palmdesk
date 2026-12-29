@@ -375,11 +375,11 @@ impl Dialog {
         let d = |n| t.d(n);
         let (w, h) = (d(WIDTH), d(HEIGHT));
         ui::fill(dc, ui::rect(0, 0, w, h), p.bg);
-        // Header: the link glyph on an accent tile, then the title.
+        // Header: the link glyph on a quiet tile, then the title.
         let tile = ui::rect(d(28.), d(28.), d(44.), d(44.));
-        let tint = ui::mix(p.bg, p.accent, 0.18);
+        let tint = p.band;
         ui::rounded(dc, tile, d(10.), 0, tint, tint);
-        t.icon(dc, "\u{e71b}", tile, 20., p.accent);
+        t.icon(dc, "\u{e71b}", tile, 20., p.text);
         t.text(
             dc,
             "Pair a device",
@@ -392,7 +392,7 @@ impl Dialog {
         t.text(
             dc,
             match self.state {
-                State::Open(_) => "Scan it in Palmdesk on your phone, or type the code",
+                State::Open(_) => "Scan it in Palmstation on your phone, or type the code",
                 State::Expired(_) => "This code expired",
                 State::Paired(_) => "Pairing finished",
                 State::Failed(_) => "Pairing couldn\u{2019}t start",

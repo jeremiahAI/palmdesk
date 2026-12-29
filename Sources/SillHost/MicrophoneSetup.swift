@@ -232,7 +232,7 @@ package enum MicrophoneSetup {
         /// The section's row under the switch, while it is on.
         package static func line(_ s: State) -> String {
             switch s {
-            case .unavailable: return "This copy of Palmdesk can’t add Palmdesk Microphone"
+            case .unavailable: return "This copy of Palmstation can’t add Palmdesk Microphone"
             case .missing: return "Palmdesk Microphone isn’t installed"
             case .notLoaded: return "Your Mac hasn’t loaded it yet"
             case .old: return "Palmdesk Microphone needs an update"
@@ -295,9 +295,9 @@ package enum MicrophoneSetup {
         package static let openSound = "Open Sound Settings…"
 
         /// macOS's administrator prompt carries this line under its own "Palmdesk wants to make changes."
-        package static let installPrompt = "Palmdesk will add Palmdesk Microphone, so apps on this Mac can hear you through your phone or tablet. All sound will stop for a moment."
-        package static let removePrompt = "Palmdesk will remove Palmdesk Microphone. All sound will stop for a moment."
-        package static let restartPrompt = "Palmdesk will restart this Mac’s sound so Palmdesk Microphone shows up. All sound will stop for a moment."
+        package static let installPrompt = "Palmstation will add Palmdesk Microphone, so apps on this Mac can hear you through your phone or tablet. All sound will stop for a moment."
+        package static let removePrompt = "Palmstation will remove Palmdesk Microphone. All sound will stop for a moment."
+        package static let restartPrompt = "Palmstation will restart this Mac’s sound so Palmdesk Microphone shows up. All sound will stop for a moment."
         /// A failure, under the section's buttons (never an alert); the person's Cancel says nothing.
         package static func failed(_ what: Action, detail: String?) -> String {
             let head: String

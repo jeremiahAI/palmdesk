@@ -115,7 +115,7 @@ import Foundation
     /// Under Pinch, for ‹Mac› (its name, or "the Mac") and this ‹device› ("iPad" or "iPhone"): what each choice
     /// does (the review's words, 2026-11-18); for a Mac that cannot take the pinch, what to update.
     public static func footnote(mac: String, device: String, macTakesPinch: Bool) -> String {
-        guard macTakesPinch else { return "Update Palmdesk or Sill on \(mac) to send pinches to its apps." }
+        guard macTakesPinch else { return "Update Palmstation or Sill on \(mac) to send pinches to its apps." }
         return "Zoom Picture magnifies the picture on this \(device), up to 5×, and sends nothing. Zoom on \(mac) sends the pinch to the app under your fingers, as \(mac)’s trackpad would, so Maps, Safari or Preview zoom their own content. On a trackpad, it goes where the pointer is."
     }
 

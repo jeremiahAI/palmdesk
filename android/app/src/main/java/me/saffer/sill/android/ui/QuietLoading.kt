@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalContext
@@ -64,22 +63,22 @@ fun LoadingPill(text: String, quiet: Boolean, onTryNow: () -> Unit, onDisconnect
         exit = fadeOut(tween(duration, easing = LinearOutSlowInEasing))) {
         val shape = RoundedCornerShape(18.dp)
         Column(Modifier.widthIn(max = 400.dp).shadow(18.dp, shape).clip(shape)
-            .background(Color(0xF0202226)).border(1.dp, Color.White.copy(alpha = .08f), shape)
+            .background(SillColors.coal.copy(alpha = 0.94f)).border(1.dp, SillColors.outline, shape)
             .padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (quiet) Text("☾", color = SillColors.accent, fontSize = 16.sp)
+                if (quiet) Text("☾", color = SillColors.smoke, fontSize = 16.sp)
                 else LoadingArc(12)
-                Text(text, color = Color.White, fontSize = 13.sp)
+                Text(text, color = SillColors.snow, fontSize = 13.sp)
             }
             if (quiet) Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onDisconnect)
                     .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     Text("Disconnect", color = SillColors.secondaryText, fontSize = 13.sp)
                 }
-                Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(SillColors.accent)
+                Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(SillColors.ash)
                     .clickable(onClick = onTryNow).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    Text("Try now", color = Color(0xFF0B1A3D), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Try now", color = SillColors.snow, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -89,9 +88,9 @@ fun LoadingPill(text: String, quiet: Boolean, onTryNow: () -> Unit, onDisconnect
 @Composable
 private fun LoadingArc(diameter: Int) {
     if (reduceMotion()) CircularProgressIndicator(progress = { .25f }, modifier = Modifier.size(diameter.dp),
-        color = SillColors.accent, trackColor = SillColors.accent.copy(alpha = .25f), strokeWidth = 2.dp)
+        color = SillColors.accent, trackColor = SillColors.ash, strokeWidth = 2.dp)
     else CircularProgressIndicator(Modifier.size(diameter.dp), color = SillColors.accent,
-        trackColor = SillColors.accent.copy(alpha = .25f), strokeWidth = 2.dp)
+        trackColor = SillColors.ash, strokeWidth = 2.dp)
 }
 
 @Composable
@@ -115,12 +114,12 @@ fun Hairline(visible: Boolean, modifier: Modifier = Modifier) {
 fun BlockingCard(mac: String, line: String, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Column(modifier.clip(shape).background(SillColors.bar.copy(alpha = .92f))
-        .border(1.dp, Color.White.copy(alpha = .08f), shape).padding(horizontal = 20.dp, vertical = 16.dp),
+        .border(1.dp, SillColors.outline, shape).padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LoadingArc(20)
         Text("Connecting to $mac", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(line, color = SillColors.secondaryText, fontSize = 13.sp)
-        TextButton(onClick = onCancel) { Text("Cancel", color = SillColors.accent) }
+        TextButton(onClick = onCancel) { Text("Cancel", color = SillColors.snow) }
     }
 }
 

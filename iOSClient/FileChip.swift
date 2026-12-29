@@ -116,7 +116,8 @@ struct FileChip: View {
             .font(.footnote.weight(.semibold))
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
-            .tint(Palette.accent)
+            .tint(Palette.ash)
+            .foregroundStyle(Palette.text)
     }
 
     private func incomingRunning(_ i: IncomingFiles) -> some View {
@@ -190,13 +191,15 @@ struct FileChip: View {
                 .font(.footnote.weight(.semibold))
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-                .tint(Palette.accent)
+                .tint(Palette.muted)
+                .foregroundStyle(Palette.text)
             if !photos.isEmpty, client.photosResult == nil {
                 Button(DeviceFilesCopy.saveToPhotos(count: photos.count)) { client.saveToPhotos() }
                     .font(.footnote.weight(.semibold))
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
-                    .tint(Palette.accent)
+                    .tint(Palette.ash)
+                    .foregroundStyle(Palette.text)
             }
         }
         .padding(.leading, 14)
@@ -211,7 +214,7 @@ struct FileChip: View {
         let title = DeviceFilesCopy.incomingTitle(i, mac: mac, device: StreamClient.deviceWord)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: warns ? "exclamationmark.triangle.fill" : "xmark.circle")
-                .foregroundStyle(warns ? Color.orange : Palette.accent)
+                .foregroundStyle(warns ? Color.orange : Palette.text)
                 .accessibilityHidden(true)
             Text(title)
                 .foregroundStyle(Palette.text)
@@ -277,7 +280,7 @@ struct FileChip: View {
         let warns = DeviceFilesCopy.warns(out)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: warns ? "exclamationmark.triangle.fill" : (out.phase.isDone ? "checkmark.circle.fill" : "xmark.circle"))
-                .foregroundStyle(warns ? Color.orange : Palette.accent)
+                .foregroundStyle(warns ? Color.orange : Palette.text)
                 .accessibilityHidden(true)
             Text(DeviceFilesCopy.title(out, mac: mac, device: StreamClient.deviceWord))
                 .foregroundStyle(Palette.text)
@@ -337,7 +340,8 @@ struct FileChip: View {
                 .font(.footnote.weight(.semibold))
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .tint(Palette.accent)
+                .tint(Palette.ash)
+                .foregroundStyle(Palette.text)
             Button(action: { client.cancelShared() }) {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.semibold))
@@ -362,11 +366,11 @@ private extension View {
     @ViewBuilder func chipBackground(corner: CGFloat? = nil) -> some View {
         if let corner {
             background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(Palette.bar))
-                .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Palette.ash, lineWidth: 1))
                 .shadow(color: .black.opacity(0.45), radius: 16, x: 0, y: 8)
         } else {
             background(Capsule(style: .continuous).fill(Palette.bar))
-                .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+                .overlay(Capsule(style: .continuous).strokeBorder(Palette.ash, lineWidth: 1))
                 .shadow(color: .black.opacity(0.45), radius: 16, x: 0, y: 8)
         }
     }

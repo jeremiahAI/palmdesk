@@ -1,4 +1,21 @@
 //! Platform-independent viewer presentation policy. Coordinates are DIPs until rasterization.
+#[cfg(windows)]
+pub(crate) mod colors {
+    pub const BLACK: u32 = 0x000000;
+    pub const COAL: u32 = 0x161616;
+    pub const COAL_RAISED: u32 = 0x1f1f1f;
+    pub const ASH: u32 = 0x2e2e2e;
+    pub const SMOKE: u32 = 0x9c9c99;
+    pub const SNOW: u32 = 0xf4f4f2;
+    pub const MINT: u32 = 0xa9f0c8;
+    pub const MINT_PRESSED: u32 = 0x93e2b6;
+    pub const PINE: u32 = 0x0c3b2b;
+    pub const SPRUCE: u32 = 0x0b7a52;
+    pub const SPRUCE_PRESSED: u32 = 0x096544;
+
+    pub const DARK: [u32; 7] = [BLACK, COAL, ASH, COAL_RAISED, SNOW, SMOKE, MINT];
+    pub const LIGHT: [u32; 7] = [SNOW, 0xffffff, 0xdedede, 0xe7e7e7, 0x1b1b1b, 0x626262, SPRUCE];
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,

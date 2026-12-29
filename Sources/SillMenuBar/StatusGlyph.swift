@@ -1,13 +1,14 @@
 import AppKit
 
-/// The ring and pointer from Packaging/Palmdesk/press-tray.svg, tinted by the menu bar.
+/// The Touch mark from Packaging/Palmdesk/touch-tray.svg, tinted by the menu bar: the pointer's tip in one
+/// corner, the touch it makes in the opposite one, and the state's sign in the corner they leave empty.
 enum StatusGlyph {
     enum State: Equatable, CaseIterable { case idle, connected, streaming, attention }
 
-    static let size = NSSize(width: 21, height: 18)
+    static let size = NSSize(width: 18, height: 18)
 
     static let symbolFallback: NSImage? = {
-        let image = NSImage(systemSymbolName: "macbook.and.ipad", accessibilityDescription: "Palmdesk")
+        let image = NSImage(systemSymbolName: "macbook.and.ipad", accessibilityDescription: "Palmstation")
         image?.isTemplate = true
         return image
     }()
@@ -15,64 +16,80 @@ enum StatusGlyph {
     static func image(_ state: State) -> NSImage {
         let image = NSImage(size: size, flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            drawMark(in: context)
-            drawBadge(for: state, in: context)
+            // At one pixel a point the pointer and the touch cannot trade colours where they meet and still
+            // read, so there the pointer stays whole with a clear line round it.
+            let pointerWhole = abs(context.ctm.a) < 1.5
+            context.scaleBy(x: size.width / 1024, y: size.height / 1024)
+            context.setFillColor(NSColor.black.cgColor)
+            context.setStrokeColor(NSColor.black.cgColor)
+            drawMark(in: context, pointerWhole: pointerWhole)
+            drawSign(for: state, in: context)
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Palmdesk"
+        image.accessibilityDescription = "Palmstation"
         return image
     }
 
-    private static func drawMark(in context: CGContext) {
-        context.saveGState()
-        context.translateBy(x: 2, y: 1)
-        context.scaleBy(x: 16 / 1024, y: 16 / 1024)
-        context.setFillColor(NSColor.black.cgColor)
-        context.setStrokeColor(NSColor.black.cgColor)
-        context.setLineWidth(116)
-        context.strokeEllipse(in: CGRect(x: 124, y: 85, width: 528, height: 528))
+    /// The pointer's seven corners in the mark's 1024 box, each rounded: where its curve starts, the corner
+    /// itself, and where the curve ends.
+    private static let pointerCorners: [(from: CGPoint, corner: CGPoint, to: CGPoint)] = [
+        (CGPoint(x: 176.6, y: 175.4), CGPoint(x: 152.0, y: 152.0), CGPoint(x: 152.0, y: 186.0)),
+        (CGPoint(x: 152.0, y: 667.6), CGPoint(x: 152.0, y: 701.6), CGPoint(x: 176.6, y: 678.1)),
+        (CGPoint(x: 256.7, y: 602.1), CGPoint(x: 281.3, y: 578.7), CGPoint(x: 294.9, y: 609.9)),
+        (CGPoint(x: 358.2, y: 754.5), CGPoint(x: 371.8, y: 785.6), CGPoint(x: 403.0, y: 772.0)),
+        (CGPoint(x: 444.1, y: 754.0), CGPoint(x: 475.3, y: 740.3), CGPoint(x: 461.3, y: 709.4)),
+        (CGPoint(x: 398.7, y: 570.9), CGPoint(x: 384.8, y: 539.9), CGPoint(x: 418.8, y: 539.9)),
+        (CGPoint(x: 525.3, y: 539.9), CGPoint(x: 559.3, y: 539.9), CGPoint(x: 534.7, y: 516.5)),
+    ]
 
-        context.translateBy(x: 377, y: 315)
-        context.rotate(by: -35 * .pi / 180)
-        context.scaleBy(x: 1.037, y: 1.037)
+    private static func drawMark(in context: CGContext, pointerWhole: Bool) {
+        context.saveGState()
+        // Drawn 1.2 times its size about the centre, which fills the box and leaves the top right corner.
+        context.translateBy(x: 512, y: 512)
+        context.scaleBy(x: 1.2, y: 1.2)
+        context.translateBy(x: -512, y: -512)
+
+        let touch = CGRect(x: 267.2, y: 267.2, width: 604.8, height: 604.8)
         let pointer = CGMutablePath()
-        pointer.move(to: CGPoint(x: -26, y: 43))
-        pointer.addQuadCurve(to: CGPoint(x: 26, y: 43), control: CGPoint(x: 0, y: -9))
-        pointer.addLine(to: CGPoint(x: 251, y: 471))
-        pointer.addQuadCurve(to: CGPoint(x: 221, y: 503), control: CGPoint(x: 272, y: 514))
-        pointer.addLine(to: CGPoint(x: 91, y: 474))
-        pointer.addLine(to: CGPoint(x: 91, y: 651))
-        pointer.addQuadCurve(to: CGPoint(x: 70, y: 671), control: CGPoint(x: 91, y: 671))
-        pointer.addLine(to: CGPoint(x: -70, y: 671))
-        pointer.addQuadCurve(to: CGPoint(x: -91, y: 651), control: CGPoint(x: -91, y: 671))
-        pointer.addLine(to: CGPoint(x: -91, y: 474))
-        pointer.addLine(to: CGPoint(x: -221, y: 503))
-        pointer.addQuadCurve(to: CGPoint(x: -251, y: 471), control: CGPoint(x: -272, y: 514))
+        for (index, corner) in pointerCorners.enumerated() {
+            if index == 0 { pointer.move(to: corner.from) } else { pointer.addLine(to: corner.from) }
+            pointer.addQuadCurve(to: corner.to, control: corner.corner)
+        }
         pointer.closeSubpath()
-        context.addPath(pointer)
-        context.fillPath()
+
+        if pointerWhole {
+            context.fillEllipse(in: touch)
+            context.setBlendMode(.clear)
+            context.setLineWidth(92)
+            context.setLineJoin(.round)
+            context.addPath(pointer)
+            context.drawPath(using: .fillStroke)
+            context.setBlendMode(.normal)
+            context.addPath(pointer)
+            context.fillPath()
+        } else {
+            context.addEllipse(in: touch)
+            context.addPath(pointer)
+            context.fillPath(using: .evenOdd)
+        }
         context.restoreGState()
     }
 
-    private static func drawBadge(for state: State, in context: CGContext) {
-        let diameter: CGFloat
+    /// A small dot while a device is connected, a larger one while it streams, and a mark when it needs you.
+    private static func drawSign(for state: State, in context: CGContext) {
         switch state {
-        case .idle: return
-        case .connected: diameter = 3
-        case .streaming: diameter = 5
-        case .attention: diameter = 7
-        }
-        let badge = CGRect(x: size.width - diameter - 1, y: size.height - diameter - 1,
-                           width: diameter, height: diameter)
-        context.setBlendMode(.clear)
-        context.fillEllipse(in: badge.insetBy(dx: -1, dy: -1))
-        context.setBlendMode(.normal)
-        context.setFillColor(NSColor.black.cgColor)
-        if state == .streaming {
-            context.fill(badge)
-        } else {
-            context.fillEllipse(in: badge)
+        case .idle:
+            return
+        case .connected:
+            context.fillEllipse(in: CGRect(x: 884 - 62, y: 146 - 62, width: 124, height: 124))
+        case .streaming:
+            context.fillEllipse(in: CGRect(x: 884 - 104, y: 146 - 104, width: 208, height: 208))
+        case .attention:
+            context.addPath(CGPath(roundedRect: CGRect(x: 840, y: 28, width: 88, height: 158),
+                                   cornerWidth: 44, cornerHeight: 44, transform: nil))
+            context.fillPath()
+            context.fillEllipse(in: CGRect(x: 884 - 48, y: 256 - 48, width: 96, height: 96))
         }
     }
 }

@@ -43,7 +43,7 @@ enum RemovableVolumesPermission {
 
     // Sill › This Mac, the row in the form of Screen Recording's and Accessibility's
     static let title = "Removable Volumes"
-    static let explanation = "Lets Palmdesk show the apps on your external drives on your phone or tablet, and save files from devices to a folder on one. macOS asks the first time Palmdesk needs it."
+    static let explanation = "Lets Palmstation show the apps on your external drives on your phone or tablet, and save files from devices to a folder on one. macOS asks the first time Palmstation needs it."
     static let allowed = "Allowed"
     static let openSettings = "Open System Settings…"
     static let notAsked = "Not asked yet"
@@ -63,5 +63,5 @@ enum RemovableVolumesPermission {
         guard access == .denied, onAnotherDisk(folderPath) else { return nil }
         return filesRefused
     }
-    static let filesRefused = "If this folder is on an external drive, Palmdesk can’t save files there. Allow Removable Volumes in Palmdesk › This Mac."
+    static let filesRefused = "If this folder is on an external drive, Palmstation can’t save files there. Allow Removable Volumes in Palmstation › This Mac."
 }

@@ -59,7 +59,7 @@ import me.saffer.sill.android.client.MicUi
 
 /** The Mic button's words and colours in each state. */
 object MicLook {
-    val ON_TEXT = Color(0xFF0B1A3D)
+    val ON_TEXT = SillColors.pine
     val HELD = Color(0xFFFFCF66)
 
     class Look(val icon: ImageVector, val fill: Color?, val tint: Color, val label: String)
@@ -70,7 +70,7 @@ object MicLook {
         MicUi.Asking, MicUi.Connecting -> Look(Icons.Filled.Mic, SillColors.accent.copy(alpha = 0.25f), SillColors.accent, "Mic")
         MicUi.Held -> Look(Icons.Filled.Mic, Color(0xFF4A3A16), HELD, "Mic")
         MicUi.NotSetUp, MicUi.Denied -> Look(Icons.Filled.MicOff, null, SillColors.secondaryText, "Mic")
-        is MicUi.Off, MicUi.Hidden -> Look(Icons.Filled.Mic, null, Color.White, "Mic")
+        is MicUi.Off, MicUi.Hidden -> Look(Icons.Filled.Mic, null, SillColors.snow, "Mic")
     }
 
     fun name(mode: MicMode) = if (mode == MicMode.CALL) "Call" else "Clean"
@@ -93,8 +93,8 @@ object MicLook {
         MicController.Said.OFF_ANOTHER -> "Mic off. Another device is your Mac’s mic now."
         MicController.Said.FAILED -> "The mic didn’t turn on. Try again."
         MicController.Said.NOT_PAIRED -> "Pair this device with your Mac to use its mic."
-        MicController.Said.NOT_SET_UP -> "Set up the mic on your Mac first: Palmdesk › Settings › Streaming."
-        MicController.Said.NOT_ALLOWED -> "Palmdesk isn’t allowed to use the mic."
+        MicController.Said.NOT_SET_UP -> "Set up the mic on your Mac first: Palmstation › Settings › Streaming."
+        MicController.Said.NOT_ALLOWED -> "Palmstation isn’t allowed to use the mic."
     }
 }
 
@@ -159,16 +159,16 @@ fun MicPill(mic: MicController, modifier: Modifier = Modifier) {
     }
     var menu by remember { mutableStateOf(false) }
     Row(
-        modifier.shadow(6.dp, RoundedCornerShape(22.dp)).background(Color(0xFF2A2C30), RoundedCornerShape(22.dp))
+        modifier.shadow(6.dp, RoundedCornerShape(22.dp)).background(SillColors.coal, RoundedCornerShape(22.dp))
             .heightIn(min = 44.dp).padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         when (state) {
-            MicUi.On -> Color(0xFF5BD778)
+            MicUi.On -> SillColors.accent
             MicUi.Held -> MicLook.HELD
             else -> null
         }?.let { Box(Modifier.size(8.dp).background(it, CircleShape)) }
-        Text(text, Modifier.weight(1f, fill = false).padding(vertical = 11.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Color.White)
+        Text(text, Modifier.weight(1f, fill = false).padding(vertical = 11.dp), fontSize = 14.sp, lineHeight = 20.sp, color = SillColors.snow)
         if (state == MicUi.On) Box {
             PillButton(MicLook.name(mic.mode), chevron = true) { menu = true }
             MicMenu(mic, menu) { menu = false }
@@ -179,8 +179,8 @@ fun MicPill(mic: MicController, modifier: Modifier = Modifier) {
 @Composable
 private fun PillButton(text: String, chevron: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SillColors.accent, maxLines = 1)
-        if (chevron) Icon(Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = SillColors.accent)
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SillColors.snow, maxLines = 1)
+        if (chevron) Icon(Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = SillColors.snow)
     }
 }
 
@@ -202,7 +202,7 @@ private fun BoxScope.MicMenu(mic: MicController, open: Boolean, onDone: () -> Un
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(20.dp)) { if (chosen) Icon(Icons.Filled.Check, null, tint = SillColors.accent) }
                 Column(Modifier.weight(1f)) {
-                    Text(MicLook.name(mode), fontSize = 16.sp, lineHeight = 22.sp, color = Color.White)
+                    Text(MicLook.name(mode), fontSize = 16.sp, lineHeight = 22.sp, color = SillColors.snow)
                     Text(MicLook.about(mode), fontSize = 13.sp, lineHeight = 18.sp, color = SillColors.secondaryText)
                 }
             }

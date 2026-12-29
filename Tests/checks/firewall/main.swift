@@ -288,7 +288,7 @@ for v: R.Verdict in [.blocksAll, .allows, .off, .unknown("x"), .blocks(executabl
     same(R.Copy.command(v), nil, "no command for \(v)")
 }
 same(R.Copy.paneLine(onlyExe).map { $0 + " " + R.Copy.command(onlyExe)! },
-     "The macOS firewall blocks Palmdesk’s executable, so devices on the network cannot connect. In Terminal: sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp /Applications/Palmdesk.app/Contents/MacOS/Palmdesk",
+     "The macOS firewall blocks Palmstation’s executable, so devices on the network cannot connect. In Terminal: sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp /Applications/Palmdesk.app/Contents/MacOS/Palmdesk",
      "the pane's line and its command, as the task words it")
 same(R.Copy.paneLine(onlyApp), "The macOS firewall blocks Palmdesk.app, so devices on the network cannot connect. In Terminal:", "the bundle's line")
 same(R.Copy.paneLine(.blocks(executable: nil, bundle: "/Users/me/Palmdesk 2.app")),
@@ -311,7 +311,7 @@ for v: R.Verdict in [.allows, .off, .unknown("x")] {
     same(R.Copy.paneLine(v), nil, "no line for \(v)")
     same(R.Copy.menuSubtitle(v), nil, "no menu item for \(v)")
 }
-same(R.Copy.menuSubtitle(onlyExe), "The macOS firewall blocks Palmdesk’s executable.", "the menu's subtitle")
+same(R.Copy.menuSubtitle(onlyExe), "The macOS firewall blocks Palmstation’s executable.", "the menu's subtitle")
 same(R.Copy.menuSubtitle(onlyApp), "The macOS firewall blocks Palmdesk.app.", "the menu's, the bundle")
 same(R.Copy.menuSubtitle(both), "The macOS firewall blocks Palmdesk.app and its executable.", "the menu's, both")
 same(R.Copy.menuSubtitle(.blocksAll), "The macOS firewall blocks all incoming connections.", "the menu's, block all")
@@ -326,7 +326,7 @@ for v: R.Verdict in [onlyExe, onlyApp, both, .blocksAll] {
 }
 
 // The log's lines: one when the verdict changes, none for a first one that blocks nothing.
-let blockedLine = "Firewall: the macOS firewall blocks Palmdesk’s executable, so devices on the network cannot connect. In Terminal: sudo \(tool) --unblockapp \(exe)"
+let blockedLine = "Firewall: the macOS firewall blocks Palmstation’s executable, so devices on the network cannot connect. In Terminal: sudo \(tool) --unblockapp \(exe)"
 let noLonger = "Firewall: the macOS firewall no longer blocks devices from connecting to Palmdesk."
 same(R.Copy.logLine(from: nil, to: .allows), nil, "first: allowed, nothing printed")
 same(R.Copy.logLine(from: nil, to: .off), nil, "first: off, nothing printed")

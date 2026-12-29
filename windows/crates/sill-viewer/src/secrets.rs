@@ -94,7 +94,7 @@ fn sign_in(owner: isize, message: &str) -> Result<bool> {
         },
         core::{BOOL, HSTRING, PCWSTR, PWSTR},
     };
-    let caption = HSTRING::from("Palmdesk");
+    let caption = HSTRING::from("Palmstation");
     let message = HSTRING::from(message);
     let info = CREDUI_INFOW {
         cbSize: std::mem::size_of::<CREDUI_INFOW>() as u32,

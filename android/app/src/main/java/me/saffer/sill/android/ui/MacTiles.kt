@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -174,8 +173,8 @@ private fun MacTile(e: MacEntry, connecting: Boolean, highlighted: Boolean, acti
         Column(
             Modifier.fillMaxWidth()
                 .clip(shape)
-                .background(if (highlighted) SillColors.accent.copy(alpha = 0.22f) else SillColors.surface)
-                .border(1.dp, if (highlighted) SillColors.accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f), shape)
+                .background(if (highlighted) SillColors.ash else SillColors.surface)
+                .border(1.dp, if (highlighted) SillColors.smoke else SillColors.outline, shape)
                 .combinedClickable(
                     onClickLabel = "Connect",
                     onLongClickLabel = if (e.saved != null) "Group and more" else null,
@@ -189,11 +188,11 @@ private fun MacTile(e: MacEntry, connecting: Boolean, highlighted: Boolean, acti
                 if (picture != null) {
                     Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 } else {
-                    Icon(Icons.Filled.Computer, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
+                    Icon(Icons.Filled.Computer, null, tint = SillColors.snow.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
                 }
                 if (connecting || highlighted) {
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
+                    Box(Modifier.matchParentSize().background(SillColors.background.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = SillColors.accent)
                     }
                 }
             }
@@ -235,14 +234,14 @@ private fun MacListRow(e: MacEntry, connecting: Boolean, asking: Boolean, action
             .padding(start = 16.dp, end = if (saved != null) 4.dp else 16.dp, top = if (saved != null) 12.dp else 14.dp, bottom = if (saved != null) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Computer, null, tint = if (saved != null) SillColors.accent else SillColors.secondaryText, modifier = Modifier.size(24.dp))
+        Icon(Icons.Filled.Computer, null, tint = SillColors.secondaryText, modifier = Modifier.size(24.dp))
         Spacer(Modifier.size(16.dp))
         if (saved != null) {
             Column(Modifier.weight(1f)) {
                 Text(e.name, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                 Text(e.word, color = if (saved.revoked) SillColors.danger else SillColors.secondaryText, fontSize = 13.sp)
             }
-            if (connecting) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+            if (connecting) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 4.dp), strokeWidth = 2.dp, color = SillColors.accent)
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${e.name}", tint = SillColors.secondaryText) }
                 MacMenu(saved, menu, hasPicture = false, actions) { menu = false }
@@ -250,7 +249,7 @@ private fun MacListRow(e: MacEntry, connecting: Boolean, asking: Boolean, action
         } else {
             // A Mac on this Wi‑Fi this device has not paired with: a tap asks it to show its code.
             Text(e.name, fontSize = 17.sp, modifier = Modifier.weight(1f))
-            if (asking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            if (asking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = SillColors.accent)
             else Text(e.word, color = SillColors.secondaryText, fontSize = 14.sp)
         }
     }

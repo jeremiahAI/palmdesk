@@ -252,7 +252,7 @@ func vpnMemory() {
         ("another key at every address", { _ in (.tls(-9808), true) }, .noAnswer, silent),
         ("something that is not Palmdesk at every address", { _ in (.tls(-9836), true) }, .noAnswer, silent),
         ("a refusal (nothing listening on the Mac's port)", { _ in (.posix(ECONNREFUSED), true) }, .refused,
-         "Mac mini answered, but Palmdesk isn’t accepting remote connections there. Check that Palmdesk is open and Remote Access is on. If you changed its port, connect at home once."),
+         "Mac mini answered, but Palmstation isn’t accepting remote connections there. Check that Palmstation is open and Remote Access is on. If you changed its port, connect at home once."),
     ]
     for (label, end, failure, text) in table {
         for m in [only, record([wifi], listedAt: t1, remembered: only.rememberedAddresses)] {
@@ -262,12 +262,12 @@ func vpnMemory() {
     }
     let rememberedWinner = dial(only, at: t2, local: hotspot).first ?? R.Candidate(host: "", port: 0, kind: "", via: "")
     let winnerTable: [(String, R.End, String)] = [
-        ("the Mac refused this iPad's key", .tlsAfterReady(-9825), "Mac mini no longer accepts this iPad. Pair it again from Palmdesk’s Settings on Mac mini."),
+        ("the Mac refused this iPad's key", .tlsAfterReady(-9825), "Mac mini no longer accepts this iPad. Pair it again from Palmstation’s Settings on Mac mini."),
         ("Remote Access off", .goodbye(Goodbye.remoteOff), "Mac mini turned off Remote Access."),
         ("eight devices already", .goodbye(Goodbye.busy), "Mac mini is already serving 8 devices."),
         ("no window list", .noWindowList, silent),
         ("closed after the handshake", .posix(ECONNRESET),
-         "Mac mini answered, but Palmdesk isn’t accepting remote connections there. Check that Palmdesk is open and Remote Access is on. If you changed its port, connect at home once."),
+         "Mac mini answered, but Palmstation isn’t accepting remote connections there. Check that Palmstation is open and Remote Access is on. If you changed its port, connect at home once."),
     ]
     for (label, end, text) in winnerTable {
         check("words, a remembered winner that ended before its window list: \(label)", winnerWords(only, at: t2, winner: rememberedWinner, end) == text)

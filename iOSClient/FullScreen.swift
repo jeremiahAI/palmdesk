@@ -232,10 +232,10 @@ struct FullScreenHint: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 2) {
-                Capsule().fill(Palette.accent).frame(width: 3, height: 22)
+                Capsule().fill(Palette.text).frame(width: 3, height: 22)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.text)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(FullScreenPolicy.Copy.hintTitle)
@@ -250,7 +250,7 @@ struct FullScreenHint: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.bar.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.ash, lineWidth: 1))
         .frame(maxWidth: 340, alignment: .leading)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .allowsHitTesting(false)
@@ -350,7 +350,7 @@ struct ControlsHandle: View {
             }
             Capsule()
                 .fill(Palette.bar.opacity(0.7))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(Palette.ash, lineWidth: 1))
                 .overlay(grip(side: shown.edge.isSide))
                 .frame(width: pill.width, height: pill.height)
                 .opacity(faded ? ControlsHandlePolicy.fadedOpacity : ControlsHandlePolicy.shownOpacity)
@@ -370,7 +370,7 @@ struct ControlsHandle: View {
                         touched()
                     })
                 .accessibilityElement()
-                .accessibilityLabel("Palmdesk’s controls")
+                .accessibilityLabel("Palmstation’s controls")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { setOpen(!open) }
             if open && drag == nil {
@@ -392,7 +392,7 @@ struct ControlsHandle: View {
                 }
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.bar.opacity(0.94)))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.ash, lineWidth: 1))
                 .offset(x: rowOrigin.x, y: rowOrigin.y)
                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
@@ -434,14 +434,13 @@ struct ControlsHandle: View {
                 } else {
                     Text(label ?? title).font(.system(size: 15, weight: .semibold))
                 }
-                Text(short).font(.system(size: 9)).foregroundStyle(Palette.barLabel).lineLimit(1)
+                Text(short).font(.system(size: 9)).foregroundStyle(lit ? Palette.text : Palette.barLabel).lineLimit(1)
             }
-            .foregroundStyle(lit ? Palette.accent : Palette.text)
+            .foregroundStyle(Palette.text)
             .frame(width: width, height: Self.button)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(lit ? Palette.controlOpen : Color.clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12), fill: lit ? Palette.controlOpen : Palette.coal))
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
         .accessibilityLabel(title)

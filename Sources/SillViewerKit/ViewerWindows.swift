@@ -67,7 +67,9 @@ enum ViewerStyle {
     /// That main window is on screen: it keeps the Dock icon as a viewer window does.
     public var mainWindowOpen = false { didSet { applyActivationPolicy() } }
     public init(localHostID: String? = nil, recognitionKey: Data? = nil) {
-        if let localHostID { SillClient.viewerHostIdentity = (localHostID, recognitionKey) }
+        // Set even when nil (the host has no identity): the fallback reads the login keychain, which can hold another
+        // build's key and then asks for the keychain password.
+        SillClient.viewerHostIdentity = (localHostID, recognitionKey)
         browser = SillClient()
         super.init()
         browser.observeViewerSavedHosts()

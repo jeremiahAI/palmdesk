@@ -140,7 +140,8 @@ final class AppModel {
 
     /// Starts the host: the same coordinator as the CLI, under the AppKit loop that is already
     /// running, asking for no permission at launch. Never exits on an error.
-    func start() {
+    /// `identityLoaded` runs once, on the main actor: when `remote` has the identity, or the host has failed to start.
+    func start(identityLoaded: @escaping @MainActor () -> Void = {}) {
         // Palmdesk.app's code in a folder that is not a .app (a renamed copy, a link to its executable):
         // one line on why it takes no test hook. Nothing for Palmdesk.app where it belongs, or the bare binary.
         if let note = AppIdentity.note(Self.launchIdentity) { print(note) }
@@ -169,6 +170,7 @@ final class AppModel {
                                               microphoneFeed: Self.bundled && !synthetic)
                 c.keepRunningOnListenerFailure()
                 coordinator = c
+                identityLoaded()
                 filesPanels = FilesPanels(coordinator: c)
                 let cards = TransferCards(cancel: { [weak c] in c?.cancelFiles($0) }, chooseFolder: { [weak self] in self?.chooseFilesFolder($0) })
                 transferCards = cards
@@ -202,6 +204,7 @@ final class AppModel {
                 updater.afterHostUp()
             } catch {
                 startupError = "\(error)"
+                if coordinator == nil { identityLoaded() }
                 print("Palmdesk couldn’t start: \(error)")
                 updater.hostDidNotStart()
             }

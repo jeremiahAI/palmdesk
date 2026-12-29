@@ -434,13 +434,13 @@ struct ControlsHandle: View {
                 } else {
                     Text(label ?? title).font(.system(size: 15, weight: .semibold))
                 }
-                Text(short).font(.system(size: 9)).foregroundStyle(Palette.barLabel).lineLimit(1)
+                Text(short).font(.system(size: 9)).foregroundStyle(lit ? Palette.text : Palette.barLabel).lineLimit(1)
             }
             .foregroundStyle(Palette.text)
             .frame(width: width, height: Self.button)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12), fill: lit ? Palette.ash : Palette.coal))
+        .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12), fill: lit ? Palette.controlOpen : Palette.coal))
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
         .accessibilityLabel(title)

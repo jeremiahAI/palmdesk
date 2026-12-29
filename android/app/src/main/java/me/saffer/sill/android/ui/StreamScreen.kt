@@ -618,7 +618,7 @@ private fun RowScope.WideButton(icon: ImageVector?, description: String, lit: Bo
         Column(Modifier.then(if (desktop != null) Modifier.clearAndSetSemantics {} else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
             if (icon != null) ButtonIcon(icon, description, desktop, Modifier.size(22.dp))
             else Text(label ?: description, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = SillColors.snow)
-            Text(description, fontSize = 10.sp, color = SillColors.secondaryText, maxLines = 1,
+            Text(description, fontSize = 10.sp, color = if (lit) SillColors.snow else SillColors.secondaryText, maxLines = 1,
                 lineHeight = if (desktop != null) 12.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
             desktop?.let { DesktopStops(it) }
         }

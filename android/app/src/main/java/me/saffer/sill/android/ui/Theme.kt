@@ -104,6 +104,7 @@ internal fun liveSwitchColors() = SwitchDefaults.colors(
     checkedBorderColor = SillColors.accent,
 )
 
+/** A control on the stream screen: pine while it is on, so several lit at once still read at a glance. */
 @Composable
 internal fun Modifier.streamControl(
     shape: Shape,
@@ -116,7 +117,7 @@ internal fun Modifier.streamControl(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     return clip(shape)
-        .background(if (selected || pressed) SillColors.ash else SillColors.coal)
+        .background(if (selected) SillColors.pine else if (pressed) SillColors.ash else SillColors.coal)
         .clickable(interactionSource = interaction, indication = LocalIndication.current,
             enabled = enabled, onClickLabel = hint, role = role, onClick = onClick)
 }

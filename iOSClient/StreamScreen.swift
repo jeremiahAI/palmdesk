@@ -28,11 +28,13 @@ enum Palette {
     /// (the AccentColor asset) is white, so the picture keeps the attention.
     static let accent = Color(hex: 0xA9F0C8)
     static let accentPressed = Color(hex: 0x93E2B6)
-    static let onAccent = Color(hex: 0x0C3B2B)
+    static let pine = Color(hex: 0x0C3B2B)
+    static let onAccent = pine
 
     static let bar = coal
     static let control = ash
-    static let controlOpen = ash
+    /// A control that is on: pine, so several lit at once still read at a glance.
+    static let controlOpen = pine
     static let barLabel = muted
     static let panel = ground
     static let card = coalRaised
@@ -2642,7 +2644,7 @@ private struct TopBar: View {
                     .foregroundStyle(Palette.text)
                 Text(label)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Palette.barLabel)
+                    .foregroundStyle(open ? Palette.text : Palette.barLabel)
             }
         }
     }
@@ -2693,7 +2695,7 @@ struct BarButton<Content: View>: View {
                 .frame(width: width, height: height)
         }
         .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: radius, style: .continuous),
-                                       fill: open ? Palette.ash : Palette.coal))
+                                       fill: open ? Palette.controlOpen : Palette.coal))
         .accessibilityLabel(accessibilityLabel)
     }
 }
@@ -2812,7 +2814,7 @@ struct TextScaleControl: View {
         }
         .opacity(available ? 1 : Self.unavailableOpacity)     // dimmed: Aa sizes a window, and none streams
         .frame(width: width, height: height)
-        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Palette.control))
+        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Palette.coal))
         .opacity(open ? 0 : 1)
         .overlay {
             // Centred on the button: the thumb is where the finger came down.
@@ -2889,7 +2891,7 @@ struct TextScaleControl: View {
         func x(_ value: Double) -> CGFloat { midX + CGFloat((value - live) / 0.25) * step }
         let steps = self.steps
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Palette.controlOpen)
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Palette.control)
             ZStack(alignment: .topLeading) {
                 Capsule().fill(Palette.barLabel.opacity(0.35))
                     .frame(width: step * CGFloat(steps.count - 1), height: 3)

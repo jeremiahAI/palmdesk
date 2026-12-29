@@ -216,7 +216,7 @@ private fun HandleButton(icon: ImageVector?, description: String, lit: Boolean =
             if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = tint)
             else Text(label ?: description, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = tint)
             Text(if (description == "Exit Full Screen") "Exit" else description.removePrefix("Hide ").substringBefore(", "), fontSize = 9.sp,
-                color = SillColors.secondaryText, maxLines = 1)
+                color = if (lit) SillColors.snow else SillColors.secondaryText, maxLines = 1)
         }
     }
 }

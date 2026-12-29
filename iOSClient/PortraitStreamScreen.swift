@@ -1292,7 +1292,7 @@ struct KeyRow: View {
                                     action: @escaping () -> Void,
                                     @ViewBuilder content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        let style = PaletteButtonStyle(shape: shape, fill: open ? Palette.ash : Palette.coal, marked: marked)
+        let style = PaletteButtonStyle(shape: shape, fill: open ? Palette.controlOpen : Palette.coal, marked: marked)
         let base = Button(action: action) {
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

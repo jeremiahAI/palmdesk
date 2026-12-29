@@ -183,7 +183,8 @@ fun ClipboardPasteButton(hint: String, onClick: () -> Unit, modifier: Modifier =
     val fg = if (enabled) SillColors.snow else SillColors.tertiaryText
     Row(
         modifier
-            .streamControl(Pill, enabled = enabled, role = Role.Button, onClick = onClick)
+            .streamControl(Pill, enabled = enabled, role = Role.Button,
+                fill = SillColors.ash, pressedFill = SillColors.ash, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = "${ClipboardPolicy.Copy.PASTE}. $hint" }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -420,11 +420,14 @@ struct LinkConfirmation: View {
                 }
                 .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12),
                                                fill: Palette.accent, pressedFill: Palette.accentPressed))
-                Button("Cancel", action: cancel)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.text)
-                    .frame(minHeight: 44)
-                    .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12), fill: Palette.ash))
+                Button(action: cancel) {
+                    Text("Cancel")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Palette.text)
+                        .frame(minWidth: 88, minHeight: 44)
+                        .padding(.horizontal, 12)
+                }
+                .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12), fill: Palette.ash, pressedFill: Palette.coalRaised))
                     .keyboardShortcut(.cancelAction)
             }
         }

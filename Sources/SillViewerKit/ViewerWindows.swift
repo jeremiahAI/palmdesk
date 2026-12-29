@@ -21,6 +21,8 @@ enum ViewerStyle {
     static let accent = Color(nsColor: adaptive(mint, spruce))
     static let onAccent = Color(nsColor: adaptive(rgb(0x0C3B2B), .white))
     static let quietButton = Color(nsColor: adaptive(ash, .controlBackgroundColor))
+    /// The selected row of a list on a `card`: it has to differ from the card in both appearances.
+    static let selection = Color(nsColor: adaptive(ash, spruce.withAlphaComponent(0.16)))
     static let windowBackground = adaptive(rgb(0x000000), .windowBackgroundColor)
     static let card = Color(nsColor: adaptive(coal, .controlBackgroundColor))
     static let stroke = Color(nsColor: adaptive(ash, .black.withAlphaComponent(0.08)))
@@ -86,7 +88,7 @@ enum ViewerStyle {
         window.setFrameAutosaveName("SillConnectWindow")
         window.setFrameUsingName("SillConnectWindow")
         clampRestoredFrame(window)
-        let hosting = NSHostingView(rootView: devicesView(below: AnyView(EmptyView())))
+        let hosting = NSHostingView(rootView: devicesView(below: AnyView(EmptyView()), ownWindow: true))
         hosting.sizingOptions = []
         window.contentView = hosting
         devicesWindow = window
@@ -95,9 +97,12 @@ enum ViewerStyle {
 
     /// The Devices pane, for a main window's Devices section; `below` goes under the devices (Palmdesk.app: the
     /// devices paired with this Mac). Browsing starts with it.
-    public func devicesView(below: AnyView) -> AnyView {
+    public func devicesView(below: AnyView) -> AnyView { devicesView(below: below, ownWindow: false) }
+    /// `ownWindow`: the pane fills the viewer's Connect window and paints its black; in a main window it
+    /// takes that window's background, as the sections beside it do.
+    private func devicesView(below: AnyView, ownWindow: Bool) -> AnyView {
         browser.startBrowsing()
-        return AnyView(DevicesView(client: browser, state: devicesState, below: below) { [weak self] device, session in
+        return AnyView(DevicesView(client: browser, state: devicesState, below: below, ownWindow: ownWindow) { [weak self] device, session in
             self?.open(device: device, session: session)
         })
     }
@@ -751,6 +756,7 @@ private struct DevicesView: View {
     @ObservedObject var client: SillClient
     @ObservedObject var state: DevicesPaneState
     let below: AnyView
+    let ownWindow: Bool
     let connect: (ViewerDevice?, ViewerSession?) -> Void
     @State private var addressSession: ViewerSession?
     /// The saved device whose New Group alert is up, and the name typed in it.
@@ -807,7 +813,7 @@ private struct DevicesView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .background(Color(nsColor: ViewerStyle.windowBackground))
+        .background(ownWindow ? Color(nsColor: ViewerStyle.windowBackground) : .clear)
         .foregroundStyle(ViewerStyle.text)
         .tint(ViewerStyle.accent)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: state.inspector)
@@ -1107,7 +1113,7 @@ private struct DeviceRow: View {
             Button("Connect", action: connect).controlSize(.small).opacity(hovered || selected ? 1 : 0)
         }
         .padding(.horizontal, 12).frame(height: 44)
-        .background(selected ? ViewerStyle.quietButton : hovered ? Color.primary.opacity(0.04) : .clear)
+        .background(selected ? ViewerStyle.selection : hovered ? Color.primary.opacity(0.04) : .clear)
         .animation(.easeOut(duration: 0.15), value: hovered)
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: connect)

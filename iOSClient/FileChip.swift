@@ -116,7 +116,7 @@ struct FileChip: View {
             .font(.footnote.weight(.semibold))
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
-            .tint(Palette.coal)
+            .tint(Palette.ash)
             .foregroundStyle(Palette.text)
     }
 
@@ -191,14 +191,14 @@ struct FileChip: View {
                 .font(.footnote.weight(.semibold))
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-                .tint(Palette.coal)
+                .tint(Palette.muted)
                 .foregroundStyle(Palette.text)
             if !photos.isEmpty, client.photosResult == nil {
                 Button(DeviceFilesCopy.saveToPhotos(count: photos.count)) { client.saveToPhotos() }
                     .font(.footnote.weight(.semibold))
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
-                    .tint(Palette.coal)
+                    .tint(Palette.ash)
                     .foregroundStyle(Palette.text)
             }
         }
@@ -340,7 +340,7 @@ struct FileChip: View {
                 .font(.footnote.weight(.semibold))
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .tint(Palette.coal)
+                .tint(Palette.ash)
                 .foregroundStyle(Palette.text)
             Button(action: { client.cancelShared() }) {
                 Image(systemName: "xmark")

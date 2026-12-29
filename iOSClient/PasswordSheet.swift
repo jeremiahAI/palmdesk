@@ -233,7 +233,7 @@ struct PasswordChip: View {
                 }
                 .font(.footnote.weight(.semibold)).foregroundStyle(Palette.text)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-            }.buttonStyle(PaletteButtonStyle(shape: Capsule()))
+            }.buttonStyle(PaletteButtonStyle(shape: Capsule(), fill: Palette.ash, pressedFill: Palette.coalRaised))
             if saved { Button("Type", action: open).font(.footnote.weight(.semibold)).foregroundStyle(Palette.text) }
         }
         .foregroundStyle(Palette.text)
@@ -323,7 +323,7 @@ struct PasswordFlowModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $sheet) { PasswordSheet(client: client, flow: flow) }
+            .sheet(isPresented: $sheet) { PasswordSheet(client: client, flow: flow).toggleStyle(LiveSwitchStyle()) }
             .onChange(of: client.macPrompt) { _, prompt in flow.changed(prompt, client: client) }
             .onChange(of: client.hostTakesSecrets) { _, takes in if !takes { flow.reset() } }
             .onDisappear { flow.reset() }

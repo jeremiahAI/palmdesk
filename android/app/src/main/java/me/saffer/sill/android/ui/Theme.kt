@@ -102,6 +102,10 @@ internal fun liveSwitchColors() = SwitchDefaults.colors(
     checkedTrackColor = SillColors.accent,
     checkedThumbColor = SillColors.pine,
     checkedBorderColor = SillColors.accent,
+    // Off: the theme's outline is ash, the track's own colour, so the knob and edge are named here.
+    uncheckedTrackColor = SillColors.coal,
+    uncheckedThumbColor = SillColors.smoke,
+    uncheckedBorderColor = SillColors.smoke,
 )
 
 /** A control on the stream screen: pine while it is on, so several lit at once still read at a glance. */
@@ -112,12 +116,14 @@ internal fun Modifier.streamControl(
     enabled: Boolean = true,
     hint: String? = null,
     role: Role? = null,
+    fill: Color = SillColors.coal,
+    pressedFill: Color = SillColors.ash,
     onClick: () -> Unit,
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     return clip(shape)
-        .background(if (selected) SillColors.pine else if (pressed) SillColors.ash else SillColors.coal)
+        .background(if (selected) SillColors.pine else if (pressed) pressedFill else fill)
         .clickable(interactionSource = interaction, indication = LocalIndication.current,
             enabled = enabled, onClickLabel = hint, role = role, onClick = onClick)
 }

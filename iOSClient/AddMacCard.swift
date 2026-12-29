@@ -24,6 +24,9 @@ struct ConnectLayout {
     /// is the middle of a 710×1000-like screen (DuoPosture.crease); open flat there is none.
     var topRoom: CGFloat? { DuoPosture.crease(size, fold)?.top }
     var topHalf: Bool { topRoom != nil }
+    /// The room above the connect screen's column where it is not centred above a fold: a bar's margin
+    /// on a phone, more on a screen that is large both ways (an iPad, the Duo open).
+    var restRoom: CGFloat { min(size.width, size.height) < 600 ? 16 : 64 }
     /// The laptop pose as the device reports it (iOS 27.1): the room above the fold, all the
     /// connect screen's column has; it scrolls there. Nil elsewhere, the inferred crease included.
     var roomAboveFold: CGFloat? { DuoPosture.roomAboveFold(size, fold) }

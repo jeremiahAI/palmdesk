@@ -1941,14 +1941,14 @@ struct ConnectScreen: View {
                         needsMac
                         VStack(alignment: .leading, spacing: 2 * Self.linkReach) {
                             downloadLink
-                            atLineEnd(supportLink, version)
+                            atLineEnd(supportAndPrivacy, version)
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         needsMac
                         VStack(alignment: .leading, spacing: 2 * Self.linkReach) {
                             atLineEnd(downloadLink, version)
-                            supportLink
+                            supportAndPrivacy
                         }
                     }
                     // A line of its own under the two lines of links.
@@ -2025,14 +2025,22 @@ struct ConnectScreen: View {
         HStack(spacing: 0) {
             downloadLink
             linkSeparator
-            supportLink
+            supportAndPrivacy
         }
     }
 
     private var linksOnTwoLines: some View {
         VStack(alignment: .leading, spacing: 2 * Self.linkReach) {
             downloadLink
+            supportAndPrivacy
+        }
+    }
+
+    private var supportAndPrivacy: some View {
+        HStack(spacing: 0) {
             supportLink
+            linkSeparator
+            privacyLink
         }
     }
 
@@ -2042,6 +2050,10 @@ struct ConnectScreen: View {
 
     private var supportLink: some View {
         footerLink("Support", to: SillLinks.support)
+    }
+
+    private var privacyLink: some View {
+        footerLink("Privacy Policy", to: SillLinks.privacy)
     }
 
     /// The dot between two links on a line. VoiceOver skips it.

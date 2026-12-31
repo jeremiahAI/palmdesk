@@ -247,10 +247,12 @@ import StreamProtocol
     public var hostOS: String {
         macInfo?.os ?? settings.host?.os ?? macs.first { $0.id == session?.row?.id }?.os ?? "macos"
     }
-    @Published public var windows: [WindowInfo] = []          // front to back, in the host's order
+    @Published public var windows: [WindowInfo] = []          // in the host's order: first seen first
     /// The device's own arrangement of the bar (press, hold and drag), persisted per Mac. Windows
     /// the user has not arranged follow in the host's order.
     @Published public private(set) var windowOrder: [UInt32] = []
+    /// This Mac's windows as this device last used them, the latest first (RecentWindows), persisted per Mac.
+    @Published public private(set) var recentWindows: [UInt32] = []
     /// When the Desktop was last picked on the device's own initiative (see the window list).
     private var lastAutoDesktop: Date = .distantPast
     /// `choicesSent` right after that request: a pick, a launch or a pick made again after a move moves
@@ -4773,7 +4775,19 @@ import StreamProtocol
     private func loadWindowOrder() {
         let saved = UserDefaults.standard.array(forKey: Self.orderKey(for: macName)) as? [Int] ?? []
         windowOrder = saved.map { UInt32(truncatingIfNeeded: $0) }
+        let used = UserDefaults.standard.array(forKey: Self.recentKey(for: macName)) as? [Int] ?? []
+        recentWindows = used.map { UInt32(truncatingIfNeeded: $0) }
     }
+
+    /// Remembers the window that streams, so the Apps drawer's order outlives the session and the app.
+    private func noteRecentWindow() {
+        guard case .window(let id) = active, recentWindows.first != id else { return }
+        recentWindows = RecentWindows.used(recentWindows, id)
+        guard !macName.isEmpty else { return }
+        UserDefaults.standard.set(recentWindows.map { Int($0) }, forKey: Self.recentKey(for: macName))
+    }
+
+    private static func recentKey(for mac: String) -> String { "Palmdesk.recentWindows." + mac }
 
     private static func orderKey(for mac: String) -> String { "Palmdesk.windowOrder." + mac }
 
@@ -5441,6 +5455,7 @@ import StreamProtocol
                 let previous = self.active
                 self.windows = list.windows
                 self.active = list.active
+                self.noteRecentWindow()
                 #if os(iOS)
                 self.quietWindowsListed = true
                 if let bundle = self.quietLaunchBundle, !self.quietLaunchStaysDesktop,

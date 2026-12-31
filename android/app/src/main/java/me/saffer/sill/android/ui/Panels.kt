@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.saffer.sill.android.client.MenuState
+import me.saffer.sill.android.client.RecentWindows
 import me.saffer.sill.android.client.SillClient
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -114,10 +115,10 @@ fun AppsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
             return@PanelFrame
         }
         // One search, at the panel's foot under the thumb: it filters the open windows by title or app and All
-        // apps by name. The list is drawn bottom-up from it, like a chat (AppsList): the Desktop and the frontmost
+        // apps by name. The list is drawn bottom-up from it, like a chat (AppsList): the Desktop and the latest
         // windows just above the field, older ones and All apps further up, the best match nearest while searching.
         // Each group is a card, 12 dp apart; the heading of the group at the list's top edge stays pinned there.
-        val entries = appsEntries(AppsList.groups(client.windows, client.apps, query))
+        val entries = appsEntries(AppsList.groups(RecentWindows.latestFirst(client.windows, client.recentWindows), client.apps, query))
         val list = rememberLazyListState()
         LaunchedEffect(query) { list.scrollToItem(0) }
         val headingPx = with(LocalDensity.current) { 40.dp.roundToPx() }

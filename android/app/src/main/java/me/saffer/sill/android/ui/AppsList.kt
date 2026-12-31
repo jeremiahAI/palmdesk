@@ -7,8 +7,8 @@ import me.saffer.sill.android.protocol.WindowInfo
  * The Apps panel's groups, nearest the search field first: the field sits at the panel's foot, under the
  * thumb, and the list is drawn bottom-up (a LazyColumn with reverseLayout), so the first group is the one just
  * above the field and each group's first row is its nearest. Each group is drawn as a card of its own, the
- * Desktop's with no heading. With no search: the Desktop, then Open now in the host's front-to-back order
- * (the frontmost window nearest), then All apps from A. While searching, the best match is nearest: within a
+ * Desktop's with no heading. With no search: the Desktop, then Open now by last use (RecentWindows, the latest
+ * nearest), then All apps from A. While searching, the best match is nearest: within a
  * group by [score], and the groups by their best.
  */
 object AppsList {
@@ -36,6 +36,7 @@ object AppsList {
         }
     }
 
+    /** [windows]: the latest used first. */
     fun groups(windows: List<WindowInfo>, apps: List<AppInfo>, query: String, desktop: Boolean = true): List<Group> {
         val q = query.trim()
         fun best(vararg texts: String) = texts.mapNotNull { score(it, q) }.minOrNull()

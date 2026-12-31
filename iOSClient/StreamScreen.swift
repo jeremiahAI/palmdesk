@@ -3531,17 +3531,17 @@ struct AppDrawer: View {
 
     // MARK: Contents
 
-    /// Running apps, grouped from the window list and kept in its front-to-back order (frontmost first, so it
-    /// is drawn nearest the field); while searching by name or window title, best first.
+    /// Running apps, the latest used first (RecentWindows), so it is drawn nearest the field; an app's windows
+    /// keep the host's order, which `show` steps through; while searching by name or window title, best first.
     private var openApps: [OpenApp] {
         var order: [String] = []
         var names: [String: String] = [:]
         var grouped: [String: [WindowInfo]] = [:]
+        for window in RecentWindows.latestFirst(client.windows, recent: client.recentWindows) where names[window.bundleID] == nil {
+            order.append(window.bundleID)
+            names[window.bundleID] = window.appName
+        }
         for window in client.windows {
-            if grouped[window.bundleID] == nil {
-                order.append(window.bundleID)
-                names[window.bundleID] = window.appName
-            }
             grouped[window.bundleID, default: []].append(window)
         }
         let all = order.map { OpenApp(bundleID: $0, name: names[$0] ?? $0, windows: grouped[$0] ?? []) }
@@ -3570,7 +3570,7 @@ struct AppDrawer: View {
         return app < openBest
     }
 
-    /// Open now, top to bottom: its heading, then the oldest app down to the frontmost, which sits nearest.
+    /// Open now, top to bottom: its heading, then the app used longest ago down to the latest, which sits nearest.
     @ViewBuilder private func openSection(last: Bool) -> some View {
         let apps = openApps
         if !apps.isEmpty {

@@ -136,11 +136,12 @@ func version(of app: URL) -> String? {
     (NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) as? [String: Any])?["CFBundleShortVersionString"] as? String
 }
 /// A fresh "installed" copy for a case: apps/installed (1.0) or a genuine variant, under cases/<name>/Applications.
-func installedCopy(_ name: String, from source: URL) -> URL {
+/// `as`: the copy's own name, where a person installed it under another than the zip's.
+func installedCopy(_ name: String, from source: URL, as renamed: String? = nil) -> URL {
     let dir = out.appendingPathComponent("cases/\(name)/Applications")
     try? FileManager.default.removeItem(at: dir)
     try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let dest = dir.appendingPathComponent(source.lastPathComponent)
+    let dest = dir.appendingPathComponent(renamed ?? source.lastPathComponent)
     let rc = Process.runTool("/usr/bin/ditto", [source.path, dest.path])
     precondition(rc == 0 && dest.path.hasPrefix(out.path + "/"), "the installed copy is the harness's")
     return dest
@@ -176,8 +177,9 @@ enum Tamper { case none, stagedResource, raced, both, hardLink, signatureLink, s
 /// prepare, staging, download, unpack, check, install: the first failure, or none (the new copy in place).
 func update(_ name: String, using ins: UpdateInstaller = installer, installedFrom: URL? = nil, offeredTag: String = "v1.1",
             running: SillVersion = SillVersion("1.0")!, runningRequirement: SecRequirement? = nil, tamper: Tamper = .none,
-            holdBundle: Bool = false, leftoverNote: URL? = nil, runningBuild: Int? = nil, runningIsNightly: Bool = false) async -> Outcome {
-    let installed = installedCopy(name, from: installedFrom ?? out.appendingPathComponent("apps/installed/UpdTest.app"))
+            holdBundle: Bool = false, leftoverNote: URL? = nil, runningBuild: Int? = nil, runningIsNightly: Bool = false,
+            installedAs: String? = nil) async -> Outcome {
+    let installed = installedCopy(name, from: installedFrom ?? out.appendingPathComponent("apps/installed/UpdTest.app"), as: installedAs)
     var o = Outcome(failure: nil, installed: installed)
     // In Sill.app, Bundle.main is the installed copy, its Info.plist read long before the swap. With holdBundle an
     // NSBundle and a CFBundle for the path, each with its Info.plist read, live across the swap, so a check after it
@@ -283,11 +285,12 @@ func refused(_ name: String, _ r: Release, offeredTag: String = "v1.1", running:
 func installs(_ name: String, _ r: Release, expectVersion: String = "1.1", using ins: UpdateInstaller = installer,
               installedFrom: URL? = nil, offeredTag: String = "v1.1", running: SillVersion = SillVersion("1.0")!,
               runningRequirement: SecRequirement? = nil, keepStaging: Bool = false, holdBundle: Bool = false,
-              runningBuild: Int? = nil, runningIsNightly: Bool = false) async -> Outcome {
+              runningBuild: Int? = nil, runningIsNightly: Bool = false, installedAs: String? = nil) async -> Outcome {
     publish(r)
     let before = treeHash(installedFrom ?? out.appendingPathComponent("apps/installed/UpdTest.app"))
     let o = await update(name, using: ins, installedFrom: installedFrom, offeredTag: offeredTag, running: running,
-                         runningRequirement: runningRequirement, holdBundle: holdBundle, runningBuild: runningBuild, runningIsNightly: runningIsNightly)
+                         runningRequirement: runningRequirement, holdBundle: holdBundle, runningBuild: runningBuild, runningIsNightly: runningIsNightly,
+                         installedAs: installedAs)
     check(o.failure == nil, "\(name): \(o.failure.map { P.logText($0) } ?? "")")
     check(version(of: o.installed) == expectVersion, "\(name): the installed version is \(version(of: o.installed) ?? "none")")
     check(cdhashes(o.installed) == cdhashes(r.app), "\(name): the installed code is the manifest's")
@@ -314,6 +317,16 @@ if let staged = o.staged {
           && version(of: o.installed) == "1.1", "no put back when the copy in staging is not the old code")
     check(installer.putBack(staged: staged, installed: o.installed, old: oldCode) == .done && version(of: o.installed) == "1.0",
           "put back: 1.0 at the path again")
+    UpdateInstaller.remove(o.staging!)
+}
+// The disk image and make-app.sh install Palmstation.app, while the zip holds Palmdesk.app: the copy keeps its
+// own name through the update and the put back, and nothing appears beside it under the zip's.
+o = await installs("a copy installed under another name than the zip's", v11, keepStaging: true, installedAs: "Renamed.app")
+if let staged = o.staged {
+    func beside() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: o.installed.deletingLastPathComponent().path)) ?? [] }
+    check(o.installed.lastPathComponent == "Renamed.app" && beside() == ["Renamed.app"], "it keeps its name, alone in its folder: \(beside())")
+    check(installer.putBack(staged: staged, installed: o.installed, old: oldCode) == .done && version(of: o.installed) == "1.0" && beside() == ["Renamed.app"],
+          "put back under its own name")
     UpdateInstaller.remove(o.staging!)
 }
 // What waits in staging was replaced (by anything of this user) after the swap: never carried into place.

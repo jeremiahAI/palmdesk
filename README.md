@@ -225,8 +225,9 @@ Palmstation for Mac, from the repository's folder:
 Scripts/make-app.sh --install --open
 ```
 
-This builds `Palmdesk.app` with SwiftPM, signs it with your Apple Development
-identity if one is configured, then installs it in `/Applications` and opens it.
+This builds the app with SwiftPM, signs it with your Apple Development
+identity if one is configured, then installs it as `/Applications/Palmstation.app` and
+opens it.
 Without `--install` it builds `.build/Palmdesk.app`. Grant Palmstation its own Screen
 Recording and Accessibility permissions.
 

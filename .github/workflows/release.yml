@@ -20,7 +20,7 @@
 #   keychain as every release since 0.4.0 does, and Scripts/release.sh --publish builds Palmdesk.app,
 #   has Apple notarize it, staples the ticket, checks a copy the way Gatekeeper will, puts the
 #   stapled app in the disk image and has Apple notarize that too, and creates the GitHub Release
-#   v<version> with Palmdesk.dmg, Palmdesk.zip and their .sha256 files, the files the site's download page
+#   v<version> with Palmstation.dmg, Palmdesk.zip and their .sha256 files, the files the site's download page
 #   links. The keychain is deleted at the end, whatever happened.
 #
 # docs/release-checklist.md, "Releasing from GitHub Actions", lists every secret and variable, the
@@ -111,7 +111,7 @@ jobs:
             echo "The artifact $(basename "$zip") is signed ad hoc, not with Developer ID, and not notarized: for trying out, not for anyone else to download. SHA-256 $(shasum -a 256 "$zip" | awk '{ print $1 }')."
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # The image a release publishes as Palmdesk.dmg, made the same way from this ad hoc app: its
+      # The image a release publishes as Palmstation.dmg, made the same way from this ad hoc app: its
       # window, background and volume icon can be looked at before a signed release.
       - name: Make the disk image (Scripts/make-dmg.sh, signed ad hoc)
         id: dmg
@@ -123,7 +123,7 @@ jobs:
           echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
           {
             echo
-            echo "The artifact $(basename "$dmg") is the disk image a release publishes as Palmdesk.dmg, with this Palmdesk.app inside, signed ad hoc and not notarized: for looking at its window, not for anyone else to download. SHA-256 $(shasum -a 256 "$dmg" | awk '{ print $1 }')."
+            echo "The artifact $(basename "$dmg") is the disk image a release publishes as Palmstation.dmg, with this app inside as Palmstation.app, signed ad hoc and not notarized: for looking at its window, not for anyone else to download. SHA-256 $(shasum -a 256 "$dmg" | awk '{ print $1 }')."
             echo "Nothing was published: the repository variable SILL_SIGN_IN_CI is not true."
           } | tee -a "$GITHUB_STEP_SUMMARY"
 

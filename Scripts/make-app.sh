@@ -3,7 +3,7 @@
 #
 #   Scripts/make-app.sh                    .build/Palmdesk.app, signed with your Apple Development identity
 #   SILL_UNIVERSAL=1 Scripts/make-app.sh   …for Apple silicon and Intel Macs (arm64 and x86_64; #62)
-#   Scripts/make-app.sh --install          …then replace /Applications/Palmdesk.app (a running copy quits first)
+#   Scripts/make-app.sh --install          …then install it as /Applications/Palmstation.app (a running copy quits first)
 #   Scripts/make-app.sh --install --open   …and launch it: Noah's one command after any change
 #   SILL_SIGN_IDENTITY='Developer ID Application: … (CXY2WY28N2)' Scripts/make-app.sh --release
 #                                          (M6; refused unless HEAD carries the tag v‹version› and
@@ -339,9 +339,12 @@ echo "Built $app, version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVers
 echo "  identity keychain: ${keychain_note:-login keychain}"
 codesign -d -r- "$app" 2>&1 | sed -n 's/^# *designated => /  designated requirement: /p; s/^designated => /  designated requirement: /p'
 
-dest="${SILL_INSTALL_DIR:-/Applications}/Palmdesk.app"
+# Installed under the name people know it by. .build keeps Palmdesk.app: that is the name inside the update
+# zip, the only one the updater of every copy already installed accepts (UpdateInstallPolicy, `bundleName`).
+dest="${SILL_INSTALL_DIR:-/Applications}/Palmstation.app"
+former="${SILL_INSTALL_DIR:-/Applications}/Palmdesk.app"      # what it was installed as until 2026-12-31
 if [ "$install" = 1 ]; then
-    # An iPad build of the iOS client installed on this Mac would also be a Palmdesk.app: never replace
+    # An iPad build of the iOS client installed on this Mac would also be a Palmstation.app: never replace
     # anything that is not this app.
     if [ -e "$dest" ]; then
         existing="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$dest/Contents/Info.plist" 2>/dev/null || true)"
@@ -350,15 +353,21 @@ if [ "$install" = 1 ]; then
             exit 1
         fi
     fi
-    # Quit a running Palmdesk.app first. SIGTERM goes through HostShutdown, which puts a staged window
+    # Quit a running copy first, under either name. SIGTERM goes through HostShutdown, which puts a staged window
     # back. The pattern matches Mac bundles only: the iOS Simulator's Palmdesk.app is flat, and
     # `pkill -x Sill` would kill it too.
-    if pgrep -f 'Palmdesk\.app/Contents/MacOS/Palmdesk' >/dev/null; then
-        pkill -TERM -f 'Palmdesk\.app/Contents/MacOS/Palmdesk' || true
-        for _ in $(seq 1 50); do pgrep -f 'Palmdesk\.app/Contents/MacOS/Palmdesk' >/dev/null || break; sleep 0.1; done
+    if pgrep -f '(Palmdesk|Palmstation)\.app/Contents/MacOS/Palmdesk' >/dev/null; then
+        pkill -TERM -f '(Palmdesk|Palmstation)\.app/Contents/MacOS/Palmdesk' || true
+        for _ in $(seq 1 50); do pgrep -f '(Palmdesk|Palmstation)\.app/Contents/MacOS/Palmdesk' >/dev/null || break; sleep 0.1; done
     fi
     rm -rf "$dest"
     ditto "$app" "$dest"
+    # The copy under the former name goes, once the new one is in place, and only when it is this app.
+    if [ -d "$former" ] && [ ! -L "$former" ] \
+        && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$former/Contents/Info.plist" 2>/dev/null || true)" = "$bundle_id" ]; then
+        rm -rf "$former"
+        echo "Removed $former, the same app under its former name"
+    fi
     # One registered Sill: LaunchServices (the login item, `open -b`, Spotlight) must not pick the
     # copy in .build.
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/$app" 2>/dev/null || true

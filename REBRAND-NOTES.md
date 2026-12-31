@@ -26,8 +26,10 @@
 | `me.saffer.sill.test`, `test-host`, `test-other`, `check`, `other`, `app`, `mac.helper`, `mac2` under that namespace | Same suffixes under `dev.palmdesk` | Code-signing and test-host check cases, including mixed-case versions |
 | `Sill.NoAnswer`, `Sill.macProtectedDataUnavailable` | `Palmdesk.NoAnswer`, `Palmdesk.macProtectedDataUnavailable` | Local NSError domains |
 
-The Mac distributable is `Palmdesk.app` with executable `Palmdesk`, packaged in
-`Palmdesk.dmg` and `Palmdesk.zip`, with `Palmdesk-nightly-*` for nightly builds.
+The Mac app is downloaded in `Palmstation.dmg` and installs as `Palmstation.app`, with
+executable `Palmdesk`. The update zip, `Palmdesk.zip`, still holds `Palmdesk.app`: the
+updater in every installed copy accepts only that name. Nightly builds are
+`Palmdesk-nightly-*`.
 Mac support and watchdog state, logs (`~/Library/Logs/Palmdesk/Palmdesk.log`),
 downloads, recordings, previews, and the temporary outbox use Palmdesk names.
 The iOS target and its generated `Sill.app` path still serve the internal Xcode

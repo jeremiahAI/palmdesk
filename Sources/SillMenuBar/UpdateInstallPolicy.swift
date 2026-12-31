@@ -25,7 +25,9 @@ enum UpdateInstallPolicy {
         let signer: String
         /// `notarized` must hold as well.
         let notarized: Bool
-        /// The top folder of the archive and the bundle's name ("Palmdesk.app"), and its executable.
+        /// The top folder of the archive ("Palmdesk.app"), and its executable. Every copy already installed accepts
+        /// only this name, so the zip keeps it; the installed copy may have another (the disk image installs
+        /// Palmstation.app) and keeps its own, since the swap goes by path.
         let bundleName: String
         let executable: String
         /// CFBundleIdentifier, and the signing identifier.

@@ -10,7 +10,7 @@
 #                                    the same identity, then stops before notarytool and prints what
 #                                    a real run would do next
 #   Scripts/release.sh --publish     everything, then a GitHub Release (tag v<version>) with the
-#                                    assets Palmdesk.dmg, Palmdesk.dmg.sha256, Palmdesk.zip and Palmdesk.zip.sha256,
+#                                    assets Palmstation.dmg, Palmstation.dmg.sha256, Palmdesk.zip and Palmdesk.zip.sha256,
 #                                    fixed names the site's download page links (needs gh, signed
 #                                    in, and the tag pushed: origin's v<version> must name HEAD)
 #   SILL_RELEASE_TAG=v0.3.0 Scripts/release.sh --check-tag
@@ -62,12 +62,12 @@
 # - The zip is made again after stapling: the first one, the one sent to Apple, has no ticket.
 # - A copy unpacked from the final zip must pass `stapler validate` and `spctl` as "Notarized
 #   Developer ID": that zip is exactly what people download.
-# - Then Palmdesk.dmg (Scripts/make-dmg.sh, which says how it is made and checks it): the stapled app
+# - Then Palmstation.dmg (Scripts/make-dmg.sh, which says how it is made and checks it): the stapled app
 #   beside a link to Applications, the drag every Mac app asks for. The image is signed with the
 #   same Developer ID and sent to Apple on its own, since Gatekeeper judges the image before it
 #   opens it; its ticket is stapled to it. It must pass hdiutil verify, stapler validate, spctl's
 #   open context as "Notarized Developer ID" (how Gatekeeper judges a downloaded image), and the
-#   Palmdesk.app inside it the app's checks. The image is made from the stapled app, so a copy dragged
+#   Palmstation.app inside it the app's checks. The image is made from the stapled app, so a copy dragged
 #   out of it carries its own ticket and opens on a Mac that is offline.
 # - The zip stays in every release for now: the site's download page links it until a release
 #   carries the disk image (then the page moves, docs/release-checklist.md, part 2), and links that
@@ -96,7 +96,7 @@ usage: Scripts/release.sh [--dry-run | --publish | --check-tag]
       notarytool and prints the rest.
   --publish
       after the checks, creates the GitHub Release v<version> in $SILL_RELEASE_REPO
-      (default jeremiahAI/palmdesk) with Palmdesk.dmg, Palmdesk.zip and their .sha256 files, the names the
+      (default jeremiahAI/palmdesk) with Palmstation.dmg, Palmdesk.zip and their .sha256 files, the names the
       site links.
       Before building, it checks that gh reaches that repository and the release isn't there yet,
       and refuses unless origin has the tag v<version> and it names HEAD (git push origin
@@ -417,7 +417,7 @@ notarize() {
 
 # Gatekeeper's verdict on the disk image, as a browser leaves it in Downloads: its checksum, a valid
 # stapled ticket, "Notarized Developer ID" in spctl's open context (how Gatekeeper judges an image
-# before it mounts it), and the Palmdesk.app inside it judged as check_gatekeeper judges the app.
+# before it mounts it), and the Palmstation.app inside it judged as check_gatekeeper judges the app.
 check_disk_image() {
     local dmg="$1" verdict output line mounted
     hdiutil verify "$dmg" >/dev/null 2>&1 || fail "hdiutil verify: $dmg's checksum is wrong"
@@ -440,8 +440,8 @@ check_disk_image() {
     dmg_device="$(printf '%s\n' "$output" | awk -F'\t' '$1 ~ /^\/dev\/disk/ { sub(/[ \t]+$/, "", $1); print $1; exit }')"
     line="$(printf '%s\n' "$output" | awk -F'\t' '$2 ~ /Apple_HFS/ { print; exit }')"
     mounted="$(printf '%s' "$line" | awk -F'\t' '{ print $NF }')"
-    [ -n "$dmg_device" ] && [ -n "$line" ] && [ -d "$mounted/Palmdesk.app" ] || { printf '%s\n' "$output" >&2; fail "$dmg mounted no Palmdesk.app"; }
-    check_gatekeeper "$mounted/Palmdesk.app"
+    [ -n "$dmg_device" ] && [ -n "$line" ] && [ -d "$mounted/Palmstation.app" ] || { printf '%s\n' "$output" >&2; fail "$dmg mounted no Palmstation.app"; }
+    check_gatekeeper "$mounted/Palmstation.app"
     hdiutil detach "$dmg_device" -quiet || hdiutil detach "$dmg_device" -force -quiet
     dmg_device=""
     rmdir "$dmg_mounts" 2>/dev/null || true
@@ -559,7 +559,7 @@ A real run goes on with:
   Scripts/make-dmg.sh --sign "\$SILL_SIGN_IDENTITY" $app $dmg   (again, now with the stapled app inside)
   xcrun notarytool submit $dmg (the same way; its log .build/$stem-dmg-notary-log.json), then xcrun stapler staple $dmg
   hdiutil verify, xcrun stapler validate and spctl -a -vv -t open --context context:primary-signature on $dmg,
-    then xcrun stapler validate and spctl -a -vv -t exec on the Palmdesk.app inside it
+    then xcrun stapler validate and spctl -a -vv -t exec on the Palmstation.app inside it
   shasum -a 256 $dmg $zip
 DRY
         exit 0
@@ -586,7 +586,7 @@ DRY
     notarize "$dmg" ".build/$stem-dmg-notary.plist" ".build/$stem-dmg-notary-log.json"
     say "Stapling the ticket to $dmg"
     xcrun stapler staple "$dmg"
-    say "Checking $dmg, and the Palmdesk.app inside it"
+    say "Checking $dmg, and the Palmstation.app inside it"
     check_disk_image "$dmg"
 
     local sha dmg_sha
@@ -605,15 +605,15 @@ DRY
         echo "  SHA-256  $sha  $(basename "$zip")"
     else
         echo "Next (docs/release-checklist.md): Scripts/release.sh --publish creates the GitHub Release"
-        echo "v$version with Palmdesk.dmg, Palmdesk.zip and their .sha256 files, which https://github.com/jeremiahAI/palmdesk/releases links."
+        echo "v$version with Palmstation.dmg, Palmdesk.zip and their .sha256 files, which https://github.com/jeremiahAI/palmdesk/releases links."
         echo "It refuses to start until origin has the tag: git push origin v$version."
-        echo "  SHA-256  $dmg_sha  Palmdesk.dmg"
+        echo "  SHA-256  $dmg_sha  Palmstation.dmg"
         echo "  SHA-256  $sha  Palmdesk.zip"
     fi
 }
 
-# The GitHub Release the site's download page links: tag v<version>, assets named exactly Palmdesk.dmg,
-# Palmdesk.dmg.sha256, Palmdesk.zip and Palmdesk.zip.sha256 so /releases/latest/download/<name> keeps working
+# The GitHub Release the site's download page links: tag v<version>, assets named exactly Palmstation.dmg,
+# Palmstation.dmg.sha256, Palmdesk.zip and Palmdesk.zip.sha256 so /releases/latest/download/<name> keeps working
 # release after release.
 publish_release() {
     local zip="$1" dmg="$2" version="$3" build="$4" sha="$5" dmg_sha="$6"
@@ -626,14 +626,14 @@ publish_release() {
     # holds the source's tags, so there gh makes one, which nothing reads.
     if is_feed_repo "$repo"; then verify=1; else feed_warning "$repo"; fi
     dir="$(mktemp -d "${TMPDIR:-/tmp}/sill-publish.XXXXXX")"
-    cp "$dmg" "$dir/Palmdesk.dmg"
+    cp "$dmg" "$dir/Palmstation.dmg"
     cp "$zip" "$dir/Palmdesk.zip"
-    (cd "$dir" && shasum -a 256 Palmdesk.dmg > Palmdesk.dmg.sha256 && shasum -a 256 Palmdesk.zip > Palmdesk.zip.sha256)
+    (cd "$dir" && shasum -a 256 Palmstation.dmg > Palmstation.dmg.sha256 && shasum -a 256 Palmdesk.zip > Palmdesk.zip.sha256)
     say "Creating the GitHub Release v$version in $repo"
-    if ! gh release create "v$version" "$dir/Palmdesk.dmg" "$dir/Palmdesk.dmg.sha256" "$dir/Palmdesk.zip" "$dir/Palmdesk.zip.sha256" \
+    if ! gh release create "v$version" "$dir/Palmstation.dmg" "$dir/Palmstation.dmg.sha256" "$dir/Palmdesk.zip" "$dir/Palmdesk.zip.sha256" \
         --repo "$repo" ${verify:+--verify-tag} \
-        --title "Palmdesk $version" \
-        --notes "Palmdesk for Mac $version ($build), notarized. SHA-256 of Palmdesk.dmg: $dmg_sha. SHA-256 of Palmdesk.zip: $sha. Download at https://github.com/jeremiahAI/palmdesk/releases"; then
+        --title "Palmstation $version" \
+        --notes "Palmstation for Mac $version ($build), notarized. SHA-256 of Palmstation.dmg: $dmg_sha. SHA-256 of Palmdesk.zip: $sha. Download at https://github.com/jeremiahAI/palmdesk/releases"; then
         rm -rf "$dir"
         fail "gh release create failed for v$version in $repo (its message is above). If it left a draft release there, delete it before trying again."
     fi
@@ -801,8 +801,8 @@ publish_nightly() {
         gh api -X PATCH "repos/$repo/git/refs/tags/nightly" -f sha="$head" -F force=true --silent >/dev/null 2>&1 || true
         say "Creating the pre-release nightly in $repo, at ${head:0:12}"
         gh release create nightly "$dir/$stem.dmg" "$dir/$stem.dmg.sha256" "$dir/$stem.zip" "$dir/$stem.zip.sha256" \
-            --repo "$repo" --prerelease --latest=false --target "$head" --title "Palmdesk nightly $version ($build)" \
-            --notes "Palmdesk for Mac's nightly: the notes follow in a moment." \
+            --repo "$repo" --prerelease --latest=false --target "$head" --title "Palmstation nightly $version ($build)" \
+            --notes "Palmstation for Mac's nightly: the notes follow in a moment." \
             || { rm -rf "$dir"; fail "gh release create failed for the pre-release nightly in $repo (its message is above). The notarized files are $dmg and $zip."; }
     fi
     listing="$(gh api "repos/$repo/releases/tags/nightly" --jq '.assets[] | [.name, .created_at] | @tsv')" \
@@ -825,7 +825,7 @@ publish_nightly() {
     day="${stem#Palmdesk-nightly-}"
     day="${day%%-*}"
     gh release edit nightly --repo "$repo" --prerelease --latest=false \
-        --title "Palmdesk nightly $version ($build), ${day:0:4}-${day:4:2}-${day:6:2}" --notes-file "$dir/body.md" \
+        --title "Palmstation nightly $version ($build), ${day:0:4}-${day:4:2}-${day:6:2}" --notes-file "$dir/body.md" \
         || { rm -rf "$dir"; fail "gh release edit failed for the pre-release nightly in $repo: its files are up, its notes and sha are not (its message is above)."; }
     rm -rf "$dir"
     echo "Published: https://github.com/$repo/releases/tag/nightly ($stem: Palmdesk for Mac $version ($build))"

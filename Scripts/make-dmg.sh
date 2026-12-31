@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes Palmdesk.dmg, the disk image Sill for Mac is downloaded in: its window shows Palmdesk.app beside a
+# Makes Palmstation.dmg, the disk image Palmstation for Mac is downloaded in: its window shows Palmstation.app beside a
 # link to Applications, over a background with an arrow from the one to the other, so installing is
 # the drag every Mac app asks for. Scripts/release.sh makes it from the notarized, stapled app and
 # signs it with the same Developer ID; the release workflow's verify job, from the ad hoc app.
@@ -7,7 +7,9 @@
 #   Scripts/make-dmg.sh --sign IDENTITY APP DMG
 #       IDENTITY is a Developer ID Application identity as codesign takes it (its name, part of it,
 #       or its SHA-1 hash), or - to sign ad hoc (the release workflow's verify job has no identity).
-#       APP is a signed Palmdesk.app; DMG the image to write, replaced if it exists.
+#       APP is the signed Palmdesk.app make-app.sh builds, which goes in as Palmstation.app (a bundle's
+#       signature and its ticket don't cover its folder's name); DMG the image to write, replaced if it
+#       exists.
 #   Scripts/make-dmg.sh --prepare
 #       only compiles the layout tool and renders the background (both cached in .build/dmg), so
 #       release.sh finds a problem with either before it sends anything to Apple.
@@ -29,7 +31,7 @@
 #   background's alias leading to the picture wherever the image is mounted, the picture's sizes,
 #   the volume icon. Window: design/DMGBackground.svg's 660 x 400 points plus macOS 27's 32-point
 #   title bar (DMGLayout.titleBar says why), icon view, no toolbar, sidebar or status bar, 128-point
-#   icons, Palmdesk.app at (170, 180) and Applications at (490, 180), the ends of the SVG's arrow;
+#   icons, Palmstation.app at (170, 180) and Applications at (490, 180), the ends of the SVG's arrow;
 #   .background and .VolumeIcon.icns placed below the window, for anyone who shows hidden files.
 #   Tests/checks/dmg-layout checks the layout tool's .DS_Store and alias against these numbers.
 # - The background: design/DMGBackground.svg, rendered by Quick Look at 660 and 1320 pixels wide
@@ -39,19 +41,19 @@
 # - The volume's icon: the app's AppIcon.icns (make-app.sh's, masked like the app icon) as
 #   .VolumeIcon.icns, with the custom-icon flag on the volume's root.
 # - The image is signed last (codesign, identifier dev.palmdesk.dmg), then checked: hdiutil
-#   verify, codesign --verify, and mounted read-only: exactly Palmdesk.app, Applications (a link to
+#   verify, codesign --verify, and mounted read-only: exactly Palmstation.app, Applications (a link to
 #   /Applications), .background, .VolumeIcon.icns and .DS_Store at its root, the layout, and a
-#   Palmdesk.app that passes codesign --verify --deep --strict and is byte for byte the APP given
+#   Palmstation.app that passes codesign --verify --deep --strict and is byte for byte the APP given
 #   (the stapled ticket included). release.sh then has Apple notarize the image and staples it.
 #
 # The image is attached without Finder seeing it (-nobrowse) and mounted in a new folder in the
-# temporary folder (-mountrandom), never at /Volumes/Palmdesk, which a copy someone has open may hold.
+# temporary folder (-mountrandom), never at /Volumes/Palmstation, which a copy someone has open may hold.
 # The temporary folder also keeps .fseventsd off the image: macOS's fseventsd writes its event log
 # into a volume mounted under the home folder as it unmounts (seen under .build on macOS 27, never
 # under $TMPDIR or /private/tmp), and the check below refuses any file it didn't put there.
 set -euo pipefail
 
-volume_name=Palmdesk
+volume_name=Palmstation
 window=660x400          # design/DMGBackground.svg's size: the window's content, in points
 position=200,120        # the window's top-left corner on the screen
 icon_size=128
@@ -60,10 +62,10 @@ edge=ffffff             # the SVG's every edge: shown where the window is larger
 layout=(
     --window "$window" --position "$position" --icon-size "$icon_size" --text-size "$text_size"
     --background .background/background.tiff --background-color "$edge"
-    --item Palmdesk.app=170,180 --item Applications=490,180
+    --item Palmstation.app=170,180 --item Applications=490,180
     --hidden .background --hidden .VolumeIcon.icns
 )
-expected_root=".DS_Store .VolumeIcon.icns .background Applications Palmdesk.app"
+expected_root=".DS_Store .VolumeIcon.icns .background Applications Palmstation.app"
 
 say() { printf '==> %s\n' "$*"; }
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -219,12 +221,12 @@ main() {
     local kilobytes megs
     kilobytes="$(du -sk "$app" | awk '{ print $1 }')"
     megs=$((kilobytes / 1024 + 16))
-    say "Making the disk image: Palmdesk $version ($build) beside Applications, on $window points of background"
+    say "Making the disk image: Palmstation $version ($build) beside Applications, on $window points of background"
     hdiutil_retrying create -ov -size "${megs}m" -fs HFS+ -volname "$volume_name" -nospotlight -type UDIF \
         "$work/rw.dmg" >/dev/null || fail "hdiutil can't create a ${megs} MB HFS+ image"
     attach "$work/rw.dmg" rw
     local writable="$mounted" writable_device="$device"
-    ditto "$app" "$writable/Palmdesk.app"
+    ditto "$app" "$writable/Palmstation.app"
     ln -s /Applications "$writable/Applications"
     mkdir "$writable/.background"
     cp .build/dmg/background.tiff "$writable/.background/background.tiff"
@@ -232,18 +234,18 @@ main() {
     "$tool" write "$writable" "${layout[@]}" >/dev/null
     detach "$writable_device" || fail "hdiutil can't detach the image being made ($writable_device)"
 
-    hdiutil_retrying convert -ov "$work/rw.dmg" -format ULFO -o "$work/Palmdesk.dmg" >/dev/null || fail "hdiutil can't compress the image"
+    hdiutil_retrying convert -ov "$work/rw.dmg" -format ULFO -o "$work/Palmstation.dmg" >/dev/null || fail "hdiutil can't compress the image"
     rm -f "$work/rw.dmg"
 
     # Signed: Developer ID with a secure timestamp, as notarization requires; ad hoc without one.
     local timestamp=--timestamp
     if [ "$identity" = - ]; then timestamp=--timestamp=none; fi
-    codesign --force --sign "$identity" "$timestamp" --identifier dev.palmdesk.dmg "$work/Palmdesk.dmg" \
+    codesign --force --sign "$identity" "$timestamp" --identifier dev.palmdesk.dmg "$work/Palmstation.dmg" \
         || fail "codesign can't sign the image with '$identity'"
 
     say "Checking the image"
-    check_image "$work/Palmdesk.dmg" "$app"
-    mv "$work/Palmdesk.dmg" "$dmg"
+    check_image "$work/Palmstation.dmg" "$app"
+    mv "$work/Palmstation.dmg" "$dmg"
     rm -rf "$work"
     local signer bytes
     signer="$(codesign -dvv "$dmg" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
@@ -268,11 +270,11 @@ check_image() {
     [ -L "$mounted/Applications" ] && [ "$(readlink "$mounted/Applications")" = /Applications ] \
         || fail "the image's Applications is not a link to /Applications"
     "$tool" check "$mounted" "${layout[@]}"
-    codesign --verify --deep --strict "$mounted/Palmdesk.app" 2>/dev/null || fail "the image's Palmdesk.app doesn't pass codesign --verify --deep --strict"
-    diff -r "$app" "$mounted/Palmdesk.app" >/dev/null || fail "the image's Palmdesk.app differs from $app"
+    codesign --verify --deep --strict "$mounted/Palmstation.app" 2>/dev/null || fail "the image's Palmstation.app doesn't pass codesign --verify --deep --strict"
+    diff -r "$app" "$mounted/Palmstation.app" >/dev/null || fail "the image's Palmstation.app differs from $app"
     local volume
     volume="$(df -k "$mounted" | awk 'NR == 2 { printf "%.1f MB used of %.1f MB", $3 / 1024, $2 / 1024 }')"
-    echo "Palmdesk.app is $app's, byte for byte, and passes codesign; the volume: $volume; the image's signature: ${signer:-ad hoc}."
+    echo "Palmstation.app is $app's, byte for byte, and passes codesign; the volume: $volume; the image's signature: ${signer:-ad hoc}."
     detach "$device" || fail "hdiutil can't detach $image"
 }
 

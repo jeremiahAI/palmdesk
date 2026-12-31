@@ -12,10 +12,12 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
+import androidx.compose.ui.graphics.toArgb
 import me.saffer.sill.android.client.SillClient
 import me.saffer.sill.android.protocol.PointerAction
 import me.saffer.sill.android.protocol.ScrollDirection
 import me.saffer.sill.android.protocol.ScrollPhase
+import me.saffer.sill.android.ui.SillColors
 import kotlin.math.hypot
 
 /**
@@ -100,7 +102,7 @@ class TrackpadView(context: Context, private val client: SillClient) : View(cont
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init {
-        setBackgroundColor(0x00000000)
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
     }
 
     private fun ySpan(): Float = verticalSpan ?: height.toFloat()
@@ -306,8 +308,8 @@ class TrackpadView(context: Context, private val client: SillClient) : View(cont
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        // A quiet hint at the pad's centre, as the iOS pad's.
-        paint.color = 0x14FFFFFF
+        // The trackpad surface sits over the stream's black ground.
+        paint.color = SillColors.coal.toArgb()
         canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 18f * density, 18f * density, paint)
     }
 

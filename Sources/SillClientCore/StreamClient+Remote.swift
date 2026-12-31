@@ -79,16 +79,16 @@ import StreamProtocol
         case .wrongCode(let left):
             // A no-break space keeps the count with its word when the line wraps ("4 / tries left").
             return "That code didn’t work. Check the code on your computer. \(left)\u{00A0}tr\(left == 1 ? "y" : "ies") left."
-        case .notPairing(let mac): return "\(mac) isn’t pairing right now. Open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions) on it first."
+        case .notPairing(let mac): return "\(mac) isn’t pairing right now. Open Pair a Device… in Palmstation (Pair iPhone or iPad… in Sill and older versions) on it first."
         case .stopped(let mac):
-            return "\(mac) stopped pairing after too many wrong codes. Open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions) on it for a new code."
-        case .expired: return "This code expired. Open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions) on your computer for a new one."
+            return "\(mac) stopped pairing after too many wrong codes. Open Pair a Device… in Palmstation (Pair iPhone or iPad… in Sill and older versions) on it for a new code."
+        case .expired: return "This code expired. Open Pair a Device… in Palmstation (Pair iPhone or iPad… in Sill and older versions) on your computer for a new one."
         case .proofFailed(let host):
             return "Pairing didn’t finish: the computer at \(host) couldn’t show it knows the code. Pair from the same network as your computer, or scan the code instead."
-        case .nothingAnswered(let host): return "Nothing answered at \(host). Check the address, and that Palmdesk or Sill is open on your computer."
-        case .notSill(let host): return "Something answered at \(host), but it isn’t running a compatible version of Palmdesk or Sill."
-        case .localNetwork(let host): return "To reach \(host), allow Local Network for Palmdesk in Settings."
-        case .notALink: return "That’s not a pairing code from Palmdesk or Sill."
+        case .nothingAnswered(let host): return "Nothing answered at \(host). Check the address, and that Palmstation or Sill is open on your computer."
+        case .notSill(let host): return "Something answered at \(host), but it isn’t running a compatible version of Palmstation or Sill."
+        case .localNetwork(let host): return "To reach \(host), allow Local Network for Palmstation in Settings."
+        case .notALink: return "That’s not a pairing code from Palmstation or Sill."
         case .noKey(let reason): return "This \(StreamClient.deviceWord) couldn’t make its key (\(reason))."
         case .homeStopped(let mac): return DiscoveryPolicy.HomeCopy.stopped(mac: mac)
         case .homeExpired(let mac): return DiscoveryPolicy.HomeCopy.expired(mac: mac)
@@ -631,6 +631,7 @@ extension StreamClient {
             savedMacs = next
             persistSavedMacs()
         }
+        if goodbye?.reason == Goodbye.quit || !outcome.reconnect { microphoneMacLeft() }
         tearDown(status: outcome.text)
         reconnect = outcome.reconnect ? lostReconnect(session: s, saved: saved, name: name, remoteAllowed: outcome.remoteAllowed,
                                                       afterQuit: goodbye?.reason == Goodbye.quit) : nil
@@ -676,6 +677,7 @@ extension StreamClient {
     /// not asked.
     private func endWithNotice(_ goodbye: Goodbye, session s: Session?, saved: SavedMac?, name: String) {
         let outcome = GoodbyePolicy.outcome(goodbye, mac: name, device: Self.deviceWord, saved: saved != nil)
+        microphoneMacLeft()
         tearDown(status: outcome.text, restartSearch: connected)
         notice = Notice(text: outcome.text, storeLink: outcome.storeLink)
         if s?.why == .afterPairing {

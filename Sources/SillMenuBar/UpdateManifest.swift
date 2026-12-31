@@ -93,9 +93,9 @@ struct UpdateManifest: Equatable, Sendable {
             case .tooLarge: return "it is larger than 4 KB"
             case .notText: return "it is not plain text"
             case .format(let field): return "its \(field) line is not as the format says"
-            case .noKey: return "this Palmdesk has no key to check it with"
-            case .unknownKey(let id): return "it is signed with a key this Palmdesk doesn’t have (\(id))"
-            case .badKey: return "this Palmdesk’s key is not usable"
+            case .noKey: return "this Palmstation has no key to check it with"
+            case .unknownKey(let id): return "it is signed with a key this Palmstation doesn’t have (\(id))"
+            case .badKey: return "this Palmstation’s key is not usable"
             case .badSignature: return "its signature is not valid"
             }
         }

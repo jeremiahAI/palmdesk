@@ -56,14 +56,24 @@ package struct HostStatusSnapshot: Equatable {
         /// remote session): how the paired devices' list finds it, for "connected now" and Disconnect. Nil for a
         /// plain session.
         package var fingerprint: String?
+        /// Its microphone is Palmdesk Microphone's input now (MicrophoneReceiver: the holder, while an app records from
+        /// it). The menu's line and its row say so (StatusText).
+        package var microphone: Bool
+
+        /// Its hello says it takes files from the Mac (Hello.files): Send Files to ‹device›… and a drop on the
+        /// menu bar icon offer it files.
+        package var takesFiles: Bool
 
         package init(id: ObjectIdentifier, endpoint: String, name: String? = nil, fps: Int? = nil,
                      frameAgeMs: Int? = nil, rttMs: Int? = nil, route: ClientLink.Route? = nil, remoteRoute: String? = nil,
-                     link: LinkStatus? = nil, recording: Bool = false, fingerprint: String? = nil) {
+                     link: LinkStatus? = nil, recording: Bool = false, fingerprint: String? = nil,
+                     microphone: Bool = false, takesFiles: Bool = false) {
             self.id = id; self.endpoint = endpoint; self.name = name
             self.fps = fps; self.frameAgeMs = frameAgeMs; self.rttMs = rttMs
             self.route = route; self.remoteRoute = remoteRoute; self.link = link
             self.recording = recording; self.fingerprint = fingerprint
+            self.microphone = microphone
+            self.takesFiles = takesFiles
         }
     }
 
@@ -164,6 +174,9 @@ package struct HostStatusSnapshot: Equatable {
     /// The Mac's sound while it is wanted (Send Audio on, something streams, a device plays it); nil
     /// otherwise.
     package var audio: Audio?
+    /// Palmdesk Microphone's setup (SillMicrophoneFeed, MicrophoneSetup): Sill.app's Settings and Permissions show it;
+    /// nil on a host without the feed (the CLI, a test host).
+    package var microphoneSetup: MicrophoneSetup.State?
     /// What the macOS firewall does to devices connecting to this host (FirewallRule), as last asked:
     /// at launch, when the listener comes up, when Palmdesk.app's menu or Settings › General opens, when a
     /// device gets in while it said none could. Nil before the first answer. While it blocks them,

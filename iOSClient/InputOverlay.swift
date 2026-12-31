@@ -2557,9 +2557,14 @@ struct InputOverlay: UIViewRepresentable {
     /// view.
     var readZoom: (() -> StreamZoom)? = nil
     var writeZoom: ((StreamZoom) -> Void)? = nil
+    /// The session's client, for files dropped on the picture (PictureDrop). Nil: the picture takes no drop.
+    var filesClient: StreamClient? = nil
+
+    func makeCoordinator() -> PictureDrop? { filesClient.map(PictureDrop.init) }
 
     func makeUIView(context: Context) -> InputOverlayView {
         let view = InputOverlayView(frame: .zero)
+        if let drop = context.coordinator { view.addInteraction(UIDropInteraction(delegate: drop)) }
         view.keyboardProxy = proxy
         proxy.view = view
         return view

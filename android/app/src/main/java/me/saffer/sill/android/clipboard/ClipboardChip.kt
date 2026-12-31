@@ -54,10 +54,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.saffer.sill.android.ui.SillColors
+import me.saffer.sill.android.ui.streamControl
 
 private val Pill: Shape = RoundedCornerShape(percent = 50)
 private val NoteShape: Shape = RoundedCornerShape(18.dp)
-private val Hairline = Color.White.copy(alpha = 0.10f)
+private val Hairline = SillColors.outline
 private val WarningColor = Color(0xFFFF9F0A)
 /** iOS holds the chip's words to xxLarge Dynamic Type; here the font scale to 1.3. */
 private const val MAX_FONT_SCALE = 1.3f
@@ -87,6 +88,7 @@ fun ClipboardChip(
     onDismiss: () -> Unit,
     onChipShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    images: Boolean = false,
 ) {
     val macWord = mac.ifEmpty { "the computer" }
     val showsChip = chip && note == null
@@ -106,7 +108,7 @@ fun ClipboardChip(
         ) { face ->
             when (face) {
                 is ClipboardNote -> NoteView(face)
-                ChipShows -> ChipView(macWord, device, rightAway, onPaste, onDismiss)
+                ChipShows -> ChipView(macWord, device, rightAway, onPaste, onDismiss, images)
                 else -> Box(Modifier)
             }
         }
@@ -116,10 +118,10 @@ fun ClipboardChip(
 private object ChipShows
 
 @Composable
-private fun ChipView(mac: String, device: String, rightAway: Boolean, onPaste: () -> Unit, onDismiss: () -> Unit) {
+private fun ChipView(mac: String, device: String, rightAway: Boolean, onPaste: () -> Unit, onDismiss: () -> Unit, images: Boolean = false) {
     Row(
         Modifier
-            .shadow(16.dp, Pill, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(16.dp, Pill, ambientColor = SillColors.background, spotColor = SillColors.background)
             .clip(Pill)
             .background(SillColors.bar)
             .border(1.dp, Hairline, Pill)
@@ -130,16 +132,16 @@ private fun ChipView(mac: String, device: String, rightAway: Boolean, onPaste: (
         Icon(Icons.Outlined.ContentPaste, contentDescription = null, tint = SillColors.secondaryText, modifier = Modifier.size(15.dp))
         // One element for the words; Paste and Dismiss are their own.
         Column(
-            Modifier.weight(1f, fill = false).clearAndSetSemantics { contentDescription = ClipboardPolicy.Copy.chipSpoken(mac, device, rightAway) },
+            Modifier.weight(1f, fill = false).clearAndSetSemantics { contentDescription = ClipboardPolicy.Copy.chipSpoken(mac, device, rightAway, images) },
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             Text(
-                ClipboardPolicy.Copy.chipTitle(mac), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                ClipboardPolicy.Copy.chipTitle(mac), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SillColors.snow,
                 maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
             )
             Text(ClipboardPolicy.Copy.chipSubtitle(rightAway), fontSize = 12.sp, color = SillColors.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        ClipboardPasteButton(hint = ClipboardPolicy.Copy.pasteHint(mac, device, rightAway), onClick = onPaste)
+        ClipboardPasteButton(hint = ClipboardPolicy.Copy.pasteHint(mac, device, rightAway, images), onClick = onPaste)
         Box(
             Modifier.size(32.dp).clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onDismiss)
@@ -155,7 +157,7 @@ private fun ChipView(mac: String, device: String, rightAway: Boolean, onPaste: (
 private fun NoteView(note: ClipboardNote) {
     Row(
         Modifier
-            .shadow(16.dp, NoteShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(16.dp, NoteShape, ambientColor = SillColors.background, spotColor = SillColors.background)
             .clip(NoteShape)
             .background(SillColors.bar)
             .border(1.dp, Hairline, NoteShape)
@@ -165,9 +167,9 @@ private fun NoteView(note: ClipboardNote) {
     ) {
         Icon(
             if (note.warning) Icons.Filled.Warning else Icons.Filled.CheckCircle, contentDescription = null,
-            tint = if (note.warning) WarningColor else SillColors.accent, modifier = Modifier.padding(top = 1.dp).size(16.dp),
+            tint = if (note.warning) WarningColor else SillColors.snow, modifier = Modifier.padding(top = 1.dp).size(16.dp),
         )
-        Text(note.text, fontSize = 13.sp, lineHeight = 17.sp, color = Color.White)
+        Text(note.text, fontSize = 13.sp, lineHeight = 17.sp, color = SillColors.snow)
     }
 }
 
@@ -178,12 +180,11 @@ private fun NoteView(note: ClipboardNote) {
  */
 @Composable
 fun ClipboardPasteButton(hint: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val fg = if (enabled) Color(0xFF0B1A3D) else SillColors.tertiaryText
+    val fg = if (enabled) SillColors.snow else SillColors.tertiaryText
     Row(
         modifier
-            .clip(Pill)
-            .background(if (enabled) SillColors.accent else SillColors.surfaceHigh)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .streamControl(Pill, enabled = enabled, role = Role.Button,
+                fill = SillColors.ash, pressedFill = SillColors.ash, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = "${ClipboardPolicy.Copy.PASTE}. $hint" }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,

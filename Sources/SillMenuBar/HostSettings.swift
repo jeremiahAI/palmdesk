@@ -71,8 +71,9 @@ final class HostSettings {
         static let lockNotAfterUnlockHere = "lockNotAfterUnlockHere"
         static let darkenSilencesSpeakers = "darkenSilencesSpeakers"
         static let virtualDesktopDevices = "virtualDesktopDevices"
+        static let deviceMicrophone = "deviceMicrophone"
         /// Share files with devices (docs/files-plan.md §9) and where they are kept (a folder's path; none for
-        /// Downloads › Sill).
+        /// Downloads).
         static let shareFiles = "shareFiles"
         static let filesFolder = "filesFolder"
         static let showPairingWindowToScreenSharing = "showPairingWindowToScreenSharing"
@@ -263,7 +264,7 @@ final class HostSettings {
             // On, like the CLI (Noah, 2026-11-29: "a settings toggle (on by default)"): apps picked from a device's Apps list
             // open on the Virtual Desktop while it shows it; a saved key wins.
             Key.virtualDesktopApps: base.virtualDesktopApps,
-            // On, like the CLI with an identity: a paired device's files, kept in Downloads › Sill.
+            // On, like the CLI with an identity: a paired device's files, kept in Downloads.
             Key.shareFiles: base.shareFiles,
             // Kept 5 s once no device shows it (or 30), like the CLI (Noah, 2026-11-29: "a choice in Settings of 5 or 30
             // seconds, with 5 as the default"). Seconds, as saved: a value that is neither reads as 5. A key no Sill for Mac
@@ -277,6 +278,9 @@ final class HostSettings {
             // Off (Noah, 2026-11-29: "switch that is off until someone turns it on"): turning it on asks for System Audio
             // Recording.
             Key.darkenSilencesSpeakers: base.darkenSilencesSpeakers,
+            // Off, like the CLI: nothing of a device's microphone until this Mac's user turns it on, which the
+            // Settings pane of Palmdesk Microphone (the microphone plan's next part) does.
+            Key.deviceMicrophone: base.deviceMicrophone,
             // Off: whoever can see this Mac's screen remotely could read a code (PairingWindowSharing).
             Key.showPairingWindowToScreenSharing: false,
         ])
@@ -320,7 +324,8 @@ final class HostSettings {
                             virtualDesktopWait: HostConfig.VirtualDesktopWait(rawValue: defaults.integer(forKey: Key.virtualDesktopWait))
                                 ?? base.virtualDesktopWait,
                             darkenSilencesSpeakers: defaults.bool(forKey: Key.darkenSilencesSpeakers),
-                            lockWait: HostConfig.LockWait(rawValue: defaults.integer(forKey: Key.lockWait)) ?? base.lockWait).validated()
+                            lockWait: HostConfig.LockWait(rawValue: defaults.integer(forKey: Key.lockWait)) ?? base.lockWait,
+                            deviceMicrophone: defaults.bool(forKey: Key.deviceMicrophone)).validated()
         darkenOnlyAway = defaults.bool(forKey: Key.darkenOnlyAway)
         remoteAddressName = defaults.string(forKey: Key.remoteAddressName) ?? ""
         updateCheck = defaults.bool(forKey: Key.updateCheck)
@@ -384,6 +389,7 @@ final class HostSettings {
         if config.darkenSilencesSpeakers != old.darkenSilencesSpeakers {
             defaults.set(config.darkenSilencesSpeakers, forKey: Key.darkenSilencesSpeakers)
         }
+        if config.deviceMicrophone != old.deviceMicrophone { defaults.set(config.deviceMicrophone, forKey: Key.deviceMicrophone) }
     }
 
     // MARK: Remote devices seen (display only)

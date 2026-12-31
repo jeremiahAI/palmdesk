@@ -249,7 +249,7 @@ M = [
     ("LockedMac: unlocking's timeout", S, "    public static let unlockingTimeout: Double = 4", "    public static let unlockingTimeout: Double = 40"),
     ("LockedMac: the password offered unpaired", S, '            return paired == true ? "To unlock it from here',
      '            return paired != false ? "To unlock it from here'),
-    ("LockedMac: the other user's words", S, '            return "Log in to your account to reactivate screen sharing with Palmdesk."',
+    ("LockedMac: the other user's words", S, '            return "Log in to your account to reactivate screen sharing with Palmstation."',
      '            return "Log in on the Mac."'),
     ("LockedMac: the line's words", S, "is locked. Unlock it to see its windows.\"", "is locked.\""),
     ("LockedMac: no name for an empty one", S, '    private static func name(_ mac: String) -> String { mac.isEmpty ? "The Mac" : mac }',
@@ -327,6 +327,9 @@ M = [
     ("list: a locked list keeps which display", F, "        l.desktopDisplay = nil\n", ""),
     ("list: a locked list keeps the displays' names", F, "        l.desktopDisplayNames = nil\n", ""),
     ("list: a locked list keeps the Virtual Desktop's stop", F, "        l.desktopVirtual = nil\n", ""),
+    # A device's microphone (kind 48, docs/microphone-plan.md §3.3).
+    ("decide: a device's microphone taken while locked", F, "        case .microphone: return .refuse(.microphone)", "        case .microphone: return .take"),
+    ("list: a locked list keeps the microphone", F, "        l.microphone = nil\n", ""),
     ("list: a locked list drops `recordings`", F, "        l.locked = true\n", "        l.recordings = nil\n        l.locked = true\n"),
     ("list: a locked list keeps files", F, "        l.files = nil\n", ""),
     ("gate: a locked Mac's file parts go", F, "case .thumbnail, .appIcon, .appList, .audio, .clipboard, .cursorShape, .cursorKind, .macPointer, .textFocus, .fileChunk, .fileTransfer:",

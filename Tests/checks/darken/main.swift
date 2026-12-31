@@ -1455,7 +1455,7 @@ do {
     same(all.map { SP.warning($0) != nil }, [false, true, true, false, false], "the switch's warning while Palmdesk may not silence them")
     same(SP.toggle, "Silence this Mac’s speakers too", "the switch's words")
     same(SP.rowTitle, "System Audio Recording", "the row's name, macOS's own")
-    check(SP.warning(.denied)?.contains("Palmdesk › This Mac") == true, "the warning points to its row")
+    check(SP.warning(.denied)?.contains("Palmstation › This Mac") == true, "the warning points to its row")
     check(SP.rowExplanation.contains("Nothing is recorded or saved."), "the row says nothing is kept")
     same(SP.silencing, "Privacy: this Mac’s speakers are silent while its screen is dark.", "the silence's line")
     same(SP.playing, "Privacy: this Mac’s speakers play again.", "and its end")
@@ -1765,7 +1765,7 @@ do {
          "This Mac’s displays turn black while a device uses it from away from home (through a VPN or over the internet), so people near it see nothing. They come back 5 seconds after the last one leaves, or, when this Mac locks then, once its lock screen shows. While a device is connected, a key or click on this Mac locks it; unlock it here with your password or Touch ID and its displays stay lit until every device has left.",
          "the footnote with Lock this Mac when the last device leaves on: the black holds for its lock")
     check(W.footnoteOn(onlyAway: true, keysLock: false, wait: 1).contains("They come back 1 second after"), "the footnote says the wait it has")
-    same(W.accessibilityWarning, "Palmdesk needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Palmdesk › This Mac.",
+    same(W.accessibilityWarning, "Palmstation needs Accessibility to notice a key pressed on this Mac; a click still locks it. Allow it in Palmstation › This Mac.",
          "the warning without Accessibility")
     let settings = [W.toggle, W.awayToggle, W.keysToggle, W.pointerToggle, W.waitPicker, W.footnoteOff, W.footnoteOn(onlyAway: true, keysLock: true),
                     W.footnoteOn(onlyAway: false, keysLock: false), W.footnoteOn(onlyAway: true, keysLock: true, lock: true), W.accessibilityWarning]

@@ -5,6 +5,7 @@ rising at once, the output latency in the need, the IO buffer in the late test, 
 packet after a gap, a hand-over's dedupe, a duplicate counted), then the rest of the rules.
 usage: mutants.py"""
 import os, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 SP = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(SP, "..", "..", ".."))   # the repository
 OUT = os.path.join(ROOT, ".build", "checks", "audio-playout")
@@ -46,8 +47,9 @@ MUTANTS = {
     "M16 the tail not faded when the next does not follow": (
         "        if let h = hand { out.schedules.append(h.tail(fadeOut: !p.contiguous,",
         "        if let h = hand { out.schedules.append(h.tail(fadeOut: false,"),
-    "M17 no jump for a large error": ("            if ear >= picture, abs(decision.error) <= Self.jumpOver {",
+    "M17 no jump for a large error": ("            if ear >= picture, shrinking || abs(decision.error) <= Self.jumpOver {",
                                       "            if ear >= picture {"),
+    "MIC shrink cuts speech": ("let shrinking = mode == .microphone && (-0.100..<0).contains(decision.error)", "let shrinking = false"),
     "M18 frames the wrong way": ("        } else if error > Self.correctFrom {\n            correcting = 1",
                                  "        } else if error > Self.correctFrom {\n            correcting = -1"),
     "M19 two frames a packet": ("? correction(decision.error) : 0", "? 2 * correction(decision.error) : 0"),
@@ -88,25 +90,61 @@ MUTANTS = {
         "        if hand != nil, let d = deadline, now >= d { out.add(handOver(fadeOut: true)) }\n", ""),
     "M38 a packet that waited behind the engine counted when the playout took it": (
         "        let arrival = came ?? now\n", "        let arrival = now\n"),
+    # The microphone's mode (docs/microphone-plan.md §3.4).
+    "M39 the microphone's cover starts at 40 ms at home": (
+        "    public static let microphoneCoverStartHome = 0.110", "    public static let microphoneCoverStartHome = 0.040"),
+    "M40 the microphone's start away as at home": (
+        "let start = away ? Self.coverStartAway : mode == .microphone ? Self.microphoneCoverStartHome : Self.coverStartHome",
+        "let start = mode == .microphone ? Self.microphoneCoverStartHome : away ? Self.coverStartAway : Self.coverStartHome"),
+    "M41 frames taken in the microphone's mode": ("        guard mode == .sound else { return }\n", ""),
+    "M42 the picture's guard in the microphone's mode": (
+        "let guardDelay = mode == .sound ? lag.map { $0 + 1 / streamFPS } ?? -.infinity : -.infinity",
+        "let guardDelay = lag.map { $0 + 1 / streamFPS } ?? -.infinity"),
+    "M43 a message counts nothing before its packets": (
+        "        for raw in raws { record(raw: raw, arrival: arrival, kept: kept) }\n", ""),
+    "M44 a message counts its duplicates": (".filter { !recentSet.contains(Int64(epoch & 0xFFFF) << 32 | Int64(seq &+ UInt32($0))) }", ""),
+    "M45 a message counted in the sound's mode alone": (
+        "        guard mode == .microphone, let playing = self.epoch,", "        guard mode == .sound, let playing = self.epoch,"),
+    # The kept words.
+    "M46 kept words late": ("if behind > cover(now: arrival) { startLag = behind - Self.liveBurst }", ""),
+    "M47 the rest of them a clock step": ("        if fall > (startLag > 0 ? 0 : Self.stepBelow) {", "        if false {"),
+    "M48 their age in the cover": ("        if !kept, let m = coverValue(raw, arrival) {", "        if let m = coverValue(raw, arrival) {"),
+    "M49 left out through speech": ("        quietRun = quiet ? quietRun + 1 : 0", "        quietRun += 1"),
+    "M50 a loud packet left out": ("quietRun = quiet ? quietRun + 1 : 0", "quietRun += 1"),
+    "M51 a pause left out from its start": ("Double(quietRun) * length > Self.quietKept + length / 2", "quietRun > 0"),
+    "M52 left out for ever": ("                startLag -= length\n", ""),
+    "M53 a cut at each packet left out": ("                leftOut += 1\n", ""),
+    "M54 a slow engine loses them": (
+        "                if startLag > 0 { wait = max(", "                if false { wait = max("),
+    "M55 a new recording keeps the old one's lag": ("        startLag = 0\n        openedAt = nil\n        opened = false\n        quietRun = 0\n        return true", "        openedAt = nil\n        opened = false\n        quietRun = 0\n        return true"),
+    "M56 quiet at -40 dBFS": ("quietBelow = -50.0", "quietBelow = -40.0"),
 }
-caught = 0
-for name, (old, new) in MUTANTS.items():
+def tried(item):
+    """Whether the check caught it, and its line."""
+    n, (name, (old, new)) = item
     if orig.count(old) != 1:
-        print(f"{name}: NOT APPLIED (pattern found {orig.count(old)} times)"); continue
-    path = os.path.join(OUT, "mutant.swift")
-    open(path, "w").write(orig.replace(old, new))
-    b = subprocess.run(["swiftc", "-O", path, os.path.join(SP, "main.swift"), "-o", os.path.join(OUT, "mutant")],
-                       capture_output=True, text=True)
-    if b.returncode != 0:
-        print(f"{name}: DOES NOT COMPILE\n{b.stderr[:600]}"); continue
+        return False, f"{name}: NOT APPLIED (pattern found {orig.count(old)} times)"
+    path, exe = os.path.join(OUT, f"mutant{n}.swift"), os.path.join(OUT, f"mutant{n}")
     try:
-        r = subprocess.run([os.path.join(OUT, "mutant"), "1000"], capture_output=True, text=True, timeout=600)
-        out, code = r.stdout, r.returncode
-    except subprocess.TimeoutExpired:
-        out, code = "FAIL (timed out)", 1
-    failed = [l[5:] for l in out.splitlines() if l.startswith("FAIL")]
-    ok = code != 0
-    caught += ok
-    print(f"{'caught' if ok else 'MISSED'} {name}: {len(failed)} failing, e.g. {[f[:110] for f in failed[:2]]}")
+        with open(path, "w") as f: f.write(orig.replace(old, new))
+        # swiftc reads top-level code from a file named main.swift alone, so the mutant's name is free.
+        b = subprocess.run(["swiftc", "-O", path, os.path.join(SP, "main.swift"), "-o", exe], capture_output=True, text=True)
+        if b.returncode != 0:
+            return False, f"{name}: DOES NOT COMPILE\n{b.stderr[:600]}"
+        try:
+            r = subprocess.run([exe, "1000"], capture_output=True, text=True, timeout=600)
+            out, code = r.stdout, r.returncode
+        except subprocess.TimeoutExpired:
+            out, code = "FAIL (timed out)", 1
+        failed = [l[5:] for l in out.splitlines() if l.startswith("FAIL")]
+        return code != 0, f"{'caught' if code != 0 else 'MISSED'} {name}: {len(failed)} failing, e.g. {[f[:110] for f in failed[:2]]}"
+    finally:
+        for p in (path, exe):
+            if os.path.exists(p): os.remove(p)
+caught = 0
+with ThreadPoolExecutor(4) as pool:
+    for ok, line in pool.map(tried, enumerate(MUTANTS.items())):
+        caught += ok
+        print(line, flush=True)
 print(f"{caught} of {len(MUTANTS)} mutants caught")
 sys.exit(0 if caught == len(MUTANTS) else 1)

@@ -260,18 +260,18 @@ mod platform {
         let sas = matches!(software_sas_policy(), Ok(Some(1 | 3)));
         vec![
             (
-                "Palmdesk service",
-                if service { "Works at the sign-in screen and with UAC" } else { "Install Palmdesk as Administrator to add it" },
+                "Palmstation service",
+                if service { "Works at the sign-in screen and with UAC" } else { "Install Palmstation as Administrator to add it" },
                 service,
             ),
             (
                 "Firewall",
-                if firewall { "Devices can reach Palmdesk\u{2019}s port" } else { "Devices on the network may be blocked" },
+                if firewall { "Devices can reach Palmstation\u{2019}s port" } else { "Devices on the network may be blocked" },
                 firewall,
             ),
             (
                 "Starts when you sign in",
-                if logon { "Palmdesk is ready after a restart" } else { "Start Palmdesk yourself after a restart" },
+                if logon { "Palmstation is ready after a restart" } else { "Start Palmstation yourself after a restart" },
                 logon,
             ),
             (
@@ -497,7 +497,7 @@ mod platform {
                     }
                     ensure!(
                         Instant::now() < deadline,
-                        "Palmdesk service did not stop within 30 seconds"
+                        "Palmstation service did not stop within 30 seconds"
                     );
                     std::thread::sleep(Duration::from_millis(100));
                 }
@@ -520,13 +520,13 @@ mod platform {
                     PCWSTR::null(),
                     w!("LocalSystem"),
                     PCWSTR::null(),
-                    w!("Palmdesk for Windows Service"),
+                    w!("Palmstation for Windows Service"),
                 )?;
             } else {
                 let _service = Sc(CreateServiceW(
                     manager.0,
                     w!("PalmdeskWindowsService"),
-                    w!("Palmdesk for Windows Service"),
+                    w!("Palmstation for Windows Service"),
                     SERVICE_ALL_ACCESS,
                     SERVICE_WIN32_OWN_PROCESS,
                     SERVICE_AUTO_START,
@@ -594,7 +594,7 @@ mod platform {
                     set.0,
                     w!("Display"),
                     &vdd::DISPLAY_CLASS,
-                    w!("Palmdesk Virtual Display (MttVDD)"),
+                    w!("Palmstation Virtual Display (MttVDD)"),
                     None,
                     DICD_GENERATE_ID,
                     Some(&mut data),
@@ -809,7 +809,7 @@ mod platform {
             if let Some(exe) = exe {
                 let rule: INetFwRule = CoCreateInstance(&NetFwRule, None, CLSCTX_INPROC_SERVER)?;
                 rule.SetName(&BSTR::from("PalmdeskWindows"))?;
-                rule.SetDescription(&BSTR::from("Palmdesk Windows Android streaming host"))?;
+                rule.SetDescription(&BSTR::from("Palmstation Windows Android streaming host"))?;
                 rule.SetApplicationName(&BSTR::from(
                     exe.to_str().context("non-Unicode install path")?,
                 ))?;
@@ -931,7 +931,7 @@ mod platform {
             }
             ensure!(
                 Instant::now() < deadline,
-                "Palmdesk is still open after 30 seconds. Close Connect, all stream windows and the Palmdesk host, then rerun setup."
+                "Palmstation is still open after 30 seconds. Close Connect, all stream windows and the Palmstation host, then rerun setup."
             );
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -1138,7 +1138,7 @@ mod platform {
                             ensure!(
                                 status.dwCurrentState != SERVICE_STOPPED
                                     && Instant::now() < deadline,
-                                "Palmdesk service failed to start; check Windows Event Viewer"
+                                "Palmstation service failed to start; check Windows Event Viewer"
                             );
                             std::thread::sleep(Duration::from_millis(100));
                         }
@@ -1204,7 +1204,7 @@ mod platform {
             })?;
         }
         log(&format!(
-            "Palmdesk Windows {} complete.{}",
+            "Palmstation Windows {} complete.{}",
             if uninstall { "uninstall" } else { "install" },
             if uninstall {
                 ""

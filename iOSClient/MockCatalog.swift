@@ -96,6 +96,9 @@ enum MockCatalog {
         client.thumbnails = thumbnails
 
         seed(client, settings: settings)
+        // `-SillMicCase <state>`: the Mic button in one of its states (seedMicrophone). Without it the mock Mac says
+        // nothing of a microphone and there is no button.
+        if let c = UserDefaults.standard.string(forKey: "SillMicCase") { seedMicrophone(client, c) }
         // `-SillMacLocked 1|2|unlocking|view` (docs/locked-mac-plan.md, docs/off-console-plan.md): the mock Mac's screen is locked (1), it is
         // switched to another user (2), as its LockPolicy sends it (no windows, thumbnails, apps or clipboard,
         // its placeholder streaming as the Desktop, the cover over it), or it was just unlocked and its
@@ -176,6 +179,16 @@ enum MockCatalog {
         if let menus { client.showMockMenus(macMenus(client.macLocked ? MenuCase.none : menus)) }   // the view too: no app's menus
         if let pointer { seedPointer(client, pointer, pencilPointer: pencilPointer) }
         return client
+    }
+
+    /// The Mic button for the harness's photos: `off`, `setup` (not installed on the Mac), `denied`, `connecting`, `on`,
+    /// `onclean`, `held`, and what ended it: `offbyyou`, `lost`, `another`, `failed`, `unpaired`. Nothing is recorded.
+    private static func seedMicrophone(_ client: StreamClient, _ c: String) {
+        #if DEBUG
+        client.hostVersion = "0.7.0"
+        guard let state = MicController.mocks[c] else { return print("-SillMicCase \(c): not a case") }
+        client.mic.pose(state.0, said: state.1, mode: c == "onclean" ? .clean : .call)
+        #endif
     }
 
     /// Files and photos (docs/files-plan.md §12.3): `-SillFilesHost off|old|none|gives` the Mac's `files` (its
@@ -302,7 +315,7 @@ enum MockCatalog {
                             fetchDelay: 0.2, refusesChoices: false)
         case .noaccess:
             return MacMenus(topLevel: MacMenu(version: 3, app: "Code", bundleID: vscode, menus: [],
-                                              note: "Allow Accessibility for Palmdesk on the Mac (System Settings › Privacy & Security › Accessibility)."),
+                                              note: "Allow Accessibility for Palmstation on the Mac (System Settings › Privacy & Security › Accessibility)."),
                             tree: [:], fetchDelay: 0.2, refusesChoices: false)
         case .none:
             return MacMenus(topLevel: MacMenu(version: 3, menus: []), tree: [:], fetchDelay: 0.2, refusesChoices: false)
@@ -764,7 +777,7 @@ enum MockCatalog {
             // the notice beside them. The message is the host's (DeviceGate's), for this device.
             client.macs = [mac("Mac mini", .wifi)]
             let goodbye = c == .update
-                ? Goodbye(reason: Goodbye.update, message: "Update Palmdesk on your \(StreamClient.deviceWord) to keep using Mac mini. It needs version 1.2 or later.",
+                ? Goodbye(reason: Goodbye.update, message: "Update Palmstation on your \(StreamClient.deviceWord) to keep using Mac mini. It needs version 1.2 or later.",
                           minimumVersion: "1.2", reconnect: false)
                 // A reason this build does not know ("pairingRequired" is pairing at home's own now).
                 : Goodbye(reason: "pairAgain",

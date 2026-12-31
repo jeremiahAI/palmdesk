@@ -46,6 +46,9 @@ import AppKit
 
     /// Headphones taken out (the route's old device unavailable): the client mutes and says so. Main thread.
     public var onRouteMuted: (() -> Void)?
+    /// The recording engine would not start (no microphone, voice processing refused, the session's recording
+    /// category refused): Mic goes off. Main thread.
+    public var onMicrophoneFailed: ((String) -> Void)?
 
     // On `queue`.
     private var model = AudioPlayout()
@@ -55,6 +58,12 @@ import AppKit
     /// Each kept packet's frames (after its priming), by the model's id.
     private var kept: [Int: (left: [Float], right: [Float])] = [:]
     private var engine: SoundEngine?
+    /// This window's microphone's tap while it records (MicrophoneCapture, docs/microphone-plan.md §3.5): the
+    /// engine then records too, whatever the Mac's sound does, with the tap on its input node. For Call iOS's voice
+    /// processing takes what this engine plays, the Mac's sound included, out of what the microphone hears; Clean has
+    /// no processing, and the Mac's sound is silent on this device's own speaker instead (`updateSilence`).
+    private var micTap: ((AVAudioPCMBuffer, AVAudioTime) -> Void)?
+    private var micMode = MicrophoneMode.call
     private var muted = false
     /// The app in the foreground, and this window's scene not in the background (a second window
     /// minimized or swiped away leaves the app active): heard with both, or while this window's picture
@@ -161,7 +170,7 @@ import AppKit
     public func sessionStarted(away: Bool) {
         formatSeenLock.withLock { formatSeen = false; framesBeforeFormat = [] }
         queue.async { [self] in
-            stopEngine(reason: nil, fade: true)
+            stopEngine(reason: nil, fade: micTap == nil)
             _ = model.reset(.session)
             kept = [:]
             decoder = nil
@@ -169,6 +178,8 @@ import AppKit
             sessionLive = true
             self.away = away
             model.away(away)
+            // Mic was held through the gap: the engine that records went with the last connection.
+            if micTap != nil { startEngine() }
             statsLock.withLock { lastSecond = nil; lateSinceTaken = 0; anyPlayed = false }
             #if DEBUG
             clicks = ClickFinder()
@@ -203,7 +214,8 @@ import AppKit
             if !on { activationBlocked = false }
             updateSilence()
             if on {
-                stopEngine(reason: "muted", fade: true)
+                // The recording engine runs on, silent: the Mac's sound is not decoded while muted.
+                if micTap == nil { stopEngine(reason: "muted", fade: true) } else { apply(model.reset(.playback)); kept = [:] }
             } else {
                 #if DEBUG
                 print("audio: unmuted")
@@ -259,6 +271,23 @@ import AppKit
     /// is made. Main thread: it takes no lock (`SharedSession.prepareCategory`).
     public static func preparePictureInPictureCategory() {
         SharedSession.prepareCategory()
+    }
+
+    /// This window's microphone records (`tap`) or stops (nil): a change makes the engine again, recording (one
+    /// jump in the Mac's sound, the playout's rule 12), plainly when it stops and the Mac's sound wants it (its next
+    /// packet starts it). Not in manual rendering, which has no input: there the microphone is the test tone, and
+    /// the engine never knows. Any thread.
+    func setMicrophone(_ tap: ((AVAudioPCMBuffer, AVAudioTime) -> Void)?, mode: MicrophoneMode = .call) {
+        queue.async { [self] in
+            guard SoundEngine.sinkFromLaunchArguments == .device else { return }
+            let was = micTap != nil ? micMode : nil
+            micTap = tap
+            micMode = mode
+            guard was != (tap != nil ? mode : nil) else { return }
+            if engine != nil { stopEngine(reason: tap != nil ? "the microphone records (\(mode.rawValue))" : "the microphone stopped") }
+            if tap != nil { startEngine() }
+            updateSilence()
+        }
     }
 
     /// The session goes away from home or comes home (the cover's start and bounds). Any thread.
@@ -446,7 +475,7 @@ import AppKit
         }
         #endif
         if let last = lastPacketAt, now - last >= Self.idleAfter {
-            if engine != nil {
+            if engine != nil, micTap == nil {
                 stopEngine(reason: "idle")
                 #if DEBUG
                 print("audio: idle, engine off")
@@ -462,13 +491,14 @@ import AppKit
 
     private func startEngine() {
         let sink = SoundEngine.sinkFromLaunchArguments
-        let made = SoundEngine(manual: sink == .manual, queue: queue)
+        let made = SoundEngine(manual: sink == .manual, microphone: sink == .device ? micTap.map { ($0, micMode) } : nil, queue: queue)
         switch made.start() {
         case .success:
             engine = made
             apply(model.reset(.playback))   // a new timeline: what waited for the last one goes
             readLatencies()
             routeSeen = made.routeName
+            updateSilence()
             #if DEBUG
             // A new engine's timeline starts at sample 0: what the finder kept of the last one's goes.
             clicks = ClickFinder()
@@ -486,9 +516,16 @@ import AppKit
                   + "picture \(lag.map { Self.ms($0) } ?? "none") + 1 frame \(Self.ms(1 / streamFPS)))")
             #endif
         case .failure(let reason):
-            activationBlocked = true
-            updateSilence()
-            print("audio: no sound: \(reason)")
+            if micTap != nil {
+                // The microphone's start failed, not the sound's: the client stops the microphone (its tap goes),
+                // and the Mac's sound's next packet starts a plain engine, unblocked.
+                print("audio: the microphone's engine did not start: \(reason)")
+                DispatchQueue.main.async { [weak self] in self?.onMicrophoneFailed?(reason) }
+            } else {
+                activationBlocked = true
+                updateSilence()
+                print("audio: no sound: \(reason)")
+            }
         }
         engineBusyUntil = CACurrentMediaTime()
     }
@@ -531,11 +568,12 @@ import AppKit
     }
 
     /// Nothing is decoded while the sound cannot be heard (§7.5): muted, in the background (unless Picture
-    /// in Picture plays it), or with the session refused (a call). Each packet still counts for the floor
+    /// in Picture plays it), with the session refused (a call), or on this device's own speaker while Mic records
+    /// Clean, which would record it. Each packet still counts for the floor
     /// and the cover, so it comes back quickly; and once it can be heard again, the decoder's state is stale,
     /// so the next packet starts it afresh (a `.playback` reset, rule 9).
     private func updateSilence() {
-        let silent = muted || !heard || activationBlocked
+        let silent = muted || !heard || activationBlocked || (micTap != nil && micMode == .clean && SharedSession.ownSpeakerOnly)
         guard silent != model.muted else { return }
         model.mute(silent)
         if !silent { apply(model.reset(.playback)) }
@@ -547,6 +585,8 @@ import AppKit
     private func configurationChanged(_ object: AnyObject?) {
         guard let e = engine, !e.manual, e.owns(object) else { return }
         stopEngine(reason: "the output's configuration changed")
+        // The recording engine is made again at once in the new configuration (its input too).
+        if micTap != nil { startEngine() }
     }
 
     #if canImport(UIKit)
@@ -577,6 +617,7 @@ import AppKit
     }
 
     private func routeChanged(_ note: Notification) {
+        updateSilence()         // Clean: headphones in or out
         guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
               let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
         if reason == .oldDeviceUnavailable {
@@ -587,7 +628,8 @@ import AppKit
             guard sessionLive, !muted, heard, lastPacketAt != nil, SoundEngine.sinkFromLaunchArguments == .device else { return }
             muted = true
             updateSilence()
-            stopEngine(reason: nil, fade: true)
+            // Headphones out keep the microphone (only the sound mutes, as before it).
+            if micTap == nil { stopEngine(reason: nil, fade: true) } else { apply(model.reset(.playback)); kept = [:] }
             #if DEBUG
             print("audio: muted (headphones disconnected)")
             #endif
@@ -621,6 +663,7 @@ import AppKit
         #if DEBUG
         print("audio: media services were reset")
         #endif
+        if micTap != nil { startEngine() }
     }
 
     // MARK: - Words
@@ -634,11 +677,18 @@ import AppKit
 /// One AVAudioEngine with its player node: rendering to the device's output (the session active), or
 /// in manual rendering mode, which opens no output device (DEBUG, and every simulator build). Its
 /// methods run on the output's queue; its completion handlers return buffers to the pool.
+///
+/// With `microphone` (docs/microphone-plan.md §3.5) it also records: the tap on its input, the app's session in its
+/// recording category (`SharedSession`'s second need) and, for Call, voice processing on its input node (and so its
+/// output's), other apps' audio ducked as little as iOS allows.
 private final class SoundEngine {
     enum Sink { case device, manual }
     enum Started { case success, failure(String) }
 
     let manual: Bool
+    typealias Microphone = (tap: (AVAudioPCMBuffer, AVAudioTime) -> Void, mode: MicrophoneMode)
+    /// It records. Never in manual rendering.
+    private let microphone: Microphone?
     private let queue: DispatchQueue
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
@@ -660,8 +710,9 @@ private final class SoundEngine {
     static let standInIO = 0.005
     static let standInOutput = 0.010
 
-    init(manual: Bool, queue: DispatchQueue) {
+    init(manual: Bool, microphone: Microphone? = nil, queue: DispatchQueue) {
         self.manual = manual
+        self.microphone = manual ? nil : microphone
         self.queue = queue
     }
 
@@ -724,16 +775,39 @@ private final class SoundEngine {
             return .success
         }
         do {
-            try SharedSession.take()
+            try SharedSession.take(recording: microphone?.mode)
         } catch {
             return .failure("the audio session: \(error.localizedDescription)")
+        }
+        if let (tap, mode) = microphone {
+            // Voice processing before anything is connected or started (AVAudioIONode.h), the tap on the input as it
+            // comes out of it: about 100 ms a buffer, the least a tap gives.
+            let input = engine.inputNode
+            if mode == .call {
+                do {
+                    try input.setVoiceProcessingEnabled(true)
+                } catch {
+                    SharedSession.give(recording: mode)
+                    return .failure("voice processing: \(error.localizedDescription)")
+                }
+                input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+            }
+            let inputFormat = input.outputFormat(forBus: 0)
+            guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+                SharedSession.give(recording: mode)
+                return .failure("no microphone input")
+            }
+            input.installTap(onBus: 0, bufferSize: AVAudioFrameCount((inputFormat.sampleRate * 0.1).rounded()), format: inputFormat) { buffer, when in
+                tap(buffer, when)
+            }
         }
         engine.connect(player, to: engine.mainMixerNode, format: format)
         engine.prepare()
         do {
             try engine.start()
         } catch {
-            SharedSession.give()
+            if microphone != nil { engine.inputNode.removeTap(onBus: 0) }
+            SharedSession.give(recording: microphone?.mode)
             return .failure("the engine: \(error.localizedDescription)")
         }
         holdsSession = true
@@ -757,6 +831,7 @@ private final class SoundEngine {
         #if DEBUG
         if manual { player.removeTap(onBus: 0) }
         #endif
+        if microphone != nil { engine.inputNode.removeTap(onBus: 0) }
         player.stop()
         engine.stop()
         giveSession()
@@ -773,7 +848,7 @@ private final class SoundEngine {
     private func giveSession() {
         guard holdsSession else { return }
         holdsSession = false
-        SharedSession.give()
+        SharedSession.give(recording: microphone?.mode)
     }
 
     /// The player's timeline: a sample of it and the device time it goes out at.
@@ -848,20 +923,50 @@ private final class SoundEngine {
 /// any of them plays on the device or holds it. Deactivating it stops every engine's I/O, running or not
 /// (AVAudioSession.h), so it goes only when the last holder lets go. The lock is held across the session's
 /// calls, so one window's deactivation never lands after another's activation.
+///
+/// Two needs (docs/microphone-plan.md §3.5): playing alone, `.playback` mixing with other audio, as ever; with a
+/// window's microphone recording, `.playAndRecord`, still mixing with other audio (Sill never stops the person's
+/// music) and to the speaker rather than the receiver: for Call in `.voiceChat` mode, with a Bluetooth headset's
+/// microphone in call quality; for Clean in `.measurement` mode, always from this device's own microphone, with
+/// headphones in their full quality. Back to `.playback` once the last recorder goes while others
+/// play. Nothing else in the app sets the category.
 #if canImport(UIKit)
 private enum SharedSession {
     private static let lock = NSLock()
     private static var engines = 0
+    /// The engines that record, each one's mode, the last one's in force; read alone (`prepareCategory`) under its own lock, never behind an activation.
+    private static let recordersLock = NSLock()
+    private static var recorders: [MicrophoneMode] = []
 
-    /// Activated (.playback, mixing with other audio) for one more engine, or Picture in Picture's hold.
-    static func take() throws {
+    private static func category(recording: MicrophoneMode?) throws {
+        let session = AVAudioSession.sharedInstance()
+        switch recording {
+        case .call?:
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP])
+            try? session.setPreferredInput(nil)
+        case .clean?:
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
+            try? session.setPreferredInput(session.availableInputs?.first { $0.portType == .builtInMic })
+        case nil:
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        }
+    }
+
+    /// What plays comes out of this device itself, where its microphone hears it.
+    static var ownSpeakerOnly: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.allSatisfy { [.builtInSpeaker, .builtInReceiver].contains($0.portType) }
+    }
+
+    /// Activated for one more engine (`recording`: its microphone's mode), or Picture in Picture's hold.
+    static func take(recording: MicrophoneMode? = nil) throws {
         try lock.withLock {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try category(recording: recording ?? recordersLock.withLock { recorders.last })
             try? session.setPreferredSampleRate(AudioPlayout.rate)
             try? session.setPreferredIOBufferDuration(0.005)
             try session.setActive(true)
             engines += 1
+            if let recording { recordersLock.withLock { recorders.append(recording) } }
         }
     }
 
@@ -870,6 +975,8 @@ private enum SharedSession {
     /// category `take` sets too, so the order of the two does not matter, and the main thread, which calls this,
     /// must never wait behind another holder's activation.
     static func prepareCategory() {
+        // A microphone recording keeps its category: Picture in Picture plays in it too.
+        guard recordersLock.withLock({ recorders.isEmpty }) else { return }
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
         } catch {
@@ -877,20 +984,29 @@ private enum SharedSession {
         }
     }
 
-    /// One engine fewer; the last lets the session go.
-    static func give() {
+    /// One engine fewer (`recording`: its microphone's mode); the last lets the session go, and the last recorder
+    /// puts the playing category back for the others.
+    static func give(recording: MicrophoneMode? = nil) {
         lock.withLock {
             engines = max(0, engines - 1)
-            guard engines == 0 else { return }
+            let left = recordersLock.withLock { () -> MicrophoneMode? in
+                if let recording, let i = recorders.lastIndex(of: recording) { recorders.remove(at: i) }
+                return recorders.last
+            }
+            guard engines == 0 else {
+                if recording != nil { try? category(recording: left) }
+                return
+            }
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 }
 #else
 private enum SharedSession {
-    static func take() throws {}
+    static func take(recording: MicrophoneMode? = nil) throws {}
     static func prepareCategory() {}
-    static func give() {}
+    static func give(recording: MicrophoneMode? = nil) {}
+    static let ownSpeakerOnly = false
 }
 #endif
 

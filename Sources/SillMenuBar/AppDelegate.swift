@@ -90,12 +90,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             return self.viewer.knownDevices.map { ConnectTarget(id: $0.id, name: $0.name) }
         }
         model.connectTo = { [weak self] id in self?.viewerNow.connect(id: id) }
-        // Launching Sill shows Connect, as Chrome Remote Desktop does; a login launch, an update's new copy and the
-        // menu bar app (Show in Dock off) only host. `--show-devices` always does, for UI tests and screenshots.
-        if AppPresence.launchShowsConnect(showInDock: model.settings.showInDock, loginLaunch: loginLaunch,
-                                          followsAnotherSill: followsAnotherSill, arguments: CommandLine.arguments) {
-            DispatchQueue.main.async { [weak self] in self?.showMainWindow(section: .devices) }
-        }
         model.showLog = { [weak self] in self?.showLog() }
         // An offer can come from a device's request (its ask at the home door, or kind 21), and the
         // cable notice from a device pairing over the cable, each on a main-actor hop: showing a
@@ -118,7 +112,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // Always, not only with the virtual display on: Settings can turn it on at any time, and a
         // kill must then still put the streamed window back.
         HostShutdown.install { [model] in model.coordinator }
-        model.start()
+        // Launching Sill shows Connect, as Chrome Remote Desktop does; a login launch, an update's new copy and the
+        // menu bar app (Show in Dock off) only host. `--show-devices` always does, for UI tests and screenshots.
+        // Once the identity is loaded, never before: the window makes the viewer, which leaves this Mac out of its
+        // own Nearby list by that identity.
+        let showsConnect = AppPresence.launchShowsConnect(showInDock: model.settings.showInDock, loginLaunch: loginLaunch,
+                                                          followsAnotherSill: followsAnotherSill, arguments: CommandLine.arguments)
+        model.start { [weak self] in
+            if showsConnect { self?.showMainWindow(section: .devices) }
+        }
         DebugHooks.schedule(model: model, viewer: { [weak self] in self?.viewerNow })
     }
 

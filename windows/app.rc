@@ -14,11 +14,11 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "FileDescription", "Palmdesk for Windows"
+            VALUE "FileDescription", "Palmstation for Windows"
             VALUE "FileVersion", "0.1.0"
             VALUE "InternalName", "sill-windows"
             VALUE "OriginalFilename", "sill-windows.exe"
-            VALUE "ProductName", "Palmdesk"
+            VALUE "ProductName", "Palmstation"
             VALUE "ProductVersion", "0.1.0"
         END
     END

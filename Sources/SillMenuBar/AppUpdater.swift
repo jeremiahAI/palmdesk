@@ -350,7 +350,7 @@ final class AppUpdater {
         if memory.on == on {
             print("Automatically update Palmdesk: \(on ? "on" : "off").")
         } else {
-            print("Automatically update Palmdesk couldn’t be turned on: Palmdesk’s keychain item couldn’t be written (\(store.problem ?? "no keychain group")).")
+            print("Automatically update Palmdesk couldn’t be turned on: Palmstation’s keychain item couldn’t be written (\(store.problem ?? "no keychain group")).")
         }
         loggedAutomatic = nil
         if memory.on {
@@ -369,7 +369,7 @@ final class AppUpdater {
         // Turning it on may replace an item Sill couldn't read, as the automatic switch does (A3: it starts afresh).
         remember(replacingUnreadable: on) { Auto.switchedNightly($0, on: on) }
         print(memory.nightly == on ? "Use nightly builds: \(on ? "on" : "off")."
-              : "Use nightly builds couldn’t be turned on: Palmdesk’s keychain item couldn’t be written (\(store.problem ?? "no keychain group")).")
+              : "Use nightly builds couldn’t be turned on: Palmstation’s keychain item couldn’t be written (\(store.problem ?? "no keychain group")).")
         if memory.nightly {
             lookAtNightly { [weak self] in self?.considerAutomatic() }
         } else {
@@ -891,7 +891,7 @@ final class AppUpdater {
             return
         }
         guard let app else { didNotStart(run, error ?? "macOS didn’t start it"); return }
-        guard app.processIdentifier != own else { didNotStart(run, "macOS handed back this Palmdesk instead of starting the new one"); return }
+        guard app.processIdentifier != own else { didNotStart(run, "macOS handed back this Palmstation instead of starting the new one"); return }
         let requirement = installer.launchRequirement(checked)
         let deadline = started.addingTimeInterval(Policy.launchWait)
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
@@ -904,7 +904,7 @@ final class AppUpdater {
                     timer.invalidate()
                     guard UpdateInstaller.process(app.processIdentifier, satisfies: requirement) else {
                         app.forceTerminate()
-                        self.didNotStart(run, "the copy that started isn’t the one Palmdesk checked")
+                        self.didNotStart(run, "the copy that started isn’t the one Palmstation checked")
                         return
                     }
                     print("Update: Palmdesk \(checked.version) started (pid \(app.processIdentifier)) and is waiting for this Palmdesk to quit; quitting.")

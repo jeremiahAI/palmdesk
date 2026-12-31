@@ -400,10 +400,10 @@ check(P.accessLine(was: .notAsked, now: .asks) == nil && P.accessLine(was: .asks
       "none for a change that keeps the words (asked and not yet asked read the same)")
 check(P.accessLine(was: .asks, now: .denied) == C.macAccessLine(.denied), "a line from asking to denied")
 check(C.macAccessWarning(.allowed) == nil && C.macAccessHint(.allowed) == nil, "Settings says nothing while every read is allowed")
-check(C.macAccessWarning(.notAsked) == "macOS asks before Palmdesk reads the clipboard, so what you copy here stays on this Mac."
+check(C.macAccessWarning(.notAsked) == "macOS asks before Palmstation reads the clipboard, so what you copy here stays on this Mac."
       && C.macAccessWarning(.asks) == C.macAccessWarning(.notAsked), "asked: the warning")
-check(C.macAccessWarning(.denied) == "macOS doesn’t let Palmdesk read the clipboard, so what you copy here stays on this Mac.", "denied: the warning")
-check(C.macAccessHint(.notAsked)!.hasPrefix("Click Allow in System Settings: macOS asks about Palmdesk once")
+check(C.macAccessWarning(.denied) == "macOS doesn’t let Palmstation read the clipboard, so what you copy here stays on this Mac.", "denied: the warning")
+check(C.macAccessHint(.notAsked)!.hasPrefix("Click Allow in System Settings: macOS asks about Palmstation once")
       && C.macAccessHint(.asks) == C.macAccessHint(.denied) && C.macAccessHint(.asks)!.contains("Paste from Other Apps"),
       "the way to allow it: asked once first while macOS has not asked about Palmdesk (it is not listed until then)")
 check(C.macAccessButton == "Allow in System Settings…", "the button")

@@ -116,9 +116,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     var videoSize by mutableStateOf<Pair<Int, Int>?>(null); private set
     private val loading = QuietLoading()
     var loadingDraw by mutableStateOf(loading.draw(0)); private set
-    private val oldPictures = mutableStateMapOf<String, ImageBitmap>()
-    private var tile by mutableStateOf<ImageBitmap?>(null)
-    private var shownOld by mutableStateOf<ImageBitmap?>(null)
+    private val pictures = QuietPictures<ImageBitmap>()
     var optimisticSource by mutableStateOf<StreamSource?>(null); private set
     private var switchThumbnail by mutableStateOf<ImageBitmap?>(null)
     private var pendingSource: StreamSource? = null
@@ -127,46 +125,44 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     private var appsReceived by mutableStateOf(false)
     private var windowsReceived by mutableStateOf(false)
     val appsLoading get() = !appsReceived || !windowsReceived
-    val oldPicture get() = when (loadingDraw.picture) {
-        QuietLoading.Picture.NONE -> null
-        QuietLoading.Picture.THUMBNAIL -> switchThumbnail ?: shownOld ?: tile
-        QuietLoading.Picture.TILE -> tile
-        else -> shownOld ?: tile
-    }
+    val oldPicture get() = pictures.standIn(loadingDraw.picture, switchThumbnail)
     val pictureSize get() = videoSize ?: oldPicture?.let { it.width to it.height }
     val reconnectQuiet get() = autoReconnect?.quiet == true
     private val loadingTick = Runnable { refreshLoading() }
 
     private fun refreshLoading() {
         val now = SystemClock.elapsedRealtime()
+        val waited = loading.wait != null
         loadingDraw = loading.draw(now, reconnectQuiet, Settings.Global.getFloat(app.contentResolver,
             Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f)
         if (loading.wait != QuietLoading.Wait.SOURCE) optimisticSource = null
         if (loading.wait == null) { pendingSource = null; sourceConfirmed = true }
-        if (loadingDraw.picture == QuietLoading.Picture.NONE) shownOld = null
+        // Timed out: the stream shows as it is, unless its surface is new and still empty.
+        if (waited && loading.wait == null && decoder.screenHasFrame) pictures.live(currentMac?.macID)
+        if (loadingDraw.picture == QuietLoading.Picture.NONE) pictures.uncover()
         main.removeCallbacks(loadingTick)
         if (loading.needsTick(now) || loading.wait == null && loadingDraw.indicator != QuietLoading.Indicator.NONE)
             main.postDelayed(loadingTick, 30)
     }
 
     private fun startLoading(kind: QuietLoading.Wait, thumbnail: Boolean = false) {
-        if (loading.wait != kind || shownOld == null) shownOld = oldPictures[currentMac?.macID]
-        loading.start(kind, SystemClock.elapsedRealtime(), shownOld != null, thumbnail)
+        if (loading.wait != kind || pictures.shown == null) pictures.begin(currentMac?.macID)
+        loading.start(kind, SystemClock.elapsedRealtime(), pictures.shown != null, thumbnail)
         refreshLoading()
     }
 
     fun captureOldPicture() {
         val id = currentMac?.macID ?: return
-        decoder.capture(960) { bitmap ->
-            bitmap?.let {
-                val image = it.asImageBitmap()
-                main.post {
-                    oldPictures[id] = image
-                    if (currentMac?.macID == id && loading.wait != null && !loadingDraw.crossfade) shownOld = image
-                    refreshLoading()
-                }
-            }
+        if (lockShade != null) return   // a locked Mac's screen is not kept
+        val since = pictures.showing
+        decoder.capture(VideoDecoder.COVER_WIDTH) { bitmap ->
+            bitmap?.asImageBitmap()?.let { image -> main.post { tookPicture(id, image, since) } }
         }
+    }
+
+    private fun tookPicture(id: String, image: ImageBitmap, since: Int) {
+        pictures.took(id, image, waiting = currentMac?.macID == id && loading.wait != null && !loadingDraw.crossfade, since)
+        refreshLoading()
     }
 
     /** A pause alone (the notification shade, a dialog) keeps the surface: only the picture is kept. */
@@ -184,7 +180,11 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     fun onConfigurationLeaving() = leavingScreen(QuietLoading.Wait.SCALE)
 
     fun onResuming() {
-        if (!waitingInBackground) return
+        if (!waitingInBackground) {
+            // Paused and back with the stream on screen all along: the copy made at the pause is old now.
+            if (phase is Phase.Streaming && loading.wait == null) pictures.live(currentMac?.macID)
+            return
+        }
         waitingInBackground = false
         if (loading.wait != QuietLoading.Wait.SCALE && loading.wait != QuietLoading.Wait.LINK)
             startLoading(QuietLoading.Wait.LINK)
@@ -232,6 +232,23 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         set(value) { field = value; value?.muted = soundMuted }
     var clipboard: ClipboardBridge? = null
         set(value) { field = value; value?.enabled = shareClipboard }
+    /** Files and photos with the Mac (kinds 49/34): set once, at start, by MainActivity. */
+    var files: me.saffer.sill.android.files.DeviceFiles? = null
+        set(value) { field = value; value?.host = filesHost }
+    private val filesHost = object : me.saffer.sill.android.files.DeviceFiles.Host {
+        override val session: Any? get() = this@SillClient.session?.takeIf { sessionReady }
+        override fun send(session: Any, kind: Int, payload: ByteArray) {
+            if (this@SillClient.session === session) (session as Session).send(kind, payload)
+        }
+        override fun sendFile(session: Any, kind: Int, payload: ByteArray) =
+            if (this@SillClient.session === session) (session as Session).sendFile(kind, payload) else me.saffer.sill.android.files.Transfers.Sent.GONE
+        override fun sendAfterFile(session: Any, kind: Int, payload: ByteArray) {
+            if (this@SillClient.session === session) (session as Session).sendAfterFile(kind, payload)
+        }
+        override val lastInputAt: Double? get() = inputAt.takeIf { it > 0 }
+        override val macID: String? get() = currentMac?.macID
+        override val macName: String get() = this@SillClient.macName
+    }
 
     // Home: the Macs Bonjour lists on this network, and a pairing ask waiting for its code.
     var homeMacs by mutableStateOf(listOf<me.saffer.sill.android.net.HomeMac>()); private set
@@ -453,7 +470,29 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
 
     // MARK: session bookkeeping (main thread)
     @Volatile private var session: Session? = null
-    private var sessionReady = false
+    @Volatile private var sessionReady = false
+
+    // This phone's microphone as the Mac's (MicController).
+    val phoneMic = PhoneMic(app, prefs, main, sound = { sound }, session = { session }, lost = { mic.lost() })
+    val mic: MicController = MicController(phoneMic).also { it.onChange = { reviewIdle() } }
+    private var micLink: SessionMic? = null
+    private class SessionMic(val session: Session) : MicController.Link {
+        override fun send(message: me.saffer.sill.android.protocol.MicrophoneMessage) {
+            message.serialized()?.let { session.sendMicrophone(it, me.saffer.sill.android.protocol.Wire.now(), atMost = null) }
+        }
+    }
+
+    /** What the Mic button goes by changed. Main thread. */
+    private fun lookAtMic() {
+        val s = session.takeIf { sessionReady }
+        if (micLink?.session !== s) micLink = s?.let(::SessionMic)
+        mic.saw(MicController.Seen(
+            link = micLink, onStream = phase is Phase.Streaming, list = hostMicrophone, locked = lockWhy != null,
+            state = hostState?.microphone, foreground = foreground && !covered,
+        ))
+    }
+    /** The last window list's `microphone`. */
+    private var hostMicrophone: Int? = null
     private var generation = 0
     private var goodbye: Goodbye? = null
     /** The automatic reconnect (DiscoveryPolicy, issue #69), the look it asked for, and whether its own dial is under way. */
@@ -569,7 +608,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** A tap on an unpaired Mac at home: ask it to show its code (or connect, on an open door). */
     fun tapHome(found: me.saffer.sill.android.net.HomeMac) {
         when (found.door) {
-            me.saffer.sill.android.net.HomeMac.Door.PLAIN -> { status = "${found.serviceName} runs an older host app. Update Palmdesk or Sill on ${found.serviceName} to connect."; return }
+            me.saffer.sill.android.net.HomeMac.Door.PLAIN -> { status = "${found.serviceName} runs an older host app. Update Palmstation or Sill on ${found.serviceName} to connect."; return }
             me.saffer.sill.android.net.HomeMac.Door.OPEN -> { connectOpen(found); return }
             me.saffer.sill.android.net.HomeMac.Door.PAIRING_REQUIRED -> Unit
         }
@@ -664,7 +703,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
 
     fun forget(mac: SavedMac) {
         if (currentMac?.macID == mac.macID) disconnect()
-        oldPictures.remove(mac.macID)
+        pictures.forget(mac.macID)
         store.remove(mac.macID)
         forgetSavedPassword(mac.macID)
         savedMacs = store.all()
@@ -681,21 +720,22 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         val p = phase
         if (!reconnecting && currentMac?.macID == mac.macID && (p is Phase.Streaming || p is Phase.Connecting)) return
         // A live session replaced (a pairing link confirmed while streaming): nothing of it carries over.
-        session?.let { it.close("another connection"); session = null; endSessionState() }
+        if (!reconnecting) mic.left()
+        session?.let { it.closeAfterSending("another connection"); session = null; endSessionState() }
         val gen = ++generation
-        if (currentMac?.macID != mac.macID) tile = null
+        if (currentMac?.macID != mac.macID) pictures.begins()
         currentMac = mac.copy(os = mac.os ?: homeOf(mac)?.os)
         macName = HostWords.displayName(mac.name, hostOS)
         if (!reconnecting) {
             loading.clear()
-            tile = null
-            startLoading(if (oldPictures[mac.macID] == null) QuietLoading.Wait.FIRST else QuietLoading.Wait.LINK)
+            pictures.begins()
+            startLoading(if (pictures.has(mac.macID)) QuietLoading.Wait.LINK else QuietLoading.Wait.FIRST)
         } else if (loading.wait != QuietLoading.Wait.LINK) {
             startLoading(if (autoReconnect?.showsStream == true) QuietLoading.Wait.LINK else QuietLoading.Wait.FIRST)
         }
         Thread {
             val saved = MacSnapshots.load(app, mac.macID)?.asImageBitmap()
-            main.post { if (currentMac?.macID == mac.macID) tile = saved }
+            main.post { if (currentMac?.macID == mac.macID && loading.wait != null) pictures.saved(saved) }
         }.start()
         userClosed = false
         goodbye = null
@@ -723,8 +763,10 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                     BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString(), deviceLabel,
                     audio = sound?.codecs?.takeIf { it.isNotEmpty() }, offConsoleView = LockedMac.VIEW_GENERATION,
                     textFocus = TextFocus.GENERATION, secrets = if (passwordAutofill) SystemPrompt.WEB_GENERATION else SystemPrompt.GENERATION,
+                    files = me.saffer.sill.android.files.FilePolicy.DEVICE_TAKES,
                 )
                 val s = Session(conn, deviceLabel, hello, this, soundStats = { sound?.takeSecond() })
+                s.onFileRoom = { files?.onRoom() }
                 main.post {
                     if (gen != generation) { s.close("superseded"); return@post }
                     session = s
@@ -794,7 +836,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         generation++
         resumeMac = null
         endReconnect()
-        session?.close("disconnected by the user")
+        mic.left()
+        session?.closeAfterSending("disconnected by the user")
         session = null
         endSessionState()
         textScale = null     // the person left: the next session starts at an untouched Aa
@@ -824,6 +867,15 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
     /** Whether the app is on screen (onStart … onStop). */
     private var foreground = true
 
+    /** Something of the system's is over Palmdesk: the microphone waits (MicrophonePolicy.inFront). */
+    private var covered = false
+
+    fun onCovered(on: Boolean) {
+        if (covered == on) return
+        covered = on
+        lookAtMic()
+    }
+
     /**
      * How many of the app's screens are started. A second MainActivity can start before the first one
      * stops (a relaunch beside an old task, 2026-12-20): with only a flag, the old one's stop marked the
@@ -843,6 +895,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         discovery.start()
         clipboard?.onForeground()
         reviewIdle()
+        lookAtMic()
         considerKeyframe()
         // A session let go in the background comes back through the automatic reconnect (issue #69):
         // dialed at once, tried for a few minutes while the Mac does not answer (asleep, say), and
@@ -857,6 +910,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         startedScreens = maxOf(0, startedScreens - 1)
         if (changingConfigurations || startedScreens > 0) return
         foreground = false
+        lookAtMic()
         discovery.stop()
         recovery.leftForeground()
         sound?.stop()
@@ -938,12 +992,17 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         unsupportedSize = null
         route = null
         hostClipboard = 0; hostKeyRepeat = 0
+        // Its cover goes with the session: what it covered must not show during a reconnect.
+        if (lockShade != null) pictures.forget(currentMac?.macID)
         lockWhy = null; offConsoleView = false; setShade(null)
+        hostMicrophone = null
+        lookAtMic()
         macTextFocus = null
         systemPrompt = null; lockDisplayAsleep = false; hostTakesSecrets = false; passwordSheet = false; pendingSave = null; dismissedPrompt = null; savedAttempt++; secretSends = 0; secretAnswers = 0
         lastPress = null
         sound?.stop()
         clipboard?.onSessionEnded()
+        files?.onSessionEnded()
         recovery.reset(); keyframeCheck?.let(main::removeCallbacks); keyframeCheck = null
         reviewIdle()
     }
@@ -976,6 +1035,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
                 if (p.seen < session.inputsOnSession || session.moveWaiting) return
                 main.post { if (session === this.session) macPointerReport(p) }
             }
+            Kind.FILE_TRANSFER, Kind.FILE_CHUNK -> if (session === this.session) files?.onMessage(msg.kind, msg.payload, session)
             else -> main.post { if (session === this.session) handleOnMain(session, msg) }
         }
     }
@@ -993,6 +1053,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             val g = goodbye
             val name = mac.name
             val (words, reconnect) = goodbyePolicy(g, name, atHome = homeOf(mac) != null)
+            if (g?.reason == "quit" || !reconnect) mic.macLeft()
             Log.i(TAG, "session ended (${why ?: "closed"}), goodbye=${g?.reason}, reconnect=$reconnect")
             if (g?.reason == "removed") store.update(mac.macID) { it.copy(revoked = true) }.also { savedMacs = store.all() }
             if (reconnect) {
@@ -1082,6 +1143,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         hostVersion = list.hostVersion
         hostClipboard = list.clipboard ?: 0
         hostKeyRepeat = list.keyRepeat ?: 0
+        hostMicrophone = list.microphone
         val why = LockedMac.why(list)
         val view = LockedMac.view(list)
         if (why != lockWhy || view != offConsoleView) Log.i(TAG, "lock: ${why ?: "unlocked"}${if (view) ", the off-console view" else ""}")
@@ -1159,6 +1221,8 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         }
         previousActive = was
         clipboard?.onWindowList(list.copy(macName = macName)) { bytes -> if (this.session === session) session.send(Kind.CLIPBOARD, bytes) }
+        lookAtMic()
+        files?.onWindowList(list)
         reviewIdle()
     }
 
@@ -1183,9 +1247,11 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             state.stream?.fps?.let(s::setStreamFPS)
             state.away?.let { s.setAway(it.thisConnectionAway) }
         }
+        files?.linkContext(away = state.away?.thisConnectionAway ?: false, linkBehind = state.link?.state == "behind" || state.link?.state == "stalled")
         val refused = ledger.receive(state)
         hasSettings = true
         hostState = state
+        lookAtMic()
         if (refused.isNotEmpty()) notice("$macName kept its setting.")
         refreshSettings()
         unsupportedSize?.let { (w, h) -> unsupportedSize = null; handleUnsupported(w, h) }
@@ -1240,12 +1306,21 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         main.post { handleUnsupported(width, height) }
     }
 
+    override fun onPictureLeaving(copy: () -> android.graphics.Bitmap?) {
+        val expected = session ?: return    // read before the copy: another connection can replace it meanwhile
+        val image = copy()?.asImageBitmap() ?: return
+        main.post {
+            val id = currentMac?.macID
+            if (session === expected && id != null && lockShade == null) tookPicture(id, image, pictures.showing)
+        }
+    }
+
     override fun onPictureInterrupted() {
         main.post {
             if (session == null) return@post
             Log.i(TAG, "picture interrupted: waiting for a keyframe")
-            if (loading.wait == null) shownOld = oldPictures[currentMac?.macID]
-            loading.pictureInterrupted(SystemClock.elapsedRealtime(), shownOld != null)
+            if (loading.wait == null) pictures.begin(currentMac?.macID)
+            loading.pictureInterrupted(SystemClock.elapsedRealtime(), pictures.shown != null)
             refreshLoading()
             recovery.interrupted(uptime())
             considerKeyframe()
@@ -1260,6 +1335,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             if (lockShade == LockedMac.Shade.Unlocking) setShade(null)
             if (waitingInBackground || !sourceConfirmed || lockShade != null) return@post
             loading.firstFrame(SystemClock.elapsedRealtime())
+            pictures.live(currentMac?.macID)
             refreshLoading()
         }
     }
@@ -1277,7 +1353,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
      */
     private fun keepPicture() {
         val mac = currentMac ?: return
-        if (openSession || !sessionReady) return
+        if (openSession || !sessionReady || lockShade != null) return   // a locked Mac's screen is not kept
         if (!me.saffer.sill.android.net.ConnectionList.takesPreview(me.saffer.sill.android.net.ConnectionPrefs(app).style, foreground, store.byID(mac.macID) != null)) return
         val (w, _) = videoSize?.let { me.saffer.sill.android.net.ConnectionList.previewPixels(it.first, it.second) } ?: return
         decoder.capture(w) { bmp -> bmp?.let { me.saffer.sill.android.net.MacSnapshots.save(app, mac.macID, it) } }
@@ -1334,7 +1410,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
         val last = listOf(inputAt, controlAt, frontAt, sessionStartAt ?: 0.0).maxOrNull()?.takeIf { it > 0 }
         val streaming = phase is Phase.Streaming && active != StreamSource.None
         val ends = DeviceIdlePolicy.holdEnds(foreground, streaming, last, now)
-        holdAwake = ends != null
+        holdAwake = ends != null || mic.holdsScreen
         if (ends != null) idleCheck = Runnable { reviewIdle() }.also { main.postDelayed(it, ((ends - now) * 1000).toLong() + 50) }
     }
 
@@ -1530,6 +1606,7 @@ class SillClient(private val app: Context) : Session.Listener, VideoDecoder.Even
             worstRttMs = stats?.rttMaxMs,
             sendPing = { nonce -> if (session === s) s.send(Kind.PING, nonce) },
             pressKey = { usage, modifiers -> if (session === s) press(usage, modifiers) },
+            away = hostState?.away?.thisConnectionAway ?: true,
         )
     }
 

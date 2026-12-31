@@ -38,8 +38,8 @@ for access in [P.Access.allowed, .denied, .notAsked, .unknown] {
 // Its words, in the form of Screen Recording's and Accessibility's: the name macOS gives it, one line
 // of what it is for, sentence case, typographic quotes and the ellipsis character.
 same(P.title, "Removable Volumes", "title (Files & Folders' own name)")
-same(P.explanation, "Lets Palmdesk show the apps on your external drives on your phone or tablet, and save files from devices to a folder on one. macOS asks the first time Palmdesk needs it.", "explanation")
-check(P.explanation.hasPrefix("Lets Palmdesk "), "the explanation starts as the other rows' do")
+same(P.explanation, "Lets Palmstation show the apps on your external drives on your phone or tablet, and save files from devices to a folder on one. macOS asks the first time Palmstation needs it.", "explanation")
+check(P.explanation.hasPrefix("Lets Palmstation "), "the explanation starts as the other rows' do")
 same(P.allowed, "Allowed", "allowed word (PermissionRow's)")
 same(P.openSettings, "Open System Settings…", "button (PermissionRow's once asked)")
 same(P.notAsked, "Not asked yet", "not asked")
@@ -58,21 +58,21 @@ check(!P.onAnotherDisk("/Volumes"), "/Volumes itself")
 check(!P.onAnotherDisk("/Users/noah/Downloads/Palmdesk"), "a folder in the home folder")
 check(!P.onAnotherDisk("/VolumesX/Stick"), "a folder whose name starts as /Volumes does")
 check(!P.onAnotherDisk("/Users/noah/Volumes/Stick"), "a Volumes folder inside the home folder")
-check(!P.onAnotherDisk(nil), "Downloads › Palmdesk (nil)")
+check(!P.onAnotherDisk(nil), "Downloads (nil)")
 
 // The files section's warning: only while refused, and only for a folder on another disk.
 let drive = "/Volumes/Stick/From iPad", home = "/Users/noah/Desktop/From iPad"
 same(P.filesWarning(folderPath: drive, access: .denied),
-     "If this folder is on an external drive, Palmdesk can’t save files there. Allow Removable Volumes in Palmdesk › This Mac.",
+     "If this folder is on an external drive, Palmstation can’t save files there. Allow Removable Volumes in Palmstation › This Mac.",
      "refused, a folder on a drive")
 for access in [P.Access.allowed, .notAsked, .unknown] {
     same(P.filesWarning(folderPath: drive, access: access), nil, "\(access), a folder on a drive")
 }
 for access in [P.Access.allowed, .denied, .notAsked, .unknown] {
     same(P.filesWarning(folderPath: home, access: access), nil, "\(access), a folder in the home folder")
-    same(P.filesWarning(folderPath: nil, access: access), nil, "\(access), Downloads › Palmdesk")
+    same(P.filesWarning(folderPath: nil, access: access), nil, "\(access), Downloads")
 }
-check(P.filesRefused.contains(P.title) && P.filesRefused.contains("Palmdesk › This Mac"),
+check(P.filesRefused.contains(P.title) && P.filesRefused.contains("Palmstation › This Mac"),
       "the warning names the row and where it is")
 
 print(failures == 0 ? "ok   permission-rows: \(checks) checks" : "FAIL permission-rows: \(failures) of \(checks) checks failed")

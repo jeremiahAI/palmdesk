@@ -33,7 +33,7 @@ struct ContentView: View {
 
     private var app: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Palette.ground.ignoresSafeArea()
             if client.connected || client.keepsStreamForReconnect {
                 StreamScreen(client: client)
             } else {
@@ -41,6 +41,7 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .toggleStyle(LiveSwitchStyle())
         // Tells MacMenuHub which window shows this session: the iPad's menu bar shows its menus while
         // it is the app's one window.
         .background(WindowSessionObserver(client: client))
@@ -685,12 +686,12 @@ struct MockHardware: View {
         ZStack(alignment: .topLeading) {
             if let insets, insets.top > 40 {
                 Capsule().fill(Color.black)
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                    .overlay(Capsule().strokeBorder(Palette.ash, lineWidth: 0.5))
                     .frame(width: 126, height: 37)
                     .offset(x: (size.width - 126) / 2, y: 11)
             } else if let insets, insets.leading > 40 {
                 Capsule().fill(Color.black)
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                    .overlay(Capsule().strokeBorder(Palette.ash, lineWidth: 0.5))
                     .frame(width: 37, height: 126)
                     .offset(x: 11, y: (size.height - 126) / 2)
             }
@@ -871,6 +872,7 @@ struct LayoutHarness: View {
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        .toggleStyle(LiveSwitchStyle())
         .statusBar(hidden: true)
         // The iPad's menu bar follows the client this frame shows, as the app's does.
         .background(WindowSessionObserver(client: spec.live ? live : mock))
@@ -1383,8 +1385,8 @@ struct ConnectScreen: View {
             // in the top half), so Pair stays above the keyboard. The screen ignores the keyboard's
             // safe area below, so nothing else moves (the footer stays under the keyboard).
             let toTop = editing && !layout.topHalf
-            // The column where it sat before there was a footer, and the footer along the bottom:
-            // the footer never moves the title. Only a column that would come within the gap of the
+            // The column near the top, so the space a short list leaves is below it, and the footer
+            // along the bottom: the footer never moves the title. Only a column that would come within the gap of the
             // footer rises to keep it; one too tall for that even at the top (many Macs on a phone
             // held sideways) scrolls above the footer, which stays in reach, as the Settings panel
             // keeps its header and foot. One scroll view whatever the fit, so a fit that changes
@@ -1397,9 +1399,8 @@ struct ConnectScreen: View {
                         // crosses it and the keyboard has the lower half (the footer stays along the
                         // bottom, under the keyboard while it is up); where the device reports the
                         // fold (iOS 27.1) the room above it is the scroll view's, so a long list
-                        // scrolls there rather than run onto it. Elsewhere centred in the whole
-                        // height, as before.
-                        centreHeight: layout.topRoom.map { min($0, 500) } ?? geo.size.height,
+                        // scrolls there rather than run onto it. Elsewhere it rests near the top.
+                        centreHeight: layout.topRoom.map { min($0, 500) }, restRoom: layout.restRoom,
                         visibleHeight: geo.size.height, scrollHeight: layout.roomAboveFold,
                         gap: Self.footerGap, atTop: toTop) {
                         column(layout)
@@ -1542,8 +1543,8 @@ struct ConnectScreen: View {
     private func column(_ layout: ConnectLayout) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             // Leading, so the title never jumps sideways when the hint, a row or the card widens the
-            // column. Vertically it is still centred (ColumnOverFooter): what adds height moves it up
-            // by half as much. It wraps, never truncates, under the home card ("Pair with" and a
+            // column. Vertically it rests near the top (ColumnOverFooter), so what adds height grows
+            // down and the title stays put. It wraps, never truncates, under the home card ("Pair with" and a
             // long Mac name).
             Text(title)
                 .font(.system(size: 17, weight: .semibold))
@@ -1567,7 +1568,7 @@ struct ConnectScreen: View {
                         } label: {
                             Image(systemName: style == .tiles ? "list.bullet" : "square.grid.2x2")
                                 .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(Palette.accent)
+                                .foregroundStyle(Palette.text)
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
@@ -1624,7 +1625,7 @@ struct ConnectScreen: View {
                 Spacer(minLength: 8)
                 Button(DeviceFilesCopy.cancel) { client.cancelShared() }
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.text)
                     .accessibilityLabel("Don’t send \(DeviceFilesCopy.what(shared.names))")
             }
             .padding(.horizontal, 10)
@@ -1636,15 +1637,15 @@ struct ConnectScreen: View {
         // before Palmdesk's App Store address is known (SillLinks): the words say what to do anyway.
         if let notice = client.notice, notice.storeLink, notice.text == client.status, let url = SillLinks.appStore {
             Link(destination: url) {
-                Text("Get Palmdesk updates")
+                Text("Get Palmstation updates")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.text)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .padding(.horizontal, 10)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens Palmdesk releases on GitHub.")
+            .accessibilityHint("Opens Palmstation releases on GitHub.")
         }
 
         // Every row of one Mac in its group, a row taken for it by its name too (ConnectionList.tileMac).
@@ -1703,7 +1704,7 @@ struct ConnectScreen: View {
                 }) {
                     Text("Search Nearby")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.text)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .padding(.horizontal, 10)
                         .contentShape(Rectangle())
@@ -1717,12 +1718,13 @@ struct ConnectScreen: View {
         Button(action: unfold) {
             Text("Add a computer…")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.onAccent)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .padding(.horizontal, 10)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12),
+                                       fill: Palette.accent, pressedFill: Palette.accentPressed))
         .accessibilityHint("Pairs this \(device) with a computer so you can reach it away from home.")
     }
 
@@ -1848,11 +1850,11 @@ struct ConnectScreen: View {
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
             }
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(highlighted ? Palette.accent.opacity(0.22) : Palette.control))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(highlighted ? Palette.ash : Palette.coal))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(highlighted ? Palette.accent.opacity(0.55) : Color.white.opacity(0.08), lineWidth: 1)
+                    .strokeBorder(highlighted ? Palette.muted : Palette.ash, lineWidth: 1)
             )
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
@@ -1938,14 +1940,14 @@ struct ConnectScreen: View {
                         needsMac
                         VStack(alignment: .leading, spacing: 2 * Self.linkReach) {
                             downloadLink
-                            atLineEnd(supportLink, version)
+                            atLineEnd(supportAndPrivacy, version)
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         needsMac
                         VStack(alignment: .leading, spacing: 2 * Self.linkReach) {
                             atLineEnd(downloadLink, version)
-                            supportLink
+                            supportAndPrivacy
                         }
                     }
                     // A line of its own under the two lines of links.
@@ -2003,7 +2005,7 @@ struct ConnectScreen: View {
     }
 
     private var needsMac: some View {
-        Text("Works with Palmdesk on a Mac or Windows PC, and with Sill on a Mac.")
+        Text("Works with Palmstation on a Mac or Windows PC, and with Sill on a Mac.")
             .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -2022,23 +2024,35 @@ struct ConnectScreen: View {
         HStack(spacing: 0) {
             downloadLink
             linkSeparator
-            supportLink
+            supportAndPrivacy
         }
     }
 
     private var linksOnTwoLines: some View {
         VStack(alignment: .leading, spacing: 2 * Self.linkReach) {
             downloadLink
+            supportAndPrivacy
+        }
+    }
+
+    private var supportAndPrivacy: some View {
+        HStack(spacing: 0) {
             supportLink
+            linkSeparator
+            privacyLink
         }
     }
 
     private var downloadLink: some View {
-        footerLink("Download Palmdesk", to: SillLinks.download)
+        footerLink("Download Palmstation", to: SillLinks.download)
     }
 
     private var supportLink: some View {
         footerLink("Support", to: SillLinks.support)
+    }
+
+    private var privacyLink: some View {
+        footerLink("Privacy Policy", to: SillLinks.privacy)
     }
 
     /// The dot between two links on a line. VoiceOver skips it.
@@ -2051,7 +2065,7 @@ struct ConnectScreen: View {
     private func footerLink(_ title: LocalizedStringKey, to url: URL) -> some View {
         Link(destination: url) {
             Text(title)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
                 // A link centres a label that wraps (a longer address); keep it on the footer's edge.
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -2101,9 +2115,9 @@ extension VersionLabel {
     }()
 }
 
-/// The connect screen's column inside the scroll view that sits above its footer. The column sits
-/// where it would without a footer: centred in `centreHeight` (the whole height, or the Duo's top
-/// half) or, while a field has the keyboard, at the top. A column that would come within `gap` of
+/// The connect screen's column inside the scroll view that sits above its footer. The column rests
+/// `restRoom` from the top, or centred in `centreHeight` (the half-folded Duo's top half), or, while a
+/// field has the keyboard, at the top. A column that would come within `gap` of
 /// the footer rises to keep it, but never closer than 16 pt to the top. The content is then exactly
 /// the scroll view's height, so nothing scrolls; a column that cannot keep both makes the content
 /// taller, with the same 16 pt above it, and scrolls. So at the switch the column neither moves nor
@@ -2113,8 +2127,10 @@ extension VersionLabel {
 /// view is `visibleHeight` less that, and its content never learns its container's height. In the
 /// Duo's laptop pose the scroll view is the room above the fold instead (`scrollHeight`).
 private struct ColumnOverFooter: Layout {
-    /// The height the column is centred in, from the top.
-    let centreHeight: CGFloat
+    /// The height the column is centred in, from the top; nil where it rests near the top instead.
+    let centreHeight: CGFloat?
+    /// The room above the column where it is not centred.
+    let restRoom: CGFloat
     /// The scroll view and the footer together: the screen's height.
     let visibleHeight: CGFloat
     /// The scroll view's own height when it is not the screen less the footer: the laptop pose's
@@ -2142,9 +2158,9 @@ private struct ColumnOverFooter: Layout {
         if !fits(column: column.height, room: room) || atTop {
             y = topRoom
         } else {
-            let centred = centreHeight / 2 - column.height / 2
+            let rest = centreHeight.map { $0 / 2 - column.height / 2 } ?? restRoom
             let clear = room - gap - column.height
-            y = max(topRoom, min(centred, clear))
+            y = max(topRoom, min(rest, clear))
         }
         subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + y), anchor: .topLeading,
                           proposal: ProposedViewSize(width: bounds.width, height: column.height))

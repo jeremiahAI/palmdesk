@@ -54,7 +54,7 @@ struct Trackpad: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .overlay(shape.strokeBorder(Palette.ash, lineWidth: 1))
     }
 }
 

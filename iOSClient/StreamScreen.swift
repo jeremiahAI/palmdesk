@@ -17,19 +17,51 @@ extension Color {
 }
 
 enum Palette {
-    static let bar = Color(hex: 0x16181C)          // top bar and drawer background
-    static let control = Color(hex: 0x23262C)      // bar buttons, search field, selected row
-    static let controlOpen = Color(hex: 0x2C3550)  // a bar button whose thing is showing
-    static let accent = Color(hex: 0x9BB7FF)
-    static let text = Color(hex: 0xEEF0F3)
-    static let barLabel = Color(hex: 0xC4C9D1)     // the 11pt labels under the bar icons
-    static let muted = Color(hex: 0xA4ABB5)        // section headers, window counts, placeholder
-    static let panel = Color(hex: 0x1F2126)        // the stream panel behind the video
-    static let card = Color(hex: 0x1D1F24)         // a group of rows on a drawer (the app drawer's Open now, All apps)
-    static let trackpad = Color(hex: 0x101215)     // the portrait trackpad's well
-    static let thumbBody = Color(hex: 0x26282D)    // thumbnail placeholder
-    static let thumbTitleBar = Color(hex: 0x34373D)
-    static let iconFallback = Color(hex: 0x3A3D44) // two-letter app badge
+    static let ground = Color(hex: 0x000000)
+    static let coal = Color(hex: 0x161616)
+    static let ash = Color(hex: 0x2E2E2E)
+    static let coalRaised = Color(hex: 0x1F1F1F)
+    static let muted = Color(hex: 0x9C9C99)
+    static let text = Color(hex: 0xF4F4F2)
+    /// Mint marks what is live (the open window, a held key, a spinner, a switch that is on) and
+    /// fills the one main button of a setup screen. Text actions are `text`: the app's tint
+    /// (the AccentColor asset) is white, so the picture keeps the attention.
+    static let accent = Color(hex: 0xA9F0C8)
+    static let accentPressed = Color(hex: 0x93E2B6)
+    static let pine = Color(hex: 0x0C3B2B)
+    static let onAccent = pine
+
+    static let bar = coal
+    static let control = ash
+    /// A control that is on: pine, so several lit at once still read at a glance.
+    static let controlOpen = pine
+    static let barLabel = muted
+    static let panel = ground
+    static let card = coalRaised
+    static let trackpad = coal
+    static let thumbBody = coal
+    static let thumbTitleBar = ash
+    static let iconFallback = ash
+}
+
+/// Switches stay mint when on, whatever tint the text around them takes.
+struct LiveSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(isOn: configuration.$isOn) { configuration.label }
+            .toggleStyle(.switch)
+            .tint(Palette.accent)
+    }
+}
+
+struct PaletteButtonStyle<Outline: InsettableShape>: ButtonStyle {
+    let shape: Outline
+    var fill = Palette.coal
+    var pressedFill = Palette.ash
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(shape.fill(configuration.isPressed ? pressedFill : fill))
+    }
 }
 
 // MARK: - Layout selection
@@ -165,7 +197,8 @@ final class DeviceIdleTimer {
             let used = DeviceIdlePolicy.lastUse(.init(input: client.lastPersonInputAt, control: client.lastActionAt,
                                                       session: client.personSessionAt, front: entries[i].frontSince,
                                                       recording: client.recordingHoldsAwake(now: now),
-                                                      transfer: client.lastFileProgressAt))
+                                                      transfer: client.lastFileProgressAt,
+                                                      microphone: client.microphoneHoldsAwake(now: now)))
             windows.append(DeviceIdlePolicy.Window(foregroundActive: front, streaming: streaming, lastUsedAt: used))
         }
         let ends = DeviceIdlePolicy.holdEnds(windows, now: now, limit: Self.limit)
@@ -516,8 +549,16 @@ struct StreamScreen: View {
                                    textScaleAvailable: client.textScaleSelectable,
                                    textSize: openTextSizeFromHandle,
                                    exit: { showChrome(by: "the controls handle") },
-                                   settings: { openSettings() })
+                                   settings: { openSettings() },
+                                   mic: client.showsMic ? client.mic : nil)
                         .transition(.opacity)
+                }
+                if hidden, reveal == nil {
+                    MicBadge(mic: client.mic)
+                        .padding(.top, insets.top + 20)
+                        .padding(.trailing, insets.right + 16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .allowsHitTesting(false)
                 }
                 // Files and photos (FileChip, docs/files-plan.md §10): the clipboard chip's place and rules,
                 // and while it shows the clipboard's chip waits (files first: the overview's §2.3).
@@ -2080,16 +2121,18 @@ struct StreamScreen: View {
     private func landscape(bar plain: BarMetrics, width: CGFloat, fold: FoldInfo, screen: CGSize, hidden: Bool = false,
                            room: CGRect = .zero, preview: Bool = false) -> some View {
         // The book pose (docs/iphone-duo-plan.md, (a)): nothing on the fold's band; elsewhere as before.
-        let (bar, stripWidth) = plain.clearing(fold, width: width)
+        // Apps, Menus, Aa, Keyboard, Desktop, Settings, and Mic where the Mac takes one.
+        let mic = client.showsMic, count = 6 + (mic ? 1 : 0)
+        var (bar, stripWidth) = plain.clearing(fold, width: width, mic: mic)
+        if mic, stripWidth == nil { bar = bar.fitting(width: width - 2 * bar.padding, buttons: count - (client.menus.hasMenus ? 0 : 1)) }
         return VStack(spacing: 0) {
             if !hidden {
                 TopBar(client: client, metrics: bar, stripWidth: stripWidth, drawerOpen: $drawerOpen,
                        keyboardShown: $keyboardShown,
                        textScale: $textScale, scaleOpen: $scaleOpen, windowMenu: $windowMenu,
                        settingsOpen: settingsOpen,
-                       // Apps, Menus, Aa, Keyboard, Desktop, Settings, and the strip. The Mac's sound has no
-                       // button: Send Audio and Mute are the Settings panel's switches (Noah, 2026-10-27).
-                       menusFit: MacMenuButton.fits(width: width - 2 * bar.padding, buttons: 6, buttonWidth: bar.buttonWidth,
+                       // The buttons and the strip. The Mac's sound has no button: Send Audio and Mute are the Settings panel's switches (Noah, 2026-10-27).
+                       menusFit: MacMenuButton.fits(width: width - 2 * bar.padding, buttons: count, buttonWidth: bar.buttonWidth,
                                                     gap: bar.gap, thumbWidth: bar.thumbWidth),
                        toggleKeyboard: { overlay.toggleKeyboard() },
                        setSettings: { setSettings($0, restoreKeyboard: $1) },
@@ -2178,8 +2221,8 @@ struct StreamScreen: View {
             Button { keysAsked = true } label: {
                 Text("⌘").font(.system(size: 19, weight: .medium)).foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(Color(white: 0.13).opacity(0.92), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+                    .background(Palette.coal.opacity(0.92), in: Circle())
+                    .overlay(Circle().strokeBorder(Palette.ash, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Keys")
@@ -2208,11 +2251,9 @@ struct StreamScreen: View {
         func span(_ f: TextFocus.Frame?) -> KeyboardSlide.Span? { f.map { KeyboardSlide.Span(top: y($0.y), bottom: y($0.bottom)) } }
         let m = KeyboardSlide.margin
         let focus = client.macTextFocus
-        let anchor = focus?.editable == true
-            ? KeyboardSlide.anchor(field: span(focus?.field), caret: span(focus?.caret),
-                                   press: client.lastPress.map { KeyboardSlide.pressSpan(y: y(Double($0.y)), margin: m) },
-                                   room: panelSize.height - covered - 2 * m)
-            : nil
+        let anchor = KeyboardSlide.anchor(field: span(focus?.field), caret: span(focus?.caret),
+                                          press: client.lastPress.map { KeyboardSlide.pressSpan(y: y(Double($0.y)), margin: m) },
+                                          room: panelSize.height - covered - 2 * m)
         kept.value = KeyboardSlide.offset(anchor: anchor, current: kept.value, paneHeight: panelSize.height, keyboard: covered, margin: m,
                                           picture: KeyboardSlide.Span(top: y(0), bottom: y(1)))
         return kept.value
@@ -2259,7 +2300,7 @@ struct StreamScreen: View {
                              macTakesPinch: { PinchRouting.macTakes(client.hostPinch) },
                              macHasISOKeys: { ISOKeys.macHasThem(keyRepeat: client.hostKeyRepeat) },
                              readZoom: { [zoom] in zoom.zoom },
-                             writeZoom: { [zoom] in zoom.set($0) })
+                             writeZoom: { [zoom] in zoom.set($0) }, filesClient: client)
                 // Trackpad mode (TouchMode, #178): the whole picture is the Mac's trackpad, over the input view,
                 // which still takes the Pencil, iPadOS's pointer and the keyboard (`pointerTouch`). Its clicks carry
                 // the key row's latch and lock as the input view's touches do: none here, on the device's side (#268).
@@ -2290,6 +2331,7 @@ struct StreamScreen: View {
             .overlay { LockedMacShade(client: client) }
             // A recording's count and light (#284), over the cover too: it records what the Mac sends.
             .overlay { RecordingLight(client: client, linkLineShown: streamLine != nil) }
+            .overlay { MicPill(mic: client.mic, atTop: keyboardShown, hidden: hidden) }
             .overlay(alignment: .top) { LinkLineView(text: streamLine, lines: streamLineLines) }
             // Full screen: the picture as one element for VoiceOver, Switch Control and Voice Control.
             .overlay { HiddenPictureElement(hidden: hidden, mac: client.macName.isEmpty ? HostWords.sentence(client.hostOS) : client.macName,
@@ -2413,7 +2455,7 @@ struct LockedMacShade: View {
                 Palette.panel
                 VStack(spacing: 10) {
                     if shade == .unlocking {
-                        ProgressView().tint(Palette.muted)
+                        ProgressView().tint(Palette.accent)
                     } else {
                         Image(systemName: shade == .locked(.otherUser) ? "person.2.fill" : "lock.fill")
                             .font(.system(size: 28))
@@ -2546,6 +2588,12 @@ private struct TopBar: View {
                 .opacity(scaleOpen ? 0 : 1)
                 .allowsHitTesting(!scaleOpen)
 
+            if client.showsMic {
+                MicButton(mic: client.mic, width: metrics.buttonWidth, height: metrics.buttonHeight, spacing: metrics.buttonSpacing)
+                    .opacity(scaleOpen ? 0 : 1)
+                    .allowsHitTesting(!scaleOpen)
+            }
+
             // The Desktop on the Mac's stop it shows, and with two stops or more the next at a tap
             // (DesktopDisplays): "Desktop 2", a dot per stop while the Desktop streams.
             let desktop = client.desktopButton
@@ -2583,10 +2631,10 @@ private struct TopBar: View {
             VStack(spacing: metrics.buttonSpacing) {
                 Image(systemName: symbol)
                     .font(.system(size: 22))
-                    .foregroundStyle(open ? Palette.accent : Palette.text)
+                    .foregroundStyle(Palette.text)
                 Text(label)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(open ? Palette.accent : Palette.barLabel)
+                    .foregroundStyle(open ? Palette.text : Palette.barLabel)
             }
         }
     }
@@ -2635,10 +2683,9 @@ struct BarButton<Content: View>: View {
         Button(action: action) {
             content()
                 .frame(width: width, height: height)
-                .background(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(open ? Palette.controlOpen : Palette.control))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: radius, style: .continuous),
+                                       fill: open ? Palette.controlOpen : Palette.coal))
         .accessibilityLabel(accessibilityLabel)
     }
 }
@@ -2676,7 +2723,7 @@ struct DesktopStopDots: View {
                 HStack(spacing: dot * 0.75) {
                     ForEach(1...face.dots, id: \.self) { i in
                         Circle()
-                            .fill(Palette.accent.opacity(i == face.lit ? 1 : 0.32))
+                            .fill(i == face.lit ? Palette.accent : Palette.muted.opacity(0.32))
                             .frame(width: dot, height: dot)
                     }
                 }
@@ -2757,7 +2804,7 @@ struct TextScaleControl: View {
         }
         .opacity(available ? 1 : Self.unavailableOpacity)     // dimmed: Aa sizes a window, and none streams
         .frame(width: width, height: height)
-        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Palette.control))
+        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Palette.coal))
         .opacity(open ? 0 : 1)
         .overlay {
             // Centred on the button: the thumb is where the finger came down.
@@ -2834,7 +2881,7 @@ struct TextScaleControl: View {
         func x(_ value: Double) -> CGFloat { midX + CGFloat((value - live) / 0.25) * step }
         let steps = self.steps
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Palette.controlOpen)
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Palette.control)
             ZStack(alignment: .topLeading) {
                 Capsule().fill(Palette.barLabel.opacity(0.35))
                     .frame(width: step * CGFloat(steps.count - 1), height: 3)
@@ -2924,7 +2971,7 @@ struct WindowStrip: View {
     }
     #endif
     /// What the tour lights of the strip: its thumbnails' band (the strip is as tall as its bar),
-    /// with the active halo's 5 pt above and the app badge's 6 pt below.
+    /// with breathing room above and the app badge's 6 pt below.
     static func tourBand(pad: CGFloat) -> EdgeInsets {
         EdgeInsets(top: max(0, pad - 5), leading: 0, bottom: max(0, pad - 6), trailing: 0)
     }
@@ -3138,7 +3185,7 @@ struct WindowLightsMenu: View {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(Palette.control)
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+                            .strokeBorder(Palette.ash, lineWidth: 1))
                         .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
                 )
                 .position(x: x, y: y)
@@ -3199,20 +3246,23 @@ private struct WindowThumbnail: View {
             .accessibilityAction(named: "Move right") { onMove(1) }
     }
 
-    /// The thumbnail with its badge, halo, wiggle and lift.
+    /// The thumbnail with its badge, active ring, wiggle and lift.
     private var card: some View {
-        let halo = RoundedRectangle(cornerRadius: radius + 5, style: .continuous)
+        let ring = RoundedRectangle(cornerRadius: radius, style: .continuous)
             .strokeBorder(Palette.accent, lineWidth: 2)
-            .padding(-5)
         return preview
             .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-            // The active halo sits under the app badge: the badge's bar-coloured ring then reads as
-            // cutting through the halo, instead of the halo slicing across the icon. It follows the
-            // thumbnail's own radius so both sizes keep the same 3 pt gap.
-            .overlay { if isActive { halo } }
+                .strokeBorder(Palette.ash, lineWidth: 1))
+            // The app badge sits above the active ring.
+            .overlay { if isActive { ring } }
+            .overlay(alignment: .bottom) {
+                if isActive {
+                    Circle().fill(Palette.accent).frame(width: 5, height: 5)
+                        .offset(y: 5).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             // The badge barely scales with the thumbnail; it is the app's identity, not chrome,
             // so it only shrinks once, to 22 pt, on the outer display's smallest bar.
             .overlay(alignment: .bottomLeading) { appBadge.offset(x: -6, y: 6) }
@@ -3374,7 +3424,7 @@ struct AppDrawer: View {
         }
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.bar))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+            .strokeBorder(Palette.ash, lineWidth: 1))
         .shadow(color: .black.opacity(0.65), radius: 30, x: 0, y: 24)
         .overlay(alignment: .top) {
             DelayedLoadingHairline(waiting: !client.macLocked && (!client.quietAppsListed || !client.quietWindowsListed || client.quietLaunchBundle != nil))
@@ -3719,7 +3769,7 @@ private struct LoadingArc: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Palette.accent.opacity(0.25), lineWidth: 2)
+            Circle().stroke(Palette.ash, lineWidth: 2)
             Circle().trim(from: 0, to: 0.28)
                 .stroke(Palette.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .rotationEffect(.degrees(turning ? 360 : 0))
@@ -3763,7 +3813,7 @@ struct QuietLoadingIndicator: View {
         VStack(alignment: .trailing, spacing: 7) {
             HStack(spacing: 8) {
                 if client.quietAsleep {
-                    Image(systemName: "moon.fill").font(.system(size: 12)).foregroundStyle(Palette.accent)
+                    Image(systemName: "moon.fill").font(.system(size: 12)).foregroundStyle(Palette.muted)
                 } else {
                     LoadingArc(size: 12)
                 }
@@ -3780,10 +3830,10 @@ struct QuietLoadingIndicator: View {
                         .frame(height: 32)
                     Button("Try now") { client.tryQuietReconnect() }
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(red: 11/255, green: 26/255, blue: 61/255))
+                        .foregroundStyle(Palette.text)
                         .padding(.horizontal, 12)
                         .frame(height: 32)
-                        .background(Palette.accent, in: Capsule())
+                        .background(Palette.ash, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -3792,7 +3842,7 @@ struct QuietLoadingIndicator: View {
         .padding(.leading, 10)
         .padding(.trailing, 12)
         .background(Palette.bar.opacity(0.94), in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.08), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.ash, lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 18, y: 6)
         .padding(.horizontal, 10)
     }
@@ -3808,12 +3858,12 @@ struct QuietLoadingIndicator: View {
                 .foregroundStyle(Palette.muted)
             Button("Cancel") { client.disconnect() }
                 .font(.system(size: 13))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
                 .buttonStyle(.plain)
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 20)
         .background(Palette.bar.opacity(0.92), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.08), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.ash, lineWidth: 1))
     }
 }

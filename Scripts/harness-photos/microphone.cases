@@ -1,0 +1,17 @@
+# The Mic button in each state the mock Mac can be in (-SillMicCase), on the agents' Duo (iOS 27.1): an iPhone upright
+# (393x852) and sideways, the inner display upright (669x951) and sideways, a 320 pt wide phone, and full screen.
+#   Scripts/harness-photos.sh Scripts/harness-photos/microphone.cases --baseline fork/main
+mic-off            -SillLayout 393x852 -SillSafeArea 59,0,34,0 -SillMicCase off --wait=5
+mic-setup          -SillLayout 393x852 -SillSafeArea 59,0,34,0 -SillMicCase setup --wait=5
+mic-denied         -SillLayout 393x852 -SillSafeArea 59,0,34,0 -SillMicCase denied --wait=5
+mic-connecting     -SillLayout 393x852 -SillSafeArea 59,0,34,0 -SillMicCase connecting --wait=5
+mic-on             -SillLayout 393x852 -SillSafeArea 59,0,34,0 -SillMicCase on --wait=5
+mic-held           -SillLayout 393x852 -SillSafeArea 59,0,34,0 -SillMicCase held --wait=5
+mic-offbyyou       -SillLayout 393x852 -SillSafeArea 59,0,34,0 -SillMicCase offbyyou --wait=5
+mic-another        -SillLayout 393x852 -SillSafeArea 59,0,34,0 -SillMicCase another --wait=5
+mic-narrow         -SillLayout 320x568 -SillMicCase on --wait=5
+mic-inner          -SillLayout 669x951 -SillHinge flat -SillMicCase on --wait=5
+mic-inner-side     -SillLayout 951x669 -SillHinge flat -SillMicCase on --pose=flat-landscape --wait=5
+mic-full           -SillLayout 669x951 -SillHinge flat -SillMicCase on -SillFullScreen 1 -SillControlsHandleOpen 1 --wait=5
+# Unchanged: no -SillMicCase, no button.
+stream             -SillLayout 669x951 -SillHinge flat

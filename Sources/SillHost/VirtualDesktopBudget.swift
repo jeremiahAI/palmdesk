@@ -190,7 +190,7 @@ package enum VirtualDesktopBudget {
         case .rate: return "The refresh rate can be \(rates.lowerBound) to \(rates.upperBound) Hz."
         case .ceiling(let d):
             let long = 2 * max(d.pixelWidth, d.pixelHeight), short = 2 * min(d.pixelWidth, d.pixelHeight)
-            return "That’s more than Palmdesk sends to \(shownName(d, among: known)): up to \(long) × \(short) at 120 Hz, or as many pixels a second at a lower rate."
+            return "That’s more than Palmstation sends to \(shownName(d, among: known)): up to \(long) × \(short) at 120 Hz, or as many pixels a second at a lower rate."
         }
     }
 
@@ -291,8 +291,8 @@ package enum VirtualDesktopBudget {
             return shown < min(hz == 0 ? 120 : hz, 120) - 2 ? shown : nil
         }
         switch (held, slow) {
-        case let (h?, s?): return "This Mac’s video encoder takes at most \(e.widest ?? EncoderLimit.side) pixels a side: Palmdesk streams this scaled down to \(h.width) × \(h.height), at about \(s) frames a second."
-        case let (h?, nil): return "This Mac’s video encoder takes at most \(e.widest ?? EncoderLimit.side) pixels a side: Palmdesk streams this scaled down to \(h.width) × \(h.height)."
+        case let (h?, s?): return "This Mac’s video encoder takes at most \(e.widest ?? EncoderLimit.side) pixels a side: Palmstation streams this scaled down to \(h.width) × \(h.height), at about \(s) frames a second."
+        case let (h?, nil): return "This Mac’s video encoder takes at most \(e.widest ?? EncoderLimit.side) pixels a side: Palmstation streams this scaled down to \(h.width) × \(h.height)."
         case let (nil, s?): return "This Mac streams this at about \(s) frames a second."
         default: return nil
         }

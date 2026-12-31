@@ -118,6 +118,20 @@ eq(P.holdEnds([recorded], now: 1_800 + P.idleLimit), nil, "and its usual 10 minu
 eq(P.lastUse(Uses(input: nil, control: nil, session: nil, front: nil, transfer: 4)), 4, "a transfer's progress alone (files)")
 eq(P.lastUse(Uses(input: 1, control: 5, session: 3, front: 2, transfer: 9)), 9, "the latest of the five: a transfer's progress")
 eq(P.lastUse(Uses(input: 9, control: 5, session: 3, front: 2, transfer: 4)), 9, "a transfer's older progress leaves the latest")
+// Mic on: a call can outlast the last touch by an hour.
+var call = Uses(input: 0, control: nil, session: 0, front: 0)
+func callEnd(_ now: Double, front: Bool = true, streaming: Bool = true) -> Double? {
+    P.holdEnds([win(front, streaming, used: P.lastUse(call))], now: now)
+}
+eq(callEnd(3600), nil, "Mic off: no extension")
+call.microphone = 3600
+eq(callEnd(3600), 4200, "an hour talking without a touch: held")
+eq(callEnd(3600, front: false), nil, "a background call cannot hold")
+eq(callEnd(3600, streaming: false), nil, "no picture streaming: no hold")
+eq(callEnd(4199), 4200, "the usual ten minutes after Mic goes off")
+eq(callEnd(4200), nil, "then back to Auto-Lock")
+call.control = 3800
+eq(callEnd(4200), 4400, "a later control outlasts the microphone")
 eq(P.sessionStart(previous: nil, reconnected: false, now: 50), 50,
    "a session the person started (a tap, Connect Remotely, a pairing): its start counts")
 eq(P.sessionStart(previous: 10, reconnected: false, now: 50), 50, "a new one the person started counts from its own start")

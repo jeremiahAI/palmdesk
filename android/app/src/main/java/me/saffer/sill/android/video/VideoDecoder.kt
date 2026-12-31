@@ -29,6 +29,8 @@ class VideoDecoder(private val events: Events) {
         /** The codec cannot take this size; the client asks the Mac for Standard resolution. */
         fun onUnsupportedSize(width: Int, height: Int)
         fun onFrameRendered() {}
+        /** The screen's surface or its codec is about to go: `copy` reads its last picture. Decoder thread. */
+        fun onPictureLeaving(copy: () -> android.graphics.Bitmap?) {}
         /** A picture that was showing is lost until a keyframe (KeyframeRecovery): decoder thread. */
         fun onPictureInterrupted() {}
         /** A keyframe was rendered: the picture is back. Decoder thread. */
@@ -52,7 +54,9 @@ class VideoDecoder(private val events: Events) {
     private var shownSinceConfig = false
     private var firstScreenFrame = true
     private var screenFrameFloor = 0L
-    private var screenHasFrame = false
+    /** The screen's surface shows a picture of the stream. */
+    @Volatile var screenHasFrame = false
+        private set
 
     /** Ignore outputs already queued when the client starts waiting for a new picture. */
     private var waitForScreenKeyframe = false
@@ -99,6 +103,7 @@ class VideoDecoder(private val events: Events) {
     }
 
     private fun switchTo(surface: Surface?) {
+        if (surface !== screen) pictureLeaving()
         screen = surface?.takeIf { it.isValid }
         val target = screen ?: parkSurface()
         if (target !== output) {
@@ -181,29 +186,44 @@ class VideoDecoder(private val events: Events) {
     }
 
     /**
-     * The picture as it shows now, scaled to `width` pixels across (the Mac tiles' last picture), or nil
-     * when nothing shows. PixelCopy reads the screen's surface; `done` runs on the decoder thread.
+     * The picture as it shows now, scaled to at most `width` pixels across (the Mac tiles' last picture), or
+     * null when nothing shows. `done` runs on the decoder thread.
      */
-    fun capture(width: Int, done: (android.graphics.Bitmap?) -> Unit) = handler.post {
-        val surface = screen?.takeIf { it.isValid }
-        val size = configuredSize
-        if (surface == null || size == null || !screenHasFrame || size.first <= 0) { done(null); return@post }
-        val actualWidth = minOf(width, size.first)
-        val h = (actualWidth.toLong() * size.second / size.first).toInt().coerceAtLeast(1)
-        val bmp = android.graphics.Bitmap.createBitmap(actualWidth, h, android.graphics.Bitmap.Config.ARGB_8888)
-        try {
-            android.view.PixelCopy.request(surface, bmp, { result ->
-                done(if (result == android.view.PixelCopy.SUCCESS) bmp else null)
-            }, handler)
+    fun capture(width: Int, done: (android.graphics.Bitmap?) -> Unit) = handler.post { done(copyScreen(width)) }
+
+    /** Before the surface or its codec goes: what it shows can still be read. */
+    private fun pictureLeaving() {
+        if (screenHasFrame) events.onPictureLeaving { copyScreen(COVER_WIDTH) }
+    }
+
+    /** PixelCopy's answers come here, since the decoder thread waits for them. */
+    private val copies by lazy { HandlerThread("sill-copies").apply { start() } }
+
+    /**
+     * PixelCopy of the screen's surface. The decoder thread waits for it (some ms, COPY_WAIT_MS at most), so
+     * nothing it does next, a teardown above all, can take the picture away first.
+     */
+    private fun copyScreen(width: Int): android.graphics.Bitmap? {
+        val surface = screen?.takeIf { it.isValid } ?: return null
+        val size = configuredSize ?: return null
+        if (!screenHasFrame || size.first <= 0) return null
+        val w = minOf(width, size.first)
+        val h = (w.toLong() * size.second / size.first).toInt().coerceAtLeast(1)
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val answer = java.util.concurrent.ArrayBlockingQueue<Int>(1)
+        return try {
+            android.view.PixelCopy.request(surface, bmp, { answer.offer(it) }, Handler(copies.looper))
+            bmp.takeIf { answer.poll(COPY_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) == android.view.PixelCopy.SUCCESS }
         } catch (e: Exception) {
-            Log.w(TAG, "capture: ${e.message}")
-            done(null)
+            Log.w(TAG, "copying the screen: ${e.message}")
+            null
         }
     }
 
     fun release() = handler.post {
         teardown()
         parked?.release(); parkTexture?.release()
+        copies.quitSafely()
         thread.quitSafely()
     }
 
@@ -242,6 +262,7 @@ class VideoDecoder(private val events: Events) {
 
     /** `interrupted`: a codec that was showing this stream is rebuilt (an error, a surface), not a new stream. */
     private fun rebuild(interrupted: Boolean = false) {
+        pictureLeaving()
         if (interrupted) pictureLost() else {
             if (screenHasFrame) events.onPictureInterrupted()
             shownSinceConfig = false
@@ -379,6 +400,9 @@ class VideoDecoder(private val events: Events) {
 
     companion object {
         private const val TAG = "PalmdeskVideo"
+        /** How wide a copy that covers the screen during a wait is. */
+        const val COVER_WIDTH = 960
+        private const val COPY_WAIT_MS = 150L
 
         /** The best decoder that takes this size: hardware first, then software. */
         fun decoderFor(w: Int, h: Int): String? {

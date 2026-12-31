@@ -566,6 +566,12 @@ public struct FileSender: Equatable, Sendable {
     }
 
     public var totalBytes: UInt64 { files.reduce(0) { $0 &+ $1.size } }
+    /// How many files are surely whole at the receiver: it writes them in order, so a file is once a later one has
+    /// bytes written. The one on its way is not counted.
+    public var arrivedCount: Int {
+        if phase == .done { return files.count }
+        return starts.lastIndex { ackedTotal > $0 } ?? 0
+    }
     /// Sent and not acknowledged.
     public var inFlight: UInt64 { sentTotal - ackedTotal }
 
@@ -659,7 +665,7 @@ public struct FileSender: Equatable, Sendable {
 /// iOSClient/FilesCopy+Device.swift, the Mac's menu and Settings in StatusText and SettingsPanes.
 public enum FilesCopy {
     /// Where the Mac keeps files from devices, as its menu, its log and a device say it.
-    public static let defaultPlace = "Downloads › Palmdesk"
+    public static let defaultPlace = "Downloads"
 
     /// A reason as the person reads it. `mac`, `device`: the names; `name`: the file it is about, if one;
     /// `message`: the other end's own words for a reason this build does not know (cleaned here).
@@ -681,9 +687,9 @@ public enum FilesCopy {
         case .damaged?: return "\(file) didn’t arrive whole. Send it again."
         case .lost?: return "The connection to \(mac) ended. Send it again."
         case .cantSave?: return "\(mac) couldn’t save \(name.map { "“\($0)”" } ?? "the files")."
-        case .cantRead?: return "Palmdesk couldn’t read \(name.map { "“\($0)”" } ?? "the file") on this \(device)."
+        case .cantRead?: return "Palmstation couldn’t read \(name.map { "“\($0)”" } ?? "the file") on this \(device)."
         case .nothingChosen?: return "No files were chosen on \(mac)."
-        case .background?: return "Sending stopped when Palmdesk left the screen. Send it again."
+        case .background?: return "Sending stopped when Palmstation left the screen. Send it again."
         case .cancelled?: return "The transfer was stopped."
         case nil:
             let own = SafeText.label(message ?? "", limit: 200)

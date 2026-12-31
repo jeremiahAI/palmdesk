@@ -5,7 +5,8 @@ import kotlin.math.min
 /**
  * How far the picture slides up while the keyboard is up, instead of the Mac's window being resized: just
  * enough to keep what is being typed into between the pane's top and the keyboard. Pane pixels throughout,
- * y down; `keyboard` is how much of the pane's bottom the keyboard covers.
+ * y down; `keyboard` is how much of the pane's bottom the keyboard covers. The last tap can anchor
+ * the slide without field or caret frames, including when the keyboard opens by its button.
  */
 object KeyboardSlide {
     /**

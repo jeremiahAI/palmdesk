@@ -594,14 +594,14 @@ final class UpdateInstaller: @unchecked Sendable {
     static func makeStaging(for installed: URL) -> Result<URL, Failure> {
         let fm = FileManager.default
         guard let dir = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: installed, create: true) else {
-            return .failure(.disk("no temporary folder on Palmdesk’s volume"))
+            return .failure(.disk("no temporary folder on Palmstation’s volume"))
         }
         var s = stat()
         guard lstat(dir.path, &s) == 0, s.st_mode & S_IFMT == S_IFDIR, s.st_uid == getuid(), chmod(dir.path, 0o700) == 0,
               (try? fm.contentsOfDirectory(atPath: dir.path))?.isEmpty == true,
               let a = device(of: dir), let b = device(of: installed.deletingLastPathComponent()), a == b else {
             try? fm.removeItem(at: dir)
-            return .failure(.disk("no usable temporary folder on Palmdesk’s volume"))
+            return .failure(.disk("no usable temporary folder on Palmstation’s volume"))
         }
         return .success(dir)
     }
@@ -627,7 +627,7 @@ final class UpdateInstaller: @unchecked Sendable {
         let random = staging.lastPathComponent.split(separator: "_").last.map(String.init) ?? "kept"
         let named = staging.deletingLastPathComponent().appendingPathComponent(setAsidePrefix + random)
         let folder = renamex_np(staging.path, named.path, UInt32(RENAME_EXCL)) == 0 ? named : staging
-        let text = "This folder holds the copy of Palmdesk that an update replaced and could not put back.\nTo go back to it, quit Palmdesk and move the app in this folder to your Applications folder.\n"
+        let text = "This folder holds the copy of Palmstation that an update replaced and could not put back.\nTo go back to it, quit Palmstation and move the app in this folder to your Applications folder.\n"
         FileManager.default.createFile(atPath: folder.appendingPathComponent(keptMarker).path, contents: Data(text.utf8),
                                        attributes: [.posixPermissions: 0o600])
         return folder
@@ -1192,7 +1192,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         redirects += 1
         guard let url = request.url, redirects <= maxRedirects, allowed(url) else {
-            failure = .redirectRefused(request.url.flatMap(UpdateInstallPolicy.origin) ?? "an address Palmdesk doesn’t download from")
+            failure = .redirectRefused(request.url.flatMap(UpdateInstallPolicy.origin) ?? "an address Palmstation doesn’t download from")
             completionHandler(nil)
             task.cancel()
             return
@@ -1217,7 +1217,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
         if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
             completionHandler(.performDefaultHandling, nil)
         } else {
-            if failure == nil { failure = .download("the server asked for a credential, which Palmdesk never sends") }
+            if failure == nil { failure = .download("the server asked for a credential, which Palmstation never sends") }
             completionHandler(.cancelAuthenticationChallenge, nil)
         }
     }

@@ -861,6 +861,35 @@ output: its engine renders offline (manual rendering), and `-SillSoundVolume 0`
 turns the player down besides, so a test makes no sound; in manual rendering
 the console says where each click of a synthetic host's test tone was heard.
 
+## A device's microphone on the Mac (beta)
+
+A phone or tablet with **Mic** on, on its stream screen, sends what its microphone hears to the Mac,
+where **Palmdesk Microphone** becomes the default input until Mic goes off; an app can also choose it as any microphone (docs/microphone-plan.md). Palmdesk Microphone is an Audio
+Server Plug-in (`Sources/SillMicrophone/`, C) that ships inside Palmdesk.app at `Contents/Library/Audio/Palmdesk
+Microphone.driver`; macOS loads such plug-ins only from `/Library/Audio/Plug-Ins/HAL`, so it is installed once by a
+person:
+
+1. Palmdesk for Mac › Settings › Streaming › **Use phone and tablet microphones (beta)** (off until turned on).
+   Or, while setting up: **Install…** on Palmdesk Microphone's row in the Readiness list (This Mac), marked Optional
+   and left out of the list's count; a first install there turns the switch on.
+2. **Install Palmdesk Microphone…**: macOS asks for an administrator's password in its own prompt. Palmdesk copies the
+   plug-in from itself into a folder only root can change, checks its signature, moves it into
+   `/Library/Audio/Plug-Ins/HAL` and restarts the Mac's sound (every app's sound stops for a moment).
+3. Settings › Permissions shows its row, "Installed", with Open Sound Settings…; Sound › Input lists Palmdesk Microphone.
+
+**Remove Palmdesk Microphone…** in the same section removes it the same way. For Terminal instead (the same steps,
+without the signature check):
+
+```
+sudo ditto "/Applications/Palmdesk.app/Contents/Library/Audio/Palmdesk Microphone.driver" "/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver" && sudo killall coreaudiod
+sudo rm -rf "/Library/Audio/Plug-Ins/HAL/Palmdesk Microphone.driver" && sudo killall coreaudiod
+```
+
+Only Palmdesk.app (bundle ID `dev.palmdesk.mac`) can feed it: the plug-in refuses any other process on its hidden
+feed device, so the bare `SillMenuBar` binary and the CLI never take a device's microphone. A test host takes one
+into a file instead (`SILL_TEST_MIC_SINK`, docs/BUILD-AND-RUN.md). The plug-in's C is checked against a stand-in
+host by `Tests/checks/mic-plugin`, the setup's words and scripts by `Tests/checks/mic-setup`.
+
 ## Windows sized for a device
 
 Without the virtual display (the command-line host's default; Sill.app's once
@@ -1905,11 +1934,12 @@ device offers its files (kind 49 `offer`: names and sizes before any byte); the 
 not paired, locked, two offers a second, one transfer a device and four in all, 500 files, 100 GB, 2 GB left
 free); the device then sends 64 KiB parts (kind 34, #66's `FileChunk`) within a window of acknowledged bytes
 (512 KiB at home while idle, less while the person uses the stream or is away), each file's `end` with its
-SHA-256, and the Mac answers `done` once every file is kept. Kept files land in Downloads › Sill (`filesFolder`
-another folder), written first under a name of Sill's own in the hidden `.Sill Incoming` beside them, then
+SHA-256, and the Mac answers `done` once every file is kept. Kept files land in Downloads (`filesFolder`
+another folder), written first under a name of Sill's own in `~/Library/Application Support/Palmdesk/Files` (the hidden
+`.Palmdesk Incoming` beside them on another volume), then
 quarantined with Sill as the agent, given a Where from, made 0644 and moved into place without replacing
 anything; nothing partial survives a cancel, a lock, a cut-off, the device leaving or a quit. Logs say counts and
-sizes ("Files: saved 2 files (12 MB) from iPad in Downloads/Sill in 4.1 s."), never a name.
+sizes ("Files: saved 2 files (12 MB) from iPad in Downloads in 4.1 s."), never a name.
 
 The other way: a device's hello says `files` 1, and the Mac offers it files its person chose (Sill's menu) or answers
 its Get Files from ‹Mac›… (a `pick`: the Mac's Open panel, so the window list says `files` 2 where the Mac answers

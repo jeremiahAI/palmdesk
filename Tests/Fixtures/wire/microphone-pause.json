@@ -1,0 +1,10 @@
+{
+  "keyframe" : false,
+  "kind" : 48,
+  "note" : "The offer stands, but Palmdesk is not in front.",
+  "payload" : {
+    "pause" : "background"
+  },
+  "timestamp" : 1765300000.5,
+  "type" : 1
+}

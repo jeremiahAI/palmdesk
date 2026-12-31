@@ -11,6 +11,8 @@ import StreamProtocol
 final class AppModel {
     let settings: HostSettings
     let permissions: PermissionsModel
+    /// Palmdesk Microphone's install, update, sound restart and removal (Settings › Streaming and Permissions).
+    let microphoneInstaller = MicrophoneInstaller()
     let loginItem = LoginItemModel()
     /// The update check (GitHub's releases feed): the menu's "Sill 0.4 Is Available…" and Settings ›
     /// General's section. Started once the host has started, or could not.
@@ -22,6 +24,10 @@ final class AppModel {
     /// as with the CLI's flag. No onboarding in this mode.
     let synthetic = CommandLine.arguments.contains("--synthetic")
     private(set) var coordinator: StreamCoordinator?
+    /// The Open panels of files to devices (Send Files to ‹device›…, a drop on the icon, a device's Get Files).
+    private(set) var filesPanels: FilesPanels?
+    /// Files on their way, and how each ended: the cards under the menu bar.
+    @ObservationIgnored private var transferCards: TransferCards?
     /// The coordinator could not be created (the listener refused its parameters). Shown in the
     /// menu; the app keeps running so the user can read it and quit.
     private(set) var startupError: String?
@@ -134,7 +140,8 @@ final class AppModel {
 
     /// Starts the host: the same coordinator as the CLI, under the AppKit loop that is already
     /// running, asking for no permission at launch. Never exits on an error.
-    func start() {
+    /// `identityLoaded` runs once, on the main actor: when `remote` has the identity, or the host has failed to start.
+    func start(identityLoaded: @escaping @MainActor () -> Void = {}) {
         // Palmdesk.app's code in a folder that is not a .app (a renamed copy, a link to its executable):
         // one line on why it takes no test hook. Nothing for Palmdesk.app where it belongs, or the bare binary.
         if let note = AppIdentity.note(Self.launchIdentity) { print(note) }
@@ -157,9 +164,17 @@ final class AppModel {
                 let c = try StreamCoordinator(config: settings.config, synthetic: synthetic, appKitLoop: true, remote: remote,
                                               homePairing: true, testHooks: !Self.bundled,
                                               hostVersion: SillVersion(Self.version) != nil ? Self.version : nil,
-                                              displayGuard: Self.bundled)
+                                              displayGuard: Self.bundled,
+                                              // Palmdesk Microphone's feed: Sill.app's own, whose bundle ID alone the plug-in
+                                              // takes it from (docs/microphone-plan.md §3.2); never a synthetic host's.
+                                              microphoneFeed: Self.bundled && !synthetic)
                 c.keepRunningOnListenerFailure()
                 coordinator = c
+                identityLoaded()
+                filesPanels = FilesPanels(coordinator: c)
+                let cards = TransferCards(cancel: { [weak c] in c?.cancelFiles($0) }, chooseFolder: { [weak self] in self?.chooseFilesFolder($0) })
+                transferCards = cards
+                c.onFileActivity = { [weak cards] in cards?.show($0) }
                 // One path from the controls to the host, synchronous: the host's target equals
                 // settings.config at every main-actor turn, so a device's change and a menu click
                 // never undo each other.
@@ -189,6 +204,7 @@ final class AppModel {
                 updater.afterHostUp()
             } catch {
                 startupError = "\(error)"
+                if coordinator == nil { identityLoaded() }
                 print("Palmdesk couldn’t start: \(error)")
                 updater.hostDidNotStart()
             }
@@ -357,6 +373,22 @@ final class AppModel {
 
     func renameDevice(_ id: String, to name: String) {
         remote?.rename(fingerprint: id, to: name)
+    }
+
+    /// The connected devices that take files from this Mac (Hello.files) while Share Files with Devices is on: what
+    /// Send Files to ‹device›… and a drop on the menu bar icon offer files to.
+    var fileTargets: [FileTarget] {
+        guard settings.config.shareFiles, let devices = coordinator?.status.snapshot.devices else { return [] }
+        return devices.filter(\.takesFiles).map { FileTarget(id: $0.id, name: $0.name ?? "Device") }
+    }
+
+    /// The card's Choose Folder…, after files could not be saved: `done` with why a folder cannot be used, or nil.
+    private func chooseFilesFolder(_ done: @escaping (_ refusal: String?) -> Void) {
+        NSApp.activate(ignoringOtherApps: true)
+        FilesSection.choose(from: StreamCoordinator.filesFolder(settings.config)) { [weak self] path, refusal in
+            if refusal == nil { self?.settings.config.filesFolder = path }
+            done(refusal)
+        }
     }
 
     /// Disconnect in the pane: ends this paired device's sessions; it stays paired.

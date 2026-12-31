@@ -240,7 +240,7 @@ import StreamProtocol
     /// access (updateDiscovery); any other status (a disconnect, a failure) stays as it was set.
     public static let lookingOnNetwork = "Looking for computers on this network"
     public static let lookingNearby = "Looking for computers on this network and nearby"
-    public static let allowLocalNetwork = "To find your computer, allow Local Network for Palmdesk in Settings."
+    public static let allowLocalNetwork = "To find your computer, allow Local Network for Palmstation in Settings."
 
     // Switcher catalog, as the host sends it. Published on main.
     @Published public var macName = ""
@@ -317,6 +317,7 @@ import StreamProtocol
                 presence.streaming = streaming
                 renderPointer()
             }
+            microphoneLook()
             if active != oldValue {
                 lastPress = nil                    // another source's press is no line here
                 ClientUIHooks.idleUpdate()          // auto-lock (PR #230)
@@ -628,7 +629,7 @@ import StreamProtocol
     @Published public private(set) var quietWindowsListed = false
     private var quietHadSession = false
     private var quietMacKey: String?
-    private var quietMacPictures: [String: QuietPicture] = [:]
+    private var quietKept = QuietPictures<QuietPicture>()
     private var quietGeneration = 0
     private var quietTick: DispatchWorkItem?
     private var quietFade: DispatchWorkItem?
@@ -679,7 +680,7 @@ import StreamProtocol
         if !returning {
             resetQuietLoading()
             quietMacKey = key
-            quietPicture = quietMacPictures[key]
+            quietPicture = quietKept[key]
             let hasOldPicture = quietPicture != nil
             if !hasOldPicture, let id = session?.macID, let preview = savedQuietPreview(id) {
                 quietPicture = QuietPicture(image: preview, size: preview.size)
@@ -711,7 +712,8 @@ import StreamProtocol
         beginQuietWait(.viewport, arm: false)
     }
 
-    public func beginQuietWait(_ kind: QuietLoading.Wait, capture: Bool = true, arm: Bool = true) {
+    /// `ending`: the session goes, and the layer's picture with it.
+    public func beginQuietWait(_ kind: QuietLoading.Wait, capture: Bool = true, arm: Bool = true, ending: Bool = false) {
         guard connected || kind == .reconnect else { return }
         #if DEBUG
         guard !mockDiscovery else { quietPicked = nil; quietLaunchBundle = nil; return }
@@ -722,7 +724,13 @@ import StreamProtocol
         if kind == .reconnect {
             quietPicked = nil
             quietLaunchBundle = nil
-            if let key = quietMacKey, let picture = quietMacPictures[key] { quietPicture = picture }
+            if let picture = quietKept[quietMacKey] { quietPicture = picture }
+        }
+        // A locked Mac's screen: nothing of it is kept, and nothing kept shows once the cover goes.
+        let covered = lockShade != nil
+        if covered {
+            quietKept.live(quietMacKey)
+            quietPicture = nil
         }
         quietGeneration += 1
         let generation = quietGeneration
@@ -730,12 +738,16 @@ import StreamProtocol
         quietReceivedFrame = false
         let wasFading = quietLoading.fading
         quietLoading.begin(kind, now: ProcessInfo.processInfo.systemUptime)
-        if capture, quietHasFrame, quietPicture == nil || wasFading || kind == .reconnect {
+        if capture, !covered, quietHasFrame, quietPicture == nil || wasFading || kind == .reconnect {
             let size = videoSize
             if let picture = display.captureQuietPicture() {
                 storeQuietPicture(picture, size: size)
-            } else if quietPicture == nil {
-                decodeQuietFallback(generation: generation, size: size)
+            } else {
+                // A picture that was fading out is older than the frame the layer still shows.
+                if wasFading { quietPicture = nil }
+                // Only the session's end clears the layer. Until then its own last frame stays in view, newer
+                // than the last keyframe, which can be minutes old for a still window.
+                if ending, quietPicture == nil { decodeQuietFallback(generation: generation, size: size) }
             }
         }
         if kind == .window, case .window(let id) = quietPicked, let thumb = thumbnails[id] {
@@ -749,7 +761,7 @@ import StreamProtocol
         let old = QuietPicture(image: Platform.image(picture, scale: 1),
                                size: size == .zero ? CGSize(width: picture.width, height: picture.height) : size)
         if show { quietPicture = old }
-        if let key = quietMacKey { quietMacPictures[key] = old }
+        if let key = quietMacKey { quietKept.took(old, of: key) }
     }
 
     private func decodeQuietFallback(generation: Int, size: CGSize) {
@@ -757,11 +769,10 @@ import StreamProtocol
             guard let self else { return }
             let finish: (Result<CGImage, KeyframePicture.Failure>) -> Void = { result in
                 DispatchQueue.main.async {
-                    guard self.quietGeneration == generation, !self.quietLoading.fading else { return }
+                    // Too late once the stream is back: nothing would take it away again.
+                    guard self.quietGeneration == generation, self.quietLoading.wait != nil else { return }
                     if case .success(let image) = result {
                         self.storeQuietPicture(image, size: size, show: self.quietPicture == nil)
-                    } else if self.quietPicture == nil, let id = self.quietMacKey, let preview = self.savedQuietPreview(id) {
-                        self.quietPicture = QuietPicture(image: preview, size: size == .zero ? preview.size : size)
                     }
                 }
             }
@@ -775,11 +786,13 @@ import StreamProtocol
 
     private func quietInterrupted(_ image: CGImage?, size: CGSize) {
         guard connected, lockShade == nil else { return }
-        if quietLoading.wait == nil, quietHasFrame {
+        let waiting = quietLoading.wait != nil
+        if !waiting, quietHasFrame {
             beginQuietWait(.viewport, capture: false, arm: false)
         }
-        if quietPicture == nil, let image { storeQuietPicture(image, size: size) }
-        if quietPicture == nil, quietHasFrame { decodeQuietFallback(generation: quietGeneration, size: size) }
+        let current = quietPicture
+        if let image, !waiting || current == nil { storeQuietPicture(image, size: size) }
+        quietPicture = QuietPictures.atInterruption(current: current, fresh: image == nil ? nil : quietPicture, waiting: waiting)
     }
 
     private func quietFrameDisplayed() {
@@ -805,12 +818,12 @@ import StreamProtocol
         quietPicked = nil
         quietLaunchBundle = nil
         quietReceivedFrame = false
+        quietKept.live(quietMacKey)
         quietLoading.displayed(now: ProcessInfo.processInfo.systemUptime)
         let generation = quietGeneration
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.quietGeneration == generation else { return }
             self.quietPicture = nil
-            if let key = self.quietMacKey { self.quietMacPictures[key] = nil }
             self.quietLoading.finishFade()
         }
         quietFade = work
@@ -828,7 +841,7 @@ import StreamProtocol
             if waiting != nil, self.quietLoading.wait == nil {
                 self.quietPicked = nil
                 self.quietLaunchBundle = nil
-                if let key = self.quietMacKey, let picture = self.quietMacPictures[key] {
+                if let picture = self.quietKept[self.quietMacKey] {
                     self.quietPicture = picture
                 }
                 // A failed selection can leave the previous source streaming.
@@ -1395,6 +1408,26 @@ import StreamProtocol
     /// Mac takes and sends (`WindowList.clipboard`, 1 for text), nil from a Mac before it or with Share
     /// clipboard with devices off. Cleared with the session.
     @Published public var hostClipboard: Int?
+    // This device's microphone as Palmdesk Microphone (StreamClient+Microphone, docs/microphone-plan.md). Main thread.
+    /// The window list's `microphone`: generation 1 or more, 0, or nil (an older Mac, the CLI, a locked Mac).
+    var hostMicrophone: Int?
+    /// This connection's kind 16 `microphone`.
+    var micState: MicrophoneState?
+    #if os(iOS)
+    /// The Mic button.
+    public private(set) lazy var mic = makeMic()
+    /// This Mac takes a microphone: the screens have the button.
+    @Published public internal(set) var showsMic = false
+    /// The connection as Mic knows it; nil without one, and until its first window list.
+    var micLink: MicLink?
+    var micTappedAtLaunch = false
+    private var micHeldAwakeAt: Double?
+    /// When Mic was last on in this window, now while it is: the device would lock, and take the microphone away.
+    public func microphoneHoldsAwake(now: Double) -> Double? {
+        if mic.holdsScreen { micHeldAwakeAt = now }
+        return micHeldAwakeAt
+    }
+    #endif
     /// Files and photos (StreamClient+Files, docs/files-plan.md): what this session's Mac does with files
     /// (`WindowList.files`: 0 its switch off, 1 it takes them from a paired device, 2 it also gives them),
     /// nil from a Mac before it, from the CLI's plain door and while the Mac is locked. Cleared with the
@@ -1536,6 +1569,8 @@ import StreamProtocol
     /// Where every message to the Mac goes, in the order sent, also across a move's hand-over from
     /// the direct connection to the network one (SessionLink).
     private let link = SessionLink()
+    /// The session's link, for the microphone's packets (StreamClient+Microphone: `sendMicrophone`).
+    var sessionLink: SessionLink { link }
     public let queue = DispatchQueue(label: "dev.palmdesk.net", qos: .userInteractive)
     private var lastParameterSets: ParameterSets?
     /// The last parameter sets as they came (kind 0's payload): the recording compares them. On `queue`.
@@ -1665,6 +1700,8 @@ import StreamProtocol
         sound.onRouteMuted = { [weak self] in self?.headphonesOut() }
         // The picture's window going away and coming back (KeyframeRecovery).
         observePictureActivation()
+        // This device's microphone (StreamClient+Microphone).
+        observeMicrophone()
     }
 
     // MARK: - The picture's recovery
@@ -1717,7 +1754,7 @@ import StreamProtocol
 
     /// This window's scene is in the foreground and active, or, while the picture is in no window, Sill is
     /// active. Main thread.
-    private var sceneInFront: Bool {
+    var sceneInFront: Bool {
         if let front = display.sceneInFront { return front }
         return Platform.Application.shared.applicationState == .active
     }
@@ -2573,6 +2610,7 @@ import StreamProtocol
         resetHomeMove()       // …and what a remote session knew of its move home
         resetPointerFeed()    // …and the Mac has the pointer until this device's first input (Q6)
         sound.sessionStarted(away: false)   // …and its sound starts afresh (a move's hand-over keeps it)
+        microphoneSessionEnded()            // …and the Mac's word on this device's microphone is not in yet
         hostName = name
         var bonjourName: String?
         if case .service(let service, _, _, _) = endpoint { bonjourName = service }
@@ -3375,6 +3413,8 @@ import StreamProtocol
         // their next turn, since each checks that it is still `connection`, and its read loop goes on
         // only until the fence's pong (`deliver`), or stops at once without a fence.
         let reconnected = sessionDead
+        // A Mic tap still waiting was for the old connection: the new one gets its own (`microphoneMoved`).
+        link.cancelWaitingMicTap()
         let fenced = kind != .toWifi && !reconnected
         if fenced {
             let nonce = withUnsafeBytes(of: UInt64.random(in: .min ... .max)) { Data($0) }
@@ -3390,6 +3430,8 @@ import StreamProtocol
             print("path: no fence (the old connection\(reconnected ? " is gone" : "'s path is gone")): \(released?.held ?? 0) held messages went out on the new connection\(waiting)")
             #endif
         }
+        // Mic says it again on the new connection (behind the fence).
+        microphoneMoved()
         // The Mac takes the new connection for a new device and reports the pointer to it at once,
         // having read nothing on it: while this device had the pointer, that report is its own doing
         // and must not bring up the Mac's arrow (docs/pointer-visibility-plan.md §7.3). Its control
@@ -4125,6 +4167,7 @@ import StreamProtocol
         // Away from home through a VPN or the internet: away's cover, its start and bounds (rule 2). By
         // address (a LAN address through the remote door) is home, as the Mac's AwayPolicy counts it.
         sound.sessionStarted(away: s.route != .remote(.address))
+        microphoneSessionEnded()
         session = s
         goodbye = nil
         // Its way in is its route line's (`remoteRoute`, at its first window list), never a link word.
@@ -4180,6 +4223,9 @@ import StreamProtocol
         reconnect = nil
         reconnectAtReturn = nil
         cancelRemoteDial()
+        #if os(iOS)
+        mic.left()          // while the connection can still say so
+        #endif
         let c = connection
         connection = nil
         c?.cancel()
@@ -4365,10 +4411,10 @@ import StreamProtocol
         #if os(iOS)
         if connected {
             if let id = session?.macID, id != quietMacKey {
-                if let oldKey = quietMacKey { quietMacPictures[oldKey] = nil }
+                quietKept.live(quietMacKey)
                 quietMacKey = id
             }
-            beginQuietWait(.reconnect)
+            beginQuietWait(.reconnect, ending: true)
             quietHadSession = true
         }
         quietAppsListed = false
@@ -4517,6 +4563,8 @@ import StreamProtocol
         // Nor its menus: an open one says "Not connected.", the button goes, and the iPad's bar
         // loses the Mac's menus at its next rebuild.
         resetMenus()
+        // Nor its microphone: nothing more is sent, and Mic waits for the next connection.
+        microphoneSessionEnded()
         // Nor its sound: the engine stops, and the next session's floor and cover start afresh.
         sound.sessionEnded()
         // Nor the clipboard's subscription, its chip or its note.
@@ -5381,6 +5429,8 @@ import StreamProtocol
                 // Files and photos: what the rows and the share sheet's question offer.
                 self.hostFilesChanged(list.files)
                 let firstList = !self.sessionListed
+                // The microphone: whether Mic can be on.
+                self.hostMicrophoneChanged(list.microphone)
                 if !self.sessionListed {
                     self.sessionListed = true
                     #if DEBUG
@@ -5785,6 +5835,7 @@ extension StreamClient {
         #endif
         let refused = settings.receive(state)
         if let fps = state.stream?.fps { sound.setStreamFPS(fps) }
+        microphoneStateChanged(state.microphone)
         if state.answering != nil { settingsProblem = nil }
         if !refused.isEmpty { settingsRefusals += 1 }
         scheduleSettingsExpiry()

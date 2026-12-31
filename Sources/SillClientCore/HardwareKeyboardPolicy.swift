@@ -231,7 +231,7 @@ import Foundation
         public static func title(mac: String) -> String { "Send ⌘ Shortcuts to \(mac)" }
         /// Under the switch: what goes where, ⌘Q's exception, and the layout it is made for.
         public static func footnote(mac: String) -> String {
-            "⌘W, ⌘C, ⌘V and the other ⌘ shortcuts you type go to \(mac) while its picture has the keyboard, not to Palmdesk on this Mac. ⌘Q still quits Palmdesk. Made for a US keyboard layout: with another, a shortcut can arrive as a different one, so turn this off."
+            "⌘W, ⌘C, ⌘V and the other ⌘ shortcuts you type go to \(mac) while its picture has the keyboard, not to Palmstation on this Mac. ⌘Q still quits Palmstation. Made for a US keyboard layout: with another, a shortcut can arrive as a different one, so turn this off."
         }
     }
 }

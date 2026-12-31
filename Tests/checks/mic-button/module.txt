@@ -1,0 +1,6 @@
+# Compiled as one module by ../module.py, each file's `import StreamProtocol` dropped, with main.swift: the Mic
+# button's controller (Sources/SillClientCore/MicController.swift) with the mode it names and StreamProtocol's rules.
+Sources/StreamProtocol/*.swift
+Sources/SillAudio/*.swift
+Sources/SillClientCore/MicrophoneSender.swift
+Sources/SillClientCore/MicController.swift

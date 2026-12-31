@@ -42,9 +42,9 @@ internal class SoundEngine private constructor(
 
         /**
          * A running engine, or nil with the reason logged. `onDead`: the track died (the audio server
-         * restarted), from the writer thread. `onRouting`: its output changed, on `handler`.
+         * restarted), from the writer thread. `call`: on the call's own output, where its echo is known. `onRouting`: its output changed, on `handler`.
          */
-        fun start(context: Context, handler: Handler, onDead: () -> Unit, onRouting: (SoundEngine) -> Unit): SoundEngine? {
+        fun start(context: Context, handler: Handler, call: Boolean, onDead: () -> Unit, onRouting: (SoundEngine) -> Unit): SoundEngine? {
             val am = context.getSystemService(AudioManager::class.java)
             val burst = am?.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.takeIf { it > 0 } ?: 240
             val chunk = burst.coerceIn(96, 480)
@@ -54,8 +54,8 @@ internal class SoundEngine private constructor(
             val track = try {
                 AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .setUsage(if (call) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
+                        .setContentType(if (call) AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_MOVIE)
                         .build())
                     .setAudioFormat(PcmFormat.Builder()
                         .setEncoding(PcmFormat.ENCODING_PCM_FLOAT)

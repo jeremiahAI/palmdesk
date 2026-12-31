@@ -102,13 +102,19 @@ import StreamProtocol
         self.makeTransport = makeTransport
     }
     public func transport(for connection: NWConnection) -> any SillLink { makeTransport(connection) }
-    private var current: NWConnection?
+    private var current: NWConnection? {
+        didSet {
+            // A tap can wait for this connection, never for the next one. Adopt can flush
+            // the queue before StreamClient hears about the move. Drop it under the same lock.
+            if oldValue !== current { waiting.removeAll { $0.micTap } }
+        }
+    }
     /// Hand-overs whose fence is still up, oldest first.
     private var fences: [Fence] = []
     /// The session's connection has lost its path, and a move to another is under way.
     private var holding: Hold?
     /// What waits for the fences and the hold, in the order sent.
-    private var waiting: [Data] = []
+    private var waiting: [(data: Data, micTap: Bool)] = []
     /// The old connections of hand-overs whose fence is down, until what waited has gone out.
     private var fencedOff: [NWConnection] = []
     /// Input messages counted for the session's connection: those handed to it since it became the
@@ -167,7 +173,7 @@ import StreamProtocol
     private static func isInput(_ data: Data) -> Bool { data.first == 8 || data.first == 45 }
 
     /// The input messages among those waiting. Under the lock.
-    private var waitingInputs: Int { waiting.reduce(0) { $0 + (Self.isInput($1) ? 1 : 0) } }
+    private var waitingInputs: Int { waiting.reduce(0) { $0 + (Self.isInput($1.data) ? 1 : 0) } }
 
     /// The session's connection: the one read, and the one sent on outside a hand-over or a hold.
     /// Setting it leaves the fences and the hold alone; `dropHandOver` ends them.
@@ -178,16 +184,41 @@ import StreamProtocol
 
     /// One message to the Mac: on the session's connection, or kept, in order, while a fence or a
     /// hold stands.
-    public func send(_ data: Data) {
+    public func send(_ data: Data) { send(data, micTap: false) }
+
+    /// A tap can also be cancelled while this connection is held and eventually resumes.
+    func cancelWaitingMicTap() {
+        lock.lock(); defer { lock.unlock() }
+        waiting.removeAll { $0.micTap }
+    }
+
+    func send(_ data: Data, micTap: Bool) {
         lock.lock(); defer { lock.unlock() }
         if Self.isInput(data) { lastInput = ProcessInfo.processInfo.systemUptime }
         if !fences.isEmpty || holding != nil {
-            waiting.append(data)
+            waiting.append((data, micTap))
             if Self.isInput(data) { inputs += 1 }
             return
         }
         if let c = current { handLocked(data, .first, to: c) }
         if current != nil, Self.isInput(data) { inputs += 1 }
+    }
+
+    /// What became of a microphone's packets message (`sendMicrophone`).
+    enum MicrophoneSend: Equatable { case sent, fenced, behind, noConnection }
+
+    /// A microphone's packets message (kind 48 type 2; docs/microphone-plan.md §3.3, rule 7): on the session's
+    /// connection while at most `unsentAtMost` of them are handed and not yet taken there; skipped, never
+    /// queued, past that (`behind`) and while a fence or a hold stands (`fenced`): stale sound is worth nothing,
+    /// and the Mac starts its decoder afresh at the seq's gap. Counted in the ledger's own lane, so a file's
+    /// message waits for it as for the person's input. Its offers and ends go by `send`, in order.
+    func sendMicrophone(_ data: Data, unsentAtMost: Int) -> MicrophoneSend {
+        lock.lock(); defer { lock.unlock() }
+        guard fences.isEmpty && holding == nil else { return .fenced }
+        guard let c = current else { return .noConnection }
+        guard ledger.microphoneMessages(for: ObjectIdentifier(c)) < unsentAtMost else { return .behind }
+        handLocked(data, .microphone, to: c)
+        return .sent
     }
 
     /// A message of a file transfer (kind 34 or 49) to the Mac on `c`, the connection its transfer was
@@ -223,7 +254,6 @@ import StreamProtocol
         lock.unlock()
         call?()
     }
-
     /// Whether `c` is still read: the session's connection, or the old one of a hand-over until its
     /// fence has come back (its pong sits behind whatever the Mac had queued on it).
     public func reads(_ c: NWConnection) -> Bool {
@@ -314,7 +344,7 @@ import StreamProtocol
         }
         let out = waiting
         waiting = []
-        if let c = current { for data in out { handLocked(data, .first, to: c) } }
+        if let c = current { for item in out { handLocked(item.data, .first, to: c) } }
         let close = fencedOff
         fencedOff = []
         return Released(held: out.count, waiting: 0, clear: true, seconds: seconds, close: close)
@@ -338,18 +368,24 @@ import StreamProtocol
 /// The uplink ledger (the overview's §2.3; docs/files-plan.md §6.3): what the device has handed its
 /// session's connection and the connection has not taken yet (`contentProcessed`), by lane, for one
 /// connection at a time. The person's input, pings, stats and every other message (`first`) go at once,
-/// always; a file's messages (`files`) only into what they leave (`filesMayGo`). The microphone and the
-/// camera are to join with lanes of their own. Pure: SessionLink keeps one under its lock; the fence and
+/// always; a file's messages (`files`) only into what they leave (`filesMayGo`); the microphone's packets
+/// (`microphone`, SessionLink.sendMicrophone) go at once too, under their own cap of messages unsent. The
+/// camera is to join with a lane of its own. Pure: SessionLink keeps one under its lock; the fence and
 /// device-files checks hold it.
 @_spi(iOSApp) public struct UplinkLedger: Equatable {
     public enum Lane: Int, CaseIterable, Hashable {
-        case first, files
+        case first, files, microphone
     }
 
     /// The connection counted, and its generation: handing to another starts the counts again, and a
     /// completion of what an earlier one was handed counts nothing.
     public private(set) var connection: ObjectIdentifier?
     public private(set) var epoch = 0
+    /// Messages still awaiting local completion on this connection. Data the network
+    /// stack has accepted may still be in flight or waiting for the remote reader.
+    private var micUnsent = 0
+    func microphoneMessages(for c: ObjectIdentifier) -> Int { connection == c ? micUnsent : 0 }
+
     public private(set) var pending = [Int](repeating: 0, count: Lane.allCases.count)
     /// A file's message found no room: the completion that leaves the connection holding nothing says so.
     public private(set) var roomWanted = false
@@ -367,9 +403,11 @@ import StreamProtocol
         if connection != c {
             connection = c
             epoch += 1
+            micUnsent = 0
             pending = [Int](repeating: 0, count: Lane.allCases.count)
             roomWanted = false
         }
+        if lane == .microphone { micUnsent += 1 }
         pending[lane.rawValue] += bytes
         return epoch
     }
@@ -378,6 +416,7 @@ import StreamProtocol
     /// for room and the connection now holds nothing (said once).
     public mutating func taken(_ bytes: Int, _ lane: Lane, epoch: Int) -> Bool {
         guard epoch == self.epoch else { return false }
+        if lane == .microphone { micUnsent = max(0, micUnsent - 1) }
         pending[lane.rawValue] = max(0, pending[lane.rawValue] - bytes)
         guard roomWanted, total == 0 else { return false }
         roomWanted = false

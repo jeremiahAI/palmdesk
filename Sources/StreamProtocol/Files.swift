@@ -113,7 +113,7 @@ public struct FileTransfer: Codable, Hashable, Sendable {
     /// base64url (unpadded) of the file's SHA-256.
     public var sha256: String?
     public var kept: [String]?
-    /// Where the files are, in the receiver's words ("Downloads › Sill").
+    /// Where the files are, in the receiver's words ("Downloads").
     public var place: String?
     public var droppedInto: String?
     public var dropRefused: String?

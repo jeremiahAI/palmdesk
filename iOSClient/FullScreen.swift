@@ -232,10 +232,10 @@ struct FullScreenHint: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 2) {
-                Capsule().fill(Palette.accent).frame(width: 3, height: 22)
+                Capsule().fill(Palette.text).frame(width: 3, height: 22)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.text)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(FullScreenPolicy.Copy.hintTitle)
@@ -250,7 +250,7 @@ struct FullScreenHint: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.bar.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.ash, lineWidth: 1))
         .frame(maxWidth: 340, alignment: .leading)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .allowsHitTesting(false)
@@ -288,7 +288,7 @@ struct HiddenPictureElement: View {
 
 /// While hidden, a small see-through pill on an edge of the picture (ControlsHandlePolicy; Android's
 /// ControlsHandle.kt, the same design). Drag it to any edge and it snaps there, remembered on this device;
-/// idle 3 s it fades. A tap opens a row of Keyboard, Apps, Zoom, Text Size, Exit Full Screen and Settings; a tap anywhere
+/// idle 3 s it fades. A tap opens a row of Keyboard, Apps, Zoom, Text Size, Exit Full Screen and Settings, and Mic where the Mac takes one; a tap anywhere
 /// else closes the row. It sits inside `clear` (the home indicator, the sensor housing). The swipe in from the
 /// left edge and the shake still bring the controls back as before.
 struct ControlsHandle: View {
@@ -305,6 +305,8 @@ struct ControlsHandle: View {
     let textSize: () -> Void
     let exit: () -> Void
     let settings: () -> Void
+    /// Mic, where the Mac takes one.
+    let mic: MicController?
 
     @AppStorage(ControlsHandlePolicy.spotKey) private var storedSpot = ""
     @State private var open = Self.startsOpen
@@ -332,7 +334,11 @@ struct ControlsHandle: View {
         let origin = drag.map { CGPoint(x: $0.x - target.width / 2, y: $0.y - target.height / 2) }
             ?? ControlsHandlePolicy.place(spot, room: room, handle: target, clear: clear, margin: Self.margin)
         let frame = CGRect(origin: origin, size: target)
-        let row = CGSize(width: Self.button * 6 + 4 * 5 + 16, height: Self.button + 16)
+        // Seven with Mic: narrower where a phone upright would not hold them.
+        let count: CGFloat = mic == nil ? 6 : 7
+        let button = mic == nil ? Self.button
+            : min(Self.button, ((room.width - clear.left - clear.right - 2 * Self.margin - 16 - 4 * (count - 1)) / count).rounded(.down))
+        let row = CGSize(width: button * count + 4 * (count - 1) + 16, height: Self.button + 16)
         let rowOrigin = ControlsHandlePolicy.rowPlace(spot.edge, handle: frame, row: row, room: room, clear: clear, gap: Self.gap)
         ZStack(alignment: .topLeading) {
             // A tap anywhere else closes the row, and goes no further.
@@ -344,7 +350,7 @@ struct ControlsHandle: View {
             }
             Capsule()
                 .fill(Palette.bar.opacity(0.7))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(Palette.ash, lineWidth: 1))
                 .overlay(grip(side: shown.edge.isSide))
                 .frame(width: pill.width, height: pill.height)
                 .opacity(faded ? ControlsHandlePolicy.fadedOpacity : ControlsHandlePolicy.shownOpacity)
@@ -364,24 +370,29 @@ struct ControlsHandle: View {
                         touched()
                     })
                 .accessibilityElement()
-                .accessibilityLabel("Palmdesk’s controls")
+                .accessibilityLabel("Palmstation’s controls")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { setOpen(!open) }
             if open && drag == nil {
                 HStack(spacing: 4) {
-                    button(keyboardUp ? "Hide Keyboard" : "Keyboard", short: "Keyboard", symbol: "keyboard", lit: keyboardUp, action: keyboard)
-                    button("Apps", short: "Apps", symbol: "square.grid.2x2", action: apps)
-                    button("Zoom", short: "Zoom", label: ControlsHandlePolicy.zoomLabel(zoomScale), lit: zoomScale > 1.001,
+                    self.button(button, keyboardUp ? "Hide Keyboard" : "Keyboard", short: "Keyboard", symbol: "keyboard", lit: keyboardUp, action: keyboard)
+                    if let mic {
+                        let lit = [.on, .held, .connecting].contains(mic.state)
+                        self.button(button, "Mic, \(MicLook.spoken(mic.state, mic.mode))", short: "Mic", symbol: MicLook.of(mic.state).symbol, lit: lit,
+                                    hint: lit ? "Turn off" : "Turn on", action: mic.press)
+                    }
+                    self.button(button, "Apps", short: "Apps", symbol: "square.grid.2x2", action: apps)
+                    self.button(button, "Zoom", short: "Zoom", label: ControlsHandlePolicy.zoomLabel(zoomScale), lit: zoomScale > 1.001,
                            hint: zoomScale > 1.001 ? "Back to 1×" : "Zoom to 2×", action: zoomToggle)
                     // Aa whatever the size, not a second 1× beside Zoom's; the size is in its spoken name.
-                    button("Text Size, \(textScaleTitle)", short: "Text Size", label: "Aa", enabled: textScaleAvailable,
+                    self.button(button, "Text Size, \(textScaleTitle)", short: "Text Size", label: "Aa", enabled: textScaleAvailable,
                            hint: "Changes the window's text size", action: textSize)
-                    button("Exit Full Screen", short: "Exit", symbol: "arrow.down.right.and.arrow.up.left", action: exit)
-                    button("Settings", short: "Settings", symbol: "slider.horizontal.3", action: settings)
+                    self.button(button, "Exit Full Screen", short: "Exit", symbol: "arrow.down.right.and.arrow.up.left", action: exit)
+                    self.button(button, "Settings", short: "Settings", symbol: "slider.horizontal.3", action: settings)
                 }
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.bar.opacity(0.94)))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.ash, lineWidth: 1))
                 .offset(x: rowOrigin.x, y: rowOrigin.y)
                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
@@ -411,7 +422,7 @@ struct ControlsHandle: View {
         }
     }
 
-    private func button(_ title: String, short: String, symbol: String? = nil, label: String? = nil, lit: Bool = false,
+    private func button(_ width: CGFloat, _ title: String, short: String, symbol: String? = nil, label: String? = nil, lit: Bool = false,
                         enabled: Bool = true, hint: String? = nil, action: @escaping () -> Void) -> some View {
         Button {
             setOpen(false)
@@ -423,14 +434,13 @@ struct ControlsHandle: View {
                 } else {
                     Text(label ?? title).font(.system(size: 15, weight: .semibold))
                 }
-                Text(short).font(.system(size: 9)).foregroundStyle(Palette.barLabel).lineLimit(1)
+                Text(short).font(.system(size: 9)).foregroundStyle(lit ? Palette.text : Palette.barLabel).lineLimit(1)
             }
-            .foregroundStyle(lit ? Palette.accent : Palette.text)
-            .frame(width: Self.button, height: Self.button)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(lit ? Palette.controlOpen : Color.clear))
+            .foregroundStyle(Palette.text)
+            .frame(width: width, height: Self.button)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12), fill: lit ? Palette.controlOpen : Palette.coal))
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
         .accessibilityLabel(title)

@@ -122,11 +122,11 @@ check(P.refusal(with { $0.neededBytes = .max; $0.freeBytes = 0 }) == .lowSpace(v
       "Int64.max needed: \(String(describing: P.refusal(with { $0.neededBytes = .max; $0.freeBytes = 0 })))")
 check(P.mebibytesRoundedUp(0) == 0 && P.mebibytesRoundedUp(1) == 1 && P.mebibytesRoundedUp(1 << 20) == 1
       && P.mebibytesRoundedUp((1 << 20) + 1) == 2 && P.mebibytesRoundedUp(96 << 20) == 96, "MiB rounded up")
-check(P.words(.notRelease) == "This copy of Palmdesk isn’t a notarized release, so it can’t update itself.", "words: notRelease")
-check(P.words(.otherAccount("Alex Example")) == "Palmdesk is open in another account on this Mac (Alex Example). Quit it there first, then update.", "words: otherAccount")
-check(P.words(.notWritable("/Applications")) == "Palmdesk is in a folder this account can’t change (/Applications).", "words: notWritable")
-check(P.words(.otherOwner("Alex Example")) == "Palmdesk belongs to another account on this Mac (Alex Example). Update it from that account.", "words: otherOwner")
-check(P.words(.translocated).hasPrefix("macOS is running Palmdesk from a temporary copy."), "words: translocated")
+check(P.words(.notRelease) == "This copy of Palmstation isn’t a notarized release, so it can’t update itself.", "words: notRelease")
+check(P.words(.otherAccount("Alex Example")) == "Palmstation is open in another account on this Mac (Alex Example). Quit it there first, then update.", "words: otherAccount")
+check(P.words(.notWritable("/Applications")) == "Palmstation is in a folder this account can’t change (/Applications).", "words: notWritable")
+check(P.words(.otherOwner("Alex Example")) == "Palmstation belongs to another account on this Mac (Alex Example). Update it from that account.", "words: otherOwner")
+check(P.words(.translocated).hasPrefix("macOS is running Palmstation from a temporary copy."), "words: translocated")
 check(P.words(.lowSpace(volume: "X", neededMB: 96)) == "Not enough free space on X: about 96 MB are needed.", "words: lowSpace")
 
 // MARK: The release
@@ -441,29 +441,29 @@ check(problem(verdict({ $0.identifier = "x"; $0.teamID = nil; $0.notarized = fal
 check(P.Failure.didNotStart("x", putBack: false).cleanUp == false && P.Failure.checkAfterSwap(.codeChanged, putBack: false).cleanUp == false,
       "a copy not put back keeps the staging folder")
 check(P.Failure.didNotStart("x", putBack: true).cleanUp && P.Failure.hashMismatch.cleanUp && P.Failure.cancelled.cleanUp, "anything else cleans up")
-check(P.line(.hashMismatch, running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the download didn’t match the release. Palmdesk 0.3 is unchanged.", "line: hash")
-check(P.line(.bundle(.wrongSigner), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the downloaded app isn’t signed with the Developer ID of Palmdesk’s developer. Palmdesk 0.3 is unchanged.", "line: signer")
+check(P.line(.hashMismatch, running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the download didn’t match the release. Palmstation 0.3 is unchanged.", "line: hash")
+check(P.line(.bundle(.wrongSigner), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the downloaded app isn’t signed with the Developer ID of Palmstation’s developer. Palmstation 0.3 is unchanged.", "line: signer")
 // The two checks, named apart (Noah, 2026-11-12: the update key's language where it applies).
-check(P.line(.bundle(.notNotarized), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: Apple hasn’t notarized the downloaded app. Palmdesk 0.3 is unchanged.", "line: notarization")
-check(P.line(.bundle(.notManifest("code")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the downloaded app isn’t the one signed with Palmdesk’s update key. Palmdesk 0.3 is unchanged.", "line: not the signed code")
-check(P.line(.manifest(.badSignature), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release’s signature with Palmdesk’s update key isn’t valid. Palmdesk 0.3 is unchanged.", "line: a bad signature")
-check(P.line(.manifest(.unknownKey("1a2b3c4d")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release is signed with an update key this Palmdesk doesn’t know. Palmdesk 0.3 is unchanged.", "line: another key")
-check(P.line(.manifest(.format("key")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release’s signature with Palmdesk’s update key can’t be read. Palmdesk 0.3 is unchanged.", "line: an unreadable signature")
-check(P.line(.manifest(.noKey), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: this Palmdesk has no usable update key. Palmdesk 0.3 is unchanged.", "line: no key")
-check(P.line(.manifestMismatch("size"), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release on GitHub isn’t the one signed with Palmdesk’s update key. Palmdesk 0.3 is unchanged.", "line: a mismatch")
-check(P.line(.stopped(tag: "v0.4.0"), running: v030, offered: v040, keptAt: nil) == "Palmdesk’s developer stopped Palmdesk 0.4 with a stop signed with Palmdesk’s update key, so it isn’t installed. Palmdesk 0.3 is unchanged.", "line: stopped")
-check(P.line(.notAutomatic("it was signed more than 120 days ago"), running: v030, offered: v040, keptAt: nil) == "Palmdesk didn’t install 0.4 by itself: it was signed more than 120 days ago. Update Now still can.", "line: not by itself")
+check(P.line(.bundle(.notNotarized), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: Apple hasn’t notarized the downloaded app. Palmstation 0.3 is unchanged.", "line: notarization")
+check(P.line(.bundle(.notManifest("code")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the downloaded app isn’t the one signed with Palmstation’s update key. Palmstation 0.3 is unchanged.", "line: not the signed code")
+check(P.line(.manifest(.badSignature), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release’s signature with Palmstation’s update key isn’t valid. Palmstation 0.3 is unchanged.", "line: a bad signature")
+check(P.line(.manifest(.unknownKey("1a2b3c4d")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release is signed with an update key this Palmstation doesn’t know. Palmstation 0.3 is unchanged.", "line: another key")
+check(P.line(.manifest(.format("key")), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release’s signature with Palmstation’s update key can’t be read. Palmstation 0.3 is unchanged.", "line: an unreadable signature")
+check(P.line(.manifest(.noKey), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: this Palmstation has no usable update key. Palmstation 0.3 is unchanged.", "line: no key")
+check(P.line(.manifestMismatch("size"), running: v030, offered: v040, keptAt: nil) == "Couldn’t update: the release on GitHub isn’t the one signed with Palmstation’s update key. Palmstation 0.3 is unchanged.", "line: a mismatch")
+check(P.line(.stopped(tag: "v0.4.0"), running: v030, offered: v040, keptAt: nil) == "Palmstation’s developer stopped Palmstation 0.4 with a stop signed with Palmstation’s update key, so it isn’t installed. Palmstation 0.3 is unchanged.", "line: stopped")
+check(P.line(.notAutomatic("it was signed more than 120 days ago"), running: v030, offered: v040, keptAt: nil) == "Palmstation didn’t install 0.4 by itself: it was signed more than 120 days ago. Update Now still can.", "line: not by itself")
 for f in [P.Failure.manifest(.badSignature), .manifestMismatch("tag"), .stopped(tag: "v0.4.0"), .notSigned, .bundle(.notManifest("code"))] {
     check(P.line(f, running: v030, offered: v040, keptAt: nil).contains("update key"), "\(f) names the update key")
 }
 for f in [P.Failure.bundle(.wrongSigner), .bundle(.notNotarized), .bundle(.noStapledTicket), .bundle(.invalidSignature(-67061))] {
     check(!P.line(f, running: v030, offered: v040, keptAt: nil).contains("update key"), "\(f) is Apple's check, not the update key's")
 }
-check(P.line(.didNotStart("x", putBack: true), running: v030, offered: v040, keptAt: nil) == "Palmdesk 0.4 didn’t start, so Palmdesk 0.3 is back.", "line: put back")
-check(P.line(.didNotStart("x", putBack: false), running: v030, offered: v040, keptAt: "/tmp/k/Palmdesk.app") == "Palmdesk couldn’t put 0.3 back in place. It is at /tmp/k/Palmdesk.app: quit Palmdesk and move it to your Applications folder soon, as macOS empties that folder after a few days.", "line: lost (review 3, N5: soon)")
-check(P.line(.checkAfterSwap(.codeChanged, putBack: false), running: v030, offered: v040, keptAt: nil) == "Palmdesk couldn’t put 0.3 back in place. Download Palmdesk again from https://github.com/jeremiahAI/palmdesk/releases and put it in your Applications folder.", "line: lost, no whole old copy")
-check(P.line(.notSigned, running: v030, offered: v040, keptAt: nil) == "Palmdesk 0.4 isn’t signed with Palmdesk’s update key yet, so it can’t be installed from here. Try again later, or open its release page.", "line: not signed")
-check(P.line(.cancelled, running: v030, offered: v040, keptAt: nil) == "Update cancelled. Palmdesk 0.3 is unchanged.", "line: cancelled")
+check(P.line(.didNotStart("x", putBack: true), running: v030, offered: v040, keptAt: nil) == "Palmstation 0.4 didn’t start, so Palmstation 0.3 is back.", "line: put back")
+check(P.line(.didNotStart("x", putBack: false), running: v030, offered: v040, keptAt: "/tmp/k/Palmdesk.app") == "Palmstation couldn’t put 0.3 back in place. It is at /tmp/k/Palmdesk.app: quit Palmstation and move it to your Applications folder soon, as macOS empties that folder after a few days.", "line: lost (review 3, N5: soon)")
+check(P.line(.checkAfterSwap(.codeChanged, putBack: false), running: v030, offered: v040, keptAt: nil) == "Palmstation couldn’t put 0.3 back in place. Download Palmstation again from https://github.com/jeremiahAI/palmdesk/releases and put it in your Applications folder.", "line: lost, no whole old copy")
+check(P.line(.notSigned, running: v030, offered: v040, keptAt: nil) == "Palmstation 0.4 isn’t signed with Palmstation’s update key yet, so it can’t be installed from here. Try again later, or open its release page.", "line: not signed")
+check(P.line(.cancelled, running: v030, offered: v040, keptAt: nil) == "Update cancelled. Palmstation 0.3 is unchanged.", "line: cancelled")
 check(P.logText(.checkAfterSwap(.codeChanged, putBack: false)).hasSuffix("NOT put back"), "the log says when nothing was put back")
 check(P.names(["iPad"]) == "iPad" && P.names(["iPad", "iPhone"]) == "iPad and iPhone" && P.names(["a", "b", "c", "d"]) == "a, b and 2 more", "names")
 check(P.megabytes(5_920_002) == "5.9", "megabytes")
@@ -586,24 +586,24 @@ check(available.updateNow && available.updateNowEnabled && available.updateNowTi
 let refused = pane(.idle, refusal: .otherInstance)
 check(refused.updateNow && !refused.updateNowEnabled && refused.note == P.words(.otherInstance), "refused: disabled, with why")
 let asking = pane(.confirming(devices: [D("iPad")]))
-check(!asking.updateNow && asking.question == "Updating restarts Palmdesk and disconnects iPad." && asking.confirmTitle == "Update and Disconnect" && asking.cancel, "the question")
+check(!asking.updateNow && asking.question == "Updating restarts Palmstation and disconnects iPad." && asking.confirmTitle == "Update and Disconnect" && asking.cancel, "the question")
 check(asking.announce == asking.question, "VoiceOver hears the question")
 let dl = pane(.downloading(received: 2_960_001, total: 5_920_002))
-check(dl.line == "Downloading Palmdesk 0.4…" && dl.detail == "3.0 of 5.9 MB" && dl.progress == 0.5 && dl.cancel && dl.busy && !dl.updateNow, "downloading: \(dl)")
-check(dl.announce == "Downloading Palmdesk 0.4…", "VoiceOver hears the download once, not each size")
+check(dl.line == "Downloading Palmstation 0.4…" && dl.detail == "3.0 of 5.9 MB" && dl.progress == 0.5 && dl.cancel && dl.busy && !dl.updateNow, "downloading: \(dl)")
+check(dl.announce == "Downloading Palmstation 0.4…", "VoiceOver hears the download once, not each size")
 check(pane(.downloading(received: 0, total: 0)).detail == nil && pane(.downloading(received: 0, total: 0)).spinning, "a size not known yet")
 for phase in [P.Phase.idle, .fetching, .checking, .installing, .restarting, .failed(.hashMismatch), .ready(devices: [D("iPad")])] {
     check(pane(phase).detail == nil, "only the download has a second line: \(phase)")
 }
-check(pane(.fetching).line == "Getting Palmdesk 0.4 from GitHub…" && pane(.fetching).spinning, "fetching")
-check(pane(.checking).line == "Checking Palmdesk 0.4…" && pane(.unpacking).line == "Checking Palmdesk 0.4…", "checking")
+check(pane(.fetching).line == "Getting Palmstation 0.4 from GitHub…" && pane(.fetching).spinning, "fetching")
+check(pane(.checking).line == "Checking Palmstation 0.4…" && pane(.unpacking).line == "Checking Palmstation 0.4…", "checking")
 let lookPane = pane(.lookingAgain(devices: []))
-check(lookPane.line == "Checking Palmdesk 0.4 with GitHub again…" && lookPane.spinning && lookPane.cancel && lookPane.busy && !lookPane.updateNow, "G1: looking again: \(lookPane)")
+check(lookPane.line == "Checking Palmstation 0.4 with GitHub again…" && lookPane.spinning && lookPane.cancel && lookPane.busy && !lookPane.updateNow, "G1: looking again: \(lookPane)")
 check(P.menuItem(.lookingAgain(devices: []), offered: v040, running: v030, available: true, refusal: nil).subtitle == "Checking", "looking again in the menu")
 let ready = pane(.ready(devices: [D("iPad"), D("iPhone")]))
-check(ready.line == "Palmdesk 0.4 is ready." && ready.question == "Installing it restarts Palmdesk and disconnects iPad and iPhone." && ready.confirmTitle == "Install and Disconnect", "ready")
-check(pane(.installing).line == "Installing Palmdesk 0.4…" && !pane(.installing).cancel, "installing: no cancel")
-check(pane(.restarting).line == "Restarting Palmdesk…" && pane(.restarting).busy, "restarting")
+check(ready.line == "Palmstation 0.4 is ready." && ready.question == "Installing it restarts Palmstation and disconnects iPad and iPhone." && ready.confirmTitle == "Install and Disconnect", "ready")
+check(pane(.installing).line == "Installing Palmstation 0.4…" && !pane(.installing).cancel, "installing: no cancel")
+check(pane(.restarting).line == "Restarting Palmstation…" && pane(.restarting).busy, "restarting")
 let failed = pane(.failed(.hashMismatch))
 check(failed.failed && failed.updateNow && failed.updateNowEnabled && failed.updateNowTitle == "Try Again", "failed: try again")
 let lost = pane(.failed(.didNotStart("x", putBack: false)), keptAt: "/k/Palmdesk.app")
@@ -613,17 +613,17 @@ let menuOld = P.menuItem(.idle, offered: v040, running: v030, available: false, 
 check(menuOld.title == UpdatePolicy.menuTitle(UpdatePolicy.Offer(version: v040, tag: "v0.4.0", url: u("https://github.com/jeremiahAI/palmdesk/releases/tag/v0.4.0")))
       && menuOld.subtitle == UpdatePolicy.menuSubtitle(running: v030) && !menuOld.opensSettings, "without Update Now: the item as before")
 let menuNew = P.menuItem(.idle, offered: v040, running: v030, available: true, refusal: nil)
-check(menuNew == ("Palmdesk 0.4 Is Available…", "You have 0.3; update it in Settings", true), "with Update Now: Settings")
+check(menuNew == ("Palmstation 0.4 Is Available…", "You have 0.3; update it in Settings", true), "with Update Now: Settings")
 check(P.menuItem(.idle, offered: v040, running: v030, available: true, refusal: .otherInstance).opensSettings == false, "refused: the release page")
-check(P.menuItem(.downloading(received: 1, total: 4), offered: v040, running: v030, available: true, refusal: nil) == ("Updating to Palmdesk 0.4…", "Downloading, 25%", true), "downloading in the menu")
+check(P.menuItem(.downloading(received: 1, total: 4), offered: v040, running: v030, available: true, refusal: nil) == ("Updating to Palmstation 0.4…", "Downloading, 25%", true), "downloading in the menu")
 check(P.menuItem(.installing, offered: v040, running: v030, available: true, refusal: nil).subtitle == "Installing", "installing in the menu")
 for on in [false, true] {
     let f = P.footnote(automatic: on)
-    check(f.contains("Apple’s signature and notarization") && f.contains("signed with Palmdesk’s own update key"), "the footnote names both checks (\(on))")
-    check(f.contains("GitHub sees this Mac’s IP address and which version of Palmdesk it has; nothing else is sent."), "the footnote says what is sent (\(on))")
+    check(f.contains("Apple’s signature and notarization") && f.contains("signed with Palmstation’s own update key"), "the footnote names both checks (\(on))")
+    check(f.contains("GitHub sees this Mac’s IP address and which version of Palmstation it has; nothing else is sent."), "the footnote says what is sent (\(on))")
 }
-check(P.footnote(automatic: false).contains("Palmdesk downloads and installs nothing by itself."), "off: nothing by itself")
-check(P.footnote(automatic: true).contains("Automatically update Palmdesk is on") && P.footnote(automatic: true).contains("it never disconnects anyone")
+check(P.footnote(automatic: false).contains("Palmstation downloads and installs nothing by itself."), "off: nothing by itself")
+check(P.footnote(automatic: true).contains("Automatically update Palmstation is on") && P.footnote(automatic: true).contains("it never disconnects anyone")
       && P.footnote(automatic: true).contains("two days after it first finds it") && P.footnote(automatic: true).contains("once no device has been connected for 5 minutes;"), "on: what it does: \(P.footnote(automatic: true))")
 check(P.footnote(automatic: true).hasSuffix("Update Now checks it the same way, at once."), "Update Now checks the same way (it does disconnect, after its question: N9)")
 // With "Use nightly builds" on (plan §16.5): what a nightly trusts, said plainly (the third security pass's NB1: GitHub
@@ -631,12 +631,12 @@ check(P.footnote(automatic: true).hasSuffix("Update Now checks it the same way, 
 // (option 4).
 for on in [false, true] {
     let f = P.footnote(automatic: on, nightly: true)
-    check(f.contains("Apple’s signature and notarization") && f.contains("a release must be signed with Palmdesk’s own update key; a nightly build is signed by GitHub, which builds it."),
+    check(f.contains("Apple’s signature and notarization") && f.contains("a release must be signed with Palmstation’s own update key; a nightly build is signed by GitHub, which builds it."),
           "with nightlies, the footnote says a nightly is GitHub's to build and sign (\(on))")
-    check(f.hasPrefix("Once a day, and with nightly builds on each time Palmdesk opens, Palmdesk asks GitHub whether a newer version is out.")
-          && P.footnote(automatic: on).hasPrefix("Once a day, Palmdesk asks GitHub whether a newer version is out."), "N10 n: with nightlies, each time Palmdesk opens too (\(on))")
+    check(f.hasPrefix("Once a day, and with nightly builds on each time Palmstation opens, Palmstation asks GitHub whether a newer version is out.")
+          && P.footnote(automatic: on).hasPrefix("Once a day, Palmstation asks GitHub whether a newer version is out."), "N10 n: with nightlies, each time Palmstation opens too (\(on))")
 }
-check(P.footnote(automatic: true, nightly: true).contains("Automatically update Palmdesk is on: Palmdesk downloads a new release two days after it first finds it, then installs it and restarts once no device has been connected for 5 minutes; it never disconnects anyone. A nightly build installs only when you click Update Now.")
+check(P.footnote(automatic: true, nightly: true).contains("Automatically update Palmstation is on: Palmstation downloads a new release two days after it first finds it, then installs it and restarts once no device has been connected for 5 minutes; it never disconnects anyone. A nightly build installs only when you click Update Now.")
       && !P.footnote(automatic: true, nightly: false).contains("nightly"), "option 4: with nightlies, the footnote says releases install by themselves and a nightly through Update Now; without, it never names nightlies")
 // Nothing a person reads says a nightly installs by itself, or without the wait a release has (option 4).
 for words in [P.nightlyNote, P.footnote(automatic: true, nightly: true), P.footnote(automatic: false, nightly: true),
@@ -650,9 +650,9 @@ for words in [P.nightlyNote, P.footnote(automatic: true, nightly: true), P.footn
 check(!UpdatePolicy.footnote.contains("update key") && UpdatePolicy.footnote.contains("never downloads or installs anything by itself"),
       "a build with no update key claims no check it can't make")
 
-check(pane(.waiting).line == "Palmdesk 0.4 is ready." && pane(.waiting).updateNowTitle == "Install Now" && pane(.waiting).updateNow
+check(pane(.waiting).line == "Palmstation 0.4 is ready." && pane(.waiting).updateNowTitle == "Install Now" && pane(.waiting).updateNow
       && pane(.waiting).updateNowEnabled && pane(.waiting).cancel && !pane(.waiting).busy, "waiting: \(pane(.waiting))")
-check(pane(.waiting).note == "Palmdesk installs it by itself once no device has been connected for 5 minutes, then restarts.", "waiting's note")
+check(pane(.waiting).note == "Palmstation installs it by itself once no device has been connected for 5 minutes, then restarts.", "waiting's note")
 check(!pane(.waiting, refusal: .otherInstance).updateNowEnabled && pane(.waiting, refusal: .otherInstance).note == P.words(.otherInstance), "waiting, refused")
 func autoPane(_ phase: P.Phase, mode: P.Mode = .automatic, offered: SillVersion? = v040, refusal: P.Refusal? = nil, a: P.AutomaticPane) -> P.Pane {
     P.pane(S(phase: phase, mode: mode), offered: offered, running: v030, available: true, refusal: refusal, automatic: a)
@@ -664,7 +664,7 @@ check(autoPane(.idle, refusal: .translocated, a: autoOn).note == P.words(.transl
 check(autoPane(.idle, offered: nil, a: autoOn).note == "UPDATED" && autoPane(.idle, offered: nil, a: autoOn).line == nil, "after it updated itself")
 check(autoPane(.failed(.hashMismatch), a: autoOn).note == "AFTER", "an automatic failure: what's next")
 check(autoPane(.failed(.hashMismatch), mode: .manual, a: autoOn).note == nil, "a failure of Update Now: no automatic note")
-check(P.menuItem(.waiting, offered: v040, running: v030, available: true, refusal: nil) == ("Palmdesk 0.4 Is Ready to Install…", "Installs by itself while no device is connected", true), "waiting in the menu")
+check(P.menuItem(.waiting, offered: v040, running: v030, available: true, refusal: nil) == ("Palmstation 0.4 Is Ready to Install…", "Installs by itself while no device is connected", true), "waiting in the menu")
 
 // MARK: The automatic update's rule (UpdateAutoPolicy)
 
@@ -688,7 +688,7 @@ check(start(mem, running: nil) == .no("Update Now isn’t available in this buil
 check(start(mem, idle: false) == .no("an update is under way or waiting"), "never beside another")
 check(start(mem, offered: nil) == .no("no release is offered"), "nothing offered")
 check(start(mem, offered: v030) == .no("the offered release isn’t newer"), "not newer")
-check(start(mem, signed: false) == .no("the release isn’t signed with Palmdesk’s update key yet"), "needs the update key")
+check(start(mem, signed: false) == .no("the release isn’t signed with Palmstation’s update key yet"), "needs the update key")
 check(start(mem, refusal: .otherAccount("Alex")) == .no(P.words(.otherAccount("Alex"))), "a refusal holds: nothing downloaded")
 check(start(AP.stopped(mem, "v0.4.0")) == .no("a stop signed with an update key names 0.4"), "a stopped release")
 check(start(AP.stopped(mem, "v0.4.1")) == .go, "another release's stop")
@@ -697,7 +697,7 @@ check(start(AP.stopped(mem, "v0.4")) == .no("a stop signed with an update key na
       "N10 l: a stop for v0.4 stops v0.4.0, and one for v0.4.0 stops v0.4.0.0")
 check(AP.isStopped(AP.stopped(mem, "v0.7.0"), tag: "v0.7.0.0") && !AP.isStopped(AP.stopped(mem, "v0.7.0"), tag: "v0.7.1") && !AP.isStopped(AP.stopped(mem, "not a tag"), tag: "v0.7"),
       "N10 l: stops compared by version")
-check(AP.offerNote(AP.stopped(mem, "v0.4"), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "A stop signed with Palmdesk’s update key names Palmdesk 0.4, so Palmdesk won’t install it.",
+check(AP.offerNote(AP.stopped(mem, "v0.4"), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "A stop signed with Palmstation’s update key names Palmstation 0.4, so Palmstation won’t install it.",
       "N10 l: the offer's note by version too")
 check(start(AP.signedRelease(mem, SillVersion("0.5")!)) == .no("the latest release went back from 0.5 to 0.4"), "a rollback (F7)")
 check(start(AP.signedRelease(mem, v040)) == .go && start(AP.signedRelease(AP.signedRelease(mem, v040), v030)) == .go, "the highest offer kept")
@@ -833,30 +833,30 @@ check(AP.switchState(available: false, canKeep: true, checkOn: true, refusal: ni
 check(AP.switchState(available: true, canKeep: true, checkOn: true, refusal: nil, on: false) == AP.Switch(shown: true, enabled: true), "usable")
 check(AP.switchState(available: true, canKeep: true, checkOn: false, refusal: nil, on: false) == AP.Switch(shown: true, enabled: false, note: "Works while Check for updates automatically is on."), "the daily check off")
 check(AP.switchState(available: true, canKeep: true, checkOn: false, refusal: nil, on: true).enabled, "on can always be turned off")
-check(AP.switchState(available: true, canKeep: false, checkOn: true, refusal: nil, on: false) == AP.Switch(shown: true, enabled: false, note: "This copy of Palmdesk can’t keep this setting: only Palmdesk’s releases from GitHub can."), "no keychain group (N9: a notarized build can lack it too)")
+check(AP.switchState(available: true, canKeep: false, checkOn: true, refusal: nil, on: false) == AP.Switch(shown: true, enabled: false, note: "This copy of Palmstation can’t keep this setting: only Palmstation’s releases from GitHub can."), "no keychain group (N9: a notarized build can lack it too)")
 check(AP.switchState(available: true, canKeep: true, checkOn: true, refusal: nil, on: false, unreadable: true)
-      == AP.Switch(shown: true, enabled: true, note: "Palmdesk couldn’t read what it keeps for this setting, so it is off. Turning it on starts it afresh."), "A3: an unreadable item, said under the switch")
+      == AP.Switch(shown: true, enabled: true, note: "Palmstation couldn’t read what it keeps for this setting, so it is off. Turning it on starts it afresh."), "A3: an unreadable item, said under the switch")
 check(AP.switchState(available: true, canKeep: true, checkOn: true, refusal: .translocated, on: false) == AP.Switch(shown: true, enabled: true, note: P.words(.translocated)), "a refusal said under it")
 // Its words.
 check(AP.coolingOff == 48 * 3600 && AP.coolingOffWords == "two days after it first finds it", "the cooling-off is 48 hours (Noah's decision) from the first sight, in words")
 check(P.AutomaticPane().quietMinutes == AP.quietMinutes, "the pane's words take the wait from the rule")
 check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0)
-      == "Palmdesk installs it by itself two days after it first finds it, once no device has been connected for 5 minutes.", "the offer's note before the first sight")
-check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(-1), now: t0) == "Palmdesk installs it by itself once no device has been connected for 5 minutes.",
+      == "Palmstation installs it by itself two days after it first finds it, once no device has been connected for 5 minutes.", "the offer's note before the first sight")
+check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(-1), now: t0) == "Palmstation installs it by itself once no device has been connected for 5 minutes.",
       "the offer's note once the wait is over")
-check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(30), now: t0).hasPrefix("Palmdesk installs it by itself tomorrow at ")
-      || AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(30), now: t0).hasPrefix("Palmdesk installs it by itself on "), "cooling off: from when")
-check(AP.offerNote(AP.stopped(mem, "v0.4.0"), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "A stop signed with Palmdesk’s update key names Palmdesk 0.4, so Palmdesk won’t install it.", "stopped")
-check(AP.offerNote(tried, offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "Palmdesk won’t install 0.4 by itself again; Update Now still can.", "after two attempts")
-check(AP.offerNote(AP.signedRelease(mem, SillVersion("0.5")!), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "Palmdesk won’t install 0.4 by itself: Palmdesk 0.5 was out before it. Update Now still can.", "a rollback")
-check(AP.afterFailure(AP.began(mem, v040, now: t0), version: v040) == "Palmdesk tries again after its next daily check.", "after one failure")
-check(AP.afterFailure(tried, version: v040) == "Palmdesk won’t install 0.4 by itself again; Update Now still can.", "after two")
-check(AP.updatedLine(done, running: v040, now: later(2))?.hasPrefix("Palmdesk updated itself to 0.4 today at ") == true
-      || AP.updatedLine(done, running: v040, now: later(2))?.hasPrefix("Palmdesk updated itself to 0.4 yesterday at ") == true, "updated: \(String(describing: AP.updatedLine(done, running: v040, now: later(2))))")
+check(AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(30), now: t0).hasPrefix("Palmstation installs it by itself tomorrow at ")
+      || AP.offerNote(mem, offered: v040, offeredTag: "v0.4.0", waitUntil: later(30), now: t0).hasPrefix("Palmstation installs it by itself on "), "cooling off: from when")
+check(AP.offerNote(AP.stopped(mem, "v0.4.0"), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "A stop signed with Palmstation’s update key names Palmstation 0.4, so Palmstation won’t install it.", "stopped")
+check(AP.offerNote(tried, offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "Palmstation won’t install 0.4 by itself again; Update Now still can.", "after two attempts")
+check(AP.offerNote(AP.signedRelease(mem, SillVersion("0.5")!), offered: v040, offeredTag: "v0.4.0", waitUntil: nil, now: t0) == "Palmstation won’t install 0.4 by itself: Palmstation 0.5 was out before it. Update Now still can.", "a rollback")
+check(AP.afterFailure(AP.began(mem, v040, now: t0), version: v040) == "Palmstation tries again after its next daily check.", "after one failure")
+check(AP.afterFailure(tried, version: v040) == "Palmstation won’t install 0.4 by itself again; Update Now still can.", "after two")
+check(AP.updatedLine(done, running: v040, now: later(2))?.hasPrefix("Palmstation updated itself to 0.4 today at ") == true
+      || AP.updatedLine(done, running: v040, now: later(2))?.hasPrefix("Palmstation updated itself to 0.4 yesterday at ") == true, "updated: \(String(describing: AP.updatedLine(done, running: v040, now: later(2))))")
 check(AP.updatedLine(done, running: v030, now: later(2)) == nil, "only while that version runs (not after a put-back)")
 check(AP.updatedLine(done, running: v040, now: later(1 + 7 * 24)) == nil, "for a week")
 let paneNow = AP.pane(AP.began(mem, v040, now: t0), offered: v040, offeredTag: "v0.4.0", running: v030, waitUntil: nil, now: t0)
-check(paneNow.on && paneNow.quietMinutes == 5 && paneNow.afterFailure == "Palmdesk tries again after its next daily check." && paneNow.updated == nil, "the pane's part")
+check(paneNow.on && paneNow.quietMinutes == 5 && paneNow.afterFailure == "Palmstation tries again after its next daily check." && paneNow.updated == nil, "the pane's part")
 // What is kept stays small whatever is offered (the second security pass's A3).
 var many = mem
 for i in 1...1500 { many = AP.failed(AP.began(many, SillVersion("0.\(i)")!, now: later(Double(i))), SillVersion("0.\(i)")!, why: String(repeating: "x", count: 900)) }
@@ -968,7 +968,7 @@ check(P.chooseOffer(release: offer(v062), nightly: offer(v062, build: 1500), run
 // (the rule and its checks: "The release of a nightly's own version", below).
 check(P.chooseOffer(release: offer(v062), nightly: nil, running: v062, runningBuild: 1471) == nil, "release V never offered to V by its version alone, a nightly's or a release's")
 check(P.chooseOffer(release: nil, nightly: offer(v062, build: 1400), running: v062, runningBuild: 1471) == nil, "never an older nightly")
-check(P.name(version: v062, build: 1471) == "Palmdesk nightly 0.6.2 (1471)" && P.name(version: v062, build: nil) == "Palmdesk 0.6.2", "names")
+check(P.name(version: v062, build: 1471) == "Palmstation nightly 0.6.2 (1471)" && P.name(version: v062, build: nil) == "Palmstation 0.6.2", "names")
 // The downloaded app's order (verdict): a release's manifest by its version alone, a nightly's by version, then build.
 if case .success(let nm) = M.verify(Data(nightlyManifest(version: "0.4.0", build: "120").utf8), keys: [testPublic], channel: .nightly) {
     check(problem(P.verdict(base, trust: release, manifest: nm, running: v040, arch: .arm64, macOS: macOS, runningBuild: 100)) == nil,
@@ -1067,48 +1067,48 @@ check(AP.nightlySwitch(available: true, keyCompiled: true, canKeep: true, on: tr
       "on: what nightlies are")
 // NB1 (the third security pass) and option 4: the words say what a nightly trusts, that Sill says when one is out and
 // Update Now installs it, and never that one installs by itself.
-check(P.nightlyNote == "Nightly builds are built and signed by GitHub from Palmdesk’s newest code; nobody looks at them first. They are less tested than releases and may break. Palmdesk tells you when one is out, and Update Now installs it; a nightly never installs by itself, even with Automatically update Palmdesk on. Turning this off doesn’t go back to the last release: Palmdesk keeps the nightly you have until a release that is at least as new.",
+check(P.nightlyNote == "Nightly builds are built and signed by GitHub from Palmstation’s newest code; nobody looks at them first. They are less tested than releases and may break. Palmstation tells you when one is out, and Update Now installs it; a nightly never installs by itself, even with Automatically update Palmstation on. Turning this off doesn’t go back to the last release: Palmstation keeps the nightly you have until a release that is at least as new.",
       "the nightly note: what a nightly trusts, Update Now alone, no downgrade")
 check(AP.waitWords(0) == "once it finds it" && AP.waitWords(48 * 3600) == "two days after it first finds it" && AP.waitWords(24 * 3600) == "a day after it first finds it"
       && AP.waitWords(12 * 3600) == "12 hours after it first finds it" && AP.waitWords(3600) == "an hour after it first finds it"
       && AP.waitWords(1800) == "30 minutes after it first finds it" && AP.waitWords(60) == "1 minute after it first finds it", "the waits' words")
 check(AP.nightlySwitch(available: true, keyCompiled: true, canKeep: true, on: false, runningNightly: (v063, 1520)).note
-      == "You have a nightly build, 0.6.3 (1520). Palmdesk updates to the next release that is at least as new.", "off on a nightly: no downgrade")
+      == "You have a nightly build, 0.6.3 (1520). Palmstation updates to the next release that is at least as new.", "off on a nightly: no downgrade")
 check(AP.nightlySwitch(available: true, keyCompiled: true, canKeep: false, on: false, runningNightly: nil).note == AP.canKeepNote, "no keychain group")
 // The pane while a nightly is offered and Automatically update Sill is on: releases only; and the release the
 // automatic update would install meanwhile, when there is one it would.
-check(AP.nightlyOfferNote(nmem, release: nil, now: t0) == "Automatically update Palmdesk installs releases only. This nightly installs only when you click Update Now.",
+check(AP.nightlyOfferNote(nmem, release: nil, now: t0) == "Automatically update Palmstation installs releases only. This nightly installs only when you click Update Now.",
       "option 4: a nightly's offer note")
 check(AP.nightlyOfferNote(nmem, release: AP.Alongside(version: v040, tag: "v0.4", waitUntil: nil), now: t0)
-      == "Automatically update Palmdesk installs releases only: it installs Palmdesk 0.4 by itself two days after it first finds it, once no device has been connected for 5 minutes. This nightly installs only when you click Update Now.",
+      == "Automatically update Palmstation installs releases only: it installs Palmstation 0.4 by itself two days after it first finds it, once no device has been connected for 5 minutes. This nightly installs only when you click Update Now.",
       "option 4: a release alongside, not read yet")
 let alongsideLater = AP.nightlyOfferNote(nmem, release: AP.Alongside(version: v040, tag: "v0.4", waitUntil: later(30)), now: t0)
-check(alongsideLater.hasPrefix("Automatically update Palmdesk installs releases only: it installs Palmdesk 0.4 by itself tomorrow at ")
-      || alongsideLater.hasPrefix("Automatically update Palmdesk installs releases only: it installs Palmdesk 0.4 by itself on "), "option 4: a release alongside, cooling off: \(alongsideLater)")
+check(alongsideLater.hasPrefix("Automatically update Palmstation installs releases only: it installs Palmstation 0.4 by itself tomorrow at ")
+      || alongsideLater.hasPrefix("Automatically update Palmstation installs releases only: it installs Palmstation 0.4 by itself on "), "option 4: a release alongside, cooling off: \(alongsideLater)")
 check(AP.nightlyOfferNote(nmem, release: AP.Alongside(version: v040, tag: "v0.4", waitUntil: later(-1)), now: t0)
-      == "Automatically update Palmdesk installs releases only: it installs Palmdesk 0.4 by itself, once no device has been connected for 5 minutes. This nightly installs only when you click Update Now.",
+      == "Automatically update Palmstation installs releases only: it installs Palmstation 0.4 by itself, once no device has been connected for 5 minutes. This nightly installs only when you click Update Now.",
       "option 4: a release alongside, its wait over")
 check(AP.nightlyOfferNote(AP.stopped(nmem, "v0.4.0"), release: AP.Alongside(version: v040, tag: "v0.4", waitUntil: nil), now: t0)
-      == "Automatically update Palmdesk installs releases only. This nightly installs only when you click Update Now.", "option 4: a stopped release isn't named")
+      == "Automatically update Palmstation installs releases only. This nightly installs only when you click Update Now.", "option 4: a stopped release isn't named")
 check(AP.pane(nmem, offered: v062, offeredTag: "nightly", running: v030, waitUntil: nil, now: t0, offeredBuild: 1500).offerNote
-      == "Automatically update Palmdesk installs releases only. This nightly installs only when you click Update Now.", "option 4: the pane's note under a nightly")
+      == "Automatically update Palmstation installs releases only. This nightly installs only when you click Update Now.", "option 4: the pane's note under a nightly")
 check(AP.pane(nmem, offered: v062, offeredTag: "nightly", running: v030, waitUntil: nil, now: t0, offeredBuild: 1500,
-              release: (version: v040, tag: "v0.4", waitUntil: nil)).offerNote?.contains("it installs Palmdesk 0.4 by itself") == true,
+              release: (version: v040, tag: "v0.4", waitUntil: nil)).offerNote?.contains("it installs Palmstation 0.4 by itself") == true,
       "option 4: …with the release alongside")
 // The third security pass's W3: the watcher kept the new copy, not started, when the old one failed its last check.
 check(P.line(.keptUnstarted("it quit before it had run for long enough"), running: v040, offered: v040, keptAt: nil)
-      == "Palmdesk 0.4 didn’t start the first time, and the copy it replaced failed its last check, so Palmdesk 0.4 stayed. If it misbehaves, download Palmdesk again from https://github.com/jeremiahAI/palmdesk/releases.",
+      == "Palmstation 0.4 didn’t start the first time, and the copy it replaced failed its last check, so Palmstation 0.4 stayed. If it misbehaves, download Palmstation again from https://github.com/jeremiahAI/palmdesk/releases.",
       "W3: the words for a new copy kept")
 check(P.logText(.keptUnstarted("x")).contains("the new copy left at Palmdesk's path, not started") && P.Failure.keptUnstarted("x").cleanUp, "W3: its log line")
 // The fourth security pass's W4: the watcher couldn't leave a whole Sill at its path, and says so.
 check(P.line(.noWholeSillLeft("it quit before it had run for long enough"), running: v040, offered: v040, keptAt: nil)
-      == "An update of Palmdesk didn’t finish: the new version didn’t start the first time, and Palmdesk’s watcher couldn’t leave a whole copy of Palmdesk in its place. If this copy misbehaves, download Palmdesk again from https://github.com/jeremiahAI/palmdesk/releases.",
+      == "An update of Palmstation didn’t finish: the new version didn’t start the first time, and Palmstation’s watcher couldn’t leave a whole copy of Palmstation in its place. If this copy misbehaves, download Palmstation again from https://github.com/jeremiahAI/palmdesk/releases.",
       "W4: the words when no whole Palmdesk was left")
 check(P.logText(.noWholeSillLeft("x")).contains("couldn't leave a whole Palmdesk at Palmdesk's path") && P.Failure.noWholeSillLeft("x").cleanUp, "W4: its log line")
 check(P.line(.manifest(.badSignature), running: v062, offered: v062, keptAt: nil, offeredBuild: 1500)
-      == "Couldn’t update: the nightly’s signature with Palmdesk’s nightly key isn’t valid. Palmdesk 0.6.2 is unchanged.", "a nightly's failure names the nightly key")
-check(P.menuItem(.idle, offered: v062, running: v030, available: true, refusal: nil, offeredBuild: 1500).title == "Palmdesk nightly 0.6.2 (1500) Is Available…", "the menu names the build")
-check(P.pane(S(), offered: v062, running: v030, available: true, refusal: nil, offeredBuild: 1500, ownLine: true).line == "Palmdesk nightly 0.6.2 (1500) is available.",
+      == "Couldn’t update: the nightly’s signature with Palmstation’s nightly key isn’t valid. Palmstation 0.6.2 is unchanged.", "a nightly's failure names the nightly key")
+check(P.menuItem(.idle, offered: v062, running: v030, available: true, refusal: nil, offeredBuild: 1500).title == "Palmstation nightly 0.6.2 (1500) Is Available…", "the menu names the build")
+check(P.pane(S(), offered: v062, running: v030, available: true, refusal: nil, offeredBuild: 1500, ownLine: true).line == "Palmstation nightly 0.6.2 (1500) is available.",
       "the pane says a nightly is available itself")
 
 // What Sill remembers survives as JSON, and an empty item is the switch off.
@@ -1544,7 +1544,7 @@ do {
     just.finishingUpdate = true
     check(P.refusal(fine) == nil && !fine.finishingUpdate, "a Palmdesk that no update installed just now: Update Now may run")
     check(P.refusal(just) == .finishingUpdate, "a Palmdesk an update installed less than 30 s ago: no other update begins")
-    check(P.words(.finishingUpdate) == "Palmdesk was just updated. Update Now is ready again in half a minute.", "…and it says so")
+    check(P.words(.finishingUpdate) == "Palmstation was just updated. Update Now is ready again in half a minute.", "…and it says so")
     var other = just
     other.otherInstances = 1
     check(P.refusal(other) == .otherInstance, "another running Palmdesk is said first")
@@ -1577,9 +1577,9 @@ do {
     check(model.contains("updater.showUpdated = { [weak self] in self?.showSettings?(.general) }"), "the window that opens is Settings on General")
 }
 // …and says so in green: "Sill 0.6.3 was installed successfully." (Noah, the same night).
-check(UpdateInstallPolicy.installedLine(UpdateInstallPolicy.name(version: SillVersion("0.6.3")!, build: nil), automatic: false) == "Palmdesk 0.6.3 was installed successfully.",
+check(UpdateInstallPolicy.installedLine(UpdateInstallPolicy.name(version: SillVersion("0.6.3")!, build: nil), automatic: false) == "Palmstation 0.6.3 was installed successfully.",
       "after an update started by hand: Palmdesk 0.6.3 was installed successfully.")
-check(UpdateInstallPolicy.installedLine(UpdateInstallPolicy.name(version: SillVersion("0.6.2")!, build: 1600), automatic: false) == "Palmdesk nightly 0.6.2 (1600) was installed successfully.",
+check(UpdateInstallPolicy.installedLine(UpdateInstallPolicy.name(version: SillVersion("0.6.2")!, build: 1600), automatic: false) == "Palmstation nightly 0.6.2 (1600) was installed successfully.",
       "a nightly installed by hand is named with its build")
 check(UpdateInstallPolicy.installedLine("Palmdesk 0.6.3", automatic: true) == nil, "after an update Palmdesk installed by itself: no green line")
 check(UpdateInstallPolicy.Pane().installed == nil, "a pane says nothing was installed unless told")
@@ -1687,16 +1687,16 @@ do {
           && !P.noteNames(nil, key: key, nightly: false) && !P.noteNames(["t", key, "manual", "release"], key: nil, nightly: false),
           "another build, a short note, no note, no key: not this Palmdesk")
     // The words name a nightly with its build: the release offered to it can have its version.
-    check(P.line(.didNotStart("x", putBack: true), running: v062, offered: v062, keptAt: nil, runningBuild: 1471) == "Palmdesk 0.6.2 didn’t start, so Palmdesk nightly 0.6.2 (1471) is back.",
+    check(P.line(.didNotStart("x", putBack: true), running: v062, offered: v062, keptAt: nil, runningBuild: 1471) == "Palmstation 0.6.2 didn’t start, so Palmstation nightly 0.6.2 (1471) is back.",
           "the put-back's line names the nightly that is back")
     check(P.line(.didNotStart("x", putBack: true), running: v062, offered: v063, keptAt: nil, offeredBuild: 1500, runningBuild: 1471)
-          == "Palmdesk nightly 0.6.3 (1500) didn’t start, so Palmdesk nightly 0.6.2 (1471) is back.", "…after a nightly that didn't start too")
-    check(P.line(.cancelled, running: v062, offered: v062, keptAt: nil, runningBuild: 1471) == "Update cancelled. Palmdesk nightly 0.6.2 (1471) is unchanged.",
+          == "Palmstation nightly 0.6.3 (1500) didn’t start, so Palmstation nightly 0.6.2 (1471) is back.", "…after a nightly that didn't start too")
+    check(P.line(.cancelled, running: v062, offered: v062, keptAt: nil, runningBuild: 1471) == "Update cancelled. Palmstation nightly 0.6.2 (1471) is unchanged.",
           "a failure's line names the nightly that is unchanged")
     check(P.pane(S(phase: .failed(.cancelled)), offered: v062, running: v062, available: true, refusal: nil, runningBuild: 1471).line
-          == "Update cancelled. Palmdesk nightly 0.6.2 (1471) is unchanged.", "…in the pane")
+          == "Update cancelled. Palmstation nightly 0.6.2 (1471) is unchanged.", "…in the pane")
     let item = P.menuItem(.idle, offered: v062, running: v062, available: true, refusal: nil, runningBuild: 1471)
-    check(item.title == "Palmdesk 0.6.2 Is Available…" && item.subtitle == "You have nightly 0.6.2 (1471); update it in Settings" && item.opensSettings,
+    check(item.title == "Palmstation 0.6.2 Is Available…" && item.subtitle == "You have nightly 0.6.2 (1471); update it in Settings" && item.opensSettings,
           "the menu's item says which Palmdesk this is: \(item.subtitle)")
     check(P.menuItem(.idle, offered: v062, running: v062, available: false, refusal: nil, runningBuild: 1471).subtitle == "You have nightly 0.6.2 (1471); opens its download page",
           "…where it opens the page too")

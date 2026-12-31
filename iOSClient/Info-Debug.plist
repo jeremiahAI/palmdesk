@@ -2,10 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>CFBundleName</key>
-	<string>Palmdesk</string>
+	<string>Palmstation</string>
 	<key>CFBundleDisplayName</key>
-	<string>Palmdesk</string>
+	<string>Palmstation</string>
 	<!-- iPhones with ProMotion hold app rendering at 60 Hz unless the app asks; the stream is 120 fps
 	     on those panels, so ask. iPads ignore this key. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -36,9 +41,11 @@
 	</array>
 	<!-- Add a Mac: the embedded scanner reads the pairing code the Mac shows. -->
 	<key>NSFaceIDUsageDescription</key>
-	<string>Palmdesk uses Face ID to unlock a Mac password you saved on this device.</string>
+	<string>Palmstation uses Face ID to unlock a Mac password you saved on this device.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Palmdesk scans the code on your computer to pair with it.</string>
+	<string>Palmstation scans the code on your computer to pair with it.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Palmstation sends what this device hears to your Mac while Mic is on, so apps there can use it as their microphone.</string>
 	<!-- sill://pair links from the Camera or Messages. Never acted on without a confirmation, since
 	     another app could claim the scheme too; the in-app scanner is the main path. -->
 	<key>CFBundleURLTypes</key>
@@ -79,6 +86,6 @@
 	<true/>
 	<!-- Save to Photos (PhotoSaver): add-only access, never read access, asked the first time. -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Palmdesk saves photos and videos from your computer to your library.</string>
+	<string>Palmstation saves photos and videos from your computer to your library.</string>
 </dict>
 </plist>

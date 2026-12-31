@@ -55,7 +55,7 @@ struct RecordingNoteView: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: note.warning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(note.warning ? Color.orange : Palette.accent)
+                .foregroundStyle(note.warning ? Color.orange : Palette.text)
                 .accessibilityHidden(true)
             Text(note.text)
                 .foregroundStyle(Palette.text)

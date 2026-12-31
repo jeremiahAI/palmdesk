@@ -14,17 +14,17 @@ def check(condition, message):
 
 packaging = Path("Packaging")
 bundle = packaging / "AppIcon.icon"
-check(sorted(packaging.glob("*.icon")) == [bundle], "Press must be the only Icon Composer bundle")
+check(sorted(packaging.glob("*.icon")) == [bundle], "Touch must be the only Icon Composer bundle")
 check(not list(Path("iOSClient/Assets.xcassets").glob("**/*.appiconset")),
       "A second app icon is present in the iOS asset catalog")
 
 document = json.loads((bundle / "icon.json").read_text())
 check(document["supported-platforms"]["squares"] == "shared",
-      "The Press document must support macOS and iOS")
+      "The Touch document must support macOS and iOS")
 layers = [layer["image-name"] for group in document["groups"] for layer in group["layers"]]
 # Icon Composer lists layers top first: the first layer is drawn over the rest.
-check(layers == ["Pointer.svg", "Ring.svg", "Background.svg"],
-      "The Press document must list the pointer, ring and background, top layer first")
+check(layers == ["Mark.svg", "Background.svg"],
+      "The Touch document must list the mark and the background, top layer first")
 check({path.name for path in (bundle / "Assets").iterdir()} == set(layers),
       "The Icon Composer assets must match its configured layers")
 
@@ -36,9 +36,9 @@ def artwork(path):
             if node.tag != svg_defs]
 
 
-master = packaging / "Palmdesk/press.svg"
+master = packaging / "Palmdesk/touch.svg"
 check([node for name in reversed(layers) for node in artwork(bundle / "Assets" / name)] == artwork(master),
-      "Apple's icon layers must reproduce the Press master artwork")
+      "Apple's icon layers must reproduce the Touch master artwork")
 
 project = Path("iOSClient/Sill.xcodeproj/project.pbxproj").read_text()
 check(re.findall(r"ASSETCATALOG_COMPILER_APPICON_NAME\s*=\s*(\w+);", project)
@@ -48,13 +48,13 @@ check("ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES" not in project
       "The iOS project declares alternate app icons")
 check("folder.iconcomposer.icon; name = AppIcon.icon; path = ../Packaging/AppIcon.icon;" in project
       and re.search(r"/\* AppIcon.icon in Resources \*/,", project),
-      "iOS must compile the Press document as an Icon Composer resource")
+      "iOS must compile the Touch document as an Icon Composer resource")
 check('doc="$PWD/Packaging/AppIcon.icon"' in Path("Scripts/make-app.sh").read_text(),
-      "The Mac packager must compile the same Press document")
+      "The Mac packager must compile the same Touch document")
 
 
-def compiled_light_pixels():
-    """Compile the document as make-app.sh does and count the pointer's near-white pixels."""
+def compiled_mint_pixels():
+    """Compile the document as make-app.sh does and count the mark's mint pixels (#A9F0C8)."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         subprocess.run(["xcrun", "actool", "--compile", str(out), "--platform", "macosx",
@@ -71,17 +71,17 @@ def compiled_light_pixels():
                                  *struct.unpack_from("<ii", data, 18))
         depth = struct.unpack_from("<H", data, 28)[0] // 8
         row = (width * depth + 3) // 4 * 4
-        light = 0
+        mint = 0
         for y in range(abs(height)):
             for x in range(width):
                 b, g, r = data[offset + y * row + x * depth: offset + y * row + x * depth + 3]
-                light += r > 220 and g > 200 and b > 180
-        return light
+                mint += abs(r - 169) < 24 and abs(g - 240) < 24 and abs(b - 200) < 24
+        return mint
 
 
-# The background alone has almost no near-white pixels; the pointer drawn over it has thousands.
-check(compiled_light_pixels() > 2000,
-      "The compiled icon shows only its background: the pointer and ring are hidden")
+# The pine background alone has no mint pixels; the mark drawn over it has thousands.
+check(compiled_mint_pixels() > 2000,
+      "The compiled icon shows only its background: the mark is hidden")
 
 subprocess.run(["plutil", "-lint", "iOSClient/Sill.xcodeproj/project.pbxproj"], check=True)
-print("PASS: Press is the sole Apple app icon")
+print("PASS: Touch is the sole Apple app icon")

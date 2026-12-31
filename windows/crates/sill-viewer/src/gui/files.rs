@@ -1,6 +1,7 @@
 //! The stream window's files: Send Files and Get Files in the Source menu, files dropped on the stream, and
 //! the chip under the toolbar that follows a transfer either way. The transfer itself is `crate::transfer`,
 //! on the session's thread; this draws what its `State` says and hands the person's choices back.
+use crate::design::colors;
 use super::*;
 use crate::{
     clipboard::Note,
@@ -344,7 +345,7 @@ impl App {
         let t = &self.theme;
         let p = t.palette;
         let d = |n| t.d(n);
-        let bg = ui::rgb(0x292c32);
+        let bg = ui::rgb(colors::COAL);
         ui::fill(dc, r, bg);
         let Some((chip, _)) = &self.files.shown else {
             return;
@@ -352,7 +353,7 @@ impl App {
         let edge = if chip.warns {
             ui::mix(bg, p.warn, 0.35)
         } else {
-            ui::rgb(0x3e4148)
+            ui::rgb(colors::ASH)
         };
         ui::rounded(dc, r, d(8.), d(1.), bg, edge);
         let (glyph, color) = if chip.warns {
@@ -408,7 +409,7 @@ impl App {
         }
         if let Some(f) = chip.fraction {
             let track = ui::rect(left, r.bottom - d(9.), width, d(3.));
-            ui::fill(dc, track, ui::rgb(0x3e4148));
+            ui::fill(dc, track, ui::rgb(colors::ASH));
             let filled = ((track.right - track.left) as f64 * f.clamp(0., 1.)).round() as i32;
             if filled > 0 {
                 ui::fill(dc, ui::rect(track.left, track.top, filled, d(3.)), p.accent);
@@ -416,17 +417,15 @@ impl App {
         }
         for (b, br) in buttons {
             let primary = matches!(b, Button::Save | Button::ShowInFolder);
-            let fill = if primary { p.accent } else { ui::rgb(0x3e4148) };
+            let fill = if primary { ui::rgb(colors::ASH) } else { p.band };
             ui::rounded(dc, br, d(5.), 0, fill, fill);
-            // The flyout's ink on its accent button: the chip is always dark.
-            let ink = if primary { ui::rgb(0x16181c) } else { p.text };
             t.text(
                 dc,
                 b.label(),
                 br,
                 12.,
                 600,
-                ink,
+                p.text,
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE,
             );
         }

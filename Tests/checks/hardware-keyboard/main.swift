@@ -611,7 +611,7 @@ do {
     check("MacKeyCommands.Copy: \"\(title)\"", title == "Send ⌘ Shortcuts to Mac mini")
     check("MacKeyCommands.Copy.footnote: where the shortcuts go, ⌘Q stays Palmdesk's, the US layout and the way out",
           note.hasPrefix("⌘W, ⌘C, ⌘V and the other ⌘ shortcuts you type go to Mac mini")
-            && note.contains("⌘Q still quits Palmdesk.") && note.contains("US keyboard layout") && note.hasSuffix("so turn this off."))
+            && note.contains("⌘Q still quits Palmstation.") && note.contains("US keyboard layout") && note.hasSuffix("so turn this off."))
 }
 
 print(fails == 0 ? "ok: \(passes) checks" : "FAILED: \(fails) of \(passes + fails) checks")

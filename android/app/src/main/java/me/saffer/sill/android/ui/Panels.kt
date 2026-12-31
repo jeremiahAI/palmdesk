@@ -90,7 +90,7 @@ import me.saffer.sill.android.video.VideoDecoder
 private fun PanelFrame(modifier: Modifier, title: String, onDone: () -> Unit, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier.padding(8.dp).widthIn(max = 380.dp).fillMaxWidth().heightIn(max = 640.dp)
-            .clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1D20))
+            .clip(RoundedCornerShape(18.dp)).background(SillColors.coal)
             .clickable(interactionSource = null, indication = null) {},   // taps inside never reach the scrim
     ) {
         Row(Modifier.fillMaxWidth().padding(start = if (back != null) 4.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -199,7 +199,7 @@ private fun AppsRow(client: SillClient, row: AppsList.Row, onDone: () -> Unit) {
     when (row) {
         AppsList.Row.Desktop -> Row(Modifier.fillMaxWidth().clickable { client.select(StreamSource.Desktop); onDone() }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.DesktopMac, null, Modifier.size(28.dp), tint = SillColors.accent)
+            Icon(Icons.Filled.DesktopMac, null, Modifier.size(28.dp), tint = SillColors.snow)
             Spacer(Modifier.size(14.dp))
             Text("Desktop", fontSize = 16.sp, modifier = Modifier.weight(1f))
             if (client.active == StreamSource.Desktop) Icon(Icons.Filled.Check, "Streaming", tint = SillColors.accent)
@@ -249,7 +249,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
     val s = client.shownSettings
     val state = client.hostState
     Column(modifier.padding(8.dp).widthIn(max = 420.dp).fillMaxWidth().heightIn(max = 720.dp)
-        .clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1D20)).padding(horizontal = 16.dp, vertical = 10.dp)
+        .clip(RoundedCornerShape(18.dp)).background(SillColors.coal).padding(horizontal = 16.dp, vertical = 10.dp)
         .clickable(interactionSource = null, indication = null) {}) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(client.macName, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -267,13 +267,13 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
         Column(Modifier.weight(1f).widthIn(max = 620.dp).fillMaxWidth().align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 2.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val why = client.lockWhy
             if (client.offConsoleView) Note(LockedMac.viewPanelLine(client.macName, client.hostOS))
-            else if (why != null) Text(LockedMac.line(client.macName, why, client.hostOS), fontSize = 13.sp, color = SillColors.accent)
+            else if (why != null) Text(LockedMac.line(client.macName, why, client.hostOS), fontSize = 13.sp, color = SillColors.snow)
             state?.away?.let { a ->
                 Text(
                     if (a.awayRunning) "Away: ${QualityPreset.shortTitle(a.awayBitrate, a.awayCaptureScale)}"
                     else if (a.thisConnectionAway) "Home quality: ${QualityPreset.shortTitle(a.homeBitrate, a.homeCaptureScale)} (a device at home is connected)"
                     else "Home quality",
-                    fontSize = 13.sp, color = SillColors.accent,
+                    fontSize = 13.sp, color = SillColors.snow,
                 )
             }
             me.saffer.sill.android.protocol.AwayCopy.callout(state?.link, state?.away, client.macName)?.let { c ->
@@ -284,13 +284,13 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
             }
             if (state?.softwareEncoder == true) Note("${client.macName}’s hardware encoder is busy or not responding, so for now streams run at up to 60 fps at Standard.")
             if (s == null) {
-                Text(if (client.hasSettings) "Loading settings…" else "Update Palmdesk or Sill on ${client.macName} to change these from here.", fontSize = 14.sp, color = SillColors.secondaryText)
+                Text(if (client.hasSettings) "Loading settings…" else "Update Palmstation or Sill on ${client.macName} to change these from here.", fontSize = 14.sp, color = SillColors.secondaryText)
             } else {
                 SettingsGroup {
                     var expanded by remember { mutableStateOf(false) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Quality", fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        if (delayedVisible(client.ledger.isPending(me.saffer.sill.android.client.SettingsLedger.Field.BITRATE))) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        if (delayedVisible(client.ledger.isPending(me.saffer.sill.android.client.SettingsLedger.Field.BITRATE))) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = SillColors.accent)
                         Box {
                             TextButton(onClick = { expanded = true }) {
                                 Text(QualityPreset.entries.firstOrNull { it.bitrate == s.bitrate }?.title ?: "${QualityPreset.mbps(s.bitrate)} Mbps")
@@ -339,7 +339,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                         }
                     }
                     val warning = if (!paired) VirtualDesktopWords.unpaired(client.macName) else vstate?.note
-                    warning?.let { Text(it, fontSize = 12.sp, color = SillColors.accent, lineHeight = 16.sp) }
+                    warning?.let { Text(it, fontSize = 12.sp, color = SillColors.snow, lineHeight = 16.sp) }
                     Note(VirtualDesktopWords.panelFootnote(on, client.macName, vstate?.size?.let { VirtualDesktopState.parse(it) }, vstate?.hz))
                     if (s.virtualDesktopApps != null) Note(VirtualDesktopWords.appsPanelFootnote(on))
                 }
@@ -355,7 +355,7 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                     }
                 }
                 val word = deviceWord(androidx.compose.ui.platform.LocalContext.current)
-                Note(if (s.sendAudio == null) "Beta. Update Palmdesk or Sill on ${client.macName} to hear its sound on this $word."
+                Note(if (s.sendAudio == null) "Beta. Update Palmstation or Sill on ${client.macName} to hear its sound on this $word."
                     else (if (s.sendAudio) "Beta. Every connected device hears what streams, and ${client.macName} keeps playing it too."
                         else "Beta. Turn this on to hear what streams on every connected device; ${client.macName} keeps playing it too.") +
                         " Mute silences it on this $word alone; ${client.macName} keeps sending and playing it." +
@@ -391,22 +391,26 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                     Toggle(ClipboardPolicy.Copy.SWITCH_TITLE, on) { client.changeShareClipboard(it) }
                     if (on) {
                         Toggle(ClipboardPolicy.Copy.rightAwayTitle(mac), clipboard.pasteRightAway) { clipboard.changePasteRightAway(it) }
+                        if (clipboard.imagesShared) Toggle(ClipboardPolicy.Copy.IMAGES_TITLE, clipboard.imagesOn) { clipboard.changeImagesOn(it) }
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(ClipboardPolicy.Copy.rowTitle(mac), fontSize = 15.sp, modifier = Modifier.weight(1f))
                             ClipboardPasteButton(
-                                hint = ClipboardPolicy.Copy.pasteHint(mac, word, clipboard.pasteRightAway),
-                                onClick = { client.pasteClipboard() }, enabled = clipboard.deviceHasText,
+                                hint = ClipboardPolicy.Copy.pasteHint(mac, word, clipboard.pasteRightAway, clipboard.offersImages),
+                                onClick = { client.pasteClipboard() }, enabled = clipboard.pasteEnabled,
                             )
                         }
                         // Announced as it came (ClipboardSync), so hidden from TalkBack here.
                         clipboard.note?.let { n ->
-                            Text(n.text, fontSize = 12.sp, lineHeight = 16.sp, color = if (n.warning) Color(0xFFFF9F0A) else SillColors.accent,
+                            Text(n.text, fontSize = 12.sp, lineHeight = 16.sp, color = if (n.warning) Color(0xFFFF9F0A) else SillColors.snow,
                                 modifier = Modifier.clearAndSetSemantics { })
                         }
                     }
                 }
-                Note(ClipboardPolicy.Copy.footnote(on, clipboard.pasteRightAway, mac, word))
+                Note(ClipboardPolicy.Copy.footnote(on, clipboard.pasteRightAway, mac, word) +
+                    if (on && clipboard.imagesShared) " " + ClipboardPolicy.Copy.imagesNote(clipboard.imagesOn, mac, word) else "")
             }
+            // Files and photos (docs/files-plan.md §9): hidden until the Mac says it takes them.
+            me.saffer.sill.android.files.FilesRows(client, word)
             Toggle("Reverse Scrolling", client.reverseScroll) { client.changeReverseScroll(it) }
             Note("Turns a finger’s drag and the trackpad’s two-finger scroll around. A trackpad or mouse connected to this $word keeps the system’s own setting.")
             SettingsGroup { HoldStepper(client.holdToShowControls) { client.changeHoldToShowControls(it) } }
@@ -428,20 +432,20 @@ fun SettingsPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit, on
                 }
             }
             Note(if (!client.gesturesEnabled) "Three-finger strokes do nothing while this is off."
-                else if (client.hostGestures < 1) "Update Palmdesk or Sill on ${client.macName} to use these."
+                else if (client.hostGestures < 1) "Update Palmstation or Sill on ${client.macName} to use these."
                 else "Three fingers on the trackpad or over the stream. While a window streams, a gesture shows the Desktop first, and the opposite gesture closes what one opened. ${client.macName} does these with its own keyboard shortcuts: one turned off in its Keyboard settings does nothing.")
             Group("Keyboard")
             Toggle("Show Keyboard in Text Fields", client.autoKeyboard) { client.changeAutoKeyboard(it) }
-            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs a host that reports text fields: Palmdesk on a Mac or PC, or Sill; some apps don’t say where their text fields are.")
+            Note("The keyboard comes up by itself when you click a text field on ${client.macName}, in full screen too, and goes away when you click elsewhere. Needs a host that reports text fields: Palmstation on a Mac or PC, or Sill; some apps don’t say where their text fields are.")
             Toggle("Fit Window Above Keyboard", client.fitAboveKeyboard) { client.changeFitAboveKeyboard(it) }
             Note(if (client.fitAboveKeyboard) "Held sideways with the keyboard up, ${client.macName}’s window fits the room above it, so text keeps its size."
                 else "With the keyboard up, the picture slides up just enough to keep the text field you’re typing in above it. Turn this on to resize a window to the room above the keyboard instead.")
             Group("Experimental")
             Toggle("Website Passwords", client.passwordAutofill) { client.changePasswordAutofill(it) }
-            Note("When a website or app on ${client.macName} asks for a password, Palmdesk will offer to type one, with your password manager’s suggestions. Takes effect the next time you connect.")
+            Note("When a website or app on ${client.macName} asks for a password, Palmstation will offer to type one, with your password manager’s suggestions. Takes effect the next time you connect.")
             Group("Diagnostics")
             Toggle("Show Stream Stats", client.showHud) { client.setHud(it) }
-            Note("Palmdesk ${me.saffer.sill.android.BuildConfig.VERSION_NAME} (${me.saffer.sill.android.BuildConfig.VERSION_CODE})")
+            Note("Palmstation ${me.saffer.sill.android.BuildConfig.VERSION_NAME} (${me.saffer.sill.android.BuildConfig.VERSION_CODE})")
         }
         Button(onClick = onDisconnect, modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0x33FF6B5E), contentColor = SillColors.danger)) {
@@ -483,7 +487,7 @@ private fun FullScreenRows(client: SillClient, onFullScreen: () -> Unit) {
     SettingsGroup {
         TextButton(onClick = onFullScreen, enabled = client.active != StreamSource.None && client.lockShade == null, modifier = Modifier.fillMaxWidth()) { Text("Full Screen", modifier = Modifier.fillMaxWidth()) }
     }
-    Note("Hides Palmdesk’s controls, so only the picture shows. Swipe in from the left edge to bring them back.")
+    Note("Hides Palmstation’s controls, so only the picture shows. Swipe in from the left edge to bring them back.")
     Toggle("Shake to Show Controls", client.shakeShowsControls) { client.changeShakeShowsControls(it) }
     Note("Shaking your ${deviceWord(androidx.compose.ui.platform.LocalContext.current)} brings the controls back too.")
     Toggle("Show Controls Handle in Full Screen", client.controlsHandle) { client.changeControlsHandle(it) }
@@ -493,9 +497,9 @@ private fun FullScreenRows(client: SillClient, onFullScreen: () -> Unit) {
 @Composable
 private fun Toggle(label: String, on: Boolean, enabled: Boolean = true, pending: Boolean = false, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SillColors.surfaceHigh).padding(horizontal = 12.dp, vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f), color = if (enabled) Color.White else SillColors.tertiaryText)
-        if (delayedVisible(pending)) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp)
-        Switch(checked = on, onCheckedChange = onChange, enabled = enabled)
+        Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f), color = if (enabled) SillColors.snow else SillColors.tertiaryText)
+        if (delayedVisible(pending)) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(14.dp), strokeWidth = 2.dp, color = SillColors.accent)
+        Switch(checked = on, onCheckedChange = onChange, enabled = enabled, colors = liveSwitchColors())
     }
 }
 
@@ -525,7 +529,7 @@ fun ScalePanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
             Note(
                 if (offered) "Sizes the Mac window to this screen so its text shows at this scale. Off leaves the window as it is."
-                else "Sizes the window on Palmdesk’s display so its text shows at this scale.",
+                else "Sizes the window on Palmstation’s display so its text shows at this scale.",
             )
             Text(TextScale.title(shown), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
             androidx.compose.material3.Slider(
@@ -583,7 +587,7 @@ fun MenusPanel(client: SillClient, modifier: Modifier, onDone: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.width(22.dp)) { item.mark?.let { Text(it, color = SillColors.accent, fontSize = 14.sp) } }
-                        Text(item.title ?: "", fontSize = 15.sp, color = if (enabled) Color.White else SillColors.tertiaryText,
+                        Text(item.title ?: "", fontSize = 15.sp, color = if (enabled) SillColors.snow else SillColors.tertiaryText,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         item.key?.let { Text(it, fontSize = 13.sp, color = SillColors.secondaryText) }
                         if (current == null || item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = SillColors.secondaryText)

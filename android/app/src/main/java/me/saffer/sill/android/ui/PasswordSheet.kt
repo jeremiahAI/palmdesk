@@ -50,7 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,15 +74,15 @@ fun SystemPromptBanner(client: SillClient, modifier: Modifier = Modifier) {
     val saved = prompt.kind == SystemPrompt.Kind.PASSWORD && activity != null &&
         client.savedSecrets.available() && client.hasSavedPassword(macID)
     Row(
-        modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xF0202226))
+        modifier.clip(RoundedCornerShape(24.dp)).background(SillColors.coal.copy(alpha = 0.94f))
             .padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Column(Modifier.weight(1f, fill = false)) {
-            Text(prompt.line(client.macName), fontSize = 14.sp, color = Color.White)
+            Text(prompt.line(client.macName), fontSize = 14.sp, color = SillColors.snow)
             if (saved) Text("Saved password ready", fontSize = 12.sp, color = SillColors.secondaryText)
         }
-        Button(colors = ButtonDefaults.buttonColors(containerColor = SillColors.accent, contentColor = Color(0xFF0B1A3D)), onClick = {
+        Button(colors = ButtonDefaults.buttonColors(containerColor = SillColors.ash, contentColor = SillColors.snow), onClick = {
             when (prompt.kind) {
                 SystemPrompt.Kind.TOUCH_ID -> client.usePassword()
                 SystemPrompt.Kind.PASSKEY -> client.dismissPrompt()
@@ -211,7 +211,7 @@ fun PasswordSheet(client: SillClient) {
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(if (prompt?.kind == SystemPrompt.Kind.FIELD) "Password for ${prompt.site ?: prompt.app ?: mac}" else "Password for $mac", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(if (prompt?.kind == SystemPrompt.Kind.FIELD) "Password for ${prompt.site ?: prompt.app ?: mac}" else "Password for $mac", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = SillColors.snow)
             if (client.isPasswordNotice) client.notice?.let { Text(it, color = SillColors.secondaryText, fontSize = 14.sp) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 AndroidView(
@@ -226,8 +226,8 @@ fun PasswordSheet(client: SillClient) {
                             setSingleLine()
                             // setSingleLine swaps in its own transformation, which shows the text: mask it again.
                             transformationMethod = PasswordTransformationMethod.getInstance()
-                            setTextColor(android.graphics.Color.WHITE)
-                            setHintTextColor(0x66FFFFFF)
+                            setTextColor(SillColors.snow.toArgb())
+                            setHintTextColor(SillColors.smoke.toArgb())
                             imeOptions = EditorInfo.IME_ACTION_SEND
                             setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_SEND) { send(true); true } else false }
                             field = this
@@ -258,7 +258,7 @@ fun PasswordSheet(client: SillClient) {
                 Modifier.fillMaxWidth().clickable { save = !save }, verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(save, { save = it }, colors = CheckboxDefaults.colors(checkedColor = SillColors.accent))
-                Text(if (hasSaved) "Replace saved password" else "Save for fingerprint unlock", fontSize = 14.sp, color = Color.White)
+                Text(if (hasSaved) "Replace saved password" else "Save for fingerprint unlock", fontSize = 14.sp, color = SillColors.snow)
             }
             if (hasSaved) TextButton(onClick = {
                 client.forgetSavedPassword(macID!!)
@@ -266,7 +266,7 @@ fun PasswordSheet(client: SillClient) {
             }, enabled = !sending) { Text("Forget saved password") }
             Button(
                 onClick = { send(true) }, enabled = !sending, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = SillColors.accent, contentColor = Color(0xFF0B1A3D)),
+                colors = ButtonDefaults.buttonColors(containerColor = SillColors.ash, contentColor = SillColors.snow),
             ) { Text("Send") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { send(false) }, enabled = !sending) { Text("Send without Return") }

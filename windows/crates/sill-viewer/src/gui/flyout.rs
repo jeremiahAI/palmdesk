@@ -120,7 +120,7 @@ pub fn show(content: Content) -> Result<()> {
         let hwnd = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED,
             w!("PalmdeskFlyout"),
-            w!("Palmdesk"),
+            w!("Palmstation"),
             WS_POPUP,
             x,
             if animate { top + theme.d(12.) } else { top },
@@ -385,11 +385,7 @@ impl Flyout {
             ui::mix(p.bg, p.card, 0.6),
         );
         ui::fill(dc, ui::rect(0, footer, w, d(1.)), p.stroke);
-        let ink = if t.dark {
-            ui::rgb(0x16181c)
-        } else {
-            ui::rgb(0xffffff)
-        };
+        let ink = p.on_accent;
         for (r, target) in self.targets() {
             let hot = self.hover == Some(target);
             let (fill, stroke, color) = match target {
@@ -414,7 +410,7 @@ impl Flyout {
             ui::rounded(dc, r, d(6.), d(1.), fill, stroke);
             let (glyph, label) = match target {
                 Target::Pair => ("\u{e71b}", "Pair a device…"),
-                Target::Open => ("\u{e8a7}", "Open Palmdesk"),
+                Target::Open => ("\u{e8a7}", "Open Palmstation"),
                 Target::Settings => ("\u{e713}", ""),
             };
             if label.is_empty() {

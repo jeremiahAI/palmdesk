@@ -217,7 +217,8 @@ struct PortraitStreamScreen: View {
     var body: some View {
         GeometryReader { geo in
             if metrics.phone {
-                phone(PhonePortraitLayout(size: geo.size, keyboard: largerKeyboard, trackpadOff: !trackpadShown, trackpadButton: true),
+                phone(PhonePortraitLayout(size: geo.size, keyboard: largerKeyboard, trackpadOff: !trackpadShown, trackpadButton: true,
+                                          mic: client.showsMic),
                       origin: geo.frame(in: .global).origin)
             } else {
                 halves(geo.size, origin: geo.frame(in: .global).origin)
@@ -379,7 +380,7 @@ struct PortraitStreamScreen: View {
                   accessibilityLabel: "Hide the keyboard", action: { overlay.toggleKeyboard() }) {
             Image(systemName: "keyboard")
                 .font(.system(size: 20))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.text)
         }
         .accessibilityShowsLargeContentViewer { Label("Keyboard", systemImage: "keyboard") }
     }
@@ -432,10 +433,16 @@ struct PortraitStreamScreen: View {
     private func windowBar(width: CGFloat) -> some View {
         // Apps, Menus, Aa, Desktop, Settings, and the strip: Menus only where the row holds it and
         // still a whole thumbnail (not in a 320 pt Slide Over).
-        let menusFit = MacMenuButton.fits(width: width, buttons: 5, buttonWidth: metrics.buttonWidth, gap: 12,
+        let mic = client.showsMic, count = mic ? 6 : 5
+        let plain = (gap: CGFloat(12), buttonWidth: metrics.buttonWidth)
+        // With Mic the bar draws together first (BarFit), and Menus goes only where even that leaves no thumbnail.
+        let tight = mic ? BarFit.of(width: width, buttons: count, buttonWidth: metrics.buttonWidth, gap: 12, thumbWidth: metrics.thumbWidth) : plain
+        let menusFit = MacMenuButton.fits(width: width, buttons: count, buttonWidth: tight.buttonWidth, gap: tight.gap,
                                           thumbWidth: metrics.thumbWidth)
-        return HStack(spacing: 12) {
-            appsButton()
+        let bar = !mic || (client.menus.hasMenus && menusFit) ? tight
+            : BarFit.of(width: width, buttons: count - 1, buttonWidth: metrics.buttonWidth, gap: 12, thumbWidth: metrics.thumbWidth)
+        return HStack(spacing: bar.gap) {
+            appsButton(width: bar.buttonWidth)
 
             windowStrip
                 .opacity(scaleOpen ? 0.2 : 1)      // the slider unfolds over the strip's end
@@ -443,7 +450,7 @@ struct PortraitStreamScreen: View {
 
             // The Mac's menus, as in the landscape bar: only while the Mac sent some.
             if client.menus.hasMenus, menusFit {
-                MacMenuButton(client: client, width: metrics.buttonWidth, height: metrics.buttonHeight,
+                MacMenuButton(client: client, width: bar.buttonWidth, height: metrics.buttonHeight,
                               radius: metrics.buttonRadius, iconSize: metrics.buttonIcon, spacing: metrics.buttonSpacing,
                               onOpen: menusOpened, onClose: menusClosed)
                     .opacity(scaleOpen ? 0 : 1)
@@ -452,16 +459,23 @@ struct PortraitStreamScreen: View {
             }
 
             TextScaleControl(scale: $textScale, open: $scaleOpen,
-                             width: metrics.buttonWidth, height: metrics.buttonHeight,
+                             width: bar.buttonWidth, height: metrics.buttonHeight,
                              radius: metrics.buttonRadius, pointsPerStep: 36,
                              offered: client.textScaleOffersOff, available: client.textScaleSelectable,
                              unavailableHint: client.textScaleUnavailableHint)
 
-            desktopButton()
+            if mic {
+                MicButton(mic: client.mic, width: bar.buttonWidth, height: metrics.buttonHeight, radius: metrics.buttonRadius,
+                          icon: metrics.buttonIcon, spacing: metrics.buttonSpacing)
+                    .opacity(scaleOpen ? 0 : 1)
+                    .allowsHitTesting(!scaleOpen)
+            }
+
+            desktopButton(width: bar.buttonWidth)
                 .opacity(scaleOpen ? 0 : 1)
                 .allowsHitTesting(!scaleOpen)
 
-            settingsButton()
+            settingsButton(width: bar.buttonWidth)
                 .opacity(scaleOpen ? 0 : 1)
                 .allowsHitTesting(!scaleOpen)
         }
@@ -586,13 +600,13 @@ struct PortraitStreamScreen: View {
         }
     }
 
-    /// Row 1: the landscape bar's five, in its order, widened to share the row with the key row's
+    /// Row 1: the landscape bar's five, in its order (and Mic after Keyboard where the Mac takes one), widened to share the row with the key row's
     /// whitespace between them (Noah). Aa's ruler unfolds over the row; the other four fade and take
     /// no touch until it folds. `menus`: Larger Picture's row 1 while the Mac sent menus, the Menus
     /// button after Apps, six to the row (`buttonsBesideMenus`), where the landscape bar has it.
     private func phoneRow1(_ layout: PhonePortraitLayout, menus: Bool) -> some View {
         let width = (menus ? layout.buttonsBesideMenus : layout.buttons)[PhonePortraitLayout.Button.apps.rawValue].width
-        return HStack(spacing: PhonePortraitLayout.gap) {
+        return HStack(spacing: layout.rowGap1) {
             appsButton(width: width)
                 .opacity(scaleOpen ? 0 : 1)
                 .allowsHitTesting(!scaleOpen)
@@ -622,6 +636,13 @@ struct PortraitStreamScreen: View {
                       })
                 .opacity(scaleOpen ? 0 : 1)
                 .allowsHitTesting(!scaleOpen)
+
+            if layout.mic != nil {
+                MicButton(mic: client.mic, width: width, height: metrics.buttonHeight, radius: metrics.buttonRadius,
+                          icon: metrics.buttonIcon, spacing: metrics.buttonSpacing, iconBox: PortraitMetrics.phoneIconBox)
+                    .opacity(scaleOpen ? 0 : 1)
+                    .allowsHitTesting(!scaleOpen)
+            }
 
             desktopButton(width: width)
                 .opacity(scaleOpen ? 0 : 1)
@@ -706,7 +727,7 @@ struct PortraitStreamScreen: View {
                          macTakesPinch: { PinchRouting.macTakes(client.hostPinch) },
                          macHasISOKeys: { ISOKeys.macHasThem(keyRepeat: client.hostKeyRepeat) },
                          readZoom: { [zoom] in zoom.zoom },
-                         writeZoom: { [zoom] in zoom.set($0) })
+                         writeZoom: { [zoom] in zoom.set($0) }, filesClient: client)
             // Trackpad mode (TouchMode, #178): the whole picture is the Mac's trackpad, as StreamScreen's is, over
             // the one below it in the halves and on a phone upright. Its clicks carry the key row's latch and lock
             // as the input view's touches do, only while the row shows them (`keys`, #268); and it takes this
@@ -735,6 +756,7 @@ struct PortraitStreamScreen: View {
         .overlay { LockedMacShade(client: client) }
         // A recording's count and light (#284), over the cover too: it records what the Mac sends.
         .overlay { RecordingLight(client: client, linkLineShown: linkLine != nil) }
+        .overlay { MicPill(mic: client.mic, atTop: hidden && keyboardShown, hidden: hidden) }
         .overlay(alignment: .top) { LinkLineView(text: linkLine, lines: linkLineLines) }
         // Full screen: the picture as one element for VoiceOver, Switch Control and Voice Control.
         .overlay { HiddenPictureElement(hidden: hidden, mac: client.macName.isEmpty ? HostWords.sentence(client.hostOS) : client.macName, show: showChrome) }
@@ -845,13 +867,13 @@ struct PortraitStreamScreen: View {
                 VStack(spacing: metrics.buttonSpacing) {
                     Image(systemName: symbol)
                         .font(.system(size: metrics.buttonIcon))
-                        .foregroundStyle(open ? Palette.accent : Palette.text)
+                        .foregroundStyle(Palette.text)
                         .frame(height: PortraitMetrics.phoneIconBox)
                     Text(label)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(open ? Palette.accent : Palette.barLabel)
+                        .foregroundStyle(open ? Palette.text : Palette.barLabel)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .minimumScaleFactor(0.75)      // 44 pt wide beside Mic in a 320 pt Slide Over
                 }
             }
             .accessibilityShowsLargeContentViewer { Label(label, systemImage: symbol) }
@@ -862,10 +884,10 @@ struct PortraitStreamScreen: View {
                 VStack(spacing: metrics.buttonSpacing) {
                     Image(systemName: symbol)
                         .font(.system(size: metrics.buttonIcon))
-                        .foregroundStyle(open ? Palette.accent : Palette.text)
+                        .foregroundStyle(Palette.text)
                     Text(label)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(open ? Palette.accent : Palette.barLabel)
+                        .foregroundStyle(open ? Palette.text : Palette.barLabel)
                 }
             }
         }
@@ -1020,10 +1042,10 @@ private extension View {
 /// Viewer and the accessibility activation are the Button's, as for every other cap.
 private struct HeldCapStyle: ButtonStyle {
     let pressed: (Bool) -> Void
+    let style: PaletteButtonStyle<RoundedRectangle>
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.5 : 1)
+        style.makeBody(configuration: configuration)
             .onChange(of: configuration.isPressed) { _, isPressed in pressed(isPressed) }
     }
 }
@@ -1204,11 +1226,11 @@ struct KeyRow: View {
                 action: { tap(key) }) {
                 Image(systemName: "keyboard")
                     .font(.system(size: 20))
-                    .foregroundStyle(keyboardShown ? Palette.accent : Palette.text)
+                    .foregroundStyle(Palette.text)
             }
         case .password:
             cap(open: true, label: "Password", action: { passwordAction?() }) {
-                Image(systemName: "key.fill").foregroundStyle(Palette.accent)
+                Image(systemName: "key.fill").foregroundStyle(Palette.text)
             }
         case .spotlight:
             cap(open: false, label: "Open Spotlight on the Mac", action: { tap(key) }) {
@@ -1270,17 +1292,17 @@ struct KeyRow: View {
                                     action: @escaping () -> Void,
                                     @ViewBuilder content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        let style = PaletteButtonStyle(shape: shape, fill: open ? Palette.controlOpen : Palette.coal)
         let base = Button(action: action) {
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(shape.fill(open ? Palette.controlOpen : Palette.control))
                 .contentShape(shape)
         }
         let button = Group {
             if let held {
-                base.buttonStyle(HeldCapStyle(pressed: held))
+                base.buttonStyle(HeldCapStyle(pressed: held, style: style))
             } else {
-                base.buttonStyle(.plain)
+                base.buttonStyle(style)
             }
         }
         .accessibilityLabel(label)
@@ -1311,7 +1333,7 @@ struct KeyRow: View {
                    action: { tap(key) }) {
             Text(title)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(on ? Palette.accent : Palette.text)
+                .foregroundStyle(Palette.text)
                 .overlay(alignment: .topTrailing) {
                     if isLocked {
                         Image(systemName: "lock.fill")
@@ -1452,7 +1474,10 @@ private struct PhoneKeyStrip<Cap: View>: View {
                 }
                 .coordinateSpace(name: Self.space)
                 .scrollTargetBehavior(.viewAligned)
+                .scrollClipDisabled()
+                .padding(.bottom, 6)
                 .mask(fade(strip))
+                .padding(.bottom, -6)
                 #if DEBUG
                 .onAppear {
                     guard UserDefaults.standard.string(forKey: "SillKeyScroll") == "end" else { return }

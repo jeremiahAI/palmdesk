@@ -24,6 +24,9 @@ struct ConnectLayout {
     /// is the middle of a 710×1000-like screen (DuoPosture.crease); open flat there is none.
     var topRoom: CGFloat? { DuoPosture.crease(size, fold)?.top }
     var topHalf: Bool { topRoom != nil }
+    /// The room above the connect screen's column where it is not centred above a fold: a bar's margin
+    /// on a phone, more on a screen that is large both ways (an iPad, the Duo open).
+    var restRoom: CGFloat { min(size.width, size.height) < 600 ? 16 : 64 }
     /// The laptop pose as the device reports it (iOS 27.1): the room above the fold, all the
     /// connect screen's column has; it scrolls there. Nil elsewhere, the inferred crease included.
     var roomAboveFold: CGFloat? { DuoPosture.roomAboveFold(size, fold) }
@@ -118,12 +121,12 @@ struct AddMacCard: View {
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.muted)
         } else {
-            Text("Pair once, and Palmdesk reaches your computer from anywhere, through your VPN or the internet.")
+            Text("Pair once, and Palmstation reaches your computer from anywhere, through your VPN or the internet.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(typed ? "Type the address and code that Palmdesk or Sill shows on your computer."
-                       : "On your computer, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions), then point this \(device) at the code.")
+            Text(typed ? "Type the address and code that Palmstation or Sill shows on your computer."
+                       : "On your computer, open Pair a Device… in Palmstation (Pair iPhone or iPad… in Sill and older versions), then point this \(device) at the code.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -153,12 +156,12 @@ struct AddMacCard: View {
             Button(action: pair) {
                 Text("Pair")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Palette.onAccent)
                     .frame(minWidth: 88, minHeight: 44)
                     .padding(.horizontal, 12)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.accent.opacity(working ? 0.4 : 1)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12),
+                                           fill: Palette.accent.opacity(working ? 0.4 : 1), pressedFill: Palette.accentPressed))
             .disabled(working)
             .keyboardShortcut(.defaultAction)
         }
@@ -181,7 +184,7 @@ struct AddMacCard: View {
         switch client.pairing {
         case .working(let text):
             HStack(spacing: 8) {
-                ProgressView().controlSize(.small).tint(Palette.muted)
+                ProgressView().controlSize(.small).tint(Palette.accent)
                 Text(text)
             }
             .font(.system(size: 13))
@@ -219,7 +222,7 @@ struct AddMacCard: View {
                 typed.toggle()
             }
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.text)
             .frame(minHeight: 44)
             .disabled(working)
         }
@@ -228,7 +231,7 @@ struct AddMacCard: View {
     private var cancelButton: some View {
         Button("Cancel", action: close)
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.text)
             .frame(minHeight: 44)
             .keyboardShortcut(.cancelAction)
     }
@@ -414,17 +417,20 @@ struct LinkConfirmation: View {
                 Button(action: pair) {
                     Text("Pair")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Palette.onAccent)
                         .frame(minWidth: 88, minHeight: 44)
                         .padding(.horizontal, 12)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.accent))
                 }
-                .buttonStyle(.plain)
-                Button("Cancel", action: cancel)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
-                    .frame(minHeight: 44)
-                    .buttonStyle(.plain)
+                .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12),
+                                               fill: Palette.accent, pressedFill: Palette.accentPressed))
+                Button(action: cancel) {
+                    Text("Cancel")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Palette.text)
+                        .frame(minWidth: 88, minHeight: 44)
+                        .padding(.horizontal, 12)
+                }
+                .buttonStyle(PaletteButtonStyle(shape: RoundedRectangle(cornerRadius: 12), fill: Palette.ash, pressedFill: Palette.coalRaised))
                     .keyboardShortcut(.cancelAction)
             }
         }

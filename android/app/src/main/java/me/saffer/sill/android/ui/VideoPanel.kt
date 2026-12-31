@@ -138,7 +138,7 @@ fun VideoPanel(
         fun y(f: Double) = z.zoomed(Pt(0.0, r.top + f * r.height()), w, h).y
         fun span(f: TextFocus.Frame?) = f?.let { KeyboardSlide.Span(y(it.y), y(it.bottom)) }
         val tap = press?.let { (_, py) -> KeyboardSlide.Span(y(py) - margin * 1.5, y(py) + margin * 2) }
-        val anchor = if (focus?.editable == true) KeyboardSlide.anchor(span(focus.field), span(focus.caret), tap, h - keyboard - 2 * margin) else null
+        val anchor = KeyboardSlide.anchor(span(focus?.field), span(focus?.caret), tap, h - keyboard - 2 * margin)
         KeyboardSlide.offset(anchor, kept[0], h, keyboard.toDouble(), margin, picture = KeyboardSlide.Span(y(0.0), y(1.0)))
     }
     // Only a composition that is applied moves it on.
@@ -221,9 +221,9 @@ fun VideoPanel(
             // What the input method composes: the Mac has none of it until it is chosen.
             val top = with(density) { rect.top.toDp() } + 16.dp
             Text(
-                composing, fontSize = 20.sp, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                composing, fontSize = 20.sp, color = SillColors.snow, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = top, start = 16.dp, end = 16.dp).widthIn(max = 600.dp)
-                    .clip(RoundedCornerShape(8.dp)).background(Color(0xEB2A2C31)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    .clip(RoundedCornerShape(8.dp)).background(SillColors.coal.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
     }

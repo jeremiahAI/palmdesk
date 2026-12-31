@@ -759,10 +759,10 @@ do {
     check(W.footnoteOn(S).contains("5 seconds") && !W.footnoteOn(S).contains("30 seconds"), "no drop given: no drop's wait said")
     same(W.startLine(G, drop: G), W.startLine(G), "30 s chosen: the start line as it was")
     same(W.startLine(S, drop: G),
-         "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves (30 s after a dropped connection), Palmdesk locks this Mac and puts its display to sleep.",
+         "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves (30 s after a dropped connection), Palmstation locks this Mac and puts its display to sleep.",
          "5 s chosen: the start line says both")
     same(W.startLine(S, drop: G, sleeps: false, onlyAway: true, dry: true),
-         "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves (30 s after a dropped connection), when one connected from away from home, Palmdesk locks this Mac. A dry run here (only Palmdesk.app itself locks a Mac): it says what it would do.",
+         "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves (30 s after a dropped connection), when one connected from away from home, Palmstation locks this Mac. A dry run here (only Palmdesk.app itself locks a Mac): it says what it would do.",
          "and with the other switches")
 }
 
@@ -818,10 +818,10 @@ check(logLines.allSatisfy { $0.hasPrefix("Privacy: ") && $0.hasSuffix(".") && !$
 check(Set(logLines).count == logLines.count, "no two log lines alike")
 check([W.dryLock, W.drySleep].allSatisfy { $0.hasPrefix("Privacy (dry run): would ") && $0.contains("nothing") },
       "the dry run's lines say it would, and that nothing happens")
-same(W.startLine(G), "Privacy: Lock this Mac when the last device leaves is on: 30 s after the last device leaves, Palmdesk locks this Mac and puts its display to sleep.",
+same(W.startLine(G), "Privacy: Lock this Mac when the last device leaves is on: 30 s after the last device leaves, Palmstation locks this Mac and puts its display to sleep.",
      "the start line, Palmdesk.app's, as it was")
 same(W.startLine(5, sleeps: false, onlyAway: true, dry: true),
-     "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves, when one connected from away from home, Palmdesk locks this Mac. A dry run here (only Palmdesk.app itself locks a Mac): it says what it would do.",
+     "Privacy: Lock this Mac when the last device leaves is on: 5 s after the last device leaves, when one connected from away from home, Palmstation locks this Mac. A dry run here (only Palmdesk.app itself locks a Mac): it says what it would do.",
      "the start line with the display left on, only after a device away, in a dry run")
 check(W.startLine(G, dry: true).hasPrefix(W.startLine(G).dropLast()) && W.startLine(G, dry: true).contains("dry run"),
       "a dry run's start line is Palmdesk.app's with the dry run said after it")
@@ -850,9 +850,9 @@ same(W.toggle, "Lock this Mac when the last device leaves", "the switch's words 
 check(W.footnoteOn(G).contains("30 seconds") && W.footnoteOn(G).contains("drops and comes back") && W.footnoteOn(G).contains("sleep")
       && W.footnoteOn(G).contains("paired device"), "the footnote with it on: the wait and why, the sleep, the way back")
 check(!W.footnoteOff.isEmpty && W.footnoteOff.contains("locks itself"), "the footnote with it off says what it does")
-same(W.failedWarning(W.unavailableReason), "Palmdesk couldn’t lock this Mac the last time: this version of macOS doesn’t let Palmdesk lock it.",
+same(W.failedWarning(W.unavailableReason), "Palmstation couldn’t lock this Mac the last time: this version of macOS doesn’t let Palmstation lock it.",
      "the warning after a missing call")
-same(W.stillUnlockedReason, "it was still unlocked 3 seconds after Palmdesk asked", "the unconfirmed lock in Settings' words")
+same(W.stillUnlockedReason, "it was still unlocked 3 seconds after Palmstation asked", "the unconfirmed lock in Settings' words")
 check(W.noDisplayWarning.contains("no display") && W.noDisplayWarning.contains("password"), "the no-display warning says why")
 same(W.seconds(1), "1 second", "one second, singular")
 same(W.seconds(30), "30 seconds", "thirty seconds")

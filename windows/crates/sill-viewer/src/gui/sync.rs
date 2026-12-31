@@ -1,5 +1,6 @@
 //! The stream window's sound and clipboard: the toolbar's speaker, a host's Mute, the clipboard
 //! both ways and the note under the toolbar. The rules are `crate::sound` and `crate::clipboard`.
+use crate::design::colors;
 use super::*;
 use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use crate::{
@@ -478,7 +479,7 @@ impl App {
         let t = &self.theme;
         let p = t.palette;
         let d = |n| t.d(n);
-        let bg = ui::rgb(0x292c32);
+        let bg = ui::rgb(colors::COAL);
         ui::fill(dc, r, bg);
         let Some((note, _)) = &self.sync.note else { return };
         let mut left = d(12.);
@@ -507,14 +508,14 @@ impl App {
             1. - crate::design::ease_out((at.elapsed().as_secs_f64() / FLASH).min(1.))
         });
         if flash > 0. {
-            ui::rounded(dc, r, d(5.), 0, ui::mix(bg, p.accent, 0.35 * flash), bg);
+            ui::rounded(dc, r, d(5.), 0, ui::mix(bg, p.stroke, flash), bg);
         }
         let dim = ui::mix(bg, p.muted, 0.6);
         match self.sync.speaker() {
             Speaker::Hidden => {}
             Speaker::On => t.icon(dc, "\u{e767}", r, 14., p.text),
             Speaker::Muted => {
-                ui::rounded(dc, r, d(5.), d(1.), ui::rgb(0x3e4148), bg);
+                ui::rounded(dc, r, d(5.), d(1.), ui::rgb(colors::ASH), bg);
                 t.icon(dc, "\u{e74f}", r, 14., p.text);
             }
             Speaker::Unavailable => {

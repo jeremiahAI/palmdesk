@@ -132,8 +132,8 @@ fn refresh(context: &mut TrayContext) {
     );
     // A device recording the stream goes first, as in the Mac host's menu.
     let tip = match host.recording_notice() {
-        Some(notice) => format!("Palmdesk — {notice} {}", status(host)),
-        None => format!("Palmdesk — {}", status(host)),
+        Some(notice) => format!("Palmstation — {notice} {}", status(host)),
+        None => format!("Palmstation — {}", status(host)),
     };
     if context.state == Some(state) && context.tip == tip {
         return;
@@ -247,7 +247,7 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
             }
             append(menu, MF_STRING | MF_DISABLED, 0, &status(host))?;
             append(menu, MF_SEPARATOR, 0, "")?;
-            append(menu, MF_STRING, 4, "Open Palmdesk")?;
+            append(menu, MF_STRING, 4, "Open Palmstation")?;
             SetMenuDefaultItem(menu, 4, 0)?;
             append(menu, MF_STRING, 1, "Pair a Device…")?;
             if host.virtual_display_missing() {
@@ -264,13 +264,13 @@ fn menu(hwnd: HWND, host: &Arc<Host>) -> Result<()> {
                     menu,
                     MF_STRING,
                     6,
-                    &format!("Palmdesk {} Is Available\u{2026}", offer.label()),
+                    &format!("Palmstation {} Is Available\u{2026}", offer.label()),
                 )?;
             }
             append(menu, MF_STRING, 5, "Settings…")?;
             append(menu, MF_STRING, 2, "Open log folder")?;
             append(menu, MF_SEPARATOR, 0, "")?;
-            append(menu, MF_STRING, 3, "Quit Palmdesk")?;
+            append(menu, MF_STRING, 3, "Quit Palmstation")?;
             let mut point = POINT::default();
             GetCursorPos(&mut point)?;
             let _ = SetForegroundWindow(hwnd);
@@ -410,7 +410,7 @@ pub fn start(host: Arc<Host>, show_icon: bool) -> std::thread::JoinHandle<()> {
                 ..Default::default()
             };
             icon.hIcon = load_icon(TrayState::Idle);
-            let tip = "Palmdesk — Waiting for a device".to_string();
+            let tip = "Palmstation — Waiting for a device".to_string();
             set_tip(&mut icon, &tip);
             if show_icon {
                 unsafe {

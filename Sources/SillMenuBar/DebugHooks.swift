@@ -468,6 +468,7 @@ enum DebugHooks {
             if let wait = Int(value).flatMap(HostConfig.DarkenWait.init(rawValue:)) { config.darkenWait = wait } else { print("SillSetAfter: darkenWait=5 or 30") }
         case "virtualDesktopApps": config.virtualDesktopApps = flag
         case "shareFiles": config.shareFiles = flag
+        case "deviceMicrophone": config.deviceMicrophone = flag
         case "virtualDesktopWait":
             if let wait = Int(value).flatMap(HostConfig.VirtualDesktopWait.init(rawValue:)) { config.virtualDesktopWait = wait } else { print("SillSetAfter: virtualDesktopWait=5 or 30") }
         case "remoteAddressName": addressName = value
@@ -634,6 +635,39 @@ enum DebugHooks {
                 render(section, appearance: appearance, to: out.appendingPathComponent("pane-files-\(sampleName)-\(name).png"))
             }
         }
+        // Palmdesk Microphone (docs/microphone-plan.md §10.3): Settings › Streaming's section off, and on in each state
+        // (pane-microphone-<state>), one installing and one failed; its row in Settings › Permissions in each state it
+        // shows (pane-permissions-microphone-<state>; AGENT-RULES rule 16).
+        var micSamples: [(String, Bool, MicrophoneSetup.State, MicrophoneSetup.Action?, String?)] = [("off", false, .missing, nil, nil),
+                                                                                                    ("off-installed", false, .setUp, nil, nil)]
+        for state in MicrophoneSetup.State.allCases { micSamples.append((state.rawValue, true, state, nil, nil)) }
+        micSamples.append(("installing", true, .missing, .install, nil))
+        micSamples.append(("failed", true, .missing, nil, MicrophoneSetup.Copy.failed(.install, detail: "The copy’s signature didn’t check out.")))
+        for (name, appearance) in appearances {
+            render(Form { MicrophoneSection(on: .constant(true), state: .setUp, removing: true) }
+                .formStyle(.grouped).frame(width: 520).background(Color(nsColor: .windowBackgroundColor)),
+                   appearance: appearance, to: out.appendingPathComponent("pane-microphone-removing-\(name).png"))
+        }
+        for (sampleName, on, state, busy, failure) in micSamples {
+            for (name, appearance) in appearances {
+                render(Form { MicrophoneSection(on: .constant(on), state: state, busy: busy, failure: failure) }
+                    .formStyle(.grouped).frame(width: 520).background(Color(nsColor: .windowBackgroundColor)),
+                       appearance: appearance, to: out.appendingPathComponent("pane-microphone-\(sampleName)-\(name).png"))
+            }
+        }
+        for (name, appearance) in appearances {
+            render(Form { MicrophoneRow(on: false, state: .missing) {} }
+                .formStyle(.grouped).frame(width: 520).background(Color(nsColor: .windowBackgroundColor)),
+                   appearance: appearance, to: out.appendingPathComponent("pane-permissions-microphone-optional-\(name).png"))
+        }
+        for state in MicrophoneSetup.State.allCases where state != .unavailable {
+            for (name, appearance) in appearances {
+                render(Form { MicrophoneRow(on: true, state: state) {} }
+                    .formStyle(.grouped).frame(width: 520).background(Color(nsColor: .windowBackgroundColor)),
+                       appearance: appearance, to: out.appendingPathComponent("pane-permissions-microphone-\(state.rawValue)-\(name).png"))
+            }
+        }
+        renderTransferCards(appearances: appearances, to: out)
         // AGENT-RULES rule 16: Removable Volumes' row in Settings › Permissions in each state
         // (pane-permissions-volumes-<state>; the live pane shows this Mac's own), and the files section with a folder
         // on another disk while it is refused (pane-files-folder-refused).
@@ -769,6 +803,41 @@ enum DebugHooks {
         exit(0)
     }
 
+    /// The received and sent files' cards (TransferCards) in every state: transfer-<state>-<light|dark>.png.
+    private static func renderTransferCards(appearances: [(String, NSAppearance.Name)], to out: URL) {
+        let photos = (1...8).map { "IMG_\($0).jpg" }, files = ["Plan.pdf", "Budget.xlsx", "Notes.txt"]
+        func sample(_ names: [String], out: Bool, _ phase: FileActivity.Phase, moved: UInt64 = 0, total: UInt64 = 18_000_000, arrived: Int = 0,
+                    folder: String = FilesCopy.defaultPlace) -> FileActivity {
+            var a = FileActivity(id: .init(connection: ObjectIdentifier(NSApplication.self), transfer: 1, toDevice: out), device: "Tab S11 Ultra",
+                                 names: names, total: total, phase: phase)
+            a.moved = moved; a.arrived = arrived; a.folder = folder
+            a.saved = names.prefix(arrived).map { URL(fileURLWithPath: "/tmp/\($0)") }
+            return a
+        }
+        func stop(_ r: FileReason, byPeer: Bool = false) -> FileActivity.Phase { .stopped(r.rawValue, byPeer: byPeer) }
+        let tints: [NSColor] = [.systemOrange, .systemTeal, .systemBrown, .systemIndigo]
+        let pictures = tints.map { tint in NSImage(size: NSSize(width: 160, height: 110), flipped: false) { tint.setFill(); $0.fill(); return true } }
+        let samples: [(String, FileActivity)] = [
+            ("receiving", sample(photos, out: false, .moving, moved: 11_200_000)),
+            ("saved", sample(photos, out: false, .done, arrived: 8)),
+            ("saved-one", sample(["Budget 2027.pdf"], out: false, .done, arrived: 1)),
+            ("waiting", sample(files, out: true, .waiting, total: 120_000_000)),
+            ("sending", sample(files, out: true, .moving, moved: 46_000_000, total: 120_000_000)),
+            ("sent", sample(files, out: true, .done, arrived: 3)),
+            ("declined", sample(files, out: true, stop(.declined, byPeer: true))),
+            ("lost", sample(photos, out: false, stop(.lost), arrived: 3)),
+            ("noroom", sample(photos, out: false, stop(.noRoom), total: 4_200_000_000)),
+            ("cantsave", sample(photos, out: false, stop(.cantSave), folder: "Client work")),
+            ("cancelled", sample(photos, out: false, stop(.cancelled, byPeer: true), arrived: 3)),
+        ]
+        for (name, a) in samples {
+            guard let card = FileActivityCopy.card(a) else { continue }
+            let view = TransferCard(activity: a, card: card, thumbnails: name == "saved" ? pictures : [])
+                .frame(width: 360).padding(20).background(Color(nsColor: .underPageBackgroundColor))
+            for (look, appearance) in appearances { render(view, appearance: appearance, to: out.appendingPathComponent("transfer-\(name)-\(look).png")) }
+        }
+    }
+
     private static func render<V: View>(_ view: V, appearance: NSAppearance.Name, to url: URL) {
         let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: appearance)
@@ -888,7 +957,7 @@ enum DebugHooks {
         list.append(Sample(name: "older-device", snapshot: home { $0.olderDeviceAt = previewNow.addingTimeInterval(-90) }))
         var closed = HostStatusSnapshot()
         closed.remote = RemoteStatus(identityProblem: keychainProblem,
-                                     homeDoor: .unavailable("Palmdesk couldn’t use its key in the keychain (\(keychainProblem))"))
+                                     homeDoor: .unavailable("Palmstation couldn’t use its key in the keychain (\(keychainProblem))"))
         list.append(Sample(name: "devices-cant-connect", snapshot: closed))
         // The macOS firewall blocks Sill's executable (the report's Mac), and blocks every incoming
         // connection: "Devices Can’t Connect", which opens Settings › General.
@@ -984,7 +1053,7 @@ enum DebugHooks {
         var held = HostStatusSnapshot()
         held.virtualDisplayOn = true
         held.displayMakeHeld = true
-        held.lastStageFailure = "Palmdesk stopped twice while making its display"
+        held.lastStageFailure = "Palmstation stopped twice while making its display"
         return [("noscreen", showing), ("noscreen-kept", kept), ("guard", held)]
     }
 
@@ -1112,6 +1181,13 @@ enum DebugHooks {
         recording.devices = [recordingIPad]
         var recordingTwo = two
         recordingTwo.devices = [recordingIPad, iphone]
+        // A device's microphone that Palmdesk Microphone hears (docs/microphone-plan.md §8): the subtitle names it and
+        // its row says "Microphone"; of two devices, the one whose it is.
+        var micIPhone = iphone
+        micIPhone.microphone = true
+        var microphoneTwo = two
+        microphoneTwo.devices = [ipad, micIPhone]
+        microphoneTwo.microphoneSetup = .setUp
         return [
             Sample(name: "idle", snapshot: idle),
             Sample(name: "registering", snapshot: registering),
@@ -1135,6 +1211,7 @@ enum DebugHooks {
             Sample(name: "virtual-desktop", snapshot: virtualDesktop),
             Sample(name: "recording", snapshot: recording),
             Sample(name: "recording-two", snapshot: recordingTwo),
+            Sample(name: "microphone", snapshot: microphoneTwo),
         ]
     }
 }
@@ -1408,7 +1485,7 @@ extension DebugHooks {
         } + darkenSamples() + [
             DevicesPaneSample(name: "unavailable",
                               status: RemoteStatus(identityProblem: keychainProblem,
-                                                   homeDoor: .unavailable("Palmdesk couldn’t use its key in the keychain (\(keychainProblem))"))),
+                                                   homeDoor: .unavailable("Palmstation couldn’t use its key in the keychain (\(keychainProblem))"))),
         ]
     }
 

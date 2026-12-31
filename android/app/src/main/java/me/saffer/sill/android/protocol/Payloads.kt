@@ -107,12 +107,13 @@ object Payloads {
      */
     fun hello(
         appVersion: String, build: String, device: String, audio: List<String>? = null, offConsoleView: Int? = null,
-        textFocus: Int? = null, secrets: Int? = null,
+        textFocus: Int? = null, secrets: Int? = null, files: Int? = null,
     ): String {
         val o = JSONObject().put("appVersion", appVersion).put("build", build).put("protocol", 1).put("device", device)
         audio?.let { o.put("audio", JSONArray(it)) }
         offConsoleView?.let { o.put("offConsoleView", it) }
         textFocus?.let { o.put("textFocus", it) }
+        files?.let { o.put("files", it) }
         secrets?.let { o.put("secrets", it) }
         return o.toString()
     }
@@ -184,6 +185,10 @@ data class WindowList(
     val desktopDisplay: Int? = null,
     val desktopDisplayNames: List<String>? = null,
     val desktopVirtual: Int? = null,
+    /** The microphone generation this host takes (1: kind 48); nil or 0: send it none. */
+    val microphone: Int? = null,
+    /** 1: the host takes files from a paired device (kinds 49/34); 2: it gives them too (Get Files). */
+    val files: Int? = null,
 ) {
     companion object {
         fun parse(bytes: ByteArray): WindowList? = runCatching {
@@ -212,6 +217,8 @@ data class WindowList(
                     (0 until names.length()).map { names.getString(it) }
                 },
                 desktopVirtual = o.optIntOrNull("desktopVirtual"),
+                microphone = o.optIntOrNull("microphone"),
+                files = o.optIntOrNull("files"),
             )
         }.getOrNull()
     }
@@ -314,6 +321,8 @@ data class HostSettingsState(
     /** This connection's key is on the Mac's trust list (only then may it change Direct Wireless); nil from older Macs. */
     val sessionPaired: Boolean? = null,
     val virtualDesktopState: VirtualDesktopState? = null,
+    /** This device's microphone on the Mac; nil from older Macs. */
+    val microphone: MicrophoneState? = null,
 ) {
     val opensAppsOnVirtualDesktop get() = settings.virtualDesktopApps == true && virtualDesktopState?.shown == true
 
@@ -363,6 +372,7 @@ data class HostSettingsState(
                     VirtualDesktopState(it.getBoolean("available"), it.optStringOrNull("note"), it.getBoolean("shown"),
                         it.optStringOrNull("size"), it.optIntOrNull("hz"))
                 },
+                microphone = MicrophoneState.parse(o.optJSONObject("microphone")),
             )
         }.getOrNull()
     }

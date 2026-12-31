@@ -2,7 +2,10 @@ package me.saffer.sill.android.ui
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -115,7 +119,7 @@ fun ConnectScreen(client: SillClient) {
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Text("Palmdesk", fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            Text("Palmstation", fontSize = 40.sp, fontWeight = FontWeight.Bold)
             Text("Your computer’s windows on this ${deviceWord(context)}.", color = SillColors.secondaryText, fontSize = 17.sp)
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -127,13 +131,13 @@ fun ConnectScreen(client: SillClient) {
                     IconButton(onClick = actions.toggleStyle) {
                         val tiles = style == ConnectionList.Style.TILES
                         Icon(if (tiles) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
-                            contentDescription = if (tiles) "Show as list" else "Show as tiles", tint = SillColors.accent)
+                            contentDescription = if (tiles) "Show as list" else "Show as tiles", tint = SillColors.snow)
                     }
                 }
 
                 client.status?.let { s ->
                     Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (connecting != null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        if (connecting != null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = SillColors.accent)
                         Text(s, color = if (connecting != null) SillColors.secondaryText else SillColors.danger, fontSize = 15.sp)
                     }
                 }
@@ -154,7 +158,7 @@ fun ConnectScreen(client: SillClient) {
             AddMacCard(client, expandedAtStart = entries.isEmpty())
 
             Text(
-                "Works with Palmdesk on a Mac or Windows PC, and with Sill on a Mac. Turn on Remote Access in the host app’s settings. " +
+                "Works with Palmstation on a Mac or Windows PC, and with Sill on a Mac. Turn on Remote Access in the host app’s settings. " +
                     "Away from home, run Tailscale on the computer and on this device; its pairing window shows the address to type.",
                 color = SillColors.tertiaryText, fontSize = 13.sp, lineHeight = 18.sp,
             )
@@ -210,24 +214,33 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
             onEnterCode = { scanning = false },
         )
     }
+    // Closed, the whole card is this screen's one main button; open, it is a quiet card again.
+    val addInteraction = remember { MutableInteractionSource() }
+    val addPressed by addInteraction.collectIsPressedAsState()
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SillColors.surface).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(if (expanded) SillColors.surface else if (addPressed) SillColors.accentPressed else SillColors.accent)
+            .then(if (expanded) Modifier else Modifier.clickable(interactionSource = addInteraction, indication = LocalIndication.current) { expanded = true })
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
-            Text("Add a computer", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (!expanded) Text("Pair", color = SillColors.accent)
+        Row(Modifier.fillMaxWidth().then(if (expanded) Modifier.clickable { expanded = false } else Modifier),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Add a computer", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                color = if (expanded) SillColors.snow else SillColors.pine)
+            if (!expanded) Text("Pair", color = SillColors.pine)
         }
         if (!expanded) return@Column
         Text(
-            "On your computer, open Pair a Device… in Palmdesk (Pair iPhone or iPad… in Sill and older versions). Scan its code, or type the address and the 12-digit code it shows.",
+            "On your computer, open Pair a Device… in Palmstation (Pair iPhone or iPad… in Sill and older versions). Scan its code, or type the address and the 12-digit code it shows.",
             color = SillColors.secondaryText, fontSize = 14.sp, lineHeight = 19.sp,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilledTonalButton(enabled = !client.pairing, onClick = { scanning = true }) {
                 Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(18.dp)); Spacer(Modifier.size(8.dp)); Text("Scan Code")
             }
-            TextButton(enabled = !client.pairing, onClick = {
+            TextButton(enabled = !client.pairing,
+                colors = ButtonDefaults.textButtonColors(containerColor = SillColors.ash, contentColor = SillColors.snow), onClick = {
                 val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
                 val text = clip?.getItemAt(0)?.coerceToText(context)?.toString()
                 if (text != null && text.trim().startsWith("sill://")) client.pairWithLink(text, address.takeIf { it.isNotBlank() })
@@ -251,11 +264,14 @@ private fun AddMacCard(client: SillClient, expandedAtStart: Boolean) {
         )
         client.pairError?.let { Text(it, color = SillColors.danger, fontSize = 14.sp) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(enabled = !client.pairing && address.isNotBlank() && code.length == 12, onClick = { client.pairWithCode(address, code) }) {
+            val interaction = remember { MutableInteractionSource() }
+            Button(enabled = !client.pairing && address.isNotBlank() && code.length == 12,
+                interactionSource = interaction, colors = pairingButtonColors(interaction),
+                onClick = { client.pairWithCode(address, code) }) {
                 Text("Pair")
             }
             if (client.pairing) {
-                Spacer(Modifier.size(12.dp)); CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.size(12.dp)); CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = SillColors.accent)
                 Spacer(Modifier.size(8.dp)); Text("Pairing…", color = SillColors.secondaryText)
             }
         }

@@ -139,6 +139,30 @@ do {
           "a device's change never moves it, at home or away")
 }
 
+// Use phone and tablet microphones (docs/microphone-plan.md §3.3), the Mac's alone: off in `standard` and `app`,
+// named in the log's line, kept by `validated`, and never moved by a device's change.
+do {
+    check(!standard.deviceMicrophone && !HostConfig.app.deviceMicrophone, "standard and app: device microphones off")
+    var on = standard
+    on.deviceMicrophone = true
+    eq(standard.changes(to: on), "device microphones off → on", "changes: the device microphones' switch")
+    eq(on.changes(to: standard), "device microphones on → off", "changes: and back")
+    check(on.validated().deviceMicrophone && !standard.validated().deviceMicrophone, "validated keeps it either way")
+    let made = HostConfig(maxFPS: 60, captureScale: 1, bitrate: 8_000_000, awayBitrate: 4_000_000, awayCaptureScale: 1, prioritizeSpeed: false,
+                          virtualDisplay: false, directWireless: false, remoteAccess: false, remotePort: 7455, internetAccess: false,
+                          requirePairing: true, shareClipboard: true, sendAudio: false, shareClipboardImages: true, offConsoleView: false,
+                          lockAfterSession: false, lockSleepsDisplay: true, lockOnlyAfterAway: false,
+                          darkenScreen: .off, darkenKeysLock: true, headlessDisplay: true,
+                          virtualDesktop: false, virtualDesktopSize: "device", virtualDesktopHz: 0,
+                          darkenWait: .short, darkenHidesPointer: true, virtualDesktopApps: true, shareFiles: true, filesFolder: nil,
+                          darkenCoversDrops: true, darkenVoiceOverLocks: true, lockNotAfterUnlockHere: true, virtualDesktopWait: .short,
+                          deviceMicrophone: true)
+    check(made.deviceMicrophone, "a HostConfig made with it on has it on (as Sill.app's settings make one)")
+    let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
+                                 directWireless: true, sendAudio: true)
+    check(on.applying(all).deviceMicrophone && on.applyingAway(all).deviceMicrophone && !standard.applying(all).deviceMicrophone
+          && !standard.applyingAway(all).deviceMicrophone, "a device's change never moves it, at home or away")
+}
 // Show this account while another user is on the screen (docs/off-console-plan.md, issue #316), the Mac's alone:
 // off in `standard` and `app`, named in the log's line, kept by `validated`, and never moved by a device's change.
 do {
@@ -649,16 +673,16 @@ do {
 }
 
 // Share files with devices and where they are kept (docs/files-plan.md §9), the Mac's alone: on in `standard` and
-// `app` (Downloads › Sill), named in the log's line, kept by `validated`, and never moved by a device's change.
+// `app` (Downloads), named in the log's line, kept by `validated`, and never moved by a device's change.
 do {
     check(standard.shareFiles && HostConfig.app.shareFiles && standard.filesFolder == nil && HostConfig.app.filesFolder == nil,
-          "standard and app: files shared, into Downloads › Palmdesk")
+          "standard and app: files shared, into Downloads")
     var off = standard
     off.shareFiles = false
     eq(standard.changes(to: off), "share files on → off", "changes: the files' switch")
     var moved = standard
     moved.filesFolder = "/Volumes/Stick/In"
-    eq(standard.changes(to: moved), "files folder Downloads/Palmdesk → another", "changes: the folder, never its path in the log")
+    eq(standard.changes(to: moved), "files folder Downloads → another", "changes: the folder, never its path in the log")
     check(!off.validated().shareFiles && moved.validated().filesFolder == "/Volumes/Stick/In", "validated keeps both")
     let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
                                  directWireless: true)
